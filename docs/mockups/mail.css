@@ -38,3 +38,10 @@
 @media (min-width: 900px) { .mm-toast { top: auto; bottom: var(--s5); left: auto; right: var(--s5); translate: none; } }
 @media (max-width: 899px) { .mm-hide-m { display: none !important; } }
 *, *::before, *::after { animation: none !important; transition: none !important; }
+.mm-subj .icon { display: inline-block; width: 15px; height: 15px; vertical-align: -2px; margin-left: 4px; color: var(--text-2); }
+.mm-quiet .icon { display: inline-block; width: 15px; height: 15px; vertical-align: -2px; }
+.mm-collapsed b { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 899px) { .mm-collapsed .mm-snip { display: none; } .mm-collapsed b { flex: 1 1 auto; } }
+.mm-card-mail { border-left: 0; box-shadow: var(--shadow-2, var(--shadow-float)), inset 0 0 0 2px var(--accent-soft); }
+.mm-actions { position: fixed !important; z-index: 40; top: auto !important; bottom: calc(16px + env(safe-area-inset-bottom)) !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; display: flex; flex-wrap: nowrap; }
+@media (min-width: 900px) { .mm-actions { left: calc(50% + 128px) !important; } }
