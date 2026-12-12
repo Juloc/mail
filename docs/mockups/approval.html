@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI · Freigabe einer Mail</title>
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="mail.css">
+</head>
+<!-- This page belongs to the AI app: the card is shown in its chat. The preview inside the card comes from Mail (ServiceInfo.Preview). -->
+<body data-app="AI" data-app-icon="spark" data-title="Chat" data-cur="0" data-places='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben","2"],["bot","Werkzeuge"]]' data-pill='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben"],["bot","Werkzeuge"],["more","Mehr"]]'>
+<template id="main">
+<div class="mm-chat">
+<div class="mm-me">Antworte Anna, dass wir zu dritt kommen und Kartoffelsalat mitbringen.</div>
+<div class="mm-ai"><p class="mm-quiet"><i data-i="mail"></i> 1 Mail gelesen in Mail</p><p>Ich habe die Antwort vorbereitet. Sie geht erst raus, wenn du auf „Senden“ drückst.</p></div>
+
+<section class="card pad stack mm-card-mail" aria-label="Freigabe">
+<div class="between"><b>Mail senden?</b><span class="badge wait">Wartet auf dich</span></div>
+<dl class="facts"><dt>Von</dt><dd>max@example.com</dd><dt>An</dt><dd>Anna Beispiel &lt;anna@example.com&gt;</dd><dt>Betreff</dt><dd>Re: Sommerfest am Samstag</dd></dl>
+<div class="mm-mailpreview"><p>Hallo Anna,</p><p>wir kommen zu dritt und bringen einen Kartoffelsalat mit.</p><p>Liebe Grüße<br>Max</p></div>
+<p class="mm-quiet">Aus Mail · nach dem Senden nicht mehr rückgängig</p>
+<div class="cluster"><button class="btn go" type="button"><i data-i="right"></i>Senden</button><a class="btn" href="#"><i data-i="edit"></i>In Mail bearbeiten</a><button class="btn ghost" type="button">Verwerfen</button></div>
+</section>
+
+<div class="mm-ai"><p>In der Mail steht auch ein Termin:</p></div>
+<section class="card pad stack" aria-label="Vorschlag">
+<div class="between"><b>Termin in Kalender eintragen?</b><span class="badge">Vorschlag</span></div>
+<dl class="facts"><dt>Was</dt><dd>Sommerfest bei Anna</dd><dt>Wann</dt><dd>Sa, 20. Dez., 14:00</dd><dt>Kalender</dt><dd>Familie</dd></dl>
+<div class="cluster"><button class="btn go" type="button"><i data-i="calendar"></i>Eintragen</button><button class="btn ghost" type="button">Nein danke</button></div>
+</section>
+<div class="mm-pagebottom"></div>
+</div>
+</template>
+<script src="m.js"></script>
+</body>
+</html>

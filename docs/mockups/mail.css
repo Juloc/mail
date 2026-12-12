@@ -1,0 +1,40 @@
+/* Mockup-only look of Mail's own parts. What proves right moves into the app (or into base, if other apps need it). */
+.mm-unread .t-text a, .mm-unread .mm-from { font-weight: 700; color: var(--text); }
+.mm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; flex: 0 0 auto; }
+.mm-snip { color: var(--text-2); font-weight: 400; }
+.mm-subj { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 56ch; }
+.mm-date { white-space: nowrap; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mm-unread .mm-date { color: var(--text); font-weight: 600; }
+.mm-star { color: var(--text-3, var(--text-2)); }
+.mm-star.on { color: var(--warn); }
+.mm-clip { width: 15px; height: 15px; color: var(--text-2); vertical-align: -2px; margin-left: 4px; }
+.mm-line { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
+.mm-line > :first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-msg { display: flex; flex-direction: column; gap: var(--s3); }
+.mm-msg-head { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.mm-msg-head .avatar { flex: 0 0 auto; }
+.mm-who { flex: 1 1 auto; min-width: 0; }
+.mm-who b { display: block; }
+.mm-who span { display: block; color: var(--text-2); font-size: var(--text-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-body { line-height: 1.6; max-width: 70ch; }
+.mm-body p { margin: 0 0 var(--s3); }
+.mm-quiet { color: var(--text-2); font-size: var(--text-s); }
+.mm-collapsed { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.mm-collapsed .mm-snip { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-files { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.mm-to { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: 44px; padding: 4px 8px; border-radius: var(--r-m, 12px); background: var(--field); }
+.mm-to .input { flex: 1 1 8rem; min-width: 6rem; background: transparent; border: 0; box-shadow: none; padding-inline: 4px; }
+.mm-text { min-height: 16rem; line-height: 1.6; }
+.mm-pagebottom { height: 96px; }
+.mm-card-mail { border-left: 3px solid var(--accent); }
+.mm-mailpreview { padding: var(--s3); border-radius: var(--r-l); background: var(--surface-1, var(--field)); line-height: 1.55; }
+.mm-mailpreview p { margin: 0 0 var(--s2); }
+.mm-chat { display: flex; flex-direction: column; gap: var(--s4); max-width: 46rem; }
+.mm-me { align-self: flex-end; max-width: 80%; padding: var(--s2) var(--s4); border-radius: var(--r-xl); background: var(--accent-soft); color: var(--on-accent-soft); }
+.mm-ai { max-width: 100%; line-height: 1.55; }
+.mm-ai p { margin: 0 0 var(--s2); }
+.mm-chatbox { position: sticky; bottom: 0; }
+.mm-toast { position: fixed; z-index: 70; top: calc(var(--head-h, 56px) + var(--s2)); left: 50%; translate: -50% 0; width: min(440px, calc(100vw - 24px)); }
+@media (min-width: 900px) { .mm-toast { top: auto; bottom: var(--s5); left: auto; right: var(--s5); translate: none; } }
+@media (max-width: 899px) { .mm-hide-m { display: none !important; } }
+*, *::before, *::after { animation: none !important; transition: none !important; }

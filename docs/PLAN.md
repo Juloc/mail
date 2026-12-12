@@ -1,0 +1,99 @@
+# Mail: plan
+
+Mail is the family's mail app on base. The owner reads and writes his mail here himself, and his AI gets full access to it through Mail's tools, the same way it uses To-Do and Calendar (the owner's decision of 12 December 2026: "lieber eigene App und AI hat voll Zugriff"). It takes over the AI app's mail plan (`ai` repository, `docs/MAIL-PLAN.md`, commit 1113cf0) and keeps every choice he made there.
+
+Building starts after the main apps' releases of 12/13 December. Mockups: [mockups/](mockups/). Open questions to the owner: at the end.
+
+## 1 · What it does
+
+- **One mailbox per person.** Each person connects their own mailbox; nobody else sees it, administrators included. First Gmail, by IMAP and SMTP with an app password the person makes at Google and types in themself. Other IMAP servers come later through the same form (only TLS ports).
+- **Inbox (P1).** On a PC an explorer table: sender, subject with the first words, date, a dot for unread, a star, a paper clip for attachments. On a phone two-line rows: sender and date, then subject and first words; the star is the row's one quick action. One toolbar: search, the chips "Alle / Ungelesen / Markiert / Mit Anhang", Select. Select gives the action pill: Archivieren, Verschieben, Gelesen, Papierkorb.
+- **Thread (P2).** A tap opens the conversation on its own page with the way back top left. The newest mail is open, older ones are one line each and expand in place. One action row: Antworten, Allen antworten, Weiterleiten, Archivieren, and "⋯" (Verschieben, Ungelesen, Papierkorb, Original anzeigen, Mit der KI besprechen). Attachments are a row of file chips: a tap downloads from the mailbox, nothing is kept.
+- **Showing a mail safely.** Plain text is shown as text. An HTML mail is shown inside a locked frame: no scripts, no forms, no own origin, a strict content policy; pictures from outside stay blocked until "Bilder laden" (they can tell the sender that the mail was opened). Links open in a new tab with `noopener` and show their real target.
+- **Compose (P3, long form, own page).** An, Betreff, text; Cc/Bcc and the sender name under "Mehr"; attachments by upload. "Senden" in the action pill. Sending waits ten seconds with "Gesendet · Rückgängig" (P4: a step that can be undone needs no question); then SMTP sends it and it can no longer be taken back. Reply and forward open the same page filled in. A draft is saved to Gmail's "Entwürfe" on leaving the page.
+- **Places.** PC side menu: Posteingang, Entwürfe, Gesendet, Ordner, Markiert, Papierkorb. Phone pill: Posteingang, Entwürfe, Gesendet, Ordner, Mehr (Markiert, Papierkorb). "Ordner" lists all Gmail labels and "Alle Nachrichten". Settings behind ⋮ on a phone, in the menu's foot on a PC (P6).
+- **"+ Neue Mail"** at the right of the page head on a PC, the round button above the pill on a phone.
+- **Undo (P4).** Archive, move, trash, star, read/unread happen at once with "Rückgängig" for about eight seconds. "Endgültig löschen" (only in the trash) is one dialog with that button. Nothing is deleted for good by Mail except on that press.
+- **Mit der KI besprechen.** Opens the AI app in a window (D3) with this thread named; the AI reads it through the tools below.
+
+## 2 · Tools for the AI and the approval rule
+
+All through base's tool door (`POST /api/mcp/v1`, TOOL-01 to TOOL-06), always as the one person and only on that person's mailbox. Names are the services in snake case.
+
+**Reads (run freely, the owner's choice: read and sum up freely, morning and on request):**
+
+| Tool | What it gives |
+|---|---|
+| `list_mail` | mails of a folder or since a cursor: id, thread, sender, subject, date, snippet, flags; returns a new cursor ("seen up to") so the morning overview shows only new mail |
+| `read_mail` | one mail as plain text (HTML turned into text), its attachments by name and size |
+| `read_thread` | a conversation as plain text, oldest first |
+| `search_mail` | Gmail's search (`X-GM-RAW`) plus the cached headers; returns ids and snippets |
+| `list_folders` | folders/labels with counts |
+
+Reading through the AI never marks a mail as read (the mailbox is opened read-only, `EXAMINE`, for these).
+
+**Writes:**
+
+| Tool | Danger | What it does |
+|---|---|---|
+| `propose_mail` / `propose_reply` | routine, do and tell, Undo = drop | stores a proposal in Mail (to, subject, text, the thread it answers). Nothing reaches Gmail. |
+| `drop_proposal` | routine | removes the AI's own proposal |
+| `send_proposal(id, hash)` | **dangerous** | sends that proposal by SMTP |
+| `save_proposal_as_draft(id, hash)` | **dangerous** | puts it into Gmail's "Entwürfe" |
+| `move_mail(ids, folder)` | **dangerous** | moves mails into a folder, the archive or the trash |
+
+**The approval rule (the owner's, unchanged).** Every draft, move and send runs only after his press on that card. In base's terms the three are `Danger.Dangerous`: such a tool can never be freed, is not covered by a chat's yes, and runs only with the hub's statement that he approved exactly these values (TOOL-03, fingerprint). The card in the AI chat shows Mail's own preview (`ServiceInfo.Preview`): the whole mail with recipients for a send, the mails and the target for a move. The `hash` is the hash of the proposal's text: if the text changed after the card was shown, Mail refuses and the AI must ask again. One press runs one card; nothing runs on its own.
+
+**Not a tool, ever:** the app password and the connection (secret, step-up; TOOL-04), "Endgültig löschen", changing flags (the AI does not mark read, star or unread), and anything in the settings.
+
+**What the AI keeps and does (in the AI app):** the morning overview and the answers in the chat, the cards, and the suggestion cards "Aufgabe in To-Do anlegen" / "Termin in Kalender eintragen" that call those apps' tools through JulOS on his press. Mail itself never calls To-Do or Calendar.
+
+## 3 · Security of the app password
+
+- Typed by the person on Mail's page Einstellungen › Verbindungen › "Postfach" (P6: outside accounts are a folding section of the one connections page). A chat never types it (C-07).
+- Stored only encrypted with base's `SecretBox`, bound to the person; never shown again, never in a log, the history, an answer or a tool (TOOL-04: the service is `Secret` and needs the step-up of AUTH-15; the "Speichern" button is that press, decision 465).
+- "Prüfen" opens the mailbox read-only and says how many mails are unread, or in words what went wrong (wrong password, IMAP off, no network). It never echoes the password.
+- Used only inside the sync worker, in memory, for the connection; TLS always (IMAP 993, SMTP 465), the certificate is always checked; a server address is checked like base's other outside addresses (no internal addresses).
+- "Trennen" deletes the stored password and every cached row of that mailbox (P4 dialog: "Postfach trennen? Die Kopie der Kopfzeilen wird gelöscht. Deine Mails bei Google bleiben.").
+- An app password can be revoked at Google at any time; Mail then shows "Anmeldung abgelehnt" and stops syncing until a new one is typed.
+
+## 4 · Sync
+
+- MailKit (the owner's yes of 12 December, MIT) for IMAP, SMTP and the mail format. No other package.
+- One worker per connected mailbox: IMAP IDLE on the inbox for new mail at once; the other folders every 5 minutes; Gmail's stable ids (`X-GM-MSGID`, threads by `X-GM-THRID`, labels by `X-GM-LABELS`); changes since the last time by `UIDVALIDITY`, `UIDNEXT` and `CONDSTORE`.
+- First sync: the headers of the last 12 months, in the background at low priority, newest first; the inbox is usable after the first page.
+- Writes of the person (archive, move, star, read) go to IMAP at once and change the cache only after the server said yes; on an error the row goes back and a toast says why.
+- Connections are limited (Gmail allows 15 per account): one IDLE, one for the rest.
+
+## 5 · What is kept where (said plainly)
+
+**Kept by Mail, on the home server, in Mail's database:**
+- for each mail: sender and recipients, subject, date, folder/labels, flags, size, attachment names, Gmail's ids, and a **snippet of about 200 characters** of the text (for the list and the search);
+- the proposals the AI wrote (whole text) until they are sent or dropped, at most 30 days;
+- the connection: address, server, the encrypted app password.
+
+**Not kept by Mail:** the full text of a mail and its attachments. They are read from Gmail when a mail is opened and kept only in memory for that request. A search in the text goes to Gmail.
+
+**Kept by the AI app:** no mail text. Answers of Mail's read tools go to the person's chosen AI provider for that one run and are not written into the chat; the chat keeps only "3 Mails gelesen" with ids, the AI's own words (the morning overview, 7 days), and the cards with his answers (ids, no text). To be confirmed with the AI chief (asked 12 December).
+
+**At the AI provider:** what the overview or a question needs, only when it runs; the overview names the provider.
+
+## 6 · Build steps
+
+| Step | What | Done when |
+|---|---|---|
+| S0 | Repository from base's app template, `dev` branch, empty app with the six places, settings, icons | app starts on localhost; pages at 375/1440 light/dark looked at |
+| S1 | Connection: page, `SecretBox`, step-up, "Prüfen", "Trennen"; MailKit | test against a local IMAP/SMTP test server (GreenMail or Dovecot in a probe container) with made-up mail; nothing secret in logs (test) |
+| S2 | Sync worker and cache; inbox list, chips, search | new mail appears without reload; 5000 made-up mails sync at low priority; list pages (LIST-01) |
+| S3 | Thread page, locked HTML frame, attachments on demand | a mail with scripts, forms and outside pictures shows none of them (test); pictures load on the press |
+| S4 | Compose, reply, forward, draft, send with 10 s Undo; archive/move/trash/star with Undo | the test server receives exactly one mail; Undo within 10 s sends nothing |
+| S5 | Tool door: the reads, proposals, the three dangerous writes with previews and hash | a dangerous tool without an approved statement is refused (test); a changed proposal is refused (test); the AI app's card shows the preview |
+| S6 | Store entry in the Docker-App store, README with made-up screenshots, release | the owner installs it on the home server and types his app password himself |
+
+Each step: one Sonnet builder, its own branch, the check script, review-light for S1 and S5 (keys, approvals).
+
+## 7 · Open questions to the owner (sent 12 December)
+
+1. Search in the text: Gmail searches (nothing more kept, recommended) or Mail keeps the whole text of the last 12 months encrypted for a faster search?
+2. Many mails to sort: one card per mail (as chosen) or one card per group of mails with one press?
+3. On a PC: list and open mail side by side as one page (allowed for lists one switches through often, P2) or the mail on its own page (recommended, the same as everywhere)?

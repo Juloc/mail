@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail · Antwort</title>
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="mail.css">
+</head>
+<body data-title="Antwort" data-back="1" data-cur="0" data-nopill="1" data-places='[["inbox","Posteingang","2"],["file","Entwürfe"],["upload","Gesendet"],["folder","Ordner"],["star","Markiert"],["trash","Papierkorb"]]'>
+<template id="main">
+<div class="stack">
+<a class="back-link m-wide" href="#"><i data-i="left"></i><span>Sommerfest am Samstag</span></a>
+<div class="page-head"><div class="page-head-text"><h1 class="page-title">Antwort an Anna</h1><p class="page-sub">Entwurf gespeichert · 14:41</p></div></div>
+<section class="card pad stack">
+<div class="field"><label>An</label><div class="mm-to"><span class="chip">Anna Beispiel<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><input class="input" type="email" aria-label="Weitere Empfänger"></div></div>
+<div class="field"><label for="s">Betreff</label><input class="input" id="s" value="Re: Sommerfest am Samstag"></div>
+<div class="field"><label for="t">Text</label><textarea class="input textarea mm-text" id="t">Hallo Anna,
+
+wir kommen zu dritt und bringen einen Kartoffelsalat mit.
+
+Liebe Grüße
+Max</textarea></div>
+<div class="mm-files"><span class="chip"><i data-i="image"></i>Salat-Rezept.jpg · 340 KB<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><button class="btn sm" type="button"><i data-i="upload"></i>Anhang</button></div>
+<details class="fold-card"><summary class="fold-head">Mehr: Cc, Bcc, Absendername</summary></details>
+</section>
+<div class="mm-pagebottom"></div>
+</div>
+</template>
+<template id="tail"><div class="pill action-pill" role="region" aria-label="Aktionen"><button class="btn ghost" type="button"><i data-i="trash"></i>Verwerfen</button><button class="btn go" type="button"><i data-i="right"></i>Senden</button></div></template>
+<script src="m.js"></script>
+</body>
+</html>

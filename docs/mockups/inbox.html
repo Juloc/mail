@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail · Posteingang</title>
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="mail.css">
+</head>
+<body data-title="Posteingang" data-cur="0" data-places='[["inbox","Posteingang","3"],["file","Entwürfe"],["upload","Gesendet"],["folder","Ordner"],["star","Markiert"],["trash","Papierkorb"]]'>
+<template id="main">
+<div class="page-head"><div class="page-head-text"><h1 class="page-title">Posteingang</h1><p class="page-sub">3 ungelesen · zuletzt geholt vor 1 Minute</p></div><div class="page-actions m-wide"><a class="btn go" href="#"><i data-i="plus"></i>Neue Mail</a></div></div>
+<section class="card flush"><b-table class="panel table-panel t-explorer has-select v-table"><div class="table-bar"><form class="list-bar" role="search"><div class="list-bar-row"><div class="search list-bar-search"><i data-i="search"></i><input class="input" type="search" placeholder="In allen Mails suchen" aria-label="In allen Mails suchen"></div></div></form><div class="chips swipe" role="group" aria-label="Filter"><a class="chip on" href="#">Alle</a><a class="chip" href="#">Ungelesen · 3</a><a class="chip" href="#">Markiert</a><a class="chip" href="#">Mit Anhang</a></div><button class="btn sm quiet t-select" type="button" aria-pressed="false">Auswählen</button></div><div class="table-wrap"><table class="table rich" aria-label="Mails"><thead><tr><th class="c-sel" scope="col"><span class="sr-only">Auswählen</span></th><th class="c-title" scope="col">Von</th><th class="m-hide" scope="col">Betreff</th><th class="m-hide" scope="col"><a class="t-sort" href="#">Datum<i data-i="down"></i></a></th><th class="c-act" scope="col"><span class="sr-only">Aktionen</span></th><th class="c-active" scope="col"><span class="sr-only">Markiert</span></th></tr></thead><tbody id="rows"></tbody></table></div></b-table></section>
+<div class="mm-pagebottom m-phone"></div>
+</template>
+<template id="tail"><a class="btn go icon-only m-fab m-phone" href="#" aria-label="Neue Mail" title="Neue Mail"><i data-i="plus"></i></a></template>
+<script>
+const rows = [
+  [1,'Anna Beispiel','Sommerfest am Samstag','Hallo zusammen, wir treffen uns um 14 Uhr im Garten, bitte bringt …','14:32',0,0],
+  [1,'Stadtwerke Beispielstadt','Ihre Jahresabrechnung 2026','Sehr geehrter Herr Beispiel, anbei erhalten Sie Ihre Abrechnung …','11:05',1,0],
+  [1,'Ben Muster','Re: Fahrrad leihen','Klar, du kannst es am Sonntag holen. Der Schlüssel liegt …','09:48',0,1],
+  [0,'Paketdienst','Ihre Sendung kommt morgen','Zustellung zwischen 10 und 14 Uhr. Verfolgen Sie Ihre Sendung …','Gestern',0,0],
+  [0,'Schule am Park','Elternabend Klasse 4b','Liebe Eltern, der Elternabend findet am Donnerstag, 18. Dezember …','Gestern',1,1],
+  [0,'Clara Beispiel','Fotos vom Wochenende','Hier sind die Bilder vom Ausflug, das mit dem Hund ist mein …','Mi',1,0],
+  [0,'Bücherei Beispielstadt','Ausleihe endet bald','Die Ausleihe von „Der kleine Gärtner“ endet am 16.12. …','Di',0,0],
+  [0,'Versicherung Muster','Ihr neuer Vertrag','Vielen Dank für Ihr Vertrauen. Ihre Unterlagen finden Sie …','8. Dez.',1,0],
+];
+const T = document.getElementById('main');
+T.innerHTML = T.innerHTML.replace('<tbody id="rows"></tbody>', '<tbody>' + rows.map(([u,from,subj,snip,date,clip,star]) =>
+`<tr class="t-row${u?' mm-unread':''}"><td class="c-sel"><input class="t-check" type="checkbox" aria-label="Auswählen"></td><td class="c-title"><div class="t-name mm-line"><span class="t-text">${u?'<span class="mm-dot" aria-label="ungelesen"></span>':''}<a href="#">${from}</a></span><span class="mm-date m-phone">${date}</span></div><div class="t-sub-m"><span class="mm-subj"><span class="mm-from">${subj}</span>${clip?'<i data-i="link"></i>':''} <span class="mm-snip">· ${snip}</span></span></div></td><td class="c-col m-hide"><span class="mm-subj"><span class="mm-from">${subj}</span>${clip?' <i data-i="link"></i>':''} <span class="mm-snip">– ${snip}</span></span></td><td class="c-col m-hide mm-date">${date}</td><td class="c-act"><div class="t-acts"><span class="t-more"><button class="btn ghost icon-only sm" type="button" aria-label="Aktionen" title="Aktionen"><i data-i="more"></i></button></span></div></td><td class="c-active"><button class="btn ghost icon-only sm mm-star${star?' on':''}" type="button" aria-label="Markieren" aria-pressed="${!!star}"><i data-i="${star?'star-filled':'star'}"></i></button></td></tr>`).join('') + '</tbody>');
+</script>
+<script src="m.js"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+/* Mockup-only helpers for docs/patterns/*.html. Nothing here belongs to the kit. */
+@media (min-width: 900px) { .m-phone { display: none !important; } }
+@media (max-width: 899px) { .m-wide { display: none !important; } }
+.m-cases { display: flex; flex-direction: column; gap: var(--s6); }
+.m-case { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.m-cap { font: 650 var(--text-s)/1.4 var(--font); color: var(--text-2); }
+.m-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4); border-radius: var(--r-xl); background: var(--scrim); overflow: hidden; }
+.m-stage > .sheet { position: static; translate: none; margin: 0; width: min(560px, 100%); max-height: none; border-radius: var(--r-xl); animation: none; }
+.m-stage > .sheet::before { display: none; }
+.m-stage.m-page { align-items: stretch; background: var(--surface-1); padding: 0; justify-content: flex-start; }
+.m-stage.m-tall { align-items: stretch; background: var(--surface-1); padding: 0 0 var(--s3); }
+.m-pagebar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); }
+.m-padd { padding: var(--s3) var(--s4); }
+.m-pillrow { display: flex; justify-content: center; padding: var(--s3); }
+.m-static { position: static !important; transform: none !important; translate: none !important; inset: auto !important; }
+.m-names { margin: 0 0 var(--s3) var(--s4); }
+.m-dim { display: none; }
+.m-ddlist { position: static; margin-top: var(--s1); }
+/* where the owner's rule puts a toast: top on a phone, bottom right on a PC (the kit's own .toasts stands at the bottom centre) */
+.m-toast-p { position: fixed; z-index: 70; top: calc(var(--head-h, 56px) + var(--s2)); left: 50%; translate: -50% 0; width: min(440px, calc(100vw - 24px)); }
+@media (min-width: 900px) { .m-toast-p { top: auto; bottom: var(--s5); left: auto; right: var(--s5); translate: none; } }
+.list-bar { position: static !important; }
+.m-toast-p { display: none !important; } body.m-t .m-toast-p { display: flex !important; }
+*, *::before, *::after { animation: none !important; transition: none !important; }
+/* the target look of the phone: a round "+" at the bottom right ABOVE the pill, never inside it */
+.m-fab { position: fixed; z-index: 30; right: var(--s4); bottom: calc(var(--pill-h, 64px) + var(--s3) * 2 + var(--s3) + env(safe-area-inset-bottom)); width: 56px; height: 56px; min-height: 56px; border-radius: 50%; box-shadow: var(--shadow-3); }
+.m-fab .icon { width: 26px; height: 26px; }
+body.m-more .m-fab { display: none; }
+.m-more-menu { position: fixed; inset: auto var(--s4) calc(var(--pill-h, 64px) + var(--s3) * 3 + env(safe-area-inset-bottom)) auto; margin: 0; min-width: 14rem; }
+/* the target dialog foot: ONE row, Cancel then the action at the right, the action's name never wraps */
+.m-stage { padding: var(--s3); }
+.m-stage .sheet-foot { display: flex !important; flex-wrap: nowrap; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); }
+.m-stage .sheet-foot-start, .m-stage .sheet-foot-end { display: flex !important; flex-wrap: nowrap; gap: var(--s2); justify-content: flex-end; }
+.m-stage .sheet-foot .btn { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; min-height: 44px !important; white-space: nowrap !important; padding-inline: var(--s4) !important; }
+/* the desk mockup: a full-width taskbar made from the kit's dock; the kit's own dock floats and has no clock */
+.m-deskwork { inset: 0 !important; }
+.m-taskbar { left: 0 !important; right: 0; bottom: 0 !important; translate: none !important; width: 100%; border-radius: 0 !important; padding: 8px 16px !important; }
+.m-fill { flex: 1 1 auto; }
+.m-clock { display: grid; text-align: right; font: 600 var(--text-s)/1.25 var(--font); }
+.m-clock span { font-weight: 400; color: var(--text-2); font-size: var(--text-xs); }
+.m-remote { position: relative; display: grid; }
+.m-sessions { position: absolute; left: 50%; bottom: calc(100% + 14px); translate: -50% 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 14rem; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-3); }
+.m-sessions .d-pill { width: 100%; max-width: none; }
+.m-more-menu { position: fixed !important; top: auto !important; left: auto !important; right: var(--s4) !important; bottom: 100px !important; }
+/* options: only the highlight is smaller, a small gap shows between the options */
+.dd-option, .menu .menu-item { margin: 3px 6px; width: auto; }
