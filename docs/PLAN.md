@@ -74,9 +74,9 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 
 **Not kept by Mail:** the full text of a mail and its attachments. They are read from Gmail when a mail is opened and kept only in memory for that request. A search in the text goes to Gmail.
 
-**Kept by the AI app:** no mail text. Answers of Mail's read tools go to the person's chosen AI provider for that one run and are not written into the chat; the chat keeps only "3 Mails gelesen" with ids, the AI's own words (the morning overview, 7 days), and the cards with his answers (ids, no text). To be confirmed with the AI chief (asked 12 December).
+**Kept by the AI app (agreed with the AI chief, 12 December):** no mail text. Answers of Mail's read tools go to the AI provider for that one run and are not written into the chat; the arguments of such a call are dropped too. The chat keeps only the tool's name, its state and a line such as "3 Mails gelesen"; a later turn reads the mail again. This is a flag on the tool answer set by the source app (`Transient`, asked of base; health will need it too); until base has it, the AI treats every tool of the app "mail" as transient, as a stopgap naming base. The AI keeps its own words: the morning overview (it names senders and subjects) for 7 days, deletable at once; and the cards with his answers (ids, no text).
 
-**At the AI provider:** what the overview or a question needs, only when it runs; the overview names the provider.
+**At the AI provider:** what the overview or a question needs, only when it runs, and only at a provider he has marked as trusted in the AI app, never as a fallback to another one (the AI app's part); the overview names the provider.
 
 ## 6 · Build steps
 
@@ -91,6 +91,21 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 | S6 | Store entry in the Docker-App store, README with made-up screenshots, release | the owner installs it on the home server and types his app password himself |
 
 Each step: one Sonnet builder, its own branch, the check script, review-light for S1 and S5 (keys, approvals).
+
+### What base gives (the base chief's answers, 12 December)
+
+| Need | Base's answer | Until it lands |
+|---|---|---|
+| Icons reply, reply-all, forward, send, paperclip, draft | base adds them | borrow mail/share/right/link |
+| Locked frame for outside HTML | base owns it, with a review | stopgap in Mail marked "base" (S3) |
+| A write with no undo by nature (send) | new mark, only with `Danger.Dangerous`; recorded, shown without Undo; TOOL-06 changes | `send_proposal` Dangerous, a comment names it (S5) |
+| Tool answers the AI must not keep | `ServiceInfo.Transient`, carried in the answer | the AI treats all of Mail's tools as transient |
+| Preview as long as a whole mail | never in the history (TOOL-05); length still to be answered | keep previews under 8 000 characters |
+| Undo toast, 30-day bin | base dev.71 | — |
+| 10 s send delay | Mail builds it | — |
+| Long IMAP connection | a plain hosted service | — |
+| Outside host:port check (TLS, no internal addresses) | base builds it when Mail starts | stopgap marked "base" (S1) |
+| Approval card | one kit part for AI, JulOS and Mail, from `mockups/approval.html` | mockup look |
 
 ## 7 · Open questions to the owner (sent 12 December)
 
