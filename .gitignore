@@ -1,0 +1,7 @@
+bin/
+obj/
+data/
+.env
+*.user
+core.[0-9]*
+/tmp/
