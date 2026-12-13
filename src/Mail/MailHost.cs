@@ -65,6 +65,10 @@ public static class MailHost
         if (args.Contains(DeskDemoFlag))
             definition = definition with { Desk = new Base.Web.Desk.DeskOptions { OwnPlaces = true, Apps = _ => [new("todo", "Todo", "/icon.svg", "/", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/", Symbol: "school")] } };
         builder.AddBase(definition);
+        // slice A: the connection to the mailbox (certificates are always checked: the factory gets no options here)
+        builder.Services.AddSingleton<Mail.Data.Mailbox.AccountStore>();
+        builder.Services.AddSingleton<Mail.Data.Mailbox.IMailServerFactory>(sp => new Mail.Data.Mailbox.MailServerFactory(
+            sp.GetRequiredService<Mail.Data.Mailbox.AccountStore>(), sp.GetRequiredService<SecretBox>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailServerFactory>()));
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

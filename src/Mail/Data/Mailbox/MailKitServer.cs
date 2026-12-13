@@ -1,0 +1,361 @@
+using System.Globalization;
+using System.Net.Security;
+using System.Net.Sockets;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Net.Smtp;
+using MailKit.Search;
+using MailKit.Security;
+using MimeKit;
+using MimeKit.Utils;
+
+namespace Mail.Data.Mailbox;
+
+/// <summary>
+/// What a test may change about the connection. Certificates are always checked; only test code passes a callback here (GreenMail's certificate is self-signed). The factory never reads this from
+/// configuration, so a setting cannot switch the check off.
+/// </summary>
+public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null);
+
+/// <summary>
+/// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
+/// One instance is one open IMAP connection for one request or one sync round (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
+/// </summary>
+public sealed class MailKitServer : IMailServer
+{
+    private const int MaxSnippet = 200;
+    private const int MaxFolders = 500;
+    private const int Timeout = 30_000;
+
+    private readonly ImapClient _imap;
+    private readonly MailAccount _account;
+    private readonly string _password;
+    private readonly MailServerOptions? _options;
+    private readonly bool _gmail, _objectId;
+    private List<IMailFolder>? _folders;
+    private Dictionary<string, string>? _roles;
+
+    private MailKitServer(ImapClient imap, MailAccount account, string password, MailServerOptions? options)
+    {
+        _imap = imap;
+        _account = account;
+        _password = password;
+        _options = options;
+        _gmail = imap.Capabilities.HasFlag(ImapCapabilities.GMailExt1);
+        _objectId = imap.Capabilities.HasFlag(ImapCapabilities.ObjectID);
+    }
+
+    /// <summary>Connects and signs in over IMAP. Throws <see cref="MailServerException"/> with a stable code and a message without the password.</summary>
+    public static async Task<MailKitServer> ConnectAsync(MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
+    {
+        var imap = new ImapClient { Timeout = Timeout };
+        if (options?.ServerCertificateValidation is { } check) imap.ServerCertificateValidationCallback = check;
+        try
+        {
+            await imap.ConnectAsync(account.ImapHost, account.ImapPort, SecureSocketOptions.SslOnConnect, ct);
+            await imap.AuthenticateAsync(account.Address, password, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            imap.Dispose();
+            throw Translate(e);
+        }
+        catch
+        {
+            imap.Dispose();
+            throw;
+        }
+        return new MailKitServer(imap, account, password, options);
+    }
+
+    /// <summary>Turns what MailKit and the network throw into the one exception of the app. The text names no secret; for a refused login the server's own words are left out altogether.</summary>
+    internal static MailServerException Translate(Exception e) => e switch
+    {
+        MailServerException m => m,
+        MailKit.Security.AuthenticationException => new("mail.auth_failed", "The mail server did not accept the address or the app password."),
+        SslHandshakeException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
+        System.Security.Authentication.AuthenticationException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
+        FolderNotFoundException => new("mail.folder_missing", "The folder does not exist on the mail server.", e),
+        SocketException or IOException or TimeoutException or ServiceNotConnectedException => new("mail.unreachable", "The mail server could not be reached.", e),
+        _ => new("mail.failed", "The mail server answered with an error.", e),
+    };
+
+    /// <summary>Runs one operation and gives every failure the shape of <see cref="MailServerException"/>; a cancellation stays a cancellation.</summary>
+    private static async Task<T> Guard<T>(Func<Task<T>> work)
+    {
+        try { return await work(); }
+        catch (Exception e) when (e is not OperationCanceledException) { throw Translate(e); }
+    }
+
+    private static async Task Guard(Func<Task> work) => await Guard<object?>(async () => { await work(); return null; });
+
+    // ---- folders ----
+
+    /// <summary>All folders of the personal namespace, walked down level by level (a server that says "no children" is not asked again).</summary>
+    private async Task<List<IMailFolder>> AllFoldersAsync(CancellationToken ct)
+    {
+        if (_folders is not null) return _folders;
+        var result = new List<IMailFolder>();
+        var queue = new Queue<IMailFolder>();
+        queue.Enqueue(_imap.GetFolder(_imap.PersonalNamespaces[0]));
+        while (queue.Count > 0 && result.Count < MaxFolders)
+        {
+            foreach (var sub in await queue.Dequeue().GetSubfoldersAsync(false, ct))
+            {
+                result.Add(sub);
+                if ((sub.Attributes & (FolderAttributes.HasNoChildren | FolderAttributes.NoInferiors)) == 0) queue.Enqueue(sub);
+            }
+        }
+        _folders = result;
+        _roles = RolesOf(result);
+        return result;
+    }
+
+    private static readonly Dictionary<string, string> NamesOfRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["drafts"] = "drafts", ["draft"] = "drafts", ["sent"] = "sent", ["sent items"] = "sent", ["sent mail"] = "sent", ["sent messages"] = "sent",
+        ["trash"] = "trash", ["deleted items"] = "trash", ["deleted messages"] = "trash", ["bin"] = "trash", ["all mail"] = "all", ["starred"] = "starred",
+    };
+
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged); a role no folder has by attribute is then given by the usual name; every other folder is a label.</summary>
+    private static Dictionary<string, string> RolesOf(List<IMailFolder> folders)
+    {
+        var roles = new Dictionary<string, string>();
+        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0))
+        {
+            var a = f.Attributes;
+            var role = f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || (a & FolderAttributes.Inbox) != 0 ? "inbox"
+                : (a & FolderAttributes.Drafts) != 0 ? "drafts" : (a & FolderAttributes.Sent) != 0 ? "sent" : (a & FolderAttributes.Trash) != 0 ? "trash"
+                : (a & FolderAttributes.All) != 0 ? "all" : (a & FolderAttributes.Flagged) != 0 ? "starred" : null;
+            if (role is not null) roles[f.FullName] = role;
+        }
+        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0 && !roles.ContainsKey(f.FullName)))
+            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role)) roles[f.FullName] = role;
+        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0 && !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
+        return roles;
+    }
+
+    public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Guard<IReadOnlyList<MailFolder>>(async () =>
+    {
+        var all = await AllFoldersAsync(ct);
+        var list = new List<MailFolder>();
+        foreach (var f in all.Where(f => _roles!.ContainsKey(f.FullName)))
+        {
+            if (!f.IsOpen) await f.StatusAsync(StatusItems.Unread, ct);
+            list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread));
+        }
+        return list;
+    });
+
+    private async Task<IMailFolder> FolderAsync(string folderId, CancellationToken ct) => await _imap.GetFolderAsync(folderId, ct);
+
+    /// <summary>The folder opened with exactly this access: a read is opened read-only (EXAMINE), so it can never change a flag.</summary>
+    private async Task<IMailFolder> OpenAsync(string folderId, FolderAccess access, CancellationToken ct)
+    {
+        var f = await FolderAsync(folderId, ct);
+        if (!f.IsOpen || f.Access != access) await f.OpenAsync(access, ct);
+        return f;
+    }
+
+    // ---- headers ----
+
+    private MessageSummaryItems Items()
+    {
+        var items = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags | MessageSummaryItems.Size
+            | MessageSummaryItems.BodyStructure | MessageSummaryItems.PreviewText | MessageSummaryItems.InternalDate;
+        if (_gmail) items |= MessageSummaryItems.GMailMessageId | MessageSummaryItems.GMailThreadId;
+        if (_objectId) items |= MessageSummaryItems.EmailId | MessageSummaryItems.ThreadId;
+        return items;
+    }
+
+    private static string Address(MailboxAddress m) => string.IsNullOrWhiteSpace(m.Name) ? m.Address : $"{m.Name} <{m.Address}>";
+
+    private static string Snippet(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var one = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return one.Length <= MaxSnippet ? one : one[..MaxSnippet];
+    }
+
+    private static MailHeader ToHeader(string folderId, IMessageSummary s)
+    {
+        var env = s.Envelope;
+        var flags = s.Flags ?? MessageFlags.None;
+        var gmailId = s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
+        var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
+        return new MailHeader(folderId, s.UniqueId.Id, gmailId, threadId, env?.From.Mailboxes.FirstOrDefault() is { } from ? Address(from) : "", env?.Subject ?? "",
+            env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
+            s.Attachments?.Any() == true, s.Size ?? 0);
+    }
+
+    private async Task<List<MailHeader>> FetchHeadersAsync(IMailFolder f, IList<UniqueId> uids, CancellationToken ct)
+    {
+        if (uids.Count == 0) return [];
+        var summaries = await f.FetchAsync(uids, new FetchRequest(Items()), ct);
+        return summaries.OrderBy(s => s.UniqueId.Id).Select(s => ToHeader(f.FullName, s)).ToList();
+    }
+
+    /// <summary>The mails with a UID above <paramref name="sinceUid"/>, oldest first, at most <paramref name="max"/> (the next round goes on from the last one).</summary>
+    public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    {
+        if (max <= 0 || sinceUid == uint.MaxValue) return [];
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (f.Count == 0) return [];
+        // "n:*" always includes the newest mail even when its UID is below n, so the UIDs are filtered again
+        var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(sinceUid + 1), UniqueId.MaxValue)), ct);
+        var uids = found.Where(u => u.Id > sinceUid).OrderBy(u => u.Id).Take(max).ToList();
+        return await FetchHeadersAsync(f, uids, ct);
+    });
+
+    // ---- search ----
+
+    /// <summary>Gmail's search (X-GM-RAW) over all mail when the server has it; else a plain IMAP search of subject, sender, recipient and text in every folder but the trash. Newest first.</summary>
+    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    {
+        if (max <= 0 || string.IsNullOrWhiteSpace(query)) return [];
+        var all = await AllFoldersAsync(ct);
+        var results = new List<MailHeader>();
+        if (_gmail)
+        {
+            var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all") ?? all.First(f => _roles!.GetValueOrDefault(f.FullName) == "inbox");
+            return await SearchFolderAsync(home, SearchQuery.GMailRawSearch(query), max, ct);
+        }
+        var plain = SearchQuery.SubjectContains(query).Or(SearchQuery.FromContains(query)).Or(SearchQuery.ToContains(query)).Or(SearchQuery.BodyContains(query));
+        foreach (var f in all.Where(f => _roles!.GetValueOrDefault(f.FullName) is { } role && role is not ("trash" or "all")))
+            results.AddRange(await SearchFolderAsync(f, plain, max, ct));
+        return results.OrderByDescending(h => h.Date).Take(max).ToList();
+    });
+
+    private async Task<List<MailHeader>> SearchFolderAsync(IMailFolder f, SearchQuery query, int max, CancellationToken ct)
+    {
+        if (!f.IsOpen || f.Access != FolderAccess.ReadOnly) await f.OpenAsync(FolderAccess.ReadOnly, ct);
+        var found = await f.SearchAsync(query, ct);
+        var newest = found.OrderByDescending(u => u.Id).Take(max).ToList();
+        return (await FetchHeadersAsync(f, newest, ct)).OrderByDescending(h => h.Date).ToList();
+    }
+
+    // ---- one mail ----
+
+    private static string PartName(BodyPartBasic p) => p.FileName ?? p.ContentType.Name ?? "attachment";
+
+    /// <summary>The whole mail. With <paramref name="markSeen"/> false the folder is opened read-only (EXAMINE) and the mail is fetched with BODY.PEEK, so it stays unread (DECISIONS 8).</summary>
+    public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct) => Guard(async () =>
+    {
+        var f = await OpenAsync(folderId, markSeen ? FolderAccess.ReadWrite : FolderAccess.ReadOnly, ct);
+        var id = new UniqueId(uid);
+        var summary = (await f.FetchAsync(new List<UniqueId> { id }, new FetchRequest(Items()), ct)).FirstOrDefault()
+            ?? throw new MailServerException("mail.message_missing", "The mail does not exist on the mail server (any more).");
+        var message = await f.GetMessageAsync(id, ct);
+        var header = ToHeader(f.FullName, summary);
+        if (markSeen && !header.Seen)
+        {
+            await f.StoreAsync(new List<UniqueId> { id }, new StoreFlagsRequest(StoreAction.Add, MessageFlags.Seen) { Silent = true }, ct);
+            header = header with { Seen = true };
+        }
+        var attachments = (summary.Attachments ?? []).Select(p => new MailAttachment(p.PartSpecifier, PartName(p), p.ContentType.MimeType, p.Octets)).ToList();
+        return new MailBody(header, message.To.Mailboxes.Select(Address).ToList(), message.Cc.Mailboxes.Select(Address).ToList(), message.TextBody, message.HtmlBody, attachments);
+    });
+
+    public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Guard(async () =>
+    {
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var id = new UniqueId(uid);
+        var summary = (await f.FetchAsync(new List<UniqueId> { id }, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure), ct)).FirstOrDefault();
+        var part = summary?.BodyParts.FirstOrDefault(p => p.PartSpecifier == partId)
+            ?? throw new MailServerException("mail.message_missing", "The attachment does not exist on the mail server (any more).");
+        var entity = await f.GetBodyPartAsync(id, part, ct);
+        var data = new MemoryStream();
+        if (entity is MimePart { Content: { } content }) await content.DecodeToAsync(data, ct);
+        else await entity.WriteToAsync(data, ct);
+        data.Position = 0;
+        return (Stream)data;
+    });
+
+    // ---- changes ----
+
+    public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct) => Guard(async () =>
+    {
+        if (uids.Count == 0) return;
+        var source = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        var target = await FolderAsync(targetFolderId, ct);
+        await source.MoveToAsync(uids.Select(u => new UniqueId(u)).ToList(), new MoveRequest(target), ct);
+    });
+
+    public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => Guard(async () =>
+    {
+        if (uids.Count == 0 || (seen is null && starred is null)) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        var ids = uids.Select(u => new UniqueId(u)).ToList();
+        if (seen is { } s) await f.StoreAsync(ids, new StoreFlagsRequest(s ? StoreAction.Add : StoreAction.Remove, MessageFlags.Seen) { Silent = true }, ct);
+        if (starred is { } st) await f.StoreAsync(ids, new StoreFlagsRequest(st ? StoreAction.Add : StoreAction.Remove, MessageFlags.Flagged) { Silent = true }, ct);
+    });
+
+    private static MailboxAddress Parse(string address)
+    {
+        try { return MailboxAddress.Parse(address); }
+        catch (FormatException e) { throw new MailServerException("mail.address_invalid", "An address is not valid.", e); }
+    }
+
+    /// <summary>The message as it is written: from the connected address, the text, the files, and the reply headers. The Bcc stays in the message for the draft; the SMTP client leaves it out when it sends.</summary>
+    private MimeMessage Build(OutgoingMail mail)
+    {
+        var message = new MimeMessage();
+        message.From.Add(Parse(_account.Address));
+        foreach (var a in mail.To) message.To.Add(Parse(a));
+        foreach (var a in mail.Cc) message.Cc.Add(Parse(a));
+        foreach (var a in mail.Bcc) message.Bcc.Add(Parse(a));
+        message.Subject = mail.Subject;
+        message.Date = DateTimeOffset.Now;
+        message.MessageId = MimeUtils.GenerateMessageId();
+        if (!string.IsNullOrWhiteSpace(mail.InReplyTo))
+        {
+            message.InReplyTo = mail.InReplyTo;
+            message.References.Add(mail.InReplyTo.Trim().Trim('<', '>'));
+        }
+        var body = new BodyBuilder { TextBody = mail.Text };
+        foreach (var file in mail.Files) body.Attachments.Add(file.Name, file.Data, ContentType.Parse(file.ContentType));
+        message.Body = body.ToMessageBody();
+        return message;
+    }
+
+    /// <summary>Appends the draft to the drafts folder (made when the mailbox has none) and returns its UID.</summary>
+    public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => Guard(async () =>
+    {
+        var message = Build(mail);
+        var all = await AllFoldersAsync(ct);
+        var drafts = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "drafts");
+        if (drafts is null)
+        {
+            drafts = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync("Drafts", true, ct);
+            all.Add(drafts);
+            _roles![drafts.FullName] = "drafts";
+        }
+        var uid = await drafts.AppendAsync(new AppendRequest(message, MessageFlags.Draft | MessageFlags.Seen), ct);
+        if (uid is { } known) return known.Id;
+        // a server without UIDPLUS does not say where it put the mail: find it by its Message-Id
+        await drafts.OpenAsync(FolderAccess.ReadOnly, ct);
+        var found = await drafts.SearchAsync(SearchQuery.HeaderContains("Message-Id", message.MessageId), ct);
+        return found.Count > 0 ? found.Max(u => u.Id) : throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
+    });
+
+    /// <summary>Sends by SMTP over TLS with the same address and app password as the IMAP login.</summary>
+    public Task SendAsync(OutgoingMail mail, CancellationToken ct) => Guard(async () =>
+    {
+        var message = Build(mail);
+        if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0) throw new MailServerException("mail.address_invalid", "The mail has no recipient.");
+        using var smtp = new SmtpClient { Timeout = Timeout };
+        if (_options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
+        await smtp.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
+        await smtp.AuthenticateAsync(_account.Address, _password, ct);
+        await smtp.SendAsync(message, ct);
+        await smtp.DisconnectAsync(true, ct);
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        // closing is a courtesy: a connection that is already gone must not turn a finished request into a failure
+        try { if (_imap.IsConnected) await _imap.DisconnectAsync(true); }
+        catch (Exception) { }
+        _imap.Dispose();
+    }
+}
