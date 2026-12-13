@@ -1,0 +1,25 @@
+# Die Texte von Mail. Dieselben Schlüssel stehen in en.txt (I18N-01).
+nav.inbox = Posteingang
+nav.drafts = Entwürfe
+nav.sent = Gesendet
+nav.folders = Ordner
+nav.starred = Markiert
+nav.trash = Papierkorb
+inbox.title = Posteingang
+inbox.empty = Noch keine Mails
+inbox.empty.text = Neue Mail erscheint hier, sobald dein Postfach verbunden ist.
+drafts.title = Entwürfe
+drafts.empty = Noch keine Entwürfe
+drafts.empty.text = Eine angefangene Mail wartet hier auf dich.
+sent.title = Gesendet
+sent.empty = Noch keine gesendeten Mails
+sent.empty.text = Was du abgeschickt hast, steht hier.
+folders.title = Ordner
+folders.empty = Noch keine Ordner
+folders.empty.text = Hier stehen alle Ordner deines Postfachs.
+starred.title = Markiert
+starred.empty = Noch keine markierten Mails
+starred.empty.text = Mit dem Stern merkst du dir eine Mail.
+trash.title = Papierkorb
+trash.empty = Der Papierkorb ist leer
+trash.empty.text = Gelöschte Mails liegen hier, bis du sie endgültig löschst.

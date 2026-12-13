@@ -1,0 +1,65 @@
+using Base.Data;
+
+namespace Base.Service;
+
+/// <summary>
+/// Through what a caller came (SEC-07, TOOL-02). <see cref="Browser"/>: the session cookie of a page. <see cref="Token"/>: an access token a person was given (the tool door's own token). <see cref="Hub"/>: the hub's signed statement, through the <c>ai</c> app.
+/// <see cref="Rule"/>: a rule of the hub. In every case the caller is exactly one person with that person's role.
+/// </summary>
+public enum Via { Browser, Token, Hub, Rule }
+
+/// <summary>
+/// Who asks: the person behind the session, with what the page frame and the guard need. A person has exactly one role (SEC-03). Language, theme and
+/// colour are the person's own settings (<c>lang</c>, <c>scheme</c>, <c>accent</c>), with their defaults when none is stored. <see cref="FormToken"/> is the
+/// session's token for plain forms (SEC-04); it is a secret of the session and is never written anywhere but into the hidden field of a form.
+/// <see cref="Zone"/> is the person's choice of time zone (an IANA name, or <c>device</c>, the default) and <see cref="DeviceZone"/> the zone their device told the server; <see cref="Zones"/> makes the zone of them.
+/// <see cref="ConfirmedAt"/> is when the person last proved who they are in this session (AUTH-15), the one fact a service with a step-up asks of the caller.
+/// <para>
+/// <see cref="Via"/>, <see cref="Client"/>, <see cref="Approved"/> and <see cref="ReadOnly"/> say HOW the caller came (1.3, F1 of the system plan). A session caller is always <see cref="Via.Browser"/> with no client, not approved and not read only
+/// (the defaults); only the tool door makes another. No service asks "is this an AI": the framework decides from these, the danger of the service and the approval (the tool door, the next slice).
+/// For a caller that came with an access token <see cref="SessionId"/> is the id of the TOKEN (the gate checks it in its own table, never in the sessions), <see cref="FormToken"/> is empty (there is no form) and <see cref="ConfirmedAt"/> is always null (a token never confirms who a person is).
+/// <see cref="Unread"/> is how many notifications the person has not read (decision 399), counted in the statement that finds the session, so the bell of every page costs no trip; a caller that did not come with a session has 0.
+/// <see cref="PressedFor"/> is set by the framework for ONE call only, when the button of a page's form was the confirmation of that step (decision 465, AUTH-15): the purpose it stood for. Never read from a session; only the request scope can set it (internal init).
+/// <see cref="ViaHub"/> is something else: the person's session was made by signing in through the hub.
+/// </para>
+/// </summary>
+public sealed record Caller(
+    Guid UserId, string Role, string Name, string Language, string Theme, string? Accent, Guid SessionId, string FormToken, bool ViaHub, DateTimeOffset? ConfirmedAt = null, string Zone = Zones.Device, string? DeviceZone = null,
+    Via Via = Via.Browser, string? Client = null, bool Approved = false, bool ReadOnly = false, string? Density = null, int Unread = 0)
+{
+    public const string DefaultLanguage = "system", DefaultTheme = "auto";
+
+    /// <summary>The purpose the button of this call's form confirmed (decision 465); set only by the <see cref="RequestScope"/> (the setter is internal), for one call, never read from a session.</summary>
+    public string? PressedFor { get; internal init; }
+}
+
+/// <summary>What <see cref="ICallerReader"/> found: the caller (null: no such session) and, when the session was renewed, the new value of the cookie to send back.</summary>
+public readonly record struct CallerRead(Caller? Caller, string? NewToken);
+
+/// <summary>
+/// Finds the caller from the session token of the cookie. The one statement also brings what the page frame needs, so it is the first and
+/// the only trip for the person; a rare renewal (a new cookie value, a fresh <c>last_seen</c>) is the implementation's own business.
+/// </summary>
+public interface ICallerReader
+{
+    ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, CancellationToken ct);
+}
+
+/// <summary>
+/// The check inside a write's transaction (AUTH-12): the session still holds and the person still has the role the request started with. It runs
+/// before the service's own statements; a person who was blocked, deleted or demoted after the page's read changes nothing.
+/// </summary>
+public interface ISessionGate
+{
+    ValueTask<bool> HoldsAsync(SqlTx tx, Caller caller, CancellationToken ct);
+
+    /// <summary>
+    /// Uses up the session's proof of "confirm it is you" inside the write's transaction (<see cref="ServiceInfo.SpendsProof"/>): true when there was one and it is cleared now, false when there was none (another call used it first).
+    /// </summary>
+    ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the history line of a step whose button was its confirmation (<c>stepup.confirmed</c> with <see cref="Caller.PressedFor"/>, decision 465): inside the write's transaction when there is one (it commits or rolls back with the step), else on its own.
+    /// </summary>
+    ValueTask RecordPressAsync(SqlTx? tx, Caller caller, string? ip, CancellationToken ct);
+}

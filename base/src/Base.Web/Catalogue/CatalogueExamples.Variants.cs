@@ -1,0 +1,126 @@
+using Base.Ui;
+
+namespace Base.Web.Catalogue;
+
+/// <summary>
+/// The variants of cards and lists (L2, decision 387): what an app may choose as its default in <c>Look.Cards</c> and <c>Look.Lists</c>, and what a single card, list or table may name for itself. Every example names its variant,
+/// so it shows the same whatever the app's default is. The same rules as in <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.
+/// </summary>
+internal static partial class CatalogueExamples
+{
+    [Example("Frame", "Card variants", "Soft is the card as it was (a light ground on a soft shadow), Flat the quiet fill without a shadow, Open no ground at all (title and content), Fill the accent as the ground with on-accent text, for the one number that matters on a page. The app chooses its default in Look.Cards (data-cards); Variant names a single card's own. No variant has a line.", typeof(CardVariant))]
+    private static IComponent CardVariantsExample()
+    {
+        // show
+        IComponent Body() => new El(Tag.Div,
+            new El(Tag.P, new T("catalog.var.card.text")).Class("muted"),
+            new Meter(61, 100) { LabelKey = "catalog.var.card.meter" });
+        return new El(Tag.Div,
+            new Card("catalog.var.card.soft", Body()) { Variant = CardVariant.Soft },
+            new Card("catalog.var.card.flat", Body()) { Variant = CardVariant.Flat },
+            new Card("catalog.var.card.open", Body()) { Variant = CardVariant.Open },
+            new Card("catalog.var.card.fill", Body()) { Variant = CardVariant.Fill }).Class("stack");
+        // end
+    }
+
+    [Example("Lists", "Dense list", "Low rows (--row-h of the look), the tile is a small status dot in the tone of the row, every second row tinted with the quiet fill instead of a line between them. RowList { Variant = ListVariant.Dense }; the app's default is Look.Lists (data-lists).", typeof(ListVariant))]
+    private static IComponent DenseListExample()
+    {
+        // show
+        return new Card("catalog.var.list.dense",
+            new RowList(
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")),
+                new ListRow(new Lead(Ic.Check, "c"), new Text("report"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))
+            ) { Variant = ListVariant.Dense });
+        // end
+    }
+
+    [Example("Lists", "Grouped list", "Rows in groups: a small title and its rows in one block, the groups parted by space only. A RowGroup holds the rows; the RowList says Variant = ListVariant.Group. In a card the block is the quiet fill, on its own it is card-like.", typeof(RowGroup))]
+    private static IComponent GroupedListExample()
+    {
+        // show
+        return new RowList(
+            new RowGroup("catalog.var.group.running",
+                new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+                new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok"))),
+            new RowGroup("catalog.var.group.attention",
+                new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+                new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait")))
+        ) { Variant = ListVariant.Group };
+        // end
+    }
+
+    [Example("Lists", "List as tiles", "One tile per row in a grid, two columns on a phone: the tile holds the lead and the tag on its first line, the name and the lines under them. For apps, files and pictures, where a person looks more than reads. RowList { Variant = ListVariant.Tiles }.", typeof(ListVariant))]
+    private static IComponent TilesListExample()
+    {
+        // show
+        return new RowList(
+            new ListRow(new Lead(Ic.Cpu, "c"), new Text("web-server"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+            new ListRow(new Lead(Ic.Memory, "c"), new Text("database"), new T("catalog.var.sub.up"), new Badge("catalog.badge.done", "ok")),
+            new ListRow(new Lead(Ic.Disk, "d"), new Text("backups"), new T("catalog.var.sub.late"), new Badge("catalog.badge.failed", "danger")) { Danger = true },
+            new ListRow(new Lead(Ic.Inbox), new Text("queue"), new T("catalog.var.sub.idle"), new Badge("catalog.badge.new", "wait"))
+        ) { Variant = ListVariant.Tiles };
+        // end
+    }
+
+    private static string StateOf(Route r) { if (r.On) return "ok"; return "hidden"; }
+
+    [Example("Lists", "Explorer table", "The table as a file explorer (decision 421, 423): a card with ONE bar on top (the search, the filter chips that swipe on a phone, \"Select\" on a phone, and at the right end a status with one action: Status = new TableStatus(...)), dense rows with a tint on every second one, a header that sorts (plain links, ?sort=&dir=, the key checked against what the page declared with TableSort.Parse), check boxes, groups as a header row in the same columns as the rows (name and count, the switch of the group above the switches of its rows, one indent step), the state as a tag with icon and word in a column of its own (StateTag.Write), small switches, one \"⋯\" menu per row (one template for all rows; a link to the row's page without script) that a right click or a long press opens at the pointer, a foot, and a click on a row that opens its panel beside the table (Panel: fetched by script, ?panel=<id> written by the page without it). The columns can be widened by script, and the widths are kept per Key; a right click on the header hides or shows a column marked Hideable (Hidden: off at first), kept per Key too. Here the example links go back to the catalogue.", typeof(Table<>), typeof(TableSort), typeof(TablePanel<>), typeof(TableMenu<>), typeof(TableStatus), typeof(StateTag), Wide = true)]
+    private static IComponent ExplorerExample()
+    {
+        // show
+        // the state is a tag with an icon and a word in a column of its own (C2), the same width for every state; StateTag.Write makes no object per row
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id), SortKey = "name" },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => { h.Open(Tag.Code); h.Text(r.Target); h.Close(Tag.Code); }) { SortKey = "target", Hideable = true },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M, State = true, Hideable = true },
+        ];
+        TableGroup<Route>[] groups =
+        [
+            new("example.com", [Plain[0], Plain[1]]) { Count = 2, Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"), Actions = static (ref Html h) => { RowAction.Gap(ref h); RowAction.Gap(ref h); RowAction.Link(ref h, "/base/catalog#", "new", "", "table.add", Ic.Plus); } },
+            new("example.net", [Plain[2]]) { Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
+        ];
+        // ONE bar: the search and the chips as the page writes them, the status with its action at the right end; the table adds the "Select" toggle of a phone
+        var head = new El(Tag.Div,
+            new Toolbar("catalog.p7d.table.label", "/base/catalog") { SearchPlaceholderKey = "common.search" },
+            new Chips("catalog.p7d.table.label", new Chip("/base/catalog", "catalog.p7d.table.all", On: true), new Chip("/base/catalog", "catalog.p7d.table.online"), new Chip("/base/catalog", "catalog.p7d.table.off"))).Class("table-bar-head");
+        return new Table<Route>(new TableGroups<Route>(groups), columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            Head = head,
+            Status = new TableStatus(new Say("catalog.p7d.table.changes", ("n", "26")), "/base/catalog", "catalog.p7d.table.review", 16),
+            Sort = new TableSort("name", false, "/base/catalog"),
+            Selection = new TableSelection<Route>("/base/catalog", "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            // the actions are icons in fixed places (UI-19): open, edit, add a child; a row without a child place has a Gap, and the group head's "+" stands above the rows' "+"
+            Actions = static (ref Html h, Route r) =>
+            {
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.open", Ic.External, RowKind.Quiet, newTab: true);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "common.edit", Ic.Edit);
+                if (r.Target.Contains(".11:", StringComparison.Ordinal)) RowAction.Gap(ref h); else RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.add", Ic.Plus);
+            },
+            // the "⋯" is dropped because every action is visible; the menu holds the same actions and delete (UI-19), and a right click, a long press or the menu key still opens the row's menu
+            RowMenu = new TableMenu<Route>(static r => r.Id, MenuItem.Link("table.open", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.External), MenuItem.Link("common.edit", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Edit), MenuItem.Link("table.add", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Plus), MenuItem.Separator(), MenuItem.Link("common.delete", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Trash, danger: true)) { Button = false },
+        };
+        // end
+    }
+
+    [Example("Lists", "Table with tinted rows", "Every second row is tinted with the quiet fill instead of a line between rows; Variant = ListVariant.Table (or Dense) on the table, or the app's default Look.Lists. On a phone each row is two lines, and a column that is not needed there drops out (PhoneHide; From = ColumnFrom.M shows a column only on a wide panel).", typeof(ListVariant))]
+    private static IComponent TableZebraExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => h.Text(r.On ? "Online" : "Off")) { From = ColumnFrom.M, PhoneHide = true },
+        ];
+        Route[] rows = [.. Plain, new(RouteId(14), "blog.example.com", "192.0.2.13:2368", true), new(RouteId(15), "mail.example.com", "192.0.2.14:25", true)];
+        return new Card(null, new Table<Route>(rows, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Variant = ListVariant.Table }) { Flush = true };
+        // end
+    }
+}

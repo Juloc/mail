@@ -1,0 +1,25 @@
+# The texts of Mail. The same keys stand in de.txt (I18N-01).
+nav.inbox = Inbox
+nav.drafts = Drafts
+nav.sent = Sent
+nav.folders = Folders
+nav.starred = Starred
+nav.trash = Trash
+inbox.title = Inbox
+inbox.empty = No mail yet
+inbox.empty.text = New mail appears here as soon as your mailbox is connected.
+drafts.title = Drafts
+drafts.empty = No drafts yet
+drafts.empty.text = A mail you started waits here for you.
+sent.title = Sent
+sent.empty = No sent mail yet
+sent.empty.text = What you have sent stands here.
+folders.title = Folders
+folders.empty = No folders yet
+folders.empty.text = All folders of your mailbox stand here.
+starred.title = Starred
+starred.empty = No starred mail yet
+starred.empty.text = Use the star to remember a mail.
+trash.title = Trash
+trash.empty = The trash is empty
+trash.empty.text = Deleted mail lies here until you delete it for good.
