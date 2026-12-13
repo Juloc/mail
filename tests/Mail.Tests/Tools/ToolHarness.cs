@@ -1,0 +1,114 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Base.Accounts;
+using Base.Data;
+using Base.Service;
+using Mail.Data.Mailbox;
+using Mail.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Mail.Tests;
+
+/// <summary>Hands out the fake mailbox and writes down every call made on it, so a test can say what the tools did and did not do (no flag set, no attachment read, markSeen always false).</summary>
+internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServerFactory
+{
+    public List<string> Calls { get; } = [];
+
+    public async Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) =>
+        await inner.OpenAsync(ownerId, ct) is { } server ? new Recording(server, Calls) : null;
+
+    public Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) => inner.ConnectedOwnersAsync(ct);
+
+    private sealed class Recording(IMailServer s, List<string> calls) : IMailServer
+    {
+        public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) { calls.Add("Folders"); return s.FoldersAsync(ct); }
+        public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
+        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) { calls.Add($"Search:{q}"); return s.SearchAsync(q, max, ct); }
+        public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) { calls.Add($"Body:{f}:{uid}:markSeen={markSeen}"); return s.BodyAsync(f, uid, markSeen, ct); }
+        public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) { calls.Add($"Attachment:{f}:{uid}:{part}"); return s.AttachmentAsync(f, uid, part, ct); }
+        public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) { calls.Add($"Move:{f}:{string.Join(',', uids)}:{target}"); return s.MoveAsync(f, uids, target, ct); }
+        public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) { calls.Add($"SetFlags:{f}"); return s.SetFlagsAsync(f, uids, seen, starred, ct); }
+        public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("SaveDraft"); return s.SaveDraftAsync(mail, ct); }
+        public Task SendAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("Send"); return s.SendAsync(mail, ct); }
+        public ValueTask DisposeAsync() => s.DisposeAsync();
+    }
+}
+
+/// <summary>One person of a test: the id, the session (for a direct call of a service as a page would make it) and an access token (for the tool door).</summary>
+internal sealed record Person(Guid Id, string Session, string Bearer);
+
+/// <summary>The app on a test database with the fake mailbox behind <see cref="IMailServerFactory"/>, people with a session and a token, and the two ways to call a tool: the tool door and the service itself.</summary>
+internal sealed class ToolHarness : IAsyncDisposable
+{
+    private ToolHarness(AppKit kit, FakeMailServer server, FakeMailServerFactory fake, RecordingFactory factory)
+    {
+        Kit = kit;
+        Server = server;
+        Fake = fake;
+        Factory = factory;
+    }
+
+    public AppKit Kit { get; }
+    public FakeMailServer Server { get; }
+    public FakeMailServerFactory Fake { get; }
+    public RecordingFactory Factory { get; }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public DataSources Data => Kit.App.Services.GetRequiredService<DataSources>();
+
+    public static async Task<ToolHarness> StartAsync()
+    {
+        var server = new FakeMailServer();
+        var fake = new FakeMailServerFactory(server);
+        var factory = new RecordingFactory(fake);
+        var kit = await AppKit.StartAsync(configure: b => b.Services.AddSingleton<IMailServerFactory>(factory));
+        return new ToolHarness(kit, server, fake, factory);
+    }
+
+    /// <summary>A person with the role (member: read and write; viewer: read), a mailbox connected unless told not to, a session and an access token.</summary>
+    public async Task<Person> AddAsync(string name, string role = "member", bool connected = true)
+    {
+        var (id, session) = await Kit.AddPersonAsync(name, role);
+        if (connected) Fake.Connected.Add(id);
+        await using var tx = await SqlTx.BeginAsync(Data.Write, Ct);
+        var made = (await new AccessTokenStore(Data.Write).CreateAsync(tx, id, id, "test token", 30, false, DateTimeOffset.UtcNow, Ct))!;
+        await tx.CommitAsync(Ct);
+        return new Person(id, session, made.Token);
+    }
+
+    public T Svc<T>() where T : class => Kit.App.Services.GetRequiredService<T>();
+
+    /// <summary>Runs a service as the person, the way a page runs it (their session, their permission, one transaction for a write). No gate of the tool door stands in front: this is what the door runs once a call is approved.</summary>
+    public async Task<Base.Core.Result<TOut>> RunAsync<TIn, TOut>(Person person, Service<TIn, TOut> service, TIn input)
+    {
+        await using var scope = Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        await request.ResolveCallerAsync(person.Session, Ct);
+        return await request.Run(service, input, Ct);
+    }
+
+    /// <summary>One call of a tool through <c>POST /api/mcp/v1</c> with the person's access token: whether it failed and the answer (the text of the first content, as JSON).</summary>
+    public async Task<(bool IsError, JsonNode Body)> CallAsync(Person person, string tool, object? arguments = null)
+    {
+        var rpc = JsonSerializer.Serialize(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new { name = tool, arguments = arguments ?? new { } } });
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent(rpc, Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + person.Bearer);
+        var response = await Kit.Client.SendAsync(request, Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {text}");
+        var result = JsonNode.Parse(text)!["result"]!;
+        return (result["isError"]!.GetValue<bool>(), JsonNode.Parse(result["content"]![0]!["text"]!.GetValue<string>())!);
+    }
+
+    /// <summary>A member of an object whatever its case (the door writes the names its own way).</summary>
+    public static JsonNode? P(JsonNode? node, string name) =>
+        node is JsonObject o ? o.FirstOrDefault(kv => string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)).Value : null;
+
+    public async Task<string> StateAsync(Guid proposal) =>
+        (await Data.Write.QueryAsync("select state from mail_proposal where id = $1", r => r.GetString(0), Ct, proposal)).Single();
+
+    public ValueTask DisposeAsync() => Kit.DisposeAsync();
+}
