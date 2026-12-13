@@ -30,4 +30,4 @@ create table mail_header (
   primary key (owner_id, folder_id, uid)
 );
 -- the list reads one person's mail newest first, by cursor (LIST-01)
-create index mail_header_list_idx on mail_header (owner_id, date desc, folder_id, uid desc);
+create index mail_header_list_idx on mail_header (owner_id, date desc, folder_id desc, uid desc);
