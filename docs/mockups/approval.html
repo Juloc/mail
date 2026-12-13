@@ -10,25 +10,23 @@
 <link rel="stylesheet" href="mail.css">
 </head>
 <!-- This page belongs to the AI app: the card is shown in its chat. The preview inside the card comes from Mail (ServiceInfo.Preview). -->
-<body data-app="AI" data-app-icon="spark" data-title="Chat" data-cur="0" data-places='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben","2"],["bot","Werkzeuge"]]' data-pill='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben"],["bot","Werkzeuge"],["more","Mehr"]]'>
+<body data-app="AI" data-app-icon="spark" data-title="Chat" data-cur="0" data-places='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben","2"],["bot","Werkzeuge"]]' data-pill='[["spark","Chat"],["clock","Verlauf"],["check-circle","Freigaben"],["bot","Werkzeuge"],["more","Mehr"]]' data-accent="ai">
 <template id="main">
 <div class="mm-chat">
-<div class="mm-me">Antworte Anna, dass wir zu dritt kommen und Kartoffelsalat mitbringen.</div>
-<div class="mm-ai"><p class="mm-quiet"><i data-i="mail"></i> 1 Mail gelesen in Mail</p><p>Ich habe die Antwort vorbereitet. Sie geht erst raus, wenn du auf „Senden“ drückst.</p></div>
+<div class="mm-me">Antworte Anna, dass wir zu dritt kommen und Kartoffelsalat mitbringen. Und räum die Werbung weg.</div>
+<div class="mm-ai"><p>Ich habe die Antwort vorbereitet und drei Werbe-Mails gefunden. Beides passiert erst, wenn du drückst.</p></div>
 
 <section class="card pad stack mm-card-mail" aria-label="Freigabe">
-<div class="between"><b>Mail senden?</b><span class="badge wait">Wartet auf dich</span></div>
-<dl class="facts"><dt>Von</dt><dd>max@example.com</dd><dt>An</dt><dd>Anna Beispiel &lt;anna@example.com&gt;</dd><dt>Betreff</dt><dd>Re: Sommerfest am Samstag</dd></dl>
+<div class="ma-head"><b>Mail senden?</b><span class="badge warn">Nicht rückgängig</span></div>
+<dl class="ma-facts"><dt>An</dt><dd>Anna Beispiel</dd><dt>Betreff</dt><dd>Re: Sommerfest am Samstag</dd></dl>
 <div class="mm-mailpreview"><p>Hallo Anna,</p><p>wir kommen zu dritt und bringen einen Kartoffelsalat mit.</p><p>Liebe Grüße<br>Max</p></div>
-<p class="mm-quiet">Aus Mail · nach dem Senden nicht mehr rückgängig</p>
-<div class="cluster"><button class="btn go" type="button"><i data-i="right"></i>Senden</button><a class="btn" href="#"><i data-i="edit"></i>In Mail bearbeiten</a><button class="btn ghost" type="button">Verwerfen</button></div>
+<div class="ma-buttons"><button class="btn go" type="button"><i data-i="right"></i>Senden</button><a class="btn" href="#"><i data-i="edit"></i>Bearbeiten</a><span class="grow"></span><button class="btn ghost icon-only" type="button" aria-label="Verwerfen" title="Verwerfen"><i data-i="trash"></i></button></div>
 </section>
 
-<div class="mm-ai"><p>In der Mail steht auch ein Termin:</p></div>
-<section class="card pad stack" aria-label="Vorschlag">
-<div class="between"><b>Termin in Kalender eintragen?</b><span class="badge">Vorschlag</span></div>
-<dl class="facts"><dt>Was</dt><dd>Sommerfest bei Anna</dd><dt>Wann</dt><dd>Sa, 20. Dez., 14:00</dd><dt>Kalender</dt><dd>Familie</dd></dl>
-<div class="cluster"><button class="btn go" type="button"><i data-i="calendar"></i>Eintragen</button><button class="btn ghost" type="button">Nein danke</button></div>
+<section class="card pad stack mm-card-mail" aria-label="Freigabe">
+<div class="ma-head"><b>3 Mails archivieren?</b></div>
+<ul class="ma-group"><li><b>Möbelhaus Beispiel</b><span>Nur heute: 20 % auf alles</span></li><li><b>Reisen Muster</b><span>Ihr Winterangebot</span></li><li><b>Shop Beispiel</b><span>Neu im Sortiment</span></li></ul>
+<div class="ma-buttons"><button class="btn go" type="button"><i data-i="archive"></i>Alle 3 archivieren</button><span class="grow"></span><button class="btn ghost icon-only" type="button" aria-label="Verwerfen" title="Verwerfen"><i data-i="trash"></i></button></div>
 </section>
 <div class="mm-pagebottom"></div>
 </div>
