@@ -1,0 +1,5 @@
+# every text file is LF, on every machine: a CRLF checkout broke the MANIFEST hashes and the shell scripts on Windows (LESSONS)
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+*.ico binary

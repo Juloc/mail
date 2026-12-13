@@ -1,0 +1,114 @@
+using Microsoft.AspNetCore.Http;
+
+namespace Base.Service;
+
+/// <summary>
+/// The security headers of every answer (SEC-01), for the 0.x API and for the pages and files of 1.0 alike (it lives here so both layers reach it). The content policy allows only what the app itself serves: no inline script, no inline style,
+/// no foreign origin, no framing except by the connected hub when the app allows it, and no frames in a page except the windows of a desktop, which frame exactly the origins its host knows (SEC-02). That is why the look has no build step and no CDN: everything comes from this server.
+/// </summary>
+public static class SecurityHeaders
+{
+    public const string Csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
+                            + "manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+    /// <summary>The policy when the app may be shown in a window of the connected hub: only that origin may frame it (an origin from <c>HubUrl.Normalize</c> in Base.Web, so it holds no space or semicolon).</summary>
+    public static string CspFramedBy(string origin) => Csp.Replace("frame-ancestors 'none'", "frame-ancestors " + origin, StringComparison.Ordinal);
+
+    /// <summary>Where a page that shows windows of other apps (a Desktop workspace, SEC-02) leaves the <c>frame-src</c> list for the rest of the request: a value only the server's own code writes, never a request.</summary>
+    public const string FrameSrcKey = "base.frame-src";
+
+    /// <summary>The policy of a Desktop page: the origins its host knows, and no others, may be framed (none: nothing). Every origin was checked by <c>DeskFrames.Normalize</c>, so it holds no space or semicolon.</summary>
+    public static string CspFraming(string csp, IReadOnlyList<string> origins, bool self = false) =>
+        csp + "; frame-src " + (self ? "'self'" + (origins.Count == 0 ? "" : " ") : origins.Count == 0 ? "'none'" : "") + string.Join(' ', origins);
+
+    /// <summary>Set by server code only (decision 402), never from a request: a Desktop page that frames a widget of its own server gets <c>frame-src 'self'</c>.</summary>
+    public const string FrameSelfKey = "base.frame-self";
+
+    /// <summary>Marks the answer of a widget page (server code only): its own origin may frame it (<c>frame-ancestors 'self'</c>, next to the hub's when the app allows it), nobody else.</summary>
+    public const string WidgetPageKey = "base.widget-page";
+
+    /// <summary>Marks the answer of a place of an app whose desk shows its own places as windows (server code only, decision 502): its own origin may frame it (<c>frame-ancestors 'self'</c>), nobody else.</summary>
+    public const string OwnPlaceKey = "base.own-place";
+
+    /// <summary>
+    /// Where a page that declared <c>StyleNonce</c> leaves its nonce for the rest of the request (SEC-02, decision 420): a value only the server's own code writes (128 random bits, new for each answer), never a request.
+    /// It opens <c>style-src-elem</c> (the &lt;style&gt; elements a script makes) for that nonce and nothing else: <c>script-src</c> and the style attributes (<c>style-src-attr</c>, from <c>style-src 'self'</c>) stay as they are.
+    /// </summary>
+    public const string StyleNonceKey = "base.style-nonce";
+
+    public static string NewStyleNonce() => Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
+    private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>
+    /// Set by the middleware from <c>BaseAppOptions.AllowWasm</c> (SEC-02, decision 450): a value only the app's own code writes, never a request. The policy then says <c>script-src 'self' 'wasm-unsafe-eval'</c>: WebAssembly may be compiled,
+    /// and nothing else changes (never <c>'unsafe-eval'</c>, never <c>'unsafe-inline'</c>).
+    /// </summary>
+    public const string WasmKey = "base.allow-wasm";
+
+    /// <summary>Set by the middleware from <c>BaseAppOptions.ConnectSources</c> (SEC-02, decision 450): the origins (already through <see cref="CleanConnect"/>) that follow <c>connect-src 'self'</c>, an <c>IReadOnlyList&lt;string&gt;</c> only the app's own code makes, never a request.</summary>
+    public const string ConnectKey = "base.connect-src";
+
+    /// <summary>At most this many extra origins in <c>connect-src</c>.</summary>
+    public const int MaxConnectOrigins = 10;
+
+    /// <summary>
+    /// The origins of a list the app gave for <c>connect-src</c>, each through <see cref="ConnectOrigin"/>, none twice, the first <see cref="MaxConnectOrigins"/>; what is no origin is dropped.
+    /// </summary>
+    public static IReadOnlyList<string> CleanConnect(IEnumerable<string?>? given)
+    {
+        var list = new List<string>();
+        foreach (var g in given ?? [])
+        {
+            if (ConnectOrigin(g) is { } origin && !list.Contains(origin)) list.Add(origin);
+            if (list.Count == MaxConnectOrigins) break;
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The origin as <c>connect-src</c> writes it (<c>https://name.example.com[:port]</c>, lower case, the default port left out, an international host in punycode), or null: only <c>https</c>, an absolute address, no user, no path but a single <c>/</c>,
+    /// no query, no fragment, no wildcard, no character that could end or widen a source (space, semicolon, comma, quote, backslash).
+    /// </summary>
+    public static string? ConnectOrigin(string? given)
+    {
+        if (string.IsNullOrEmpty(given) || given.Length > 255 || given.Any(c => c <= ' ' || c >= 127 && c <= 159 || c == ';' || c == ',' || c == '\'' || c == '"' || c == '\\' || c == '*' || c == '?' || c == '#' || c == '@' || c == '%')) return null;
+        if (!Uri.TryCreate(given, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length > 0 || uri.Host.Length == 0) return null;
+        var rest = given[(uri.Scheme.Length + 3)..];       // a Uri turns "https://a.example" into the path "/", so the text decides
+        if (rest.Contains('/') && (rest.IndexOf('/') != rest.Length - 1)) return null;
+        var host = uri.IdnHost.ToLowerInvariant();
+        var text = "https://" + host + (uri.IsDefaultPort ? "" : ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return System.Text.RegularExpressions.Regex.IsMatch(text, @"^https://[a-z0-9.\-\[\]:]+$") ? text : null;
+    }
+
+    public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
+    /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
+    public const string FrameKey = "base.frame-ancestor";
+
+    /// <param name="frameAncestor">The origin of the connected hub when the app may be shown in its window (<see cref="BaseAppOptions.Embeddable"/>), else null: no framing at all. When a middleware gave one earlier in this request, a later call without one keeps it.</param>
+    public static void Apply(HttpContext ctx, string? frameAncestor = null)
+    {
+        if (frameAncestor is not null) ctx.Items[FrameKey] = frameAncestor;
+        else frameAncestor = ctx.Items.TryGetValue(FrameKey, out var kept) ? kept as string : null;
+        var h = ctx.Response.Headers;
+        h["X-Content-Type-Options"] = "nosniff";
+        h["Referrer-Policy"] = "no-referrer";
+        var widget = ctx.Items.ContainsKey(WidgetPageKey) || ctx.Items.ContainsKey(OwnPlaceKey);
+        if (frameAncestor is null) h["X-Frame-Options"] = widget ? "SAMEORIGIN" : "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
+        var csp = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
+        // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)
+        if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
+        if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
+        if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
+        if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
+        if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
+        h["Content-Security-Policy"] = csp;
+        h["Permissions-Policy"] = Permissions;
+        h["Cross-Origin-Opener-Policy"] = "same-origin";
+        h["Cross-Origin-Resource-Policy"] = "same-origin";
+        if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
+        // answers of the API are never kept by a browser or a proxy
+        if (ctx.Request.Path.StartsWithSegments("/api")) h["Cache-Control"] = "no-store";
+    }
+}

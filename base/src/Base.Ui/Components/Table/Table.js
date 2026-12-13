@@ -1,0 +1,499 @@
+// <b-table>: what a table of the base does with script (CODE-06). Without it the rows are links and forms and work as they are.
+//  1. A click anywhere on a row opens the row's link (not on a button, link or control inside it).
+//  2. (decision 421, a table with a side panel) A click on a row opens the row's panel beside the table: the panel is a Part of the app (data-panel on the row), fetched from this origin only and put in by fragment(); the address gets
+//     ?panel=<id> (history.replaceState), Esc and the close link close it. Any fault: the row's own link is followed. The page writes the same panel itself when its address has ?panel=, which is what works without script.
+//  3. (the explorer, decision 421) A right click, a long press (touch) or the menu key on a row opens the row's own menu (the "⋯" at its end) at the pointer; a long press on a phone also starts choosing rows. The columns of the
+//     header get a grip to widen them, and the widths are kept in this browser (localStorage, by data-key of the table).
+//  4. Choosing several rows (0.x selection.mode 'button'): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done"
+//     ends it. The check boxes and the buttons belong to a form beside the table, so the action is a normal form POST: this script never sends anything.
+//  5. (decision 439, from the To-Do app) Shift and a click on a check box chooses the whole range from the last box clicked, as a file explorer does; a right click on a CHOSEN row while more than one row is chosen opens the
+//     menu of the selection instead of the row's own: its items are the page's bulk buttons (the same form, name and value), so the same post runs. Without script the bulk buttons are the way (PAGE-01).
+//  6. (decision 445, the owner's wish of 9 December 2026) A right click or the menu key on the header opens the menu of the columns the person may hide (Column.Hideable, data-col on the header cell): a tick for each, a click
+//     hides or shows it. Kept in this browser by data-key of the table, beside the widths. A group's head spans the columns a name spans one shorter per hidden one; a column that shows only from a width has a cell of its own there.
+//  7. (decision 446, from the Docker app) Live values: a table with data-stream follows the page's live stream (stream.js, one connection per address) for the event "cell" ({row, col, text, state, icon}) and puts the new words, or the
+//     new state tag, into the cells of that row (data-id) and column (data-live), in the wide cell and in the phone row's second line. Nothing else changes: ticks, search, sort, open groups and the scroll stay.
+// The words (the count, "Done", the labels) come from data- attributes written by the server.
+import { h, icon, word, fragment } from './dom.js';
+import { openMenuAt } from './menu-at.js';
+import { subscribe } from './stream.js';
+
+// the states of a state tag (StateTag of Table.cs and Parts.cs): its look and its icon
+const STATES = { ok: ['ok', 'check-circle'], warn: ['gone', 'alert'], blocked: ['danger', 'lock'], hidden: ['no', 'eye-off'], waiting: ['wait', 'clock'] };
+const KINDS = ['ok', 'gone', 'danger', 'no', 'wait'];
+
+const LONG_PRESS = 500;
+const SLOP = 8;
+const MIN_WIDTH = 56;
+const QUERY = 'panel';
+const INSIDE = 'a, button, input, label, select, textarea, summary, [role="button"], .t-acts';
+
+class BTable extends HTMLElement {
+  #bar = null;
+  #text = null;
+  #select = null;
+  #all = null;
+  #label = '';
+  #onClick = (e) => this.#click(e);
+  #onKey = (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.target.closest?.('.dd-list, .menu')) return;
+    this.#clear();
+  };
+
+  #last = null;
+  #bulk = null;
+  #timer = 0;
+  #from = null;
+  #swallow = false;
+  #run = null;
+  #onDoc = (e) => {
+    // the close link of the panel: close it here, without a page change (the link is the address without the panel, which is what works without script)
+    const close = e.target.closest?.('.side-panel-x, .side-panel-back');
+    if (!close || !close.closest('b-panel')) return;
+    e.preventDefault();
+    this.#closePanel();
+  };
+
+  connectedCallback() {
+    this.addEventListener('click', this.#onClick);
+    this.addEventListener('click', this.#range);
+    this.addEventListener('contextmenu', this.#contextmenu);
+    this.addEventListener('keydown', this.#menuKey);
+    this.addEventListener('pointerdown', this.#pointerdown);
+    this.addEventListener('pointermove', this.#pointermove);
+    this.addEventListener('pointerup', this.#cancel);
+    this.addEventListener('pointercancel', this.#cancel);
+    this.addEventListener('click', this.#after, true);
+    this.addEventListener('toggle', this.#toggled, true);
+    if (this.classList.contains('has-select')) this.#startChoosing();
+    this.#fillMenus();
+    if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
+    if (this.classList.contains('t-explorer') && this.dataset.resize) this.#startResizing();
+    if (this.dataset.cols) this.#startColumns();
+    if (this.dataset.stream) this.#live = subscribe(this.dataset.stream, 'cell', (data) => this.#cell(data));
+  }
+
+  disconnectedCallback() {
+    this.removeEventListener('click', this.#onClick);
+    this.removeEventListener('click', this.#range);
+    this.removeEventListener('contextmenu', this.#contextmenu);
+    this.removeEventListener('keydown', this.#menuKey);
+    this.removeEventListener('pointerdown', this.#pointerdown);
+    this.removeEventListener('pointermove', this.#pointermove);
+    this.removeEventListener('pointerup', this.#cancel);
+    this.removeEventListener('pointercancel', this.#cancel);
+    this.removeEventListener('click', this.#after, true);
+    this.removeEventListener('toggle', this.#toggled, true);
+    document.removeEventListener('click', this.#onDoc);
+    document.removeEventListener('keydown', this.#onKey);
+    this.#cancel();
+    this.#closeBulk();
+    this.#closeCols();
+    if (this.#live) { this.#live(); this.#live = null; }
+    this.#run?.abort();
+    this.#closeBar();
+  }
+
+  // ---- the menu of every row: the server wrote ONE menu as a template, with {id} where the row's id belongs and {here} where the page the person is on belongs; every row gets a copy with its own id
+  #fillMenus() {
+    const tpl = this.querySelector('template.t-menu');
+    if (!tpl) return;
+    for (const row of this.querySelectorAll('tbody tr.t-row[data-id]')) {
+      // without a "⋯" button (TableMenu.Button = false) the menu stands hidden in the cell: only the pointer, the long press and the menu key open it
+      const slot = row.querySelector('td.c-act .t-more') ?? row.querySelector('td.c-act');
+      if (!slot) continue;
+      const copy = tpl.content.cloneNode(true);
+      for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);
+      // the sheet a phone shows says whose menu it is: the row's title as a quiet first line (the stylesheet shows it only there, round 2b)
+      const name = row.querySelector('td.c-title .t-text')?.textContent.trim();
+      const panel = copy.querySelector('.menu');
+      if (name && panel) { const label = document.createElement('div'); label.className = 'menu-label menu-row-name'; label.textContent = name; panel.prepend(label); }
+      slot.append(copy);
+    }
+  }
+
+  // the page the person is on may have changed since (a panel opened): a form of the menu returns to it
+  #open(details, x, y, right = false) {
+    const here = location.pathname + location.search;
+    for (const input of details.querySelectorAll('input[name="next"]')) if (input.value === '{here}' || input.dataset.here) { input.dataset.here = '1'; input.value = here; }
+    openMenuAt(details, x, y, right);
+  }
+
+  // ---- the row's menu: right click, the menu key and a long press open the "⋯" menu of the row at the pointer
+  #rowMenu(row) { return row?.querySelector('td.c-act b-menu > details'); }
+
+  #contextmenu = (e) => {
+    if (this.#colMenu(e)) return;
+    const row = e.target.closest('tr.t-row');
+    if (!row || !this.contains(row) || e.target.closest('.menu')) return;
+    if (this.#bulkMenu(row, e)) return;
+    const details = this.#rowMenu(row);
+    if (!details) return;
+    e.preventDefault();
+    if (e.clientX === 0 && e.clientY === 0) { const r = row.getBoundingClientRect(); this.#open(details, r.left + 24, r.bottom); } else this.#open(details, e.clientX, e.clientY);
+  };
+
+  // ---- several rows chosen: shift-click chooses a range, a right click on a chosen row opens the menu of the selection (5.)
+  #range = (e) => {
+    const box = e.target instanceof Element ? e.target.closest('tbody input.t-check') : null;
+    if (!box || !this.contains(box)) return;
+    const boxes = this.#boxes();
+    if (e.shiftKey && this.#last && this.#last !== box && boxes.includes(this.#last)) {
+      const [from, to] = [boxes.indexOf(this.#last), boxes.indexOf(box)].sort((a, b) => a - b);
+      for (let i = from; i <= to; i++) boxes[i].checked = box.checked;
+      this.#changed();
+    }
+    this.#last = box;
+  };
+
+  // the bulk buttons of the selection's form: the page's pill (ActionBar.SelectionForm) or the table's own bulk bar, once each
+  #bulkButtons(form) {
+    const seen = new Set(), out = [];
+    const all = form ? [...document.querySelectorAll('button[form][name]')].filter((b) => b.getAttribute('form') === form && !b.closest('b-table tbody, .menu, .selection-bar')) : [];
+    for (const b of all.length ? all : [...this.querySelectorAll('.bulk-actions button[name]')]) {
+      const k = b.name + '=' + b.value;
+      if (!seen.has(k)) { seen.add(k); out.push(b); }
+    }
+    return out;
+  }
+
+  #bulkMenu(row, e) {
+    const mine = row.querySelector('input.t-check');
+    const chosen = this.#boxes().filter((b) => b.checked);
+    if (!mine?.checked || chosen.length < 2) return false;
+    const buttons = this.#bulkButtons(mine.getAttribute('form'));
+    if (!buttons.length) return false;
+    e.preventDefault();
+    this.#closeBulk();
+    const items = buttons.map((b) => {
+      const item = h('button', { class: 'menu-item' + (b.classList.contains('dgo') || b.classList.contains('danger') ? ' danger' : ''), type: 'submit', role: 'menuitem', name: b.name, value: b.value });
+      const form = b.getAttribute('form'); if (form) item.setAttribute('form', form);
+      const ic = b.querySelector('.icon'); if (ic) item.append(ic.cloneNode(true));
+      item.append(h('span', { class: 'grow' }, b.textContent.trim()));
+      return item;
+    });
+    const summary = h('summary', { hidden: '' });
+    const details = h('details', { class: 'menu-wrap' }, summary, h('div', { class: 'menu', role: 'menu' }, ...items));
+    this.#bulk = h('b-menu', { class: 't-bulk-menu' }, details);
+    document.body.append(this.#bulk);
+    details.addEventListener('toggle', () => { if (!details.open) this.#closeBulk(); });
+    const x = e.clientX || row.getBoundingClientRect().left + 24, y = e.clientY || row.getBoundingClientRect().bottom;
+    openMenuAt(details, x, y);
+    return true;
+  }
+
+  #closeBulk() { const m = this.#bulk; this.#bulk = null; if (m) setTimeout(() => m.remove()); }
+
+  #menuKey = (e) => {
+    if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+    if (this.#colMenu(e)) return;
+    const row = e.target.closest('tr.t-row');
+    if (!row || e.target.closest('.menu')) return;
+    const details = this.#rowMenu(row);
+    if (!details) return;
+    e.preventDefault();
+    const r = row.getBoundingClientRect();
+    this.#open(details, r.left + 24, r.bottom);
+  };
+
+  // the "⋯" of a row opens its list under the button: placed from the window like the pointer's, so the card and the scrolling wrap never clip it
+  #toggled = (e) => {
+    const d = e.target;
+    if (!(d instanceof HTMLDetailsElement) || !d.open || !d.closest('td.c-act') || d.querySelector('.menu.at-pointer')) return;
+    const r = d.querySelector('summary').getBoundingClientRect();
+    this.#open(d, r.right, r.bottom + 4, true);
+  };
+
+  // a long press on a phone: choosing rows starts with this row chosen (a table that cannot choose opens the row's menu)
+  #pointerdown = (e) => {
+    if (e.pointerType === 'mouse') return;
+    const row = e.target.closest('tr.t-row');
+    if (!row || !this.contains(row) || e.target.closest('.menu, input, button')) return;
+    this.#from = [e.clientX, e.clientY];
+    this.#timer = setTimeout(() => {
+      this.#swallow = true;                                           // the release after the long press must not follow the link under the finger
+      setTimeout(() => { this.#swallow = false; }, 800);
+      const [x, y] = this.#from;
+      this.#cancel();
+      const box = row.querySelector('input.t-check');
+      if (box && this.#select) { this.#setSelecting(true); box.checked = true; this.#changed(); }
+      else if (this.#rowMenu(row)) this.#open(this.#rowMenu(row), x, y);
+    }, LONG_PRESS);
+  };
+
+  #pointermove = (e) => {
+    if (this.#from && Math.hypot(e.clientX - this.#from[0], e.clientY - this.#from[1]) > SLOP) this.#cancel();
+  };
+
+  #cancel = () => { clearTimeout(this.#timer); this.#timer = 0; this.#from = null; };
+
+  #after = (e) => {
+    if (!this.#swallow) return;
+    this.#swallow = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  // ---- the side panel
+  #panelOf(row) {
+    const src = row.dataset.panel;
+    if (!src) return null;
+    const url = new URL(src, location.href);
+    return url.origin === location.origin ? url : null;
+  }
+
+  async #openPanel(row, fallback) {
+    const url = this.#panelOf(row);
+    if (!url) { if (fallback) location.assign(fallback); return; }
+    this.#run?.abort();
+    const control = new AbortController();
+    this.#run = control;
+    try {
+      const answer = await fetch(url, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(15000)]) });
+      if (!answer.ok) throw new Error('status ' + answer.status);
+      const markup = await answer.text();
+      if (this.#run !== control) return;
+      this.#run = null;
+      this.#removePanels();
+      document.body.append(fragment(markup));
+      for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
+      row.classList.add('opened');
+      this.#remember(row.dataset.id);
+    } catch (error) {
+      if (this.#run !== control) return;
+      this.#run = null;
+      if (fallback) location.assign(fallback);                         // a panel that did not come: the row's own page
+    }
+  }
+
+  #removePanels() { for (const p of document.querySelectorAll('b-panel')) p.remove(); }
+
+  #closePanel() {
+    this.#removePanels();
+    for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
+    this.#remember(null);
+  }
+
+  #remember(id) {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set(QUERY, id); else url.searchParams.delete(QUERY);
+    history.replaceState(null, '', url);
+  }
+
+  #boxes() { return [...this.querySelectorAll('tbody input.t-check')]; }
+
+  #click(e) {
+    const row = e.target.closest('tr.t-row');
+    if (!row || !this.contains(row)) return;
+    const panel = this.classList.contains('has-panel') && row.dataset.panel && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button === 0;
+    // inside a link or a button nothing happens here, except the title's own link of a row that has a panel: that opens the panel, the link is the way without script
+    const own = e.target.closest(INSIDE);
+    if (own && !(panel && own === e.target.closest('td.c-title a[href]') && !this.classList.contains('selecting'))) return;
+    if (getSelection()?.toString()) return;                                  // somebody is selecting text, not opening the row
+    if (this.classList.contains('selecting')) {
+      const box = row.querySelector('input.t-check');
+      if (box) { box.checked = !box.checked; this.#changed(); }
+      return;
+    }
+    const link = row.querySelector('td.c-title a[href]');
+    if (panel) { e.preventDefault(); this.#openPanel(row, link?.href); return; }
+    if (!link) { row.querySelector('input.t-fold-in')?.click(); return; }                        // a row with a detail and no link: a click opens the detail
+    if (e.ctrlKey || e.metaKey || e.shiftKey || link.target === '_blank') window.open(link.href, '_blank', 'noopener');
+    else location.assign(link.href);
+  }
+
+  #startChoosing() {
+    this.#select = this.querySelector('[data-select]');
+    if (!this.#select) return;
+    this.#label = this.#select.textContent;
+    this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
+    const head = this.querySelector('thead th.c-sel');
+    if (head) {
+      this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
+      this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
+      head.append(this.#all);
+    }
+    for (const box of this.#boxes()) box.addEventListener('change', () => this.#changed());
+  }
+
+  #setSelecting(on) {
+    if (this.classList.contains('selecting') === on) return;
+    this.classList.toggle('selecting', on);
+    this.#select.textContent = on ? word(this, 'done') : this.#label;
+    this.#select.setAttribute('aria-pressed', String(on));
+    if (on) document.addEventListener('keydown', this.#onKey);
+    else {
+      document.removeEventListener('keydown', this.#onKey);
+      for (const box of this.#boxes()) box.checked = false;
+      this.#changed();
+    }
+  }
+
+  // ends choosing: out of the "Select" mode, or (the explorer, whose check boxes are always there) just no row chosen
+  #clear() {
+    if (this.classList.contains('selecting')) { this.#setSelecting(false); return; }
+    for (const box of this.#boxes()) box.checked = false;
+    this.#changed();
+  }
+
+  #changed() {
+    const boxes = this.#boxes(), n = boxes.filter((b) => b.checked).length;
+    for (const box of boxes) box.closest('tr').classList.toggle('selected', box.checked);
+    if (this.#all) { this.#all.checked = n > 0 && n === boxes.length; this.#all.indeterminate = n > 0 && n < boxes.length; }
+    document.dispatchEvent(new Event('b-selection'));                          // the action pill of the page (ActionPill.js) counts again; boxes set by script send no 'change'
+    if (n === 0 || this.#pilled(boxes)) { this.#closeBar(); return; }
+    if (!this.#bar) this.#openBar();
+    this.#text.textContent = word(this, 'selected').replace('{n}', String(n));
+  }
+
+  // the page's action pill takes over the selection (ActionBar.SelectionForm = the form of the check boxes): the table writes no bar of its own then
+  #pilled(boxes) {
+    const form = boxes[0]?.getAttribute('form');
+    return !!form && [...document.querySelectorAll('b-pillsel')].some((p) => p.dataset.selectForm === form);
+  }
+
+  #openBar() {
+    this.#text = h('span', { class: 'selection-bar-text', 'aria-live': 'polite' });
+    const clear = h('button', { class: 'btn icon-only', type: 'button', 'aria-label': word(this, 'clear'), title: word(this, 'clear') }, icon(this, 'x'));
+    clear.addEventListener('click', () => this.#clear());
+    // the bar holds copies of the bulk buttons: they keep their form, name and value, so pressing one sends the form beside the table
+    const actions = [...this.querySelectorAll('.bulk-actions button')].map((b) => b.cloneNode(true));
+    this.#bar = h('div', { class: 'selection-bar', role: 'region' }, this.#text, ...actions, clear);
+    document.body.append(this.#bar);
+    document.addEventListener('keydown', this.#onKey);
+  }
+
+  // ---- widths of the columns (explorer): a grip at the end of every header cell that has room to be widened; kept per table in this browser
+  #startResizing() {
+    const key = this.dataset.key ? 'b-table:' + this.dataset.key : null;
+    const heads = [...this.querySelectorAll('thead th')];
+    let saved = {};
+    try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
+    heads.forEach((th, i) => {
+      if (th.classList.contains('c-sel') || th.classList.contains('c-act') || th.classList.contains('c-active')) return;
+      if (saved[i] >= MIN_WIDTH) th.style.width = saved[i] + 'px';
+      const grip = h('span', { class: 't-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': this.dataset.resize, title: this.dataset.resize, tabindex: '0' });
+      grip.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const startX = e.clientX, start = th.getBoundingClientRect().width;
+        grip.setPointerCapture(e.pointerId);
+        grip.classList.add('drag');
+        const move = (m) => { th.style.width = Math.max(MIN_WIDTH, Math.round(start + m.clientX - startX)) + 'px'; };
+        const end = () => {
+          grip.classList.remove('drag');
+          grip.removeEventListener('pointermove', move);
+          grip.removeEventListener('pointerup', end);
+          grip.removeEventListener('pointercancel', end);
+          if (key) { saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
+        };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', end);
+        grip.addEventListener('pointercancel', end);
+      });
+      // the keyboard widens and narrows by 16 px with the arrows
+      grip.addEventListener('keydown', (k) => {
+        if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return;
+        k.preventDefault();
+        const next = Math.max(MIN_WIDTH, Math.round(th.getBoundingClientRect().width + (k.key === 'ArrowRight' ? 16 : -16)));
+        th.style.width = next + 'px';
+        if (key) { saved[i] = next; try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
+      });
+      th.append(grip);
+    });
+  }
+
+  // ---- live values of cells (7.)
+  #live = null;
+
+  #cell(data) {
+    let v;
+    try { v = JSON.parse(data); } catch { return; }
+    if (!v || typeof v.row !== 'string' || typeof v.col !== 'string' || typeof v.text !== 'string') return;
+    const state = typeof v.state === 'string' ? STATES[v.state] : null;
+    for (const row of this.querySelectorAll(`tr.t-row[data-id="${CSS.escape(v.row)}"]`)) {
+      for (const cell of row.querySelectorAll(`[data-live="${CSS.escape(v.col)}"]`)) {
+        if (state) {
+          let badge = cell.querySelector('.badge');
+          if (!badge) { badge = h('span', { class: 'badge fixed' }); cell.replaceChildren(badge); }
+          badge.classList.remove(...KINDS);
+          badge.classList.add(state[0]);
+          badge.replaceChildren(icon(this, typeof v.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(v.icon) ? v.icon : state[1]), document.createTextNode(v.text));     // the app's own icon of the state, as StateTag(Icon = ...) (decision 448)
+        } else {
+          const target = cell.querySelector(':scope > a') ?? cell;     // a cell that is the row's link keeps its link
+          if (target.textContent !== v.text) target.textContent = v.text;
+        }
+      }
+    }
+  }
+
+  // ---- the columns the person may hide (6.)
+  #cols = null;
+  #colsKey() { return this.dataset.key ? 'b-table-cols:' + this.dataset.key : null; }
+
+  #startColumns() {
+    const key = this.#colsKey();
+    let saved = {};
+    try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
+    for (const th of this.querySelectorAll('thead th[data-col]')) {
+      const hide = saved[th.dataset.col];
+      if (typeof hide === 'boolean' && hide !== th.classList.contains('t-hid')) this.#setHidden(th, hide);
+    }
+  }
+
+  #setHidden(th, hide) {
+    if (th.classList.contains('t-hid') === hide) return;
+    const col = th.dataset.col;
+    const at = [...th.parentElement.children].indexOf(th);
+    th.classList.toggle('t-hid', hide);
+    for (const tr of this.querySelectorAll('tbody tr')) {
+      if (tr.classList.contains('t-row')) { tr.children[at]?.classList.toggle('t-hid', hide); continue; }
+      if (!tr.classList.contains('t-group')) continue;
+      // a group's head: the empty cell of a column that shows from a width, else the name's span
+      const own = [...tr.children].find((td) => td.dataset.col === col);
+      if (own) { own.classList.toggle('t-hid', hide); continue; }
+      const name = tr.querySelector('td.c-gname');
+      if (name) name.colSpan = Math.max(1, name.colSpan + (hide ? -1 : 1));
+    }
+  }
+
+  #colMenu(e) {
+    if (!(e.target instanceof Element) || !e.target.closest('thead') || !this.contains(e.target)) return false;
+    const heads = [...this.querySelectorAll('thead th[data-col]')];
+    if (!heads.length) return false;
+    e.preventDefault();
+    this.#closeCols();
+    const items = heads.map((th) => {
+      const shown = !th.classList.contains('t-hid');
+      const label = (th.querySelector('.t-sort') ?? th).textContent.trim();
+      const item = h('button', { class: 'menu-item', type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(shown) }, shown ? icon(this, 'check') : h('span', { class: 'icon', 'aria-hidden': 'true' }), h('span', { class: 'grow', text: label }));
+      item.addEventListener('click', () => {
+        this.#setHidden(th, shown);
+        const key = this.#colsKey();
+        if (key) {
+          let saved = {};
+          try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch { saved = {}; }
+          saved[th.dataset.col] = shown;
+          try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: for this visit only */ }
+        }
+        details.open = false;
+      });
+      return item;
+    });
+    const details = h('details', { class: 'menu-wrap' }, h('summary', { hidden: '' }), h('div', { class: 'menu', role: 'menu', 'aria-label': this.dataset.cols }, ...items));
+    this.#cols = h('b-menu', { class: 't-cols-menu' }, details);
+    document.body.append(this.#cols);
+    details.addEventListener('toggle', () => { if (!details.open) this.#closeCols(); });
+    let x = e.clientX, y = e.clientY;
+    if (!x && !y) { const r = (e.target.closest('th') ?? e.target).getBoundingClientRect(); x = r.left + 12; y = r.bottom; }
+    openMenuAt(details, x, y);
+    return true;
+  }
+
+  #closeCols() { const m = this.#cols; this.#cols = null; if (m) setTimeout(() => m.remove()); }
+
+  #closeBar() {
+    if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }
+    if (!this.classList.contains('selecting')) document.removeEventListener('keydown', this.#onKey);
+  }
+}
+
+customElements.define('b-table', BTable);

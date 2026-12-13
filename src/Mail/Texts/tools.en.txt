@@ -1,0 +1,34 @@
+# What a model reads about the tools of this app (TOOL-01). English only, written for a model: what the tool does and when to use it.
+# One line per tool, the key is the name of the tool (the class name in snake case); "tool.argument = text" describes one argument.
+# A tool without a line here stops the start, and so does a line for a tool or an argument that does not exist.
+
+read_items = Lists the person's entries, newest first, one page at a time. Use it to find an entry or to see what is on the list; pass the search text to look for a word in a title.
+read_items.after = The "next" value of the previous page, to get the page after it. Leave it out for the first page.
+read_items.limit = How many entries at most, 1 to 200. 50 when left out.
+read_items.search = A word or part of a title to look for. Leave it out to list everything.
+read_items.openOnly = true shows only entries that are not done, false shows all. When left out the person's own setting decides.
+
+create_item = Adds a new entry to the person's list and returns its id. This changes data.
+create_item.title = The title of the entry, required.
+create_item.note = A longer note; may be empty.
+create_item.done = true if the entry is already done. false when left out.
+
+set_item_done = Ticks an entry off (done = true) or opens it again (done = false). This changes data.
+set_item_done.id = The id of the entry, as read_items returns it.
+set_item_done.done = true to tick it off, false to open it again. When the entry already is that way the answer is the error item.unchanged and nothing is changed.
+
+undo_item_done = Puts the tick of an entry back the other way round: the undo of set_item_done. Pass the id of the entry set_item_done changed. This changes data.
+undo_item_done.id = The id of the entry set_item_done changed.
+
+delete_item = Deletes one entry of the person. It always needs the person's approval; the question says which entry it is. The entry is kept in an archive for some weeks, and the person can restore it from the page "What my AI did".
+
+read_item = Reads one entry of the person by its id: title, note, whether it is done, and when it was made.
+
+update_item = Changes the title, the note and the done state of one entry. Every field is replaced, so read the entry first and send all of them. This changes data.
+
+read_open_titles = Lists the titles of the person's open entries (at most 30, newest first): a cheap way to see what is still to do.
+
+count_items = Counts the person's entries: how many are open, how many are done, and all.
+
+delete_item.id = The id of the entry to delete, as read_items returns it.
+read_item.id = The id of the entry, as read_items returns it.

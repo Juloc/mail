@@ -1,0 +1,64 @@
+# More pages for the walkthrough, one path per line (tools/walkthrough.sh). The places of the menu, the door and an unknown address are walked by themselves.
+# "{{select ...}}" is replaced by the first value of that query against the throwaway database, so a page of one entry needs no id written here.
+# "@start /path" names the page a signed-in person lands on when it is not "/" (an app whose home is elsewhere). "@behaviours" runs the behaviours of the start app's own pages (a list of rows with choosing, the head over a long list, a deferred part);
+# they are for the start app's pages, so an app with its own pages leaves it out (the base repository always runs them).
+/items/new
+# the assistant (a template): step 1 by get, and the summary of step 3; step 2 is only an answer to a post
+/items/import
+/items/import?done=3
+/items/{{select id from sk_items order by id limit 1}}
+/items/{{select id from sk_items order by id limit 1}}/edit
+/about
+/base/catalog
+# the catalogue's demo desk: a whole desktop shell (SHELL-03), the launcher on a phone
+/base/catalog/desk
+# the notifications of the person (SHELL-05): the page and the two parts the centre and the toast fetch
+/notifications
+/notifications/panel
+/notifications/toast?id={{select id from notifications order by id limit 1}}
+# the base's own pages (1.0 step 6a). Taken by hand, not here: /confirm (it leads on at once while the proof of the sign-in stands), the pages of an invitation (a link is a secret shown once, and a dead link counts against the address, so twelve visits would lock it).
+/account
+/account/password
+/account/authenticator
+/account/devices/end-others
+/people
+/people/new
+/people/00000000-0000-7000-8000-0000000000a1
+/people/00000000-0000-7000-8000-0000000000a3/invite
+/people/00000000-0000-7000-8000-0000000000a1/role
+/people/00000000-0000-7000-8000-0000000000a1/block
+/people/00000000-0000-7000-8000-0000000000a2/unblock
+/people/00000000-0000-7000-8000-0000000000a1/delete
+/people/00000000-0000-7000-8000-0000000000a1/history
+/settings/appearance
+/settings/installation
+# the connections and the AI (1.0 step 6b), as they look without a hub: the connections page empty, the question with the AI off, the person's card
+/settings/connections
+/ask
+/settings/ai
+# connect, the asking half (CONTRACT-03): the start page with two connections, how a connect ended (the way back lands here), the question before unlinking and the one before forgetting on purpose
+/settings/connect
+/settings/connect?r=expired
+/settings/connect?r=ok
+/settings/connect/00000000-0000-7000-8000-0000000000d1/unlink
+/settings/connect/00000000-0000-7000-8000-0000000000d2/forget
+/base/catalog?only=part-that-arrives-later
+# access tokens (1.3): the list with a live, a read-only, an ended and a taken-back token; the form; the question before one is taken back
+/settings/access-tokens
+/settings/access-tokens/new
+/settings/access-tokens/00000000-0000-7000-8000-0000000000e1/revoke
+# what an AI may do without asking and what it did (1.3, TOOL-03): the list of the write tools with their states, the choice of one tool (one with an undo), and the calls with an Undo button
+/settings/ai-tools
+/settings/ai-tools/set_item_done
+/settings/ai-activity
+# the file part (decision 407): the page of the files, the page that shares one and the question before taking a link back (deleting a file is a post with an Undo)
+/files
+/files/00000000-0000-7000-8000-0000000000f1/share
+/files/links/00000000-0000-7000-8000-0000000000f9/revoke
+# the timeline (decision 413): this month, and a month far away that holds nothing
+/timeline
+/timeline?kind=month&day=2031-01-01
+# the files page in its other views and orders (the list is the default)
+/files?view=grid
+/files?sort=name
+/files?view=grid&sort=size

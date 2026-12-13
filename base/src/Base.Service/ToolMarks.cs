@@ -1,0 +1,155 @@
+using System.Reflection;
+using System.Text;
+
+namespace Base.Service;
+
+/// <summary>
+/// Allows a service of the areas User and Admin to be called as a tool by the owner's AI (TOOL-01). An allow-list in the code: nothing is a tool by accident.
+/// Never on a service of the areas Public, Door or System, one with a step-up, one marked <see cref="ServiceInfo.Secret"/>, or one of the accounts (TOOL-04): the start stops.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class ToolAttribute : Attribute
+{
+    /// <summary>One of the about ten main tools of the app (only those are listed to the model, the others are found by search). More than 15 is warned by check-app.sh.</summary>
+    public bool Main { get; init; }
+}
+
+/// <summary>Says that a service is deliberately no tool, with the reason (TOOL-01). A service of the areas User and Admin carries exactly one of <see cref="ToolAttribute"/> and this.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class NoToolAttribute(string reason) : Attribute
+{
+    public string Reason { get; } = reason;
+}
+
+/// <summary>The marks of the services: what stops the start (the never-list of TOOL-04, the name of a tool) and what is only reported (a service with no mark, or two).</summary>
+public static class ToolMarks
+{
+    /// <summary>The longest name a client takes (64) less the room JulOS keeps for the app in front (16).</summary>
+    public const int MaxNameLength = 64 - 16;
+
+    /// <summary>The assembly whose services are never tools (TOOL-04: every service of the accounts).</summary>
+    private const string AccountsAssembly = "Base.Accounts";
+
+    public static bool IsTool(Type t) => t.GetCustomAttribute<ToolAttribute>(false) is not null;
+
+    /// <summary>Whether a tool is one of the main ones of its app (<c>[Tool(Main = true)]</c>): the only ones the tool door lists by default.</summary>
+    public static bool Main(Type t) => t.GetCustomAttribute<ToolAttribute>(false)?.Main == true;
+
+    /// <summary>The name of a tool: the class name in snake case, <c>SaveItem</c> gives <c>save_item</c> (a run of capitals is one word: <c>ReadURLs</c> gives <c>read_urls</c>).</summary>
+    public static string Name(Type t)
+    {
+        var n = t.Name;
+        var tick = n.IndexOf('`');
+        if (tick >= 0) n = n[..tick];
+        var b = new StringBuilder();
+        for (var i = 0; i < n.Length; i++)
+        {
+            var c = n[i];
+            if (char.IsUpper(c) && i > 0 && (!char.IsUpper(n[i - 1]) || (i + 1 < n.Length && char.IsLower(n[i + 1])))) b.Append('_');
+            b.Append(char.ToLowerInvariant(c));
+        }
+        return b.ToString();
+    }
+
+    /// <summary>Why a service may never be a tool (TOOL-04), or null when it may.</summary>
+    public static string? NeverBecause(Type t, ServiceInfo info)
+    {
+        if (info.Area is Area.Public or Area.Door or Area.System) return $"its area is {info.Area}";
+        if (info.StepUp is not null) return "it has a step-up";
+        if (info.Danger == Danger.Critical) return "its danger is critical (TOOL-03: a critical service never runs through the tool door)";
+        if (info.Secret) return "it is marked secret";
+        if (t.Assembly.GetName().Name == AccountsAssembly) return "it is a service of the accounts";
+        return null;
+    }
+
+    /// <summary>The services of areas User and Admin with no mark, or with both (TOOL-01): reported, not stopping the start (yet).</summary>
+    public static IReadOnlyList<string> Unmarked(IEnumerable<IService> services)
+    {
+        var list = new List<string>();
+        foreach (var s in services)
+        {
+            var t = s.GetType();
+            if (s.Info.Area is not (Area.User or Area.Admin)) continue;
+            var tool = t.GetCustomAttribute<ToolAttribute>(false) is not null;
+            var no = t.GetCustomAttribute<NoToolAttribute>(false) is not null;
+            if (tool == no) list.Add($"{t.Name} carries {(tool ? "both [Tool] and [NoTool]" : "neither [Tool] nor [NoTool]")}");
+        }
+        return list;
+    }
+
+    /// <summary>The input and the output type of a service (the arguments of <c>Service&lt;TIn, TOut&gt;</c>).</summary>
+    public static (Type In, Type Out) Types(Type service)
+    {
+        for (var b = service.BaseType; b is not null; b = b.BaseType)
+            if (b.IsGenericType && b.GetGenericTypeDefinition() == typeof(Service<,>)) return (b.GenericTypeArguments[0], b.GenericTypeArguments[1]);
+        throw new ArgumentException($"{service.Name} is no service.", nameof(service));
+    }
+
+    /// <summary>Whether a tool gives an id the history can name (TOOL-03): it answers with a <see cref="Guid"/> or with a record that has a <see cref="Guid"/> <c>Id</c>, or it takes a <see cref="Guid"/> or a record with a <see cref="Guid"/> <c>Id</c>.</summary>
+    public static bool NamesAnId(Type service)
+    {
+        var (tin, tout) = Types(service);
+        return IsId(tin) || IsId(tout);
+
+        static bool IsId(Type t) => t == typeof(Guid) || t.GetProperties().Any(p => p.PropertyType == typeof(Guid) && string.Equals(p.Name, "Id", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Stops the start for what protects: a never-tool with <c>[Tool]</c>, a danger that does not fit the service (SVC-02), a tool name over the limit or used twice. Called by <c>VerifyServices</c>.</summary>
+    public static void Verify(IEnumerable<IService> services)
+    {
+        var all = services as IReadOnlyCollection<IService> ?? services.ToList();
+        var names = new Dictionary<string, string>();
+        foreach (var s in all)
+        {
+            var t = s.GetType();
+            var info = s.Info;
+            if (info.Declared is { } d)
+            {
+                if (info.Op == Op.Read && d != Danger.None) throw new InvalidOperationException($"The service {t.Name} is a read and declares the danger {d}: a read is None (mark one that shows secrets Secret = true).");
+                if (info.Op != Op.Read && d == Danger.None) throw new InvalidOperationException($"The service {t.Name} changes or runs something and declares the danger None: that is for a read.");
+                if (info.StepUp is not null && d != Danger.Critical) throw new InvalidOperationException($"The service {t.Name} has a step-up, which is Critical, and declares {d}.");
+            }
+            VerifyUndoAndPreview(t, info, all);
+            if (!IsTool(t)) continue;
+            if (NeverBecause(t, info) is { } why) throw new InvalidOperationException($"The service {t.Name} carries [Tool] but may never be a tool: {why} (TOOL-04).");
+            var name = Name(t);
+            if (name.Length > MaxNameLength) throw new InvalidOperationException($"The tool name {name} of {t.Name} has {name.Length} characters; at most {MaxNameLength} (a client takes 64, 16 stay for the app in front).");
+            if (names.TryGetValue(name, out var other)) throw new InvalidOperationException($"The services {other} and {t.Name} would both be the tool {name}: rename one.");
+            names[name] = t.Name;
+        }
+    }
+
+    /// <summary>The names of <see cref="ServiceInfo.Undo"/> and <see cref="ServiceInfo.Preview"/> are checked at start (F4, TOOL-03): the named service exists, and it fits the contract each of them documents.</summary>
+    private static void VerifyUndoAndPreview(Type t, ServiceInfo info, IReadOnlyCollection<IService> all)
+    {
+        if (info.Undo is { } undo)
+        {
+            if (!IsTool(t)) throw new InvalidOperationException($"The service {t.Name} names an undo but is not a [Tool]: only a tool can be run in the mode \"do it, tell, let me undo\".");
+            if (info.Op == Op.Read) throw new InvalidOperationException($"The service {t.Name} is a read and names an undo: a read changes nothing.");
+            if (info.Danger != Danger.Routine) throw new InvalidOperationException($"The service {t.Name} names an undo but its danger is {info.Danger}: only a routine tool is ever done without the approval of the person.");
+            var found = all.FirstOrDefault(s => s.GetType() == undo) ?? throw new InvalidOperationException($"The undo {undo.Name} of {t.Name} is no service of this app.");
+            if (!IsTool(undo)) throw new InvalidOperationException($"The undo {undo.Name} of {t.Name} is not a [Tool].");
+            if (found.Info.Op == Op.Read) throw new InvalidOperationException($"The undo {undo.Name} of {t.Name} is a read: an undo changes something.");
+            if (Types(undo).In != typeof(Guid)) throw new InvalidOperationException($"The undo {undo.Name} of {t.Name} must take one Guid, the id the call of {t.Name} is recorded with.");
+            if (!NamesAnId(t)) throw new InvalidOperationException($"The service {t.Name} names an undo but gives no id: it must answer with a Guid (or a record with a Guid Id) or take a Guid (or a record with a Guid Id), so the history can name what was done.");
+        }
+        if (info.Restore is { } restore)
+        {
+            if (!IsTool(t)) throw new InvalidOperationException($"The service {t.Name} names a restore but is not a [Tool]: only a tool is archived by the tool door.");
+            if (info.Op != Op.Write) throw new InvalidOperationException($"The service {t.Name} names a restore but is no write: it must archive what it deletes inside its own transaction.");
+            var found = all.FirstOrDefault(s => s.GetType() == restore) ?? throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} is no service of this app.");
+            if (found.Info.Op != Op.Write || found.Info.Area is not (Area.User or Area.Admin)) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be a write service of the area User or Admin (the person runs it from the page, with their own permission).");
+            if (restore.GetCustomAttribute<NoToolAttribute>(false) is null || IsTool(restore)) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be [NoTool]: an AI never restores for itself (TOOL-06).");
+            if (Types(restore) != (typeof(AiArchived), typeof(None))) throw new InvalidOperationException($"The restore {restore.Name} of {t.Name} must be a Service<AiArchived, None>: it takes the archived row and puts it back.");
+        }
+        if (info.Preview is { } preview)
+        {
+            if (info.Op == Op.Read) throw new InvalidOperationException($"The service {t.Name} is a read and names a preview: a read changes nothing.");
+            var found = all.FirstOrDefault(s => s.GetType() == preview) ?? throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} is no service of this app.");
+            if (found.Info.Op != Op.Read) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} must be a read: it changes nothing.");
+            // a preview is shown to the model on every refusal that asks for an approval, so it is held to the never-list of a tool (TOOL-04, decision 352): a secret read, a service of the accounts or of the areas Public, Door or System must not be one by mistake
+            if (NeverBecause(preview, found.Info) is { } why) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} may never be shown to a model: {why} (TOOL-04: a preview is held to the never-list of a tool).");
+            if (Types(preview).In != Types(t).In) throw new InvalidOperationException($"The preview {preview.Name} of {t.Name} must take the same input ({Types(t).In.Name}) as the service it previews.");
+        }
+    }
+}
