@@ -1,0 +1,377 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Base.Accounts;
+using Base.Data;
+using Mail.Data.Mailbox;
+using Mail.Logic;
+using Mail.Tools;
+using static Mail.Tests.ToolHarness;
+
+namespace Mail.Tests;
+
+/// <summary>
+/// Slice C: the tool door of Mail (DECISIONS 3, 4, 8, 9). The mailbox is the fake one, handed out through <see cref="IMailServerFactory"/> and written down call by call.
+/// A call "through the tool door" is a real <c>POST /api/mcp/v1</c> with an access token; a call "as a page would" runs the service as the person without the gate in front, which is what the door does once the hub's statement approved the call.
+/// </summary>
+public class ToolTests
+{
+    private const string Trash = "[Gmail]/Trash";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>How the tool door writes an answer: the characters of a text stay as they are.</summary>
+    private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static NewMail Letter(string subject = "Dinner", string text = "Dear Max, see you at eight.") =>
+        new(["max@example.com"], subject, text, Cc: ["cc@example.com"], InReplyTo: "<abc@example.com>");
+
+    private static async Task<Proposal> ProposeAsync(ToolHarness h, Person who, NewMail mail, bool draft = false)
+    {
+        var made = draft ? await h.RunAsync(who, h.Svc<ProposeDraft>(), mail) : await h.RunAsync(who, h.Svc<ProposeSend>(), mail);
+        Assert.True(made.Ok, made.Error?.Code);
+        return made.Value;
+    }
+
+    private static async Task<Proposal> ProposeMoveAsync(ToolHarness h, Person who, string target, params MailRef[] mails)
+    {
+        var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove(mails, target));
+        Assert.True(made.Ok, made.Error?.Code);
+        return made.Value;
+    }
+
+    [Fact]
+    public async Task A_dangerous_run_without_an_approved_statement_is_refused_through_the_tool_door_and_shows_what_it_would_do()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        h.Server.Add("INBOX", "anna@example.com", "Plan", "A text.");
+        var send = await ProposeAsync(h, mia, Letter());
+        var draft = await ProposeAsync(h, mia, Letter("Draft one", "Maybe later."), draft: true);
+        var move = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+
+        var seen = new Dictionary<string, JsonNode>();
+        foreach (var (tool, proposal) in new[] { ("send_proposal", send), ("draft_proposal", draft), ("move_proposal", move) })
+        {
+            var (isError, body) = await h.CallAsync(mia, tool, new { id = proposal.Id, hash = proposal.Hash });
+            Assert.True(isError);
+            Assert.Equal("approval_needed", P(body, "error")!.GetValue<string>());
+            seen[tool] = P(body, "preview")!;                    // the refusal carries the card's preview
+        }
+
+        Assert.Empty(h.Server.Sent);
+        Assert.Empty(h.Server.Drafts);
+        Assert.Empty(h.Server.Moves);
+        Assert.Single(h.Server.Mails);
+        foreach (var p in new[] { send, draft, move }) Assert.Equal("open", await h.StateAsync(p.Id));
+        Assert.Equal("Dear Max, see you at eight.", P(seen["send_proposal"], "text")!.GetValue<string>());
+        Assert.Equal("max@example.com", P(seen["send_proposal"], "to")![0]!.GetValue<string>());
+        Assert.Equal("Maybe later.", P(seen["draft_proposal"], "text")!.GetValue<string>());
+        var moved = P(seen["move_proposal"], "mails")!.AsArray();
+        Assert.Single(moved);
+        Assert.Equal("anna@example.com", P(moved[0], "from")!.GetValue<string>());
+        Assert.Equal("Plan", P(moved[0], "subject")!.GetValue<string>());
+        Assert.Equal(Trash, P(seen["move_proposal"], "target")!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_changed_hash_or_a_changed_payload_is_refused_and_nothing_runs()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var send = await ProposeAsync(h, mia, Letter());
+        var draft = await ProposeAsync(h, mia, Letter("Other", "Other text."), draft: true);
+
+        var wrongHash = send.Hash[..^1] + (send.Hash[^1] == '0' ? '1' : '0');
+        Assert.Equal("proposal.changed", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, wrongHash))).Error!.Code);
+        Assert.Equal("proposal.changed", (await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(send.Id, wrongHash))).Error!.Code);
+        Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, ""))).Error!.Code);
+
+        // the text changed after the card was shown (the hash column untouched): the hash is worked out again from the payload
+        await h.Data.Write.ExecAsync("""update mail_proposal set payload = jsonb_set(payload, '{text}', '"Changed after the card."') where id = $1""", Ct, send.Id);
+        Assert.Equal("proposal.changed", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Error!.Code);
+        Assert.Equal("proposal.changed", (await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(send.Id, send.Hash))).Error!.Code);
+
+        // a proposal of another kind is no send proposal
+        Assert.Equal("proposal.not_found", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(draft.Id, draft.Hash))).Error!.Code);
+        Assert.Equal("proposal.not_found", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(Guid.NewGuid(), send.Hash))).Error!.Code);
+
+        Assert.Empty(h.Server.Sent);
+        Assert.Empty(h.Server.Drafts);
+        Assert.Equal("open", await h.StateAsync(send.Id));
+        Assert.Equal("open", await h.StateAsync(draft.Id));
+    }
+
+    [Fact]
+    public async Task Another_persons_proposal_is_refused_for_the_run_and_for_the_preview()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var bo = await h.AddAsync("Bo");
+        var send = await ProposeAsync(h, mia, Letter());
+
+        Assert.Equal("proposal.not_found", (await h.RunAsync(bo, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Error!.Code);
+        Assert.Equal("proposal.not_found", (await h.RunAsync(bo, h.Svc<PreviewSendProposal>(), new ProposalRun(send.Id, send.Hash))).Error!.Code);
+        var (isError, body) = await h.CallAsync(bo, "send_proposal", new { id = send.Id, hash = send.Hash });
+        Assert.True(isError);
+        Assert.Null(P(body, "preview"));                          // not even the text of somebody else's mail
+        Assert.Empty(h.Server.Sent);
+        Assert.Equal("open", await h.StateAsync(send.Id));
+
+        // the owner's own run goes through, once
+        Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
+        Assert.Single(h.Server.Sent);
+    }
+
+    [Fact]
+    public async Task A_run_sends_or_drafts_exactly_the_proposed_mail_and_only_once()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var send = await ProposeAsync(h, mia, Letter());
+        var draft = await ProposeAsync(h, mia, Letter("Later", "A draft."), draft: true);
+
+        Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
+        var sent = Assert.Single(h.Server.Sent);
+        Assert.Equal(new[] { "max@example.com" }, sent.To);
+        Assert.Equal(new[] { "cc@example.com" }, sent.Cc);
+        Assert.Empty(sent.Bcc);
+        Assert.Equal("Dinner", sent.Subject);
+        Assert.Equal("Dear Max, see you at eight.", sent.Text);
+        Assert.Equal("<abc@example.com>", sent.InReplyTo);
+        Assert.Empty(sent.Files);
+        Assert.Equal("done", await h.StateAsync(send.Id));
+        Assert.Equal("proposal.not_open", (await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Error!.Code);
+        Assert.Single(h.Server.Sent);
+
+        Assert.True((await h.RunAsync(mia, h.Svc<DraftProposal>(), new ProposalRun(draft.Id, draft.Hash))).Ok);
+        Assert.Equal("A draft.", Assert.Single(h.Server.Drafts).Text);
+        Assert.Single(h.Server.Sent);                              // a draft is not a send
+        Assert.Equal("proposal.not_open", (await h.RunAsync(mia, h.Svc<DraftProposal>(), new ProposalRun(draft.Id, draft.Hash))).Error!.Code);
+
+        // a person without a connected mailbox: refused, and the proposal stays open
+        var zoe = await h.AddAsync("Zoe", connected: false);
+        var zoes = await ProposeAsync(h, zoe, Letter());
+        Assert.Equal("mail.not_connected", (await h.RunAsync(zoe, h.Svc<SendProposal>(), new ProposalRun(zoes.Id, zoes.Hash))).Error!.Code);
+        Assert.Equal("open", await h.StateAsync(zoes.Id));
+    }
+
+    [Fact]
+    public async Task A_group_move_moves_exactly_the_listed_mails_and_nothing_else()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        for (var i = 1; i <= 5; i++) h.Server.Add("INBOX", $"s{i}@example.com", $"Subject {i}", "Text.");
+        h.Server.Add("Familie", "oma@example.com", "Photos", "Text.");
+
+        var group = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 3), new MailRef("Familie", 1), new MailRef("INBOX", 1), new MailRef("INBOX", 3));
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(group.Id, group.Hash))).Ok);
+
+        Assert.Equal(new HashSet<(string, uint, string)> { ("INBOX", 1, Trash), ("INBOX", 3, Trash), ("Familie", 1, Trash) }, h.Server.Moves.ToHashSet());
+        Assert.Equal(3, h.Server.Moves.Count);                     // the mail named twice moved once
+        Assert.Equal(new HashSet<(string, uint)> { ("INBOX", 2), ("INBOX", 4), ("INBOX", 5) }, h.Server.Mails.Select(m => (m.FolderId, m.Uid)).ToHashSet());
+        Assert.Equal("done", await h.StateAsync(group.Id));
+        Assert.Equal("proposal.not_open", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(group.Id, group.Hash))).Error!.Code);
+        Assert.Equal(3, h.Server.Moves.Count);
+
+        // one group has one hash, whatever the order the mails were named in
+        var a = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 2), new MailRef("INBOX", 4));
+        var b = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 4), new MailRef("INBOX", 2));
+        Assert.Equal(a.Hash, b.Hash);
+        Assert.NotEqual(a.Id, b.Id);
+
+        // a mail that is gone, or a target that is gone: nothing moves and the proposal stays open
+        var gone = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 2), new MailRef("INBOX", 99));
+        Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(gone.Id, gone.Hash))).Error!.Code);
+        var nowhere = await ProposeMoveAsync(h, mia, "No such folder", new MailRef("INBOX", 4));
+        Assert.Equal("proposal.folder_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(nowhere.Id, nowhere.Hash))).Error!.Code);
+        Assert.Equal(3, h.Server.Moves.Count);
+        Assert.Equal("open", await h.StateAsync(gone.Id));
+        Assert.Equal("open", await h.StateAsync(nowhere.Id));
+        Assert.Equal(3, h.Server.Mails.Count);
+    }
+
+    [Fact]
+    public async Task The_read_tools_work_through_the_tool_door_and_leave_every_mail_unread()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var viewer = await h.AddAsync("Vic", "viewer");
+        var zoe = await h.AddAsync("Zoe", connected: false);
+        h.Server.Add("INBOX", "anna@example.com", "Plan for Sunday", "First text.");
+        h.Server.Add("INBOX", "bert@example.com", "Invoice", "Second text.");
+        h.Server.Add("INBOX", "carl@example.com", "Hello", "Third text.");
+        h.Server.Bodies[("INBOX", 2)] = h.Server.Bodies[("INBOX", 2)] with { Attachments = [new MailAttachment("2", "invoice.pdf", "application/pdf", 1234)] };
+
+        var (folderError, folders) = await h.CallAsync(mia, "list_folders");
+        Assert.False(folderError);
+        Assert.Equal(6, P(folders, "folders")!.AsArray().Count);
+
+        var (_, all) = await h.CallAsync(mia, "list_mail", new { folder = "INBOX" });
+        Assert.Equal(3, P(all, "mails")!.AsArray().Count);
+        Assert.Equal(3, P(all, "next")!.GetValue<int>());
+        var (_, newer) = await h.CallAsync(viewer, "list_mail", new { folder = "INBOX", since = 1, max = 5 });         // a viewer reads too
+        Assert.Equal(2, P(newer, "mails")!.AsArray().Count);
+        Assert.True((await h.CallAsync(mia, "list_mail", new { folder = "INBOX", max = 51 })).IsError);                // at most 50
+
+        var (_, found) = await h.CallAsync(mia, "search_mail", new { query = "invoice" });
+        Assert.Equal("Invoice", P(P(found, "mails")![0], "subject")!.GetValue<string>());
+
+        var (readError, mail) = await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 2 });
+        Assert.False(readError);
+        Assert.Equal("Second text.", P(mail, "text")!.GetValue<string>());
+        var attachment = P(mail, "attachments")![0]!;
+        Assert.Equal("invoice.pdf", P(attachment, "name")!.GetValue<string>());
+        Assert.Equal(1234, P(attachment, "size")!.GetValue<int>());
+        Assert.True((await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 77 })).IsError);
+
+        var (noMailbox, refused) = await h.CallAsync(zoe, "list_folders");
+        Assert.True(noMailbox);
+        Assert.Equal("mail.not_connected", P(refused, "error")!.GetValue<string>());
+
+        Assert.All(h.Server.Mails, m => Assert.False(m.Seen));
+        Assert.All(h.Server.Mails, m => Assert.False(m.Starred));
+        Assert.DoesNotContain(h.Factory.Calls, c => c.Contains("markSeen=True"));
+        Assert.Contains("Body:INBOX:2:markSeen=False", h.Factory.Calls);
+        Assert.DoesNotContain(h.Factory.Calls, c => c.StartsWith("Attachment"));               // never a byte of an attachment
+    }
+
+    [Fact]
+    public async Task No_tool_sets_seen_or_starred()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        h.Server.Add("INBOX", "anna@example.com", "One", "Text one.");
+        h.Server.Add("INBOX", "bert@example.com", "Two", "Text two.", seen: true, starred: true);
+        h.Server.Add("INBOX", "carl@example.com", "Three", "Text three.");
+
+        await h.CallAsync(mia, "list_folders");
+        await h.CallAsync(mia, "list_mail", new { folder = "INBOX" });
+        await h.CallAsync(mia, "search_mail", new { query = "Text" });
+        await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 1 });
+        await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 2 });
+        var send = await ProposeAsync(h, mia, Letter());
+        var draft = await ProposeAsync(h, mia, Letter("D", "Draft."), draft: true);
+        var move = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 3));
+        await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(move.Id, move.Hash));
+        Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<DraftProposal>(), new ProposalRun(draft.Id, draft.Hash))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(move.Id, move.Hash))).Ok);
+
+        Assert.DoesNotContain(h.Factory.Calls, c => c.StartsWith("SetFlags"));
+        Assert.DoesNotContain(h.Factory.Calls, c => c.Contains("markSeen=True"));
+        Assert.Contains(h.Factory.Calls, c => c.StartsWith("Move:"));
+        var one = h.Server.Mails.Single(m => m.Uid == 1);
+        var two = h.Server.Mails.Single(m => m.Uid == 2);
+        Assert.False(one.Seen);
+        Assert.False(one.Starred);
+        Assert.True(two.Seen);                                                                  // what the person set stays as it was
+        Assert.True(two.Starred);
+    }
+
+    [Fact]
+    public async Task A_proposal_comes_back_with_a_hash_the_model_can_read_and_that_is_the_sha256_of_its_canonical_payload()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        await using (var tx = await SqlTx.BeginAsync(h.Data.Write, Ct))
+        {
+            await FreedToolStore.SetAsync(tx, mia.Id, "propose_send", FreedMode.Free, DateTimeOffset.UtcNow, Ct);          // the person freed this one routine tool
+            await tx.CommitAsync(Ct);
+        }
+
+        var (isError, body) = await h.CallAsync(mia, "propose_send", new { to = new[] { "max@example.com" }, subject = "Hi", text = "Hello" });
+        Assert.False(isError, body.ToJsonString());
+        var hash = P(body, "hash")!.GetValue<string>();
+        var id = Guid.Parse(P(body, "id")!.GetValue<string>());
+        Assert.NotEqual("[removed]", hash);                                                     // the door's net for secrets must not eat the hash
+        Assert.StartsWith("sha256:", hash);
+        Assert.Equal(7 + 64, hash.Length);
+        const string canonical = """{"to":["max@example.com"],"cc":[],"bcc":[],"subject":"Hi","text":"Hello","inReplyTo":null}""";
+        Assert.Equal("sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))), hash);
+        var stored = Assert.Single(await h.Data.Write.QueryAsync("select hash, state from mail_proposal where id = $1 and owner_id = $2", r => (r.GetString(0), r.GetString(1)), Ct, id, mia.Id));
+        Assert.Equal((hash, "open"), stored);
+        Assert.Equal(hash, ProposalStore.HashOf(canonical));
+
+        // the same mail again: the same hash, another proposal
+        var (_, again) = await h.CallAsync(mia, "propose_send", new { to = new[] { "max@example.com" }, subject = "Hi", text = "Hello" });
+        Assert.Equal(hash, P(again, "hash")!.GetValue<string>());
+        Assert.NotEqual(id.ToString(), P(again, "id")!.GetValue<string>());
+
+        // not freed: a routine write asks first, as base says
+        var (notFreed, asked) = await h.CallAsync(mia, "propose_draft", new { to = new[] { "max@example.com" }, subject = "Hi", text = "Hello" });
+        Assert.True(notFreed);
+        Assert.Equal("approval_needed", P(asked, "error")!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_proposal_over_the_limits_or_with_a_wrong_address_is_refused_and_a_viewer_cannot_propose()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var viewer = await h.AddAsync("Vic", "viewer");
+
+        async Task<string> FieldAsync(NewMail mail, string field)
+        {
+            var r = await h.RunAsync(mia, h.Svc<ProposeSend>(), mail);
+            Assert.Equal("invalid", r.Error!.Code);
+            return r.Error!.Fields![field];
+        }
+
+        Assert.Equal("required", await FieldAsync(new NewMail([], "S", "T"), "to"));
+        Assert.Equal("invalid", await FieldAsync(new NewMail(["no-at-sign"], "S", "T"), "to"));
+        Assert.Equal("invalid", await FieldAsync(new NewMail(["a@example.com\nBcc: x@example.com"], "S", "T"), "to"));          // no header can be smuggled in
+        Assert.Equal("invalid", await FieldAsync(new NewMail(["a@example.com"], "S", "T", Bcc: ["b@example"]), "bcc"));
+        Assert.Equal("too_long", await FieldAsync(new NewMail(Enumerable.Range(0, 21).Select(i => $"p{i}@example.com").ToList(), "S", "T"), "to"));
+        Assert.Equal("too_long", await FieldAsync(new NewMail(["a@example.com"], "S", new string('t', NewMail.MaxText + 1)), "text"));
+        Assert.Equal("invalid", await FieldAsync(new NewMail(["a@example.com"], "line one\nline two", "T"), "subject"));
+        Assert.Equal("required", await FieldAsync(new NewMail(["a@example.com"], "S", " "), "text"));
+
+        async Task<string> MoveFieldAsync(NewMove move)
+        {
+            var r = await h.RunAsync(mia, h.Svc<ProposeMove>(), move);
+            Assert.Equal("invalid", r.Error!.Code);
+            return r.Error!.Fields!["mails"];
+        }
+
+        Assert.Equal("required", await MoveFieldAsync(new NewMove([], Trash)));
+        Assert.Equal("too_long", await MoveFieldAsync(new NewMove(Enumerable.Range(1, 41).Select(i => new MailRef("INBOX", (uint)i)).ToList(), Trash)));
+        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailRef("INBOX", 0)], Trash)));
+        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailRef(Trash, 1)], Trash)));                // already in the target
+        Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
+
+        Assert.Equal("forbidden", (await h.RunAsync(viewer, h.Svc<ProposeSend>(), Letter())).Error!.Code);
+        Assert.Equal("forbidden", (await h.RunAsync(viewer, h.Svc<SendProposal>(), new ProposalRun(Guid.NewGuid(), "sha256:x"))).Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_preview_of_the_largest_proposal_stays_under_8000_characters()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+
+        string Address(int i) => new string('a', 90) + i.ToString("D2") + "@e.com";
+        var big = new NewMail(Enumerable.Range(0, 8).Select(Address).ToList(), new string('s', NewMail.MaxSubject), new string('t', NewMail.MaxText),
+            Cc: Enumerable.Range(8, 6).Select(Address).ToList(), Bcc: Enumerable.Range(14, 6).Select(Address).ToList(), InReplyTo: "<" + new string('i', 190) + ">");
+        var send = await ProposeAsync(h, mia, big);
+        var mailPreview = await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(send.Id, send.Hash));
+        Assert.True(mailPreview.Ok, mailPreview.Error?.Code);
+        Assert.InRange(JsonSerializer.Serialize(mailPreview.Value, Plain).Length, 4000, 7999);
+        Assert.Equal(new string('t', NewMail.MaxText), mailPreview.Value.Text);                 // the whole text, not a cut
+
+        var refs = new List<MailRef>();
+        for (var i = 0; i < NewMove.MaxMails; i++)
+        {
+            var folder = new string('f', NewMove.MaxFolder - 2) + i.ToString("D2");
+            h.Server.Add(folder, new string('x', 100) + "@example.com", new string('y', 200), "Text.");
+            refs.Add(new MailRef(folder, 1));
+        }
+        var move = await ProposeMoveAsync(h, mia, Trash, [.. refs]);
+        var movePreview = await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(move.Id, move.Hash));
+        Assert.True(movePreview.Ok, movePreview.Error?.Code);
+        Assert.Equal(NewMove.MaxMails, movePreview.Value.Mails.Count);                          // every mail of the group is listed
+        Assert.All(movePreview.Value.Mails, m => Assert.True(m.Found));
+        Assert.InRange(JsonSerializer.Serialize(movePreview.Value, Plain).Length, 4000, 7999);
+    }
+}

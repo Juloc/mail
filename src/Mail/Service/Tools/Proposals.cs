@@ -88,11 +88,11 @@ public sealed class ProposeDraft : Service<NewMail, Proposal>
 public sealed record MailRef(string Folder, uint Uid);
 
 /// <summary>A group of mails and the folder they should go into (DECISIONS 9).</summary>
-/// <param name="Mails">The mails to move, at most 50.</param>
+/// <param name="Mails">The mails to move, at most 40.</param>
 /// <param name="Target">The id of the target folder.</param>
 public sealed record NewMove(IReadOnlyList<MailRef> Mails, string Target)
 {
-    public const int MaxMails = 50, MaxFolder = 200;
+    public const int MaxMails = 40, MaxFolder = 60;
 
     /// <summary>Every wrong field at once, or the payload to store: the mails once each, in a fixed order, so one group always has one hash.</summary>
     public (MovePayload? Payload, Error? Error) Check()
