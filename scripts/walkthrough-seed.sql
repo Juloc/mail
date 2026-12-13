@@ -1,14 +1,6 @@
 -- Rows for the walkthrough (tools/walkthrough.sh): run once in its throwaway database, after the test account exists.
 -- Made-up data only (SEC-06). Every list and table is walked with rows in it, one title long enough to wrap on a phone, and notes on some.
-insert into sk_items (id, user_id, title, note, done, created_at, due)
-select ('00000000-0000-7000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, u.id,
-       (array['Water the plants', 'Call the plumber about the kitchen tap', 'Renew the library card', 'Book the train to the coast',
-              'A long title that has to wrap on a phone because it says rather more than a title usually does'])[1 + n % 5],
-       case when n % 3 = 0 then 'A note with a few words, so the detail page has something to show.' else '' end,
-       n % 4 = 0, now() - make_interval(hours => n * 90),
-       -- two thirds are due, spread over this month, so the timeline is walked with days that hold one, several and no entry
-       case when n % 3 <> 0 then date_trunc('month', current_date)::date + (n * 2 % 27) end
-from generate_series(1, 14) as n, (select id from users order by created_at limit 1) as u;
+-- Mail has no tables of its own yet; made-up mail goes here with step S2.
 
 -- Three more people for the people pages: one active, one blocked, one invited who has no link any more (a link is a secret nobody can write into a file). Made-up names, no password and no key that anybody could use.
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
@@ -65,15 +57,3 @@ from (select id from users order by created_at limit 1) as u, (values
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
 
--- Files for the file part (decision 407, the pages /files, /files/<id>/share and the list on the first entry): four made-up files, three attached to the first entry, one of the person alone, and one live link. No bytes are on disk for them (a download is not walked); the hashes are filler.
-insert into files (id, user_id, owner_key, name, media_type, declared_type, size, sha256, created_at)
-select ('00000000-0000-7000-8000-0000000000f' || n)::uuid, u.id,
-       case when n <= 3 then 'item:00000000-0000-7000-8000-000000000001' else '' end,
-       (array['receipt-march.pdf', 'photo of the tap.png', 'notes.txt', 'a-file-with-a-rather-long-name-that-has-to-wrap-on-a-phone-because-it-says-more-than-a-name-usually-does.zip'])[n],
-       (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],
-       (array['application/pdf', 'image/png', 'text/plain', 'application/zip'])[n],
-       (array[184320, 2411724, 1536, 73400320])[n], sha256(convert_to('seed-file-' || n, 'UTF8')), now() - make_interval(hours => n * 5)
-from generate_series(1, 4) as n, (select id from users order by created_at limit 1) as u;
-insert into file_links (id, file_id, user_id, token_hash, created_at, expires_at, max_downloads, downloads)
-select '00000000-0000-7000-8000-0000000000f9'::uuid, '00000000-0000-7000-8000-0000000000f1'::uuid, u.id, sha256(convert_to('seed-link-not-a-token', 'UTF8')), now() - interval '1 day', now() + interval '6 days', 5, 2
-from (select id from users order by created_at limit 1) as u;

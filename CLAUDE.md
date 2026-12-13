@@ -25,10 +25,10 @@ Built on the shared base of the app family. base version: **2.0.0** (the copy in
 | Where | What |
 |---|---|
 | `src/Mail/MailHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/Mail/Data/Items/` | Records: parameters, inputs, rows, one folder per topic. An input checks itself. |
+| `src/Mail/Data/` | Records: parameters, inputs, rows, one folder per topic. An input checks itself (none yet). |
 | `src/Mail/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
-| `src/Mail/Service/Items/` | One class per operation (area, operation, permission). The example feature's services; replace them by what the app is for and keep the pattern. |
-| `src/Mail/Pages/Items/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
+| `src/Mail/Service/` | One class per operation (area, operation, permission); none yet. |
+| `src/Mail/Pages/` | One class per page: `Places/` (the six places, empty for now) and `Settings/`. |
 | `src/Mail/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
 | `src/Mail/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
 | `src/Mail/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
