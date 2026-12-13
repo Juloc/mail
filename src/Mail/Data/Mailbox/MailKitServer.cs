@@ -183,7 +183,7 @@ public sealed class MailKitServer : IMailServer
         var flags = s.Flags ?? MessageFlags.None;
         var gmailId = s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
-        return new MailHeader(folderId, s.UniqueId.Id, gmailId, threadId, env?.From.Mailboxes.FirstOrDefault() is { } from ? Address(from) : "", env?.Subject ?? "",
+        return new MailHeader(folderId, s.UniqueId.Id, gmailId, threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
             s.Attachments?.Any() == true, s.Size ?? 0);
     }
