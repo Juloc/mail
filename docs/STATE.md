@@ -11,3 +11,5 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Not there yet: mailbox connection, MailKit, sync, thread, compose, tools for the AI (steps S1 to S5).
 - Check: `base/tools/check.sh` (through `devq`). Quick check: build and tests green; file rule SVC-01 is red until the first slice brings `Data/` and `Service/`.
 - Ready for release: no. Waits for base's host check and locked frame (no stopgaps), and slices S1 to S6.
+
+**Slice D (branch `s2-inbox`), in progress:** migration `004_cache.sql` (`mail_header`, `mail_sync` with name, role and unread of the folder added), `Logic/Sync/SyncRound` and `SyncWorker` (every 60 s, only when an `IMailServerFactory` is registered; slice A brings it).

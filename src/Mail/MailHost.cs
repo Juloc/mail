@@ -65,9 +65,13 @@ public static class MailHost
         if (args.Contains(DeskDemoFlag))
             definition = definition with { Desk = new Base.Web.Desk.DeskOptions { OwnPlaces = true, Apps = _ => [new("todo", "Todo", "/icon.svg", "/", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/", Symbol: "school")] } };
         builder.AddBase(definition);
+        // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
+        builder.Services.AddSingleton<Mail.Sync.SyncRound>();
+        builder.Services.AddHostedService<Mail.Sync.SyncWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapLiveStream("/api/live/mail", "mail.read", caller => Mail.Sync.SyncRound.Topic(caller.UserId));     // slice D: the lists follow new mail
         return app;
     }
 
