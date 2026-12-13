@@ -64,7 +64,5 @@ hint.sent = Sent
 hint.send_undone = Not sent. The mail is discarded.
 hint.draft_saved = Draft saved
 err.mail.undo_gone = The mail is already on its way.
-err.mail.not_connected = No mailbox is connected yet.
 err.mail.server_failed = The mailbox did not answer. Please try again.
-err.mail.not_found = This mail no longer exists.
 err.mail.files_invalid = Too many or too large attachments (at most 10 files, 20 MB).

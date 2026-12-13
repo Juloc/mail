@@ -64,7 +64,5 @@ hint.sent = Gesendet
 hint.send_undone = Nicht gesendet. Die Mail ist verworfen.
 hint.draft_saved = Entwurf gespeichert
 err.mail.undo_gone = Die Mail ist schon unterwegs.
-err.mail.not_connected = Es ist noch kein Postfach verbunden.
 err.mail.server_failed = Das Postfach hat nicht geantwortet. Bitte versuche es noch einmal.
-err.mail.not_found = Diese Mail gibt es nicht mehr.
 err.mail.files_invalid = Zu viele oder zu große Anhänge (höchstens 10 Dateien, 20 MB).
