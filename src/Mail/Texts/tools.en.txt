@@ -1,0 +1,14 @@
+# What a model reads about the tools of Mail (TOOL-01). English only, written for a model: what the tool does and when to use it.
+
+# slice C: the tool door and the proposals
+list_folders = Lists the folders and labels of the person's mailbox with their ids and the number of unread mails. Use it first to learn the folder ids the other tools take. Reads only.
+list_mail = Lists the mails of one folder, oldest first from a UID on: sender, subject, date, a short snippet, whether it is read or starred. It never marks anything as read. Pass the "next" of the answer as "since" to get only newer mail.
+list_mail.folder = The folder's id as list_folders gives it. INBOX when left out.
+list_mail.since = Only mails with a UID above this one. 0 when left out.
+list_mail.max = How many mails at most, 1 to 50. 20 when left out.
+search_mail = Searches all of the person's mail with Gmail's own search language (from:, to:, subject:, after:, has:attachment, label:, plain words). Returns the same short entries as list_mail. It never marks anything as read.
+search_mail.query = The Gmail search text, for example from:anna after:2026/12/01.
+search_mail.max = How many mails at most, 1 to 50. 20 when left out.
+read_mail = Reads one mail as plain text with its recipients and the names and sizes of its attachments (never their content). It leaves the mail unread. The person's own mail is private: use it only for what the person asked.
+read_mail.folder = The folder id of the mail, as list_mail or search_mail gives it.
+read_mail.uid = The UID of the mail in that folder.
