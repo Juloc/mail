@@ -18,6 +18,8 @@
     <!-- Thumbnails of pictures (FILE-06): NetVips (MIT) is the binding, NetVips.Native (libvips, LGPL-2.1) the native library for every platform. Exact versions; libvips is kept up to date (decision 410, OPS-07). -->
     <PackageVersion Include="NetVips" Version="3.2.0" />
     <PackageVersion Include="NetVips.Native" Version="8.18.8" />
+    <!-- Mail: the IMAP and SMTP client (MIT; the owner's yes of 12 December 2026). Brings MimeKit.Core and System.Formats.Asn1; no BouncyCastle (no S/MIME or PGP here). -->
+    <PackageVersion Include="MailKit" Version="5.1.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
   </ItemGroup>
