@@ -8,7 +8,7 @@ Building starts after the main apps' releases of 12/13 December. Mockups: [mocku
 
 - **One mailbox per person.** Each person connects their own mailbox; nobody else sees it, administrators included. First Gmail, by IMAP and SMTP with an app password the person makes at Google and types in themself. Other IMAP servers come later through the same form (only TLS ports).
 - **Inbox (P1).** On a PC an explorer table: sender, subject with the first words, date, a dot for unread, a star, a paper clip for attachments. On a phone two-line rows: sender and date, then subject and first words; the star is the row's one quick action. One toolbar: search, the chips "Alle / Ungelesen / Markiert / Mit Anhang", Select. Select gives the action pill: Archivieren, Verschieben, Gelesen, Papierkorb.
-- **Thread (P2).** A tap opens the conversation on its own page with the way back top left. The newest mail is open, older ones are one line each and expand in place. One action row: Antworten, Allen antworten, Weiterleiten, Archivieren, and "⋯" (Verschieben, Ungelesen, Papierkorb, Original anzeigen, Mit der KI besprechen). Attachments are a row of file chips: a tap downloads from the mailbox, nothing is kept.
+- **Thread (P2).** On a PC the layout is a setting (the owner's answer of 13 December): the mail on its own page (default) or list and mail side by side. A tap opens the conversation on its own page with the way back top left. The newest mail is open, older ones are one line each and expand in place. One action row: Antworten, Allen antworten, Weiterleiten, Archivieren, and "⋯" (Verschieben, Ungelesen, Papierkorb, Original anzeigen, Mit der KI besprechen). Attachments are a row of file chips: a tap downloads from the mailbox, nothing is kept.
 - **Showing a mail safely.** Plain text is shown as text. An HTML mail is shown inside a locked frame: no scripts, no forms, no own origin, a strict content policy; pictures from outside stay blocked until "Bilder laden" (they can tell the sender that the mail was opened). Links open in a new tab with `noopener` and show their real target.
 - **Compose (P3, long form, own page).** An, Betreff, text; Cc/Bcc and the sender name under "Mehr"; attachments by upload. "Senden" in the action pill. Sending waits ten seconds with "Gesendet · Rückgängig" (P4: a step that can be undone needs no question); then SMTP sends it and it can no longer be taken back. Reply and forward open the same page filled in. A draft is saved to Gmail's "Entwürfe" on leaving the page.
 - **Places.** PC side menu: Posteingang, Entwürfe, Gesendet, Ordner, Markiert, Papierkorb. Phone pill: Posteingang, Entwürfe, Gesendet, Ordner, Mehr (Markiert, Papierkorb). "Ordner" lists all Gmail labels and "Alle Nachrichten". Settings behind ⋮ on a phone, in the menu's foot on a PC (P6).
@@ -42,7 +42,7 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 | `save_proposal_as_draft(id, hash)` | **dangerous** | puts it into Gmail's "Entwürfe" |
 | `move_mail(ids, folder)` | **dangerous** | moves mails into a folder, the archive or the trash |
 
-**The approval rule (the owner's, unchanged).** Every draft, move and send runs only after his press on that card. In base's terms the three are `Danger.Dangerous`: such a tool can never be freed, is not covered by a chat's yes, and runs only with the hub's statement that he approved exactly these values (TOOL-03, fingerprint). The card in the AI chat shows Mail's own preview (`ServiceInfo.Preview`): the whole mail with recipients for a send, the mails and the target for a move. The `hash` is the hash of the proposal's text: if the text changed after the card was shown, Mail refuses and the AI must ask again. One press runs one card; nothing runs on its own.
+**The approval rule (the owner's, unchanged).** Every draft, move and send runs only after his press on that card. In base's terms the three are `Danger.Dangerous`: such a tool can never be freed, is not covered by a chat's yes, and runs only with the hub's statement that he approved exactly these values (TOOL-03, fingerprint). The card in the AI chat shows Mail's own preview (`ServiceInfo.Preview`): the whole mail with recipients for a send, the mails and the target for a move. The `hash` is the hash of the proposal's text: if the text changed after the card was shown, Mail refuses and the AI must ask again. One press runs one card; nothing runs on its own. A card may hold a group of mails (the owner's answer of 13 December): its preview lists every mail of the group with the target, and one press runs exactly that group.
 
 **Not a tool, ever:** the app password and the connection (secret, step-up; TOOL-04), "Endgültig löschen", changing flags (the AI does not mark read, star or unread), and anything in the settings.
 
@@ -107,8 +107,9 @@ Each step: one Sonnet builder, its own branch, the check script, review-light fo
 | Outside host:port check (TLS, no internal addresses) | base builds it when Mail starts | stopgap marked "base" (S1) |
 | Approval card | one kit part for AI, JulOS and Mail, from `mockups/approval.html` | mockup look |
 
-## 7 · Open questions to the owner (sent 12 December)
+## 7 · The owner's answers (13 December)
 
-1. Search in the text: Gmail searches (nothing more kept, recommended) or Mail keeps the whole text of the last 12 months encrypted for a faster search?
-2. Many mails to sort: one card per mail (as chosen) or one card per group of mails with one press?
-3. On a PC: list and open mail side by side as one page (allowed for lists one switches through often, P2) or the mail on its own page (recommended, the same as everywhere)?
+1. Search in the text: Gmail searches; Mail keeps no full text.
+2. Many mails to sort: one card per group of mails, one press for the group.
+3. On a PC: the layout is a setting ("verschiedene Layouts einstellbar"); own page is the default, side by side the other choice.
+4. Building starts after base v2.0.0 is released.
