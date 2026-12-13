@@ -349,7 +349,7 @@ public sealed class MailKitServer : IMailServer
         if (_options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
         await smtp.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
         await smtp.AuthenticateAsync(_account.Address, _password, ct);
-        await smtp.SendAsync(message, ct);
+        await smtp.SendAsync(new SendRequest(message), ct);
         await smtp.DisconnectAsync(true, ct);
     });
 
