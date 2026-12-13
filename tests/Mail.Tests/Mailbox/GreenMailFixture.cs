@@ -97,7 +97,7 @@ public sealed class GreenMailFixture : IAsyncLifetime
     public async Task<string> DeliverAsync(MailAccount to, string subject, string text, string from = "sender@example.com", params (string Name, byte[] Data)[] files)
     {
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress("Sender Name", from));
+        message.From.Add(from.Contains('<') ? MailboxAddress.Parse(from) : new MailboxAddress("Sender Name", from));
         message.To.Add(MailboxAddress.Parse(to.Address));
         message.Subject = subject;
         var body = new BodyBuilder { TextBody = text };

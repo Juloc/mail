@@ -141,7 +141,9 @@ public sealed class MailKitServer : IMailServer
         var list = new List<MailFolder>();
         foreach (var f in all.Where(f => _roles!.ContainsKey(f.FullName)))
         {
-            if (!f.IsOpen) await f.StatusAsync(StatusItems.Unread, ct);
+            // an open folder's counter is not refreshed by a silent flag store: close it (no expunge) and ask the server
+            if (f.IsOpen) await f.CloseAsync(false, ct);
+            await f.StatusAsync(StatusItems.Unread, ct);
             list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread));
         }
         return list;
