@@ -41,8 +41,8 @@ public sealed class MailKitServer : IMailServer
         _account = account;
         _password = password;
         _options = options;
-        _gmail = imap.Capabilities.HasFlag(ImapCapabilities.GMailExt1);
-        _objectId = imap.Capabilities.HasFlag(ImapCapabilities.ObjectID);
+        _gmail = imap.Capabilities.Contains(ImapCapability.GMailExt1);
+        _objectId = imap.Capabilities.Contains(ImapCapability.ObjectID);
     }
 
     /// <summary>Connects and signs in over IMAP. Throws <see cref="MailServerException"/> with a stable code and a message without the password.</summary>
@@ -326,7 +326,8 @@ public sealed class MailKitServer : IMailServer
         var drafts = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "drafts");
         if (drafts is null)
         {
-            drafts = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync("Drafts", true, ct);
+            drafts = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync("Drafts", true, ct)
+                ?? throw new MailServerException("mail.failed", "The mail server did not create the drafts folder.");
             all.Add(drafts);
             _roles![drafts.FullName] = "drafts";
         }
@@ -334,7 +335,8 @@ public sealed class MailKitServer : IMailServer
         if (uid is { } known) return known.Id;
         // a server without UIDPLUS does not say where it put the mail: find it by its Message-Id
         await drafts.OpenAsync(FolderAccess.ReadOnly, ct);
-        var found = await drafts.SearchAsync(SearchQuery.HeaderContains("Message-Id", message.MessageId), ct);
+        var messageId = message.MessageId ?? throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
+        var found = await drafts.SearchAsync(SearchQuery.HeaderContains("Message-Id", messageId), ct);
         return found.Count > 0 ? found.Max(u => u.Id) : throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
     });
 
