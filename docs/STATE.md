@@ -11,3 +11,11 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Not there yet: mailbox connection, MailKit, sync, thread, compose, tools for the AI (steps S1 to S5).
 - Check: `base/tools/check.sh` (through `devq`). Quick check: build and tests green; file rule SVC-01 is red until the first slice brings `Data/` and `Service/`.
 - Ready for release: no. Waits for base's host check and locked frame (no stopgaps), and slices S1 to S6.
+
+## Where it stands (13 Dec, evening; stopped until midnight on the coordinator's order)
+
+- On `dev`: S0 (empty app on base v2.0.0), the shared contract `IMailServer` with its fake, the exact plan `docs/SLICES.md`.
+- Four slice branches, pushed, built by Sonnet, **none checked yet** (their quick checks were withdrawn from devq unrun): `s1-connection` (A1: MailKit server, factory, sealed account store; 4 commits), `s5-tools` (C: tools and proposals; 4), `s2-inbox` (D: sync and inbox list; 6), `s4-compose` (F1: compose, drafts, send with Undo; 7). Worktrees in `.worktrees/` (ignored).
+- Next: one quick check per branch through devq, a review of A1 and C (keys, approvals), merge A1, C, D, F1 into dev, then the move to base v2.0.1-dev.4 (Transient, NoUndo, `Outbound.ConnectAsync`, no extra passkey) and A2 (connect page).
+- Mockups reworked (no bell, no texts under elements, Outlook blue); uncommitted in the main checkout until the phone picture of compose is right (the recipient chip still sits above its line at 375 px).
+- Ready for release: no.
