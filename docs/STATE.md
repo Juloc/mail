@@ -11,3 +11,5 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Not there yet: mailbox connection, MailKit, sync, thread, compose, tools for the AI (steps S1 to S5).
 - Check: `base/tools/check.sh` (through `devq`). Quick check: build and tests green; file rule SVC-01 is red until the first slice brings `Data/` and `Service/`.
 - Ready for release: no. Waits for base's host check and locked frame (no stopgaps), and slices S1 to S6.
+
+**Slice C (tool door, branch `s5-tools`), in progress.** Reads `list_folders`, `list_mail`, `search_mail`, `read_mail` (markSeen false, no attachment bytes); proposals `propose_send`, `propose_draft`, `propose_move` store a row of `mail_proposal` (migration 003) and answer id and hash (`sha256:` + hex of the canonical payload; the prefix keeps the tool door from taking it for a secret). Code: `src/Mail/Service/Tools/`, `src/Mail/Logic/ProposalStore.cs`, texts in `Texts/tools.en.txt` and the block "slice C" of `de.txt`/`en.txt`. The mailbox is asked for through `IMailServerFactory` at call time (no registration in `MailHost.cs`).
