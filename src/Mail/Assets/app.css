@@ -12,7 +12,6 @@
 .mc-files { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2, 8px); }
 .mc-chips { display: contents; }
 .mc-chips .chip { display: inline-flex; align-items: center; gap: var(--s2, 8px); max-width: 100%; overflow-wrap: anywhere; }
-.mc-chips .chip-x { background: none; border: 0; padding: 0 4px; min-width: 24px; min-height: 24px; color: inherit; cursor: pointer; font: inherit; }
 /* the real input stays in the form but is not drawn; its label is the button */
 .mc-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .mc-file:focus-visible + .btn { outline: 2px solid currentColor; outline-offset: 2px; }
