@@ -1,0 +1,92 @@
+using Mail.Data.Mailbox;
+
+namespace Mail.Tests.Fakes;
+
+/// <summary>An in-memory mailbox with made-up mail, for every test that does not test the real server. It records what was sent, moved and flagged.</summary>
+public sealed class FakeMailServer : IMailServer
+{
+    public List<MailFolder> Folders { get; } =
+    [
+        new("INBOX", "Posteingang", "inbox", 0), new("[Gmail]/Drafts", "Entwürfe", "drafts", 0), new("[Gmail]/Sent Mail", "Gesendet", "sent", 0),
+        new("[Gmail]/Trash", "Papierkorb", "trash", 0), new("[Gmail]/All Mail", "Alle Nachrichten", "all", 0), new("Familie", "Familie", "label", 0),
+    ];
+    public List<MailHeader> Mails { get; } = [];
+    public Dictionary<(string Folder, uint Uid), MailBody> Bodies { get; } = [];
+    public List<OutgoingMail> Sent { get; } = [];
+    public List<OutgoingMail> Drafts { get; } = [];
+    public List<(string Folder, uint Uid, string Target)> Moves { get; } = [];
+    public bool Disposed { get; private set; }
+
+    public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
+    {
+        var uid = (uint)(Mails.Count(m => m.FolderId == folder) + 1);
+        var h = new MailHeader(folder, uid, $"g{Mails.Count + 1}", $"t{Mails.Count + 1}", from, subject, date ?? DateTimeOffset.UnixEpoch.AddDays(20000 + Mails.Count),
+            text.Length > 200 ? text[..200] : text, seen, starred, false, text.Length);
+        Mails.Add(h);
+        Bodies[(folder, uid)] = new MailBody(h, ["max@example.com"], [], text, null, []);
+        return h;
+    }
+
+    public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);
+
+    public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.FolderId == folderId && m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+
+    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).ToList());
+
+    public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct)
+    {
+        var body = Bodies[(folderId, uid)];
+        if (markSeen) Replace(folderId, uid, h => h with { Seen = true });
+        return Task.FromResult(body with { Header = Mails.Single(m => m.FolderId == folderId && m.Uid == uid) });
+    }
+
+    public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Task.FromResult<Stream>(new MemoryStream([1, 2, 3]));
+
+    public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
+    {
+        foreach (var uid in uids) { Moves.Add((folderId, uid, targetFolderId)); Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid); }
+        return Task.CompletedTask;
+    }
+
+    public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct)
+    {
+        foreach (var uid in uids) Replace(folderId, uid, h => h with { Seen = seen ?? h.Seen, Starred = starred ?? h.Starred });
+        return Task.CompletedTask;
+    }
+
+    public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { Drafts.Add(mail); return Task.FromResult((uint)Drafts.Count); }
+
+    public Task SendAsync(OutgoingMail mail, CancellationToken ct) { Sent.Add(mail); return Task.CompletedTask; }
+
+    public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+
+    void Replace(string folder, uint uid, Func<MailHeader, MailHeader> change)
+    {
+        var i = Mails.FindIndex(m => m.FolderId == folder && m.Uid == uid);
+        if (i >= 0) Mails[i] = change(Mails[i]);
+    }
+}
+
+/// <summary>Hands out one shared <see cref="FakeMailServer"/> for every person in <see cref="Connected"/>; null for everybody else.</summary>
+public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFactory
+{
+    public HashSet<Guid> Connected { get; } = [];
+    public Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) => Task.FromResult<IMailServer?>(Connected.Contains(ownerId) ? new Shared(server) : null);
+
+    /// <summary>Keeps the shared fake alive when a caller disposes its handle.</summary>
+    sealed class Shared(FakeMailServer s) : IMailServer
+    {
+        public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
+        public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
+        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => s.SearchAsync(q, max, ct);
+        public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(f, uid, markSeen, ct);
+        public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(f, uid, part, ct);
+        public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) => s.MoveAsync(f, uids, target, ct);
+        public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => s.SetFlagsAsync(f, uids, seen, starred, ct);
+        public Task<uint> SaveDraftAsync(OutgoingMail m, CancellationToken ct) => s.SaveDraftAsync(m, ct);
+        public Task SendAsync(OutgoingMail m, CancellationToken ct) => s.SendAsync(m, ct);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

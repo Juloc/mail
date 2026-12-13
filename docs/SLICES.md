@@ -4,40 +4,18 @@ The chief (Opus) plans each slice here before a Sonnet builder starts it (the ow
 
 Base: v2.0.0 (960cb71). Data: PostgreSQL through `c.Tx` / `c.Sql` inside services, numbered SQL files in `src/Mail/Migrations/`. Tests: xUnit v3 with the template's `AppKit`.
 
-## Shared contract (the chief writes it on `dev` before A and C start)
+## Shared contract (on `dev` since 13 December)
 
-`src/Mail/Mailbox/IMailServer.cs`, namespace `Mail.Mailbox`. One instance per request, made by `MailServerFactory.OpenAsync(MailAccount, string password, CancellationToken)`.
-
-```csharp
-public sealed record MailAccount(Guid OwnerId, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt);
-public sealed record MailFolder(string Id, string Name, string Role, int Unread);           // Role: inbox, drafts, sent, trash, all, starred, label
-public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,
-    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size);
-public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<MailAttachment> Attachments);
-public sealed record MailAttachment(string PartId, string Name, string ContentType, long Size);
-public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
-    string Subject, string Text, string? InReplyTo, IReadOnlyList<(string Name, string ContentType, byte[] Data)> Files);
-
-public interface IMailServer : IAsyncDisposable
-{
-    Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct);
-    Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
-    Task<IReadOnlyList<MailHeader>> SearchAsync(string gmailQuery, int max, CancellationToken ct);   // X-GM-RAW
-    Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);        // the AI passes markSeen: false (EXAMINE)
-    Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
-    Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
-    Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
-    Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
-    Task SendAsync(OutgoingMail mail, CancellationToken ct);
-}
-```
-
-A fake `FakeMailServer` (in-memory, made-up mails) lives in `tests/` and is used by every slice's tests except A's server tests.
+- `src/Mail/Data/Mailbox/IMailServer.cs`: the records `MailFolder`, `MailHeader`, `MailBody`, `MailAttachment`, `OutgoingMail`, `OutgoingFile`, the interface `IMailServer` (folders, headers since a UID, Gmail search, body with `markSeen`, attachment, move, flags, draft, send) and `IMailServerFactory.OpenAsync(ownerId)` (null without a connected mailbox).
+- `tests/Mail.Tests/Fakes/FakeMailServer.cs`: an in-memory mailbox and `FakeMailServerFactory`; every slice's tests use it, except A's tests of the real server.
+- A slice that needs a change to the contract asks the chief; it never changes these two files itself.
+- Migrations: A `002_account.sql`, C `003_proposals.sql`, D `004_cache.sql`. Texts and `MailHost.cs`: each slice adds its own lines in one block marked with its letter, so the merges stay simple.
 
 ## A · Connection (S1) — branch `s1-connection`, effort high (keys)
 
-- Files: `src/Mail/Mailbox/MailKitServer.cs`, `MailServerFactory.cs`, `src/Mail/Service/Connection/{ConnectMailbox,CheckMailbox,DisconnectMailbox,GetConnection}.cs`, `src/Mail/Migrations/001_mail.sql` (table `mail_account`: `owner_id uuid primary key`, `address`, `imap_host`, `imap_port`, `smtp_host`, `smtp_port`, `secret bytea`, `checked_at`), `src/Mail/Pages/Settings/ConnectionPage.cs` (base's standard form, no own CSS), texts, tests.
+A1 now (server, factory, store); A2 (connect page and services) after base's host check is tagged.
+
+- Files: `src/Mail/Mailbox/MailKitServer.cs`, `MailServerFactory.cs`, `src/Mail/Service/Connection/{ConnectMailbox,CheckMailbox,DisconnectMailbox,GetConnection}.cs`, `src/Mail/Migrations/002_account.sql` (table `mail_account`: `owner_id uuid primary key`, `address`, `imap_host`, `imap_port`, `smtp_host`, `smtp_port`, `secret bytea`, `checked_at`), `src/Mail/Pages/Settings/ConnectionPage.cs` (base's standard form, no own CSS), texts, tests.
 - The password is sealed with base's `SecretBox.Encrypt(password, ownerId)`; never logged, never returned. `ConnectMailbox` has `StepUp = "mail.connect"`; `DisconnectMailbox` deletes the row.
 - The host check (TLS ports only, no internal addresses) is base's part: A uses it from base's tag and starts only after base has tagged it (no stopgap, the owner's rule of 13 December).
 - Package: MailKit (the owner's yes of 12 December), newest version looked up live.
@@ -50,7 +28,7 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 
 ## C · Tool door and proposals (S5 core) — branch `s5-tools`, effort high (approvals)
 
-- Files: `src/Mail/Service/Tools/*.cs`, `src/Mail/Migrations/002_proposals.sql` (table `mail_proposal`: `id uuid`, `owner_id`, `kind` send|draft|move, `payload jsonb`, `hash text`, `created`, `state` open|done|dropped), `Texts/tools.en.txt` entries, tests. Uses `IMailServer` only through the factory.
+- Files: `src/Mail/Service/Tools/*.cs`, `src/Mail/Migrations/003_proposals.sql` (table `mail_proposal`: `id uuid`, `owner_id`, `kind` send|draft|move, `payload jsonb`, `hash text`, `created`, `state` open|done|dropped), `Texts/tools.en.txt` entries, tests. Uses `IMailServer` only through the factory.
 - Reads (`Op.Read`, `[Tool]`): `list_folders`, `list_mail`, `search_mail`, `read_mail` (markSeen false). Proposals (`Op.Write`, Routine): `propose_send`, `propose_draft`, `propose_move` (a move holds a group of mails: the owner's answer of 13 December). Runs (`Danger.Dangerous`, `Preview` = a `[NoTool]` read service that returns the whole mail or the list of mails and the target): `send_proposal`, `draft_proposal`, `move_proposal`, each taking `(id, hash)`; a changed hash is refused.
 - The AI never changes flags: no tool sets seen or starred (DECISIONS 8).
 - Tests: a Dangerous run without the approved statement is refused (through the tool door); a changed proposal is refused; a group move moves exactly the listed mails; read tools leave mails unseen (FakeMailServer).
