@@ -44,7 +44,7 @@ public sealed partial class InboxTests
     public async Task A_round_adds_new_mails_and_updates_flags()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var server = boxes.Connect(a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "First", "one");
@@ -66,7 +66,7 @@ public sealed partial class InboxTests
     public async Task A_second_round_fetches_only_newer_uids()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var server = boxes.Connect(a.Id);
         for (var i = 1; i <= 3; i++) server.Add("INBOX", "Ben <ben@example.com>", "Mail " + i, "text");
@@ -89,7 +89,7 @@ public sealed partial class InboxTests
     public async Task A_mail_that_left_the_server_is_dropped_and_the_snippet_stays_short()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var server = boxes.Connect(a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "Stays", "text");
@@ -108,7 +108,7 @@ public sealed partial class InboxTests
     public async Task A_person_never_sees_the_mail_of_another_in_the_list_or_in_a_search()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var b = await kit.AddPersonAsync("Ben Test", "member");
         boxes.Connect(a.Id).Add("INBOX", "Ben <ben@example.com>", "Secret of Anna", "text");
@@ -134,7 +134,7 @@ public sealed partial class InboxTests
     public async Task A_search_goes_to_the_server_and_not_to_the_cache()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var server = boxes.Connect(a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "Cached mail", "text");
@@ -151,7 +151,7 @@ public sealed partial class InboxTests
     public async Task The_list_gives_50_mails_and_a_link_to_the_next_page()
     {
         var (kit, boxes) = await StartAsync();
-        await using var _ = kit;
+        await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var server = boxes.Connect(a.Id);
         for (var i = 1; i <= 60; i++) server.Add("INBOX", "Ben <ben@example.com>", "Paged mail " + i, "text");
