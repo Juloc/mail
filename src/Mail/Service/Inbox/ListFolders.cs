@@ -14,5 +14,5 @@ public sealed class ListFolders : Service<None, IReadOnlyList<FolderRow>>
         """;
 
     protected override async ValueTask<Result<IReadOnlyList<FolderRow>>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync(Sql, static r => new FolderRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3)), c.Ct, c.UserId);
+        (IReadOnlyList<FolderRow>)await c.Sql.QueryAsync(Sql, static r => new FolderRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3)), c.Ct, c.UserId);
 }

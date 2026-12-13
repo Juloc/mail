@@ -23,3 +23,25 @@ starred.empty.text = Use the star to remember a mail.
 trash.title = Trash
 trash.empty = The trash is empty
 trash.empty.text = Deleted mail lies here until you delete it for good.
+
+# slice D: the lists of mail
+mail.list = Mail
+mail.search = Search all mail
+mail.filter = Filter
+mail.filter.all = All
+mail.filter.unread = Unread
+mail.filter.starred = Starred
+mail.filter.attachments = With attachment
+mail.col.from = From
+mail.col.subject = Subject
+mail.col.date = Date
+mail.col.starred = Starred
+mail.col.folder = Folder
+mail.col.unread = Unread
+mail.unread = Unread
+mail.starred = Starred
+mail.attachments = Has an attachment
+mail.nosubject = (no subject)
+mail.none.title = No mail found
+mail.none.text = Nothing matches. Try another word or another filter.
+mail.empty.text = New mail shows up here by itself.
