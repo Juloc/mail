@@ -48,7 +48,8 @@ public static class MailTable
             h.Open(Tag.Span); h.Class("mb-subject");
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             h.Close(Tag.Span);
-            if (r.HasAttachments) { h.Open(Tag.Span); h.Class("mb-clip"); Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); h.Close(Tag.Span); }
+            // base v2.0.1-dev.2 has Ic.Paperclip: switch when Mail moves to it
+            if (r.HasAttachments) { h.Open(Tag.Span); h.Class("mb-clip"); Icon.Write(ref h, Ic.Link); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); h.Close(Tag.Span); }
             if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("mb-snip"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }) { OwnLine = true },
