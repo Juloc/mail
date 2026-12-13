@@ -1,0 +1,69 @@
+using Base.Core;
+using Mail.Data.Mailbox;
+
+namespace Mail.Compose;
+
+/// <summary>What a person writes: recipients as separate addresses, the subject, the text, the id of the mail it answers and the attached files.</summary>
+public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files)
+{
+    public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
+}
+
+/// <summary>What the compose page opens with: empty, a reply, a reply to all or a forward of the mail at <see cref="FolderId"/> and <see cref="Uid"/>.</summary>
+public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid)
+{
+    public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
+}
+
+/// <summary>The fields a compose page starts with.</summary>
+public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo);
+
+/// <summary>
+/// The checks every mail of a person passes before it is stored or sent (no new package: plain code). No control character (so no CR or LF) in any header field, an address has exactly one @ with text on both sides and no blank,
+/// at most 100 recipients in all, a limit for the text and for the files. A wrong field is named, so the form shows every one at once (FORM-02).
+/// </summary>
+public static class ComposeChecks
+{
+    public const int MaxRecipients = 100, MaxText = 200_000, MaxFiles = 10, MaxFileBytes = 20 * 1024 * 1024;
+
+    public static Validator Check(ComposeInput mail, bool requireTo)
+    {
+        var v = new Validator();
+        if (requireTo && mail.To.Count == 0) v.Fail("to", Validator.Required);
+        Addresses(v, "to", mail.To);
+        Addresses(v, "cc", mail.Cc);
+        Addresses(v, "bcc", mail.Bcc);
+        if (mail.To.Count + mail.Cc.Count + mail.Bcc.Count > MaxRecipients) v.Fail("to", Validator.OutOfRange);
+        if (HasControl(mail.Subject) || mail.Subject.Length > 300) v.Fail("subject", Validator.NotValid);
+        if (mail.Text.Length > MaxText || mail.Text.Any(ch => char.IsControl(ch) && ch is not ('\n' or '\r' or '\t'))) v.Fail("text", Validator.NotValid);
+        if (mail.InReplyTo is { } r && (HasControl(r) || r.Length > 998)) v.Fail("subject", Validator.NotValid);
+        if (mail.Files.Count > MaxFiles || mail.Files.Sum(f => (long)f.Data.Length) > MaxFileBytes || mail.Files.Any(f => HasControl(f.Name) || HasControl(f.ContentType) || f.Name.Length is 0 or > 200)) v.Fail("files", Validator.NotValid);
+        return v;
+    }
+
+    private static void Addresses(Validator v, string field, IReadOnlyList<string> list)
+    {
+        foreach (var a in list) if (!IsAddress(a)) { v.Fail(field, Validator.NotValid); return; }
+    }
+
+    public static bool HasControl(string s) => s.Any(char.IsControl);
+
+    /// <summary>One @, text on both sides, no blank, no control character, no angle bracket or comma.</summary>
+    public static bool IsAddress(string a)
+    {
+        if (a.Length is 0 or > 254 || a.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch) || ch is '<' or '>' or ',' or ';')) return false;
+        var at = a.IndexOf('@');
+        return at > 0 && at == a.LastIndexOf('@') && at < a.Length - 1;
+    }
+
+    /// <summary>The addresses of a line a person typed: separated by comma, semicolon or blank.</summary>
+    public static List<string> Split(string? line) => (line ?? "").Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>The address of a From line: <c>Anna &lt;anna@example.com&gt;</c> gives <c>anna@example.com</c>.</summary>
+    public static string AddressOf(string from)
+    {
+        var open = from.LastIndexOf('<');
+        var close = from.LastIndexOf('>');
+        return (open >= 0 && close > open ? from[(open + 1)..close] : from).Trim();
+    }
+}
