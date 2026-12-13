@@ -14,6 +14,7 @@
     <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MailKit" />
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
     <!-- the accounts (people and sessions) and the settings tables of the base; step 3 and 6 make them services and pages -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
