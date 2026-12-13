@@ -105,9 +105,9 @@ public sealed class GreenMailFixture : IAsyncLifetime
         message.Body = body.ToMessageBody();
         using var smtp = new SmtpClient { ServerCertificateValidationCallback = AcceptAll };
         await smtp.ConnectAsync("127.0.0.1", SmtpPort, SecureSocketOptions.SslOnConnect);
-        await smtp.SendAsync(message);
+        await smtp.SendAsync(message, CancellationToken.None);
         await smtp.DisconnectAsync(true);
-        return message.MessageId;
+        return message.MessageId ?? throw new InvalidOperationException("The test mail has no Message-Id.");
     }
 
     /// <summary>Makes folders (a fresh GreenMail user has only the inbox).</summary>
