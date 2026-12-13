@@ -67,9 +67,13 @@ public static class MailHost
         builder.AddBase(definition);
         // slice F: the outbox sends mail ten seconds after "Senden" (the time of the "Rückgängig")
         builder.Services.AddHostedService<Mail.Outbox.OutboxWorker>();
+        // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
+        builder.Services.AddSingleton<Mail.Sync.SyncRound>();
+        builder.Services.AddHostedService<Mail.Sync.SyncWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapLiveStream("/api/live/mail", "mail.read", caller => Mail.Sync.SyncRound.Topic(caller.UserId));     // slice D: the lists follow new mail
         return app;
     }
 

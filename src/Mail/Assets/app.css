@@ -16,3 +16,17 @@
 .mc-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .mc-file:focus-visible + .btn { outline: 2px solid currentColor; outline-offset: 2px; }
 @media (max-width: 899px) { .mc-form { padding-bottom: 72px; } }
+/* slice D: the owner's colour, and the look of the mail list (from docs/mockups/mail.css, mm-* became mb-*). Colours only through the base's tokens (COLOR-01). */
+:root { --accent-color: #0078d4; }
+.mb-unread, .mb-unread .mb-from, .mb-unread .mb-subject { font-weight: 700; color: var(--text); }
+.mb-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; flex: 0 0 auto; }
+.mb-line { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; width: 100%; }
+.mb-from { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-subj { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 56ch; }
+.mb-snip { color: var(--text-2); font-weight: 400; }
+.mb-date, .mb-date-phone { white-space: nowrap; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mb-unread .mb-date, .mb-unread .mb-date-phone { color: var(--text); font-weight: 600; }
+.mb-clip .icon, .mb-star .icon { width: 15px; height: 15px; vertical-align: -2px; margin-left: 4px; margin-inline-end: 0; color: var(--text-2); }
+.mb-star.on .icon { color: var(--warn); }
+.mb-date-phone { flex: 0 0 auto; display: none; }
+@container t-table (max-width: 639px) { .mb-date-phone { display: inline; } .mb-subj { max-width: none; } }

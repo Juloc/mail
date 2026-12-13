@@ -1,25 +1,88 @@
 using Base.Ui;
+using Mail.Inbox;
 
 namespace Mail.Places;
 
 /// <summary>
-/// A place of Mail before the mailbox exists (step S0): the page's title and the base's empty state, nothing else. Each place is its own class with its own address (PAGE-01);
-/// the steps after this one fill them with the list of mail.
+/// A place of Mail that lists mail (slice D): the inbox, drafts, sent, starred and trash share this class and differ in the place they name. The list comes from the cache by <see cref="ListMail"/> (50 a page, by cursor,
+/// LIST-01), a search text goes to the server's own search. The list stands in a live region: when the sync brings new mail the region asks <see cref="MailListPart"/> again, so new mail appears without a reload.
+/// Each place is its own class with its own address (PAGE-01). Without script the page is this state.
 /// </summary>
-public abstract class PlacePage(string key, string icon) : Page
+public abstract class MailPlacePage(ListMail list, Place place) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private MailListView _view = new(place, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
+    private string? _after;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var filter = MailQuery.Filters.Contains(c.Query("filter")) ? c.Query("filter")! : "all";
+        var search = (c.Query("q") ?? "").Trim();
+        if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
+        _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
+        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = new MailListView(place, filter, search, result.Value);
+    }
 
     public override void Define(PageBody page)
     {
-        page.Title(key + ".title");
-        page.Add(new EmptyState(icon, key + ".empty", key + ".empty.text"));
+        page.Title(place.Key + ".title");
+        page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after), "/api/live/mail", MailTable.Build(_view, _after)));
     }
 }
 
-[Page("/", "mail.read")] public sealed class InboxPage() : PlacePage("inbox", Ic.Inbox);
-[Page("/drafts", "mail.read")] public sealed class DraftsPage() : PlacePage("drafts", Ic.Edit);
-[Page("/sent", "mail.read")] public sealed class SentPage() : PlacePage("sent", Ic.Share);
-[Page("/folders", "mail.read")] public sealed class FoldersPage() : PlacePage("folders", Ic.Folder);
-[Page("/starred", "mail.read")] public sealed class StarredPage() : PlacePage("starred", Ic.Star);
-[Page("/trash", "mail.read")] public sealed class TrashPage() : PlacePage("trash", Ic.Trash);
+[Page("/", "mail.read")] public sealed class InboxPage(ListMail list) : MailPlacePage(list, Place.Inbox);
+[Page("/drafts", "mail.read")] public sealed class DraftsPage(ListMail list) : MailPlacePage(list, Place.Drafts);
+[Page("/sent", "mail.read")] public sealed class SentPage(ListMail list) : MailPlacePage(list, Place.Sent);
+[Page("/starred", "mail.read")] public sealed class StarredPage(ListMail list) : MailPlacePage(list, Place.Starred);
+[Page("/trash", "mail.read")] public sealed class TrashPage(ListMail list) : MailPlacePage(list, Place.Trash);
+
+/// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, filter, search and cursor are in its address.</summary>
+[Part("/mail/list", "mail.read")]
+public sealed class MailListPart(ListMail list) : Part
+{
+    private MailListView _view = new(Place.Inbox, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
+    private string? _after;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var place = Place.Of(c.Query("place"));
+        var filter = MailQuery.Filters.Contains(c.Query("filter")) ? c.Query("filter")! : "all";
+        var search = (c.Query("q") ?? "").Trim();
+        if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
+        _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
+        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = new MailListView(place, filter, search, result.Value);
+    }
+
+    public override IComponent Define() => MailTable.Build(_view, _after);
+}
+
+/// <summary>The folders of the mailbox with their unread numbers, as the last sync saw them. The five places show their menu name, the others the name of the label.</summary>
+[Page("/folders", "mail.read")]
+public sealed class FoldersPage(ListFolders folders) : Page
+{
+    private IReadOnlyList<FolderRow> _folders = [];
+
+    private static readonly Column<FolderRow>[] Columns =
+    [
+        new("mail.col.folder", static (ref Html h, FolderRow r) => { if (Roles.Contains(r.Role)) h.T("nav." + r.Role); else h.Text(r.Name); }),
+        new("mail.col.unread", static (ref Html h, FolderRow r) => { if (r.Unread > 0) h.Text(r.Unread.ToString(System.Globalization.CultureInfo.InvariantCulture)); }) { End = true, Width = ColumnWidth.Narrow },
+    ];
+
+    private static readonly string[] Roles = ["inbox", "drafts", "sent", "starred", "trash"];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(folders, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _folders = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("folders.title");
+        page.Add(new Table<FolderRow>(_folders, Columns, "folders.empty") { LabelKey = "folders.title", Empty = new EmptyState(Ic.Folder, "folders.empty", "folders.empty.text") });
+    }
+}

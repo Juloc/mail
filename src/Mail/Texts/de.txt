@@ -66,3 +66,25 @@ hint.draft_saved = Entwurf gespeichert
 err.mail.undo_gone = Die Mail ist schon unterwegs.
 err.mail.server_failed = Das Postfach hat nicht geantwortet. Bitte versuche es noch einmal.
 err.mail.files_invalid = Zu viele oder zu große Anhänge (höchstens 10 Dateien, 20 MB).
+
+# slice D: die Listen der Mails
+mail.list = Mail
+mail.search = In allen Mails suchen
+mail.filter = Filter
+mail.filter.all = Alle
+mail.filter.unread = Ungelesen
+mail.filter.starred = Markiert
+mail.filter.attachments = Mit Anhang
+mail.col.from = Von
+mail.col.subject = Betreff
+mail.col.date = Datum
+mail.col.starred = Markiert
+mail.col.folder = Ordner
+mail.col.unread = Ungelesen
+mail.unread = Ungelesen
+mail.starred = Markiert
+mail.attachments = Hat einen Anhang
+mail.nosubject = (ohne Betreff)
+mail.none.title = Keine Mails gefunden
+mail.none.text = Nichts passt. Versuche ein anderes Wort oder einen anderen Filter.
+mail.empty.text = Neue Mail erscheint hier von selbst.
