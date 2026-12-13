@@ -1,0 +1,127 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Mail.Data.Mailbox;
+
+namespace Mail.Compose;
+
+/// <summary>
+/// Write, answer or forward a mail (slice F). <c>/compose</c> is empty; <c>?reply=UID&amp;folder=ID</c> answers, with <c>&amp;all=1</c> it answers all; <c>?forward=UID&amp;folder=ID</c> forwards. "Senden" queues the mail
+/// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
+/// to multipart, see ComposePage.js); the page takes up to <see cref="ComposeChecks.MaxFileBytes"/> of them and checks size, name and type itself (SEC-04).
+/// </summary>
+[Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024)]
+public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft) : Page
+{
+    private const string FormId = "compose";
+    private ComposeDraft _draft = new([], [], "", "", null);
+    private string _mode = ComposeRequest.New, _action = "/compose";
+
+    private static string ModeOf(PageContext c, out string? folder, out uint uid)
+    {
+        folder = c.Query("folder") is { Length: > 0 and <= 200 } f ? f : "INBOX";
+        uid = 0;
+        if (uint.TryParse(c.Query("forward"), out uid)) return ComposeRequest.Forward;
+        if (uint.TryParse(c.Query("reply"), out uid)) return c.Query("all") == "1" ? ComposeRequest.ReplyAll : ComposeRequest.Reply;
+        return ComposeRequest.New;
+    }
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _action = c.Here;
+        _mode = ModeOf(c, out var folder, out var uid);
+        if (_mode == ComposeRequest.New) return;
+        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _draft = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        _action = c.Here;
+        _mode = ModeOf(c, out _, out _);
+        var files = new List<OutgoingFile>();
+        long total = 0;
+        foreach (var f in c.Request.Form.Files)
+        {
+            if (f.Length == 0) continue;          // the chooser was left empty
+            total += f.Length;
+            if (files.Count >= ComposeChecks.MaxFiles || total > ComposeChecks.MaxFileBytes) return PageResult.Fail(Error.Invalid("mail.files_invalid", "Too many or too large files."));
+            await using var stream = f.OpenReadStream();
+            var buffer = new MemoryStream((int)f.Length);
+            await stream.CopyToAsync(buffer, c.Request.HttpContext.RequestAborted);
+            files.Add(new OutgoingFile(CleanName(f.FileName), string.IsNullOrWhiteSpace(f.ContentType) ? "application/octet-stream" : f.ContentType, buffer.ToArray()));
+        }
+        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files);
+        // anything but "send" (also a send by Enter without a pressed button) only saves a draft: nothing leaves by mistake
+        if (form.Get("act") == "send")
+        {
+            var sent = await c.Run(queue, input);
+            return sent.Ok ? PageResult.Redirect("/", "hint.sent", action: new HintAction($"/compose/{sent.Value}/undo", "common.undo", Post: true)) : PageResult.From(sent.Error!);
+        }
+        var saved = await c.Run(saveDraft, input);
+        return saved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : PageResult.From(saved.Error!);
+    }
+
+    private static string CleanName(string? name)
+    {
+        var n = new string([.. Path.GetFileName(name ?? "").Where(ch => !char.IsControl(ch))]).Trim();
+        return n.Length == 0 ? "file" : n.Length > 200 ? n[..200] : n;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title(_mode switch { ComposeRequest.Forward => "compose.title.forward", ComposeRequest.New => "compose.title", _ => "compose.title.reply" }).Back("/").Layout("narrow stack");
+        var more = new FoldCard("compose.more",
+            new FormControl("cc", "compose.cc", Form, start: string.Join(", ", _draft.Cc)),
+            new FormControl("bcc", "compose.bcc", Form)) { Open = _draft.Cc.Count > 0 };
+        page.Add(new Card(null, new Form(_action,
+            new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
+            more,
+            new FormControl("subject", "compose.subject", Form, maxLength: 300, start: _draft.Subject),
+            new FormControl("text", "compose.text", Form, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: _draft.Text).InputClass("mc-text"),
+            new AttachField())
+        { Id = FormId, Layout = "stack mc-form" }));
+        // PC: Verwerfen, Entwurf and Senden stand in the page head; phone: the action pill. The first button of the form is the draft, so a stray Enter never sends.
+        page.Add(new ActionBar(null, null,
+            new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
+            new Button("compose.draft", ButtonKind.Quiet) { FormId = FormId, Name = "act", Value = "draft", IconName = Ic.Edit },
+            new Button("compose.send", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "send", IconName = Ic.Right })
+        { Pill = true, InHeadWide = true });
+    }
+}
+
+/// <summary>The Undo of the toast "Gesendet": the waiting mail is deleted (<see cref="UndoSend"/>) and nothing leaves. Only the person's own mail, only before the delay is over; anything else is 404. No page of its own (a get answers 405).</summary>
+[Page("/compose/{id:guid}/undo", "mail.write", PostOnly = true, MaxBody = 4096)]
+public sealed class ComposeUndoPage(UndoSend undo) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(undo, c.RouteGuid("id") ?? Guid.Empty);
+        return result.Ok ? PageResult.Redirect("/", "hint.send_undone") : PageResult.From(result.Error!);
+    }
+}
+
+/// <summary>
+/// The attachments: a real file input of the form (named "files") with a button as its label, and a list where the script shows the chosen files as chips with a remove button. Base has no file field for a form of other
+/// fields (its <c>FileDrop</c> is a form of its own), so this is the one input; the form's <c>enctype</c> is set by ComposePage.js.
+/// </summary>
+internal sealed class AttachField : IComponent
+{
+    private static readonly Attr FormOf = Attr.Of("form"), Multiple = Attr.Of("multiple"), Remove = Attr.Data("remove");
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("mc-files"u8);
+        h.Open(Tag.Div); h.Class("mc-chips"u8); h.AttrT(Remove, "compose.remove"); h.Close(Tag.Div);
+        h.Open(Tag.Input); h.Class("mc-file"u8); h.Set(Attr.Id, "compose-files"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, "files"); h.Set(FormOf, "compose"); h.Flag(Multiple);
+        h.Open(Tag.Label); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.For, "compose-files");
+        Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T("compose.attach"); h.Close(Tag.Span);
+        h.Close(Tag.Label);
+        h.Close(Tag.Div);
+    }
+}
