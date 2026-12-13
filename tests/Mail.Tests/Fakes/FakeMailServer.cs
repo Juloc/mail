@@ -74,6 +74,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
 {
     public HashSet<Guid> Connected { get; } = [];
     public Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) => Task.FromResult<IMailServer?>(Connected.Contains(ownerId) ? new Shared(server) : null);
+    public Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>(Connected.ToList());
 
     /// <summary>Keeps the shared fake alive when a caller disposes its handle.</summary>
     sealed class Shared(FakeMailServer s) : IMailServer

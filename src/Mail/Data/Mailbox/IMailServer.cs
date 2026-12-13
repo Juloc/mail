@@ -40,4 +40,7 @@ public interface IMailServer : IAsyncDisposable
 public interface IMailServerFactory
 {
     Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct);
+
+    /// <summary>The people who have a mailbox connected (for the sync worker).</summary>
+    Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct);
 }

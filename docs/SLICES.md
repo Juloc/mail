@@ -33,9 +33,16 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 - The AI never changes flags: no tool sets seen or starred (DECISIONS 8).
 - Tests: a Dangerous run without the approved statement is refused (through the tool door); a changed proposal is refused; a group move moves exactly the listed mails; read tools leave mails unseen (FakeMailServer).
 
-## Later slices (need the owner's yes on the reworked mockups first)
+## D · Sync and inbox list (S2) — branch `s2-inbox`, effort medium
 
-- D · Sync and inbox list (S2): a `BackgroundService` per connected person, cache table of headers, the inbox page.
+- Files: `src/Mail/Migrations/004_cache.sql` (tables `mail_header`: `owner_id`, `folder_id`, `uid`, `gmail_id`, `thread_id`, `from_text`, `subject`, `date`, `snippet`, `seen`, `starred`, `has_attachments`, `size`, primary key `(owner_id, folder_id, uid)`; `mail_sync`: `owner_id`, `folder_id`, `last_uid`, `synced_at`), `src/Mail/Logic/Sync/SyncRound.cs` (one round for one person: folders, new headers since `last_uid`, at most 500 a round, and the flags of the newest 200 refreshed; removed mails dropped), `src/Mail/Logic/Sync/SyncWorker.cs` (a `BackgroundService`: every 60 s, `ConnectedOwnersAsync`, one person after another, low priority, errors logged without mail content), `src/Mail/Service/Inbox/ListMail.cs` (`Op.Read`, `mail.read`: folder role or folder id, filter all/unread/starred/attachments, 50 per page (LIST-01); with a search text it asks `SearchAsync`, Gmail's search, not the cache), `src/Mail/Service/Inbox/ListFolders.cs`, the pages: one list page class for the five places by role, and the folders page; look from `docs/mockups/inbox.html` and the `mb-*` rules of `docs/mockups/mail.css`, moved into `src/Mail/Assets/app.css`, with `--accent-color: #0078d4` there (the owner's colour).
+- Only reads in this slice; star, archive, move, trash come with F.
+- Keep logic, data and look apart (the owner's rule): pages call services, services call the cache and the factory, CSS only in `app.css`.
+- New mail without reload: use base's live update if base has one (grep base's GUIDE-CONTENTS for live/stream); if base has none, the list page reloads on focus and the missing part goes to the chief (no own stopgap).
+- Tests (FakeMailServer): a round adds new mails and updates flags; a second round fetches only newer UIDs; person B never sees person A's mails (list and search); search goes to the server; paging gives 50 and the next page.
+
+## Later slices (the owner looks at the design when he has time; building goes on)
+
 - E · Thread page (S3 page) with the frame endpoint from B.
 - F · Compose, reply, forward, 10 s send with Undo, archive/move/trash/star with Undo (S4).
 - G · Store entry, README, release (S6).
