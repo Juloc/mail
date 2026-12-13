@@ -12,4 +12,13 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Check: `base/tools/check.sh` (through `devq`). Quick check: build and tests green; file rule SVC-01 is red until the first slice brings `Data/` and `Service/`.
 - Ready for release: no. Waits for base's host check and locked frame (no stopgaps), and slices S1 to S6.
 
-**Slice C (tool door, branch `s5-tools`), built, quick check below.** Ten tools, all `Main`: reads `list_folders`, `list_mail`, `search_mail`, `read_mail` (markSeen false, no attachment bytes); proposals `propose_send`, `propose_draft`, `propose_move` (a row of `mail_proposal`, migration 003; answer id and hash); runs `send_proposal`, `draft_proposal`, `move_proposal` (`Danger.Dangerous`, each with a `[NoTool]` preview service that shows the whole mail or every mail of the group). Hash: `sha256:` + hex of the canonical payload (decision 12). Code: `src/Mail/Service/Tools/`, `src/Mail/Logic/ProposalStore.cs`; texts in `Texts/tools.en.txt` and the block "slice C" of `de.txt` and `en.txt`; tests in `tests/Mail.Tests/Tools/`. The mailbox is asked for through `IMailServerFactory` at call time, so `MailHost.cs` is untouched; slice A registers the real factory, with `TryAddSingleton` so a test's fake stays. Limits: no tool drops a proposal yet; a group move over several folders is not atomic. Waits for the owner's answer on the second factor of an approved Dangerous tool (SLICES, open points).
+## Where it stands (13 Dec, evening; stopped until midnight on the coordinator's order)
+
+- On `dev`: S0 (empty app on base v2.0.0), the shared contract `IMailServer` with its fake, the exact plan `docs/SLICES.md`.
+- Four slice branches, pushed, built by Sonnet, **none checked yet** (their quick checks were withdrawn from devq unrun): `s1-connection` (A1: MailKit server, factory, sealed account store; 4 commits), `s5-tools` (C: tools and proposals; 4), `s2-inbox` (D: sync and inbox list; 6), `s4-compose` (F1: compose, drafts, send with Undo; 7). Worktrees in `.worktrees/` (ignored).
+- Next: one quick check per branch through devq, a review of A1 and C (keys, approvals), merge A1, C, D, F1 into dev, then the move to base v2.0.1-dev.4 (Transient, NoUndo, `Outbound.ConnectAsync`, no extra passkey) and A2 (connect page).
+- Mockups reworked (no bell, no texts under elements, Outlook blue, a group approval card) on branch `wip-mockups-rework` (WIP): the phone picture of compose is not right yet (the recipient chip sits above its line at 375 px). Take pictures with `docs/mockups/shots.sh` through devq.
+- All five branches are unchecked work (WIP): never merge one without its quick check and a look at its diff.
+- Open owner questions: none. Running deploys: none.
+- Only on the old PC: nothing needed (the worktrees' check logs only). No keys or access were set up for Mail.
+- Ready for release: no.
