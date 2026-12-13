@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
@@ -70,9 +71,10 @@ public static class MailHost
         // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
         builder.Services.AddSingleton<Mail.Sync.SyncRound>();
         builder.Services.AddHostedService<Mail.Sync.SyncWorker>();
-        // slice A: the connection to the mailbox (certificates are always checked: the factory gets no options here)
-        builder.Services.AddSingleton<Mail.Data.Mailbox.AccountStore>();
-        builder.Services.AddSingleton<Mail.Data.Mailbox.IMailServerFactory>(sp => new Mail.Data.Mailbox.MailServerFactory(
+        // slice A: the connection to the mailbox (certificates are always checked: the factory gets no options here).
+        // TryAdd: a test that put its own factory (the fake) in through `configure` above keeps it.
+        builder.Services.TryAddSingleton<Mail.Data.Mailbox.AccountStore>();
+        builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailServerFactory>(sp => new Mail.Data.Mailbox.MailServerFactory(
             sp.GetRequiredService<Mail.Data.Mailbox.AccountStore>(), sp.GetRequiredService<SecretBox>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailServerFactory>()));
         var app = builder.Build();
         app.UseBase();
