@@ -1,0 +1,59 @@
+using System.Globalization;
+using Base.Core;
+using Base.Service;
+using Mail.Data.Mailbox;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Mail.Compose;
+
+/// <summary>
+/// What the compose page starts with: nothing, or the answer to a mail, or its forward, filled from the mail read with <c>markSeen: false</c> (opening a compose page does not mark the mail as read). Reply: the sender, "Re: " and the quoted text;
+/// reply to all adds the other recipients as Cc; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along.
+/// </summary>
+[NoTool("the AI writes through proposals")]
+public sealed class ComposeModel(IServiceProvider services) : Service<ComposeRequest, ComposeDraft>
+{
+    private const int MaxQuote = 20_000;
+
+    public override ServiceInfo Info => new(Op.Execute, "mail.read");
+
+    protected override Error? Validate(ComposeRequest input)
+    {
+        var v = new Validator();
+        v.OneOf("mode", input.Mode, [ComposeRequest.New, ComposeRequest.Reply, ComposeRequest.ReplyAll, ComposeRequest.Forward]);
+        if (input.Mode != ComposeRequest.New && string.IsNullOrEmpty(input.FolderId)) v.Fail("folder", Validator.Required);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<ComposeDraft>> Run(Call<ComposeRequest> c)
+    {
+        if (c.In.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null);
+        if (services.GetService<IMailServerFactory>() is not { } factory) return Error.Conflict("mail.not_connected", "No mailbox is connected.");
+        await using var server = await factory.OpenAsync(c.UserId, c.Ct);
+        if (server is null) return Error.Conflict("mail.not_connected", "No mailbox is connected.");
+        MailBody body;
+        try { body = await server.BodyAsync(c.In.FolderId!, c.In.Uid, markSeen: false, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return Error.NotFound("mail.not_found", "The mail was not found."); }
+
+        var quote = Quote(body);
+        var subject = body.Header.Subject;
+        if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null);
+
+        var sender = ComposeChecks.AddressOf(body.Header.From);
+        List<string> cc = [];
+        if (c.In.Mode == ComposeRequest.ReplyAll)
+            cc = [.. body.To.Concat(body.Cc).Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
+        return new ComposeDraft([sender], cc, Prefix("Re: ", subject), "\n\n" + quote, null);
+    }
+
+    private static string Prefix(string prefix, string subject) => subject.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? subject : prefix + subject;
+
+    private static string Quote(MailBody body)
+    {
+        var text = body.Text ?? "";
+        if (text.Length > MaxQuote) text = text[..MaxQuote];
+        var lines = text.Replace("\r\n", "\n").Split('\n').Select(l => l.Length == 0 ? ">" : "> " + l);
+        return $"Am {body.Header.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} schrieb {body.Header.From}:\n" + string.Join('\n', lines);
+    }
+}

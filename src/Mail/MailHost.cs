@@ -65,6 +65,8 @@ public static class MailHost
         if (args.Contains(DeskDemoFlag))
             definition = definition with { Desk = new Base.Web.Desk.DeskOptions { OwnPlaces = true, Apps = _ => [new("todo", "Todo", "/icon.svg", "/", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/", Symbol: "school")] } };
         builder.AddBase(definition);
+        // slice F: the outbox sends mail ten seconds after "Senden" (the time of the "Rückgängig")
+        builder.Services.AddHostedService<Mail.Outbox.OutboxWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
