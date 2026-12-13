@@ -13,18 +13,17 @@
 <template id="main">
 <div class="stack">
 <a class="back-link m-wide" href="#"><i data-i="left"></i><span>Sommerfest am Samstag</span></a>
-<div class="page-head"><div class="page-head-text"><h1 class="page-title">Antwort an Anna</h1><p class="page-sub">Entwurf gespeichert · 14:41</p></div><div class="page-actions m-wide"><button class="btn ghost" type="button"><i data-i="trash"></i>Verwerfen</button><button class="btn go" type="button"><i data-i="right"></i>Senden</button></div></div>
-<section class="card pad stack">
-<div class="field"><label>An</label><div class="mm-to"><span class="chip">Anna Beispiel<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><input class="input" type="email" aria-label="Weitere Empfänger"></div></div>
-<div class="field"><label for="s">Betreff</label><input class="input" id="s" value="Re: Sommerfest am Samstag"></div>
-<div class="field"><label for="t">Text</label><textarea class="input textarea mm-text" id="t">Hallo Anna,
+<div class="page-head"><div class="page-head-text"><h1 class="page-title">Antwort an Anna</h1></div><div class="page-actions m-wide"><button class="btn ghost" type="button"><i data-i="trash"></i>Verwerfen</button><button class="btn go" type="button"><i data-i="right"></i>Senden</button></div></div>
+<section class="card flush mc-form">
+<div class="mc-row"><label class="mc-label">An</label><div class="mc-to"><span class="chip">Anna Beispiel<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><input class="mc-input" type="email" aria-label="Weitere Empfänger"></div><button class="btn ghost sm" type="button">Cc/Bcc</button></div>
+<div class="mc-row"><label class="mc-label" for="s">Betreff</label><input class="mc-input" id="s" value="Re: Sommerfest am Samstag"></div>
+<div class="mc-row mc-files"><span class="chip"><i data-i="image"></i>Salat-Rezept.jpg<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><button class="btn ghost sm" type="button"><i data-i="link"></i>Anhang</button></div>
+<textarea class="mc-text" aria-label="Text">Hallo Anna,
 
 wir kommen zu dritt und bringen einen Kartoffelsalat mit.
 
 Liebe Grüße
-Max</textarea></div>
-<div class="mm-files"><span class="chip"><i data-i="image"></i>Salat-Rezept.jpg · 340 KB<button class="chip-x" type="button" aria-label="Entfernen"><i data-i="x"></i></button></span><button class="btn sm" type="button"><i data-i="upload"></i>Anhang</button></div>
-<details class="fold-card"><summary class="fold-head">Mehr: Cc, Bcc, Absendername</summary></details>
+Max</textarea>
 </section>
 <div class="mm-pagebottom"></div>
 </div>
