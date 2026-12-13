@@ -94,17 +94,19 @@ Each step: one Sonnet builder, its own branch, the check script, review-light fo
 
 ### What base gives (the base chief's answers, 12 December)
 
-| Need | Base's answer | Until it lands |
+No stopgaps (the owner's rule of 13 December): what base owns, Mail waits for and uses from base's tag; the slices that need it start after it is tagged.
+
+| Need | Base's answer | Mail until then |
 |---|---|---|
-| Icons reply, reply-all, forward, send, paperclip, draft | base adds them | borrow mail/share/right/link |
-| Locked frame for outside HTML | base owns it, with a review | stopgap in Mail marked "base" (S3) |
-| A write with no undo by nature (send) | new mark, only with `Danger.Dangerous`; recorded, shown without Undo; TOOL-06 changes | `send_proposal` Dangerous, a comment names it (S5) |
+| Icons reply, reply-all, forward, send, paperclip, draft | base adds them | the pages that need them wait |
+| Locked frame for outside HTML | base owns it, with a review | the thread page (S3) waits |
+| A write with no undo by nature (send) | new mark, only with `Danger.Dangerous`; recorded, shown without Undo; TOOL-06 changes | `send_proposal` is Dangerous; the mark is added when base has it |
 | Tool answers the AI must not keep | `ServiceInfo.Transient`, carried in the answer | the AI treats all of Mail's tools as transient |
 | Preview as long as a whole mail | never in the history (TOOL-05); length still to be answered | keep previews under 8 000 characters |
 | Undo toast, 30-day bin | base dev.71 | — |
 | 10 s send delay | Mail builds it | — |
 | Long IMAP connection | a plain hosted service | — |
-| Outside host:port check (TLS, no internal addresses) | base builds it when Mail starts | stopgap marked "base" (S1) |
+| Outside host:port check (TLS, no internal addresses) | base builds it when Mail starts | the connection (S1) waits |
 | Approval card | one kit part for AI, JulOS and Mail, from `mockups/approval.html` | mockup look |
 
 ## 7 · The owner's answers (13 December)

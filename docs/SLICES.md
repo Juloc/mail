@@ -1,6 +1,6 @@
 # Slices: the exact build plan
 
-The chief (Opus) plans each slice here before a Sonnet builder starts it (the owner's order of 13 December: plan exactly, so the builders build fast). One builder per slice, one branch each, no two slices on the same files. Every slice branches off `dev` after S0 is merged. Builds and tests only through `devq` with `nice -n 10`.
+The chief (Opus) plans each slice here before a Sonnet builder starts it (the owner's order of 13 December: plan exactly, so the builders build fast). No stopgaps and no copies of base parts: what base lacks goes to the base chief, and the slice waits for base's tag (the owner's rule of 13 December). One builder per slice, one branch each, no two slices on the same files. Every slice branches off `dev` after S0 is merged. Builds and tests only through `devq` with `nice -n 10`.
 
 Base: v2.0.0 (960cb71). Data: PostgreSQL through `c.Tx` / `c.Sql` inside services, numbered SQL files in `src/Mail/Migrations/`. Tests: xUnit v3 with the template's `AppKit`.
 
@@ -37,20 +37,16 @@ A fake `FakeMailServer` (in-memory, made-up mails) lives in `tests/` and is used
 
 ## A · Connection (S1) — branch `s1-connection`, effort high (keys)
 
-- Files: `src/Mail/Mailbox/MailKitServer.cs`, `MailServerFactory.cs`, `HostCheck.cs`, `src/Mail/Service/Connection/{ConnectMailbox,CheckMailbox,DisconnectMailbox,GetConnection}.cs`, `src/Mail/Migrations/001_mail.sql` (table `mail_account`: `owner_id uuid primary key`, `address`, `imap_host`, `imap_port`, `smtp_host`, `smtp_port`, `secret bytea`, `checked_at`), `src/Mail/Pages/Settings/ConnectionPage.cs` (base's standard form, no own CSS), texts, tests.
+- Files: `src/Mail/Mailbox/MailKitServer.cs`, `MailServerFactory.cs`, `src/Mail/Service/Connection/{ConnectMailbox,CheckMailbox,DisconnectMailbox,GetConnection}.cs`, `src/Mail/Migrations/001_mail.sql` (table `mail_account`: `owner_id uuid primary key`, `address`, `imap_host`, `imap_port`, `smtp_host`, `smtp_port`, `secret bytea`, `checked_at`), `src/Mail/Pages/Settings/ConnectionPage.cs` (base's standard form, no own CSS), texts, tests.
 - The password is sealed with base's `SecretBox.Encrypt(password, ownerId)`; never logged, never returned. `ConnectMailbox` has `StepUp = "mail.connect"`; `DisconnectMailbox` deletes the row.
-- `HostCheck` (stopgap, a comment names base, PLAN §6): dotted name, no IP literal, no localhost/.local/.internal/.lan, ports 993 (IMAP) and 465/587 (SMTP) only, every resolved address `PushEndpoint.IsPublic`. Test mode allows `localhost` only behind a test-only option.
+- The host check (TLS ports only, no internal addresses) is base's part: A uses it from base's tag and starts only after base has tagged it (no stopgap, the owner's rule of 13 December).
 - Package: MailKit (the owner's yes of 12 December), newest version looked up live.
 - Tests: secret never in logs or responses; wrong password gives a clear error and stores nothing; HostCheck refuses 192.0.2.1, 10.0.0.1, `localhost`, port 143; MailKitServer against GreenMail in a probe container (`--label agent.chat=mail-s1`, removed afterwards): folders, headers, body, move, flags, draft, send.
 - Done: tests green through the check script; the connection page at 375/1440 light/dark looked at by the chief.
 
-## B · Safe display (S3 core) — branch `s3-display`, effort medium
+## B · Safe display (S3 core)
 
-- Files: `src/Mail/Display/MailFrame.cs`, `PlainText.cs`, tests. Pure logic, no page.
-- `MailFrame.Build(string html, bool loadImages)` returns `(string Document, string Csp)`. The document is served by its own endpoint later with header `Content-Security-Policy: sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:` (plus `https:` only when `loadImages`); a `<base target="_blank">` and `rel="noopener noreferrer"` on every link; no sanitizer package (DECISIONS 7). The iframe gets `sandbox="allow-popups allow-popups-to-escape-sandbox"`.
-- `PlainText.ToHtml(string text)`: escape everything, keep line breaks, make http(s) links with `rel="noopener noreferrer" target="_blank"`.
-- Stopgap: a comment names base (base owns the locked frame, PLAN §6).
-- Tests: scripts, `on*` attributes, forms, `<meta http-equiv>`, `javascript:` links cannot run (CSP and sandbox in the output); outside pictures blocked unless `loadImages`; plain text escapes `<script>`.
+Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). No stopgap in Mail (the owner's rule of 13 December): the thread page uses base's part once it is tagged.
 
 ## C · Tool door and proposals (S5 core) — branch `s5-tools`, effort high (approvals)
 
