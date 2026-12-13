@@ -41,10 +41,24 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 - New mail without reload: use base's live update if base has one (grep base's GUIDE-CONTENTS for live/stream); if base has none, the list page reloads on focus and the missing part goes to the chief (no own stopgap).
 - Tests (FakeMailServer): a round adds new mails and updates flags; a second round fetches only newer UIDs; person B never sees person A's mails (list and search); search goes to the server; paging gives 50 and the next page.
 
+## F1 · Compose, drafts and sending with Undo (S4, part 1) — branch `s4-compose`, effort medium
+
+- Files: `src/Mail/Migrations/005_outbox.sql` (`mail_outbox`: `id uuid`, `owner_id`, `payload jsonb` (the OutgoingMail), `files bytea[]`, `due_at`, `state` waiting|failed, `error text`; a row lives only until it is sent or undone, then it is deleted), `src/Mail/Logic/Outbox/OutboxWorker.cs` (a `BackgroundService`: every 2 s it sends the due rows of each person through `IMailServerFactory`, deletes them after sending, marks a failure without logging content), `src/Mail/Service/Compose/{QueueSend,UndoSend,SaveDraft,ComposeModel}.cs` (QueueSend: due in 10 s, returns the id; UndoSend: deletes the person's own waiting row, refused once sent; SaveDraft: `SaveDraftAsync`; ComposeModel: empty, reply, reply-all or forward, filled from `BodyAsync(markSeen: false)` with the quoted text), `src/Mail/Pages/Compose/ComposePage.cs` (`/compose`, `?reply=`, `?all=1`, `?forward=`; uploads through base's form limits; after "Senden" back to the list with base's toast "Gesendet · Rückgängig" and its `HintAction` to the undo), texts in one block marked "slice F", CSS from `docs/mockups/compose.html` (`mc-*` rules of `mail.css`) in one block of `src/Mail/Assets/app.css` marked "slice F".
+- The person's own actions are `[NoTool]`: the AI sends only through C's proposals.
+- Address checks without a new package: no CR or LF in any header field, one `@`, at most 100 recipients.
+- Tests (FakeMailServer): Undo within 10 s sends nothing; after the delay exactly one mail is sent and the row is gone; nobody can undo or see another person's outbox; a header with CR/LF is refused; reply fills recipient, `Re:` subject and the quote; a draft goes to `SaveDraftAsync`.
+
+F2 (star, read, archive, move, trash with Undo on the list and thread pages) starts after D is merged, because it changes D's list page and cache.
+
+## Mail in base's search (base/docs/PLAN-SEARCH.md; Mail comes last there)
+
+- One kind `mail.message`, fed live: Gmail's search at the provider for words, the header cache for `query`.
+- Fields: `from` (text, filter), `subject` (text), `date` (date, filter, sort), `folder` (enum, filter), `unread` (bool, filter), `starred` (bool, filter), `attachments` (bool, filter). No text field beyond the 200-character snippet as `line`.
+- `transient`: yes (answers are never kept by the AI). `href`: the thread page. Permission `mail.read`; only the person's own mailbox.
+
 ## Later slices (the owner looks at the design when he has time; building goes on)
 
 - E · Thread page (S3 page) with the frame endpoint from B.
-- F · Compose, reply, forward, 10 s send with Undo, archive/move/trash/star with Undo (S4).
 - G · Store entry, README, release (S6).
 
 ## What base gives, and when (the base chief, 13 December)
