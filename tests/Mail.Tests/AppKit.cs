@@ -38,7 +38,8 @@ internal sealed class AppKit : IAsyncDisposable
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    /// <param name="configure">Changes the host before it is built: a test registers its own <c>IMailServerFactory</c> (the fake) here.</param>
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -51,6 +52,7 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
+            configure?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
