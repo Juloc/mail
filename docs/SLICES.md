@@ -47,7 +47,8 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 - F · Compose, reply, forward, 10 s send with Undo, archive/move/trash/star with Undo (S4).
 - G · Store entry, README, release (S6).
 
-## Open points for base (send to the base chief together, C-26)
+## What base gives, and when (the base chief, 13 December)
 
-- `Transient` on tool answers is not in v2.0.0: the AI keeps treating every Mail tool as transient until it lands.
-- Checked in base v2.0.0 (`ToolGate.Decide`): an approved Dangerous tool still needs a fresh second factor (passkey) each time; a Routine tool can be covered by a chat's yes. The owner's rules are "each one after my press" and "the button is the confirmation, no repeated prompts": these clash. Question to the owner (with the mockup pictures); slice C waits for that one point and builds the rest.
+- v2.0.1-dev.2: `Transient` on tool answers and the mail icons. v2.0.1-dev.3: `ServiceInfo.NoUndo` (only with `Danger.Dangerous`). v2.0.1-dev.4: `Outbound.ConnectAsync(host, port, rules)`, the host check, and ToolGate without an extra passkey for an approved Dangerous tool (the owner's decision of 13 December: the button is the confirmation).
+- The locked frame and the approval card come from the second base chief, without a date yet.
+- Plan: after A1, C and D are merged, Mail moves to v2.0.1-dev.4 in one step; then C's tools get `Transient` (reads) and `NoUndo` (send), and A2 builds the connect page on `Outbound.ConnectAsync`.
