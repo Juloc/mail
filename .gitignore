@@ -20,3 +20,4 @@ core.[0-9]*
 # the approved-later mockup pictures are tracked
 !docs/mockups/shots/
 /tmp/
+.worktrees/
