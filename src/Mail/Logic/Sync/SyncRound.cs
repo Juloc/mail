@@ -2,21 +2,24 @@ using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
 using Npgsql;
+using Microsoft.Extensions.Logging;
 
 namespace Mail.Sync;
 
 /// <summary>What one round did, for the log and the tests: only numbers, never a subject, a sender or a text.</summary>
-public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed)
+public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0)
 {
     public bool Changed => Added > 0 || Refreshed > 0 || Removed > 0;
 }
 
 /// <summary>
-/// One sync round for one account of a person (slice D, R2): the folder list, the new headers of every folder since the last UID that was fetched (at most <see cref="MaxNew"/> a round), the flags of the newest
+/// One sync round for one account of a person (slice D, R2): the folder list, then per folder (inbox first): a fresh folder takes its NEWEST <see cref="MaxNew"/> headers; later rounds take the new ones above the
+/// highest UID fetched, then one backfill batch of <see cref="MaxNew"/> older headers below the lowest UID cached until the oldest mail is cached (the folder is then complete). A folder that fails is logged (step, code,
+/// role; never a name, address, subject or the server's words) and the round goes on; only an unreadable folder list fails the round. The round also takes the flags of the newest
 /// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
 /// The folder "all mail" is not synced: it holds every mail a second time.
 /// </summary>
-public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock)
+public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log)
 {
     public const int MaxNew = 500, Window = 200;
 
@@ -25,42 +28,89 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
     public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct)
     {
-        var folders = (await server.FoldersAsync(ct)).Where(f => f.Role != "all").ToList();
-        int added = 0, refreshed = 0, removed = 0;
+        IReadOnlyList<MailFolder> all;
+        try { all = await server.FoldersAsync(ct); }
+        catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { throw new SyncFailure("folders", e); }
+        var folders = all.Where(f => f.Role != "all").OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
+        int added = 0, refreshed = 0, removed = 0, failed = 0;
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
-            await db.ExecAsync("""
-                insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $6, $2, $3, $4, $5)
-                on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread
-                """, ct, owner, folder.Id, folder.Name, folder.Role, folder.Unread, account);
-
-            // 1. new mail: only UIDs above the last one fetched
-            var last = await db.ScalarAsync<long>("select last_uid from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2", ct, owner, folder.Id, account);
-            var fresh = await server.HeadersAsync(folder.Id, (uint)last, MaxNew, ct);
-            if (fresh.Count > 0)
+            var step = "state";
+            try
             {
-                await Upsert(owner, account, folder.Id, fresh, ct);
-                added += fresh.Count;
-                last = fresh.Max(h => (long)h.Uid);
-            }
+                await db.ExecAsync("""
+                    insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $6, $2, $3, $4, $5)
+                    on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread
+                    """, ct, owner, folder.Id, folder.Name, folder.Role, folder.Unread, account);
+                var (last, lowUid, complete) = (await db.QueryAsync("select last_uid, low_uid, complete from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
+                    r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2)), ct, owner, folder.Id, account))[0];
 
-            // 2. flags of the newest cached mails, and the ones that left the server: ask for the range from the oldest of the window upwards
-            var low = await db.ScalarAsync<long?>("select min(uid) from (select uid from mail_header where owner_id = $1 and account_id = $4 and folder_id = $2 order by uid desc limit $3) w", ct, owner, folder.Id, Window, account);
-            if (low is { } from)
+                if (lowUid is null)
+                {
+                    // 1a. a fresh folder: its newest mails first
+                    step = "new-headers";
+                    var newest = await server.HeadersBeforeAsync(folder.Id, uint.MaxValue, MaxNew, ct);
+                    if (newest.Count > 0)
+                    {
+                        await Upsert(owner, account, folder.Id, newest, ct);
+                        added += newest.Count;
+                        last = Math.Max(last, newest.Max(h => (long)h.Uid));
+                        lowUid = newest.Min(h => (long)h.Uid);
+                    }
+                    complete = newest.Count < MaxNew;
+                }
+                else
+                {
+                    // 1b. new mail: only UIDs above the last one fetched (oldest first, so no gap is left; more than MaxNew at once go on in the next round)
+                    step = "new-headers";
+                    var fresh = await server.HeadersAsync(folder.Id, (uint)last, MaxNew, ct);
+                    if (fresh.Count > 0)
+                    {
+                        await Upsert(owner, account, folder.Id, fresh, ct);
+                        added += fresh.Count;
+                        last = fresh.Max(h => (long)h.Uid);
+                    }
+
+                    // 1c. one backfill batch of older mail, newest to oldest, until the oldest mail of the folder is cached
+                    if (!complete)
+                    {
+                        step = "backfill";
+                        var older = await server.HeadersBeforeAsync(folder.Id, (uint)lowUid.Value, MaxNew, ct);
+                        if (older.Count > 0)
+                        {
+                            await Upsert(owner, account, folder.Id, older, ct);
+                            added += older.Count;
+                            lowUid = Math.Min(lowUid.Value, older.Min(h => (long)h.Uid));
+                        }
+                        complete = older.Count < MaxNew;
+                    }
+                }
+
+                // 2. flags of the newest cached mails, and the ones that left the server: ask for the range from the oldest of the window upwards
+                step = "flags-window";
+                var low = await db.ScalarAsync<long?>("select min(uid) from (select uid from mail_header where owner_id = $1 and account_id = $4 and folder_id = $2 order by uid desc limit $3) w", ct, owner, folder.Id, Window, account);
+                if (low is { } from)
+                {
+                    var now = await server.HeadersAsync(folder.Id, (uint)(from - 1), Window, ct);
+                    var upTo = now.Count >= Window ? now.Max(h => (long)h.Uid) : long.MaxValue;      // a full answer says nothing about what lies beyond its last UID
+                    var changed = await Update(owner, account, folder.Id, now, ct);
+                    refreshed += changed;
+                    removed += await db.ExecAsync("delete from mail_header where owner_id = $1 and account_id = $6 and folder_id = $2 and uid >= $3 and uid <= $4 and uid <> all($5)", ct,
+                        owner, folder.Id, from, upTo, now.Select(h => (long)h.Uid).ToArray(), account);
+                }
+
+                step = "state";
+                await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
+            }
+            catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
-                var now = await server.HeadersAsync(folder.Id, (uint)(from - 1), Window, ct);
-                var upTo = now.Count >= Window ? now.Max(h => (long)h.Uid) : long.MaxValue;      // a full answer says nothing about what lies beyond its last UID
-                var changed = await Update(owner, account, folder.Id, now, ct);
-                refreshed += changed;
-                removed += await db.ExecAsync("delete from mail_header where owner_id = $1 and account_id = $6 and folder_id = $2 and uid >= $3 and uid <= $4 and uid <> all($5)", ct,
-                    owner, folder.Id, from, upTo, now.Select(h => (long)h.Uid).ToArray(), account);
+                failed++;
+                log.LogWarning("Sync of account {Account}, folder role {Role}, failed at {Step}: {Cause}; the other folders go on.", account, folder.Role, step, SyncFailure.Cause(e));
             }
-
-            await db.ExecAsync("update mail_sync set last_uid = $3, synced_at = $4 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account);
         }
 
-        var result = new SyncResult(folders.Count, added, refreshed, removed);
+        var result = new SyncResult(folders.Count, added, refreshed, removed, failed);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
@@ -83,4 +133,22 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
             from unnest($3::bigint[], $4::boolean[], $5::boolean[]) as n(uid, seen, starred)
             where h.owner_id = $1 and h.account_id = $6 and h.folder_id = $2 and h.uid = n.uid and (h.seen <> n.seen or h.starred <> n.starred)
             """, ct, owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), account);
+}
+
+/// <summary>A failure of a sync step with its name (folders, state, new-headers, backfill, flags-window), so the log says where. <see cref="Cause"/> never holds a message text: only the code and the kinds.</summary>
+public sealed class SyncFailure(string step, Exception inner) : Exception("The sync failed at " + step, inner)
+{
+    public string Step { get; } = step;
+
+    /// <summary>True when the exception is the stop of the worker (its token); a cancellation of anything else (a connect limit) is a failure.</summary>
+    public static bool IsStop(Exception e, CancellationToken ct) => e is OperationCanceledException && ct.IsCancellationRequested;
+
+    /// <summary>The cause for a log line: the code of a mail server fault and the kinds down the chain, else the type; a cancellation that is not a stop says "canceled".</summary>
+    public static string Cause(Exception e) => e switch
+    {
+        SyncFailure f => Cause(f.InnerException!),
+        MailServerException m => $"{m.Code} ({MailServerException.Kinds(m)})",
+        OperationCanceledException => "canceled (a limit of time, not a stop)",
+        _ => $"{e.GetType().Name} ({MailServerException.Kinds(e)})",
+    };
 }

@@ -26,6 +26,8 @@ public interface IMailServer : IAsyncDisposable
 {
     Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct);
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
+    /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
+    Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);

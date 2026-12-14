@@ -12,6 +12,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Looked at: the Postfächer pages (walkthrough, 16 views, 0 faults). Not looked at in a browser: inbox list, compose, account chips. Never tried against a real Gmail.
 - Ready for release: no.
 
+- **Sync (15 Dec, branch `sync-newest`):** newest 500 first, then backfill 500 a round per folder until complete (migration 007 empties the cache once); one failing folder no longer stops the round; failures log step, code and folder role. Not yet seen against the real Gmail.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

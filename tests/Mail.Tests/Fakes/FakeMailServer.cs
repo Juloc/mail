@@ -16,6 +16,8 @@ public sealed class FakeMailServer : IMailServer
     public List<OutgoingMail> Drafts { get; } = [];
     public List<(string Folder, uint Uid, string Target)> Moves { get; } = [];
     public bool Disposed { get; private set; }
+    /// <summary>Folders whose header requests fail with a mail server fault, for a test of a round that goes on.</summary>
+    public HashSet<string> FailingFolders { get; } = [];
 
     public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
     {
@@ -29,8 +31,15 @@ public sealed class FakeMailServer : IMailServer
 
     public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);
 
+    private Task<IReadOnlyList<MailHeader>> Run(string folderId, Func<IReadOnlyList<MailHeader>> work) { FailIfTold(folderId); return Task.FromResult(work()); }
+
+    private void FailIfTold(string folderId) { if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server")); }
+
     public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.FolderId == folderId && m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+        Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+
+    public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
+        Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
 
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).ToList());
@@ -87,6 +96,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
     {
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
+        public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => s.SearchAsync(q, max, ct);
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(f, uid, markSeen, ct);
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(f, uid, part, ct);
