@@ -28,7 +28,8 @@ public sealed class MailboxChecker(AccountStore store, SecretBox box, IMailboxPr
         try { return await probe.UnreadAsync(address, password, ct); }
         catch (MailServerException e)
         {
-            _log.LogInformation("A mailbox check failed: {Code}", e.Code);      // the code only: never the address, the password or the server's words
+            // the code and the kinds of the causes only (type names, the IMAP answer kind): never the address, the password or the server's words
+            _log.LogInformation("A mailbox check failed: {Code} ({Causes})", e.Code, MailServerException.Kinds(e));
             var code = "mailbox." + e.Code.Replace("mail.", "", StringComparison.Ordinal);
             return Error.Invalid(Known.Contains(code) ? code : "mailbox.failed", "The mailbox could not be opened.");
         }

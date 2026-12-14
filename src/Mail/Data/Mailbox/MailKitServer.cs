@@ -149,7 +149,9 @@ public sealed class MailKitServer : IMailServer
         {
             // an open folder's counter is not refreshed by a silent flag store: close it (no expunge) and ask the server
             if (f.IsOpen) await f.CloseAsync(false, ct);
-            await f.StatusAsync(StatusItems.Unread, ct);
+            // a server that refuses the count for one folder (NO/BAD) does not take the other folders with it: that folder shows 0 unread
+            try { await f.StatusAsync(StatusItems.Unread, ct); }
+            catch (ImapCommandException) { }
             list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread));
         }
         return list;

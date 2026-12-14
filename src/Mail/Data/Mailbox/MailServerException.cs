@@ -8,4 +8,13 @@ namespace Mail.Data.Mailbox;
 public sealed class MailServerException(string code, string message, Exception? inner = null) : Exception(message, inner)
 {
     public string Code { get; } = code;
+
+    /// <summary>The kinds of what caused <paramref name="e"/>, for a log line: the type names down the chain and, for an IMAP command, whether the server said NO or BAD. Never a message text (it may name the address).</summary>
+    public static string Kinds(Exception e)
+    {
+        var kinds = new List<string>();
+        for (var x = e.InnerException; x is not null && kinds.Count < 4; x = x.InnerException)
+            kinds.Add(x is MailKit.Net.Imap.ImapCommandException c ? $"{x.GetType().Name}:{c.Response}" : x.GetType().Name);
+        return kinds.Count == 0 ? "-" : string.Join(" < ", kinds);
+    }
 }
