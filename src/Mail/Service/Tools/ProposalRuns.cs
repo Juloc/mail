@@ -26,7 +26,7 @@ public sealed record ProposalRun(Guid Id, string Hash)
 [Tool(Main = true)]
 public sealed class SendProposal(IServiceProvider services) : Service<ProposalRun, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 

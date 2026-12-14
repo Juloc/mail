@@ -12,6 +12,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Work branches on GitHub (`s1-connection`, `s2-inbox`, `s4-compose`, `s5-tools`, `int-a`, `int-cf`, `int-d`) are merged and may be deleted. Local worktrees are removed.
 - Ready for release: no.
 
+- **R2 (branch `r2-accounts`)**: several accounts per person (migration 006, `AccountStore` with ids, tools with `account`, lists with chips and an account filter, compose "Von"). The connect page is R3; until then accounts are added through `AccountStore`.
+
 ## Next steps, in this order
 
 1. Start the app and look at inbox and compose at 375 and 1440, light and dark.
