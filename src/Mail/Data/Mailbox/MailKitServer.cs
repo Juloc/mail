@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Security;
 using System.Net.Sockets;
+using Base.Web.Net;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Net.Smtp;
@@ -13,9 +14,10 @@ namespace Mail.Data.Mailbox;
 
 /// <summary>
 /// What a test may change about the connection. Certificates are always checked; only test code passes a callback here (GreenMail's certificate is self-signed). The factory never reads this from
-/// configuration, so a setting cannot switch the check off.
+/// configuration, so a setting cannot switch the check off. <c>Outbound</c> is the rule of the address check (SEC-09); without it the strictest applies (a public name only), so a test that talks to GreenMail on
+/// 127.0.0.1 names the rules it needs.
 /// </summary>
-public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null);
+public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null, OutboundRules? Outbound = null);
 
 /// <summary>
 /// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
@@ -52,7 +54,9 @@ public sealed class MailKitServer : IMailServer
         if (options?.ServerCertificateValidation is { } check) imap.ServerCertificateValidationCallback = check;
         try
         {
-            await imap.ConnectAsync(account.ImapHost, account.ImapPort, SecureSocketOptions.SslOnConnect, ct);
+            // the connection is made by the base's outside-address check (SEC-09): no internal address is ever reached; MailKit then speaks TLS over that stream and checks the certificate
+            var stream = await Outbound.ConnectAsync(account.ImapHost, account.ImapPort, options?.Outbound ?? new OutboundRules(), ct);
+            await imap.ConnectAsync(stream, account.ImapHost, account.ImapPort, SecureSocketOptions.SslOnConnect, ct);
             await imap.AuthenticateAsync(account.Address, password, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -72,6 +76,8 @@ public sealed class MailKitServer : IMailServer
     internal static MailServerException Translate(Exception e) => e switch
     {
         MailServerException m => m,
+        MailKit.Security.AuthenticationException a when a.Message.Contains("imap", StringComparison.OrdinalIgnoreCase) && (a.Message.Contains("disabled", StringComparison.OrdinalIgnoreCase) || a.Message.Contains("not enabled", StringComparison.OrdinalIgnoreCase))
+            => new("mail.imap_disabled", "IMAP is switched off for this account."),
         MailKit.Security.AuthenticationException => new("mail.auth_failed", "The mail server did not accept the address or the app password."),
         SslHandshakeException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
         System.Security.Authentication.AuthenticationException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
@@ -349,7 +355,8 @@ public sealed class MailKitServer : IMailServer
         if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0) throw new MailServerException("mail.address_invalid", "The mail has no recipient.");
         using var smtp = new SmtpClient { Timeout = Timeout };
         if (_options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
-        await smtp.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
+        var stream = await Outbound.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _options?.Outbound ?? new OutboundRules(), ct);
+        await smtp.ConnectAsync(stream, _account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
         await smtp.AuthenticateAsync(_account.Address, _password, ct);
         await smtp.SendAsync(new SendRequest(message), ct);
         await smtp.DisconnectAsync(true, ct);
