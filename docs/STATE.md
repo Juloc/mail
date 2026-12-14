@@ -14,7 +14,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 ## Next steps, in this order
 
-1. **R6:** the owner installs Mail from the store and connects his accounts himself. The AI is connected to Mail only after the AI app honours `_meta.transient` (AI chief builds it); then the owner's one-time steps from PLAN section 9.
+1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
 2. R4: look at inbox, compose and chips at 375 and 1440, light and dark.
 3. C follow-ups: `drop_proposal` as `Undo` of the propose tools; `send_proposal` through the outbox instead of inside the transaction.
 4. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
