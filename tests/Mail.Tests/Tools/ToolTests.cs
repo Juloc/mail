@@ -153,6 +153,8 @@ public class ToolTests
 
         // a person without a connected mailbox: refused, and the proposal stays open
         var zoe = await h.AddAsync("Zoe", connected: false);
+        Assert.Equal("mail.not_connected", (await h.RunAsync(zoe, h.Svc<ProposeSend>(), Letter())).Error!.Code);        // no account at all: nothing to propose through
+        await h.Kit.AddAccountAsync(zoe.Id, "zoe@example.com");                                                         // an account row without a mailbox behind it
         var zoes = await ProposeAsync(h, zoe, Letter());
         Assert.Equal("mail.not_connected", (await h.RunAsync(zoe, h.Svc<SendProposal>(), new ProposalRun(zoes.Id, zoes.Hash))).Error!.Code);
         Assert.Equal("open", await h.StateAsync(zoes.Id));
@@ -289,7 +291,7 @@ public class ToolTests
         Assert.NotEqual("[removed]", hash);                                                     // the door's net for secrets must not eat the hash
         Assert.StartsWith("sha256:", hash);
         Assert.Equal(7 + 64, hash.Length);
-        const string canonical = """{"to":["max@example.com"],"cc":[],"bcc":[],"subject":"Hi","text":"Hello","inReplyTo":null}""";
+        var canonical = $$"""{"to":["max@example.com"],"cc":[],"bcc":[],"subject":"Hi","text":"Hello","inReplyTo":null,"accountId":"{{mia.Account:D}}"}""";
         Assert.Equal("sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))), hash);
         var stored = Assert.Single(await h.Data.Write.QueryAsync("select hash, state from mail_proposal where id = $1 and owner_id = $2", r => (r.GetString(0), r.GetString(1)), Ct, id, mia.Id));
         Assert.Equal((hash, "open"), stored);

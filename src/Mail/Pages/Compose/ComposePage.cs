@@ -10,7 +10,8 @@ namespace Mail.Compose;
 /// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
 /// to multipart, see ComposePage.js); the page takes up to <see cref="ComposeChecks.MaxFileBytes"/> of them and checks size, name and type itself (SEC-04).
 /// </summary>
-[Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024)]
+// The budget is declared because the compose model (an Execute service) asks the account store for the person's accounts, which takes its own connection (PERF-02): one extra trip, no more calls.
+[Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024), Budget(Calls = 3, Trips = 4)]
 public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft) : Page
 {
     private const string FormId = "compose";
