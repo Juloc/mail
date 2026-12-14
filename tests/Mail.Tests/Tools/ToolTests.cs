@@ -448,7 +448,9 @@ public class ToolTests
         var unsure = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T"));
         Assert.Equal("mail.account_needed", unsure.Error!.Code);
         var reply = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", InReplyTo: "<a@example.com>"));
-        Assert.True(reply.Ok);                                                              // a reply without a named account takes the first by name
+        Assert.Equal("mail.account_needed", reply.Error!.Code);                             // a reply that says nothing about the mail it answers does not guess
+        reply = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", InReplyTo: "<a@example.com>", Account: "mia@example.com"));
+        Assert.True(reply.Ok);
         var viaWork = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", Account: "mia.work@example.com"));
         Assert.True(viaWork.Ok);
         Assert.NotEqual(reply.Value.Hash, viaWork.Value.Hash);
@@ -459,5 +461,31 @@ public class ToolTests
         Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(viaWork.Value.Id, viaWork.Value.Hash))).Ok);
         Assert.Single(h.Fake.Accounts.Values.Single(a => a.Server != h.Server).Server.Sent);       // it left through the work account's server
         Assert.Empty(h.Server.Sent);
+    }
+
+    private static Task CacheAsync(ToolHarness h, Guid owner, Guid account, string folder, long uid) =>
+        h.Data.Write.ExecAsync("insert into mail_header (owner_id, account_id, folder_id, uid, date) values ($1, $2, $3, $4, now())", TestContext.Current.CancellationToken, owner, account, folder, uid);
+
+    [Fact]
+    public async Task A_reply_goes_out_from_the_account_that_received_the_mail_and_an_unknown_or_foreign_mail_decides_nothing()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var ben = await h.AddAsync("Ben");
+        var (workId, _) = await h.AddAccountAsync(mia, "mia.work@example.com");
+        await CacheAsync(h, mia.Id, workId, "INBOX", 7);                                     // a mail in the second account (the first by name is mia@example.com)
+        await CacheAsync(h, ben.Id, ben.Account, "INBOX", 9);                                // Ben's mail
+
+        var mail = new NewMail(["max@example.com"], "S", "T", InReplyTo: "<a@example.com>", ReplyTo: new MailRef("INBOX", 7));
+        var made = await h.RunAsync(mia, h.Svc<ProposeSend>(), mail);
+        Assert.True(made.Ok);
+        var preview = await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(made.Value.Id, made.Value.Hash));
+        Assert.Equal("mia.work@example.com", preview.Value.From);
+        Assert.True((await h.RunAsync(mia, h.Svc<ProposeDraft>(), mail)).Ok);
+
+        var unknown = await h.RunAsync(mia, h.Svc<ProposeSend>(), mail with { ReplyTo = new MailRef("INBOX", 99) });
+        Assert.Equal("mail.account_needed", unknown.Error!.Code);
+        var foreign = await h.RunAsync(mia, h.Svc<ProposeSend>(), mail with { ReplyTo = new MailRef("INBOX", 9) });
+        Assert.Equal("mail.account_needed", foreign.Error!.Code);                            // Ben's mail never decides Mia's account
     }
 }

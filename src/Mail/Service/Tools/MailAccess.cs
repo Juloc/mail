@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Base.Core;
+using Base.Data;
 using Mail.Data.Mailbox;
 
 namespace Mail.Tools;
@@ -47,14 +48,20 @@ internal static partial class MailAccess
     }
 
     /// <summary>
-    /// The account a proposal goes through: the one named, else the only one. With several and none named a reply (<paramref name="isReply"/>) takes the first by name (the card shows the sender, so the person sees it);
-    /// a new mail must say which (<see cref="AccountNeeded"/>).
+    /// The account a proposal goes through: the one named, else the only one. With several and none named a reply goes out from the account that received the mail it answers
+    /// (<paramref name="answered"/>: folder and UID, looked up in the person's header cache; one account only, else it is unknown); a new mail, or a reply whose mail is unknown, must say which (<see cref="AccountNeeded"/>).
     /// </summary>
-    public static async ValueTask<Result<MailAccount>> SenderAsync(IServiceProvider services, Guid ownerId, string? account, bool isReply, CancellationToken ct)
+    public static async ValueTask<Result<MailAccount>> SenderAsync(IServiceProvider services, SqlTx tx, Guid ownerId, string? account, MailRef? answered, CancellationToken ct)
     {
         var accounts = await AccountsAsync(services, ownerId, account, ct);
         if (!accounts.Ok) return accounts.Error!;
-        return accounts.Value.Count == 1 || isReply ? accounts.Value[0] : AccountNeeded(accounts.Value);
+        if (accounts.Value.Count == 1) return accounts.Value[0];
+        if (answered is not null && !string.IsNullOrWhiteSpace(answered.Folder) && answered.Uid > 0)
+        {
+            var ids = await tx.QueryAsync("select distinct account_id from mail_header where owner_id = $1 and folder_id = $2 and uid = $3", r => r.GetGuid(0), ct, ownerId, answered.Folder.Trim(), (long)answered.Uid);
+            if (ids.Count == 1 && accounts.Value.FirstOrDefault(a => a.Id == ids[0]) is { } found) return found;
+        }
+        return AccountNeeded(accounts.Value);
     }
 
     /// <summary>The address of the person's account, for a card; empty when it is not theirs or gone.</summary>

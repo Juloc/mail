@@ -16,8 +16,9 @@ public sealed record Proposal(Guid Id, string Hash);
 /// <param name="Cc">Copy recipients; none when left out.</param>
 /// <param name="Bcc">Blind copy recipients; none when left out.</param>
 /// <param name="InReplyTo">The Message-ID of the mail this answers; none for a new mail.</param>
-/// <param name="Account">The sending account's address or id. Needed when the person has several accounts and the mail is not a reply.</param>
-public sealed partial record NewMail(IReadOnlyList<string> To, string Subject, string Text, IReadOnlyList<string>? Cc = null, IReadOnlyList<string>? Bcc = null, string? InReplyTo = null, string? Account = null)
+/// <param name="Account">The sending account's address or id. Needed when the person has several accounts, unless this is a reply with <paramref name="ReplyTo"/> (then the account that received that mail sends).</param>
+/// <param name="ReplyTo">Folder and UID of the mail this answers, as read_mail gave them; with several accounts it decides the sender.</param>
+public sealed partial record NewMail(IReadOnlyList<string> To, string Subject, string Text, IReadOnlyList<string>? Cc = null, IReadOnlyList<string>? Bcc = null, string? InReplyTo = null, string? Account = null, MailRef? ReplyTo = null)
 {
     public const int MaxRecipients = 20, MaxAddress = 100, MaxSubject = 200, MaxText = 4000;
 
@@ -63,7 +64,7 @@ public sealed class ProposeSend(IServiceProvider services) : Service<NewMail, Pr
 
     protected override async ValueTask<Result<Proposal>> Run(Call<NewMail> c)
     {
-        var sender = await MailAccess.SenderAsync(services, c.UserId, c.In.Account, !string.IsNullOrWhiteSpace(c.In.InReplyTo), c.Ct);
+        var sender = await MailAccess.SenderAsync(services, c.Tx, c.UserId, c.In.Account, c.In.ReplyTo, c.Ct);
         if (!sender.Ok) return sender.Error!;
         var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Send, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);          // the kind and the id only; no mail text goes into the AI's history (DECISIONS 5)
@@ -81,7 +82,7 @@ public sealed class ProposeDraft(IServiceProvider services) : Service<NewMail, P
 
     protected override async ValueTask<Result<Proposal>> Run(Call<NewMail> c)
     {
-        var sender = await MailAccess.SenderAsync(services, c.UserId, c.In.Account, !string.IsNullOrWhiteSpace(c.In.InReplyTo), c.Ct);
+        var sender = await MailAccess.SenderAsync(services, c.Tx, c.UserId, c.In.Account, c.In.ReplyTo, c.Ct);
         if (!sender.Ok) return sender.Error!;
         var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Draft, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);
@@ -131,7 +132,7 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
 
     protected override async ValueTask<Result<Proposal>> Run(Call<NewMove> c)
     {
-        var sender = await MailAccess.SenderAsync(services, c.UserId, c.In.Account, isReply: false, c.Ct);
+        var sender = await MailAccess.SenderAsync(services, c.Tx, c.UserId, c.In.Account, answered: null, c.Ct);
         if (!sender.Ok) return sender.Error!;
         var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);
