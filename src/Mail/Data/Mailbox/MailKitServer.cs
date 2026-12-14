@@ -81,6 +81,8 @@ public sealed class MailKitServer : IMailServer
         MailKit.Security.AuthenticationException => new("mail.auth_failed", "The mail server did not accept the address or the app password."),
         SslHandshakeException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
         System.Security.Authentication.AuthenticationException => new("mail.tls_failed", "The encrypted connection to the mail server was not accepted (certificate or encryption).", e),
+        ImapCommandException => new("mail.imap_command", "The mail server refused a command.", e),
+        ImapProtocolException => new("mail.imap_protocol", "The mail server sent an answer that could not be understood.", e),
         FolderNotFoundException => new("mail.folder_missing", "The folder does not exist on the mail server.", e),
         SocketException or IOException or TimeoutException or ServiceNotConnectedException => new("mail.unreachable", "The mail server could not be reached.", e),
         _ => new("mail.failed", "The mail server answered with an error.", e),
@@ -214,6 +216,18 @@ public sealed class MailKitServer : IMailServer
         // "n:*" always includes the newest mail even when its UID is below n, so the UIDs are filtered again
         var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(sinceUid + 1), UniqueId.MaxValue)), ct);
         var uids = found.Where(u => u.Id > sinceUid).OrderBy(u => u.Id).Take(max).ToList();
+        return await FetchHeadersAsync(f, uids, ct);
+    });
+
+    /// <summary>The newest <paramref name="max"/> mails with a UID below <paramref name="beforeUid"/>, oldest first.</summary>
+    public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    {
+        if (max <= 0 || beforeUid <= 1) return [];
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (f.Count == 0) return [];
+        var top = beforeUid == uint.MaxValue ? UniqueId.MaxValue : new UniqueId(beforeUid - 1);
+        var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(1), top)), ct);
+        var uids = found.Where(u => u.Id < beforeUid).OrderByDescending(u => u.Id).Take(max).ToList();
         return await FetchHeadersAsync(f, uids, ct);
     });
 

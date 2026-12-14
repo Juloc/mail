@@ -28,9 +28,9 @@ public sealed class SyncWorker(IServiceProvider services, SyncRound round, ILogg
                 synced++;
                 log.LogDebug("Synced {Account}: {Folders} folders, {Added} new, {Refreshed} updated, {Removed} removed", account, result.Folders, result.Added, result.Refreshed, result.Removed);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
-                log.LogWarning("The sync of account {Account} failed ({Kind}); it is tried again in a minute.", account, e.GetType().Name);
+                log.LogWarning("The sync of account {Account} failed at {Step}: {Cause}; it is tried again in a minute.", account, e is SyncFailure f ? f.Step : "open", SyncFailure.Cause(e));
             }
         }
         return synced;
@@ -45,7 +45,7 @@ public sealed class SyncWorker(IServiceProvider services, SyncRound round, ILogg
             do
             {
                 try { await RunOnceAsync(stoppingToken); }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The sync pass failed ({Kind}).", e.GetType().Name); }
+                catch (Exception e) when (!SyncFailure.IsStop(e, stoppingToken)) { log.LogWarning("The sync pass failed: {Cause}.", SyncFailure.Cause(e)); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
