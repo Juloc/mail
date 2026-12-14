@@ -207,7 +207,7 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
     {
         gm.RequireDocker();
         var account = gm.NextAccount();
-        var e = await Assert.ThrowsAsync<MailServerException>(() => MailKitServer.ConnectAsync(account, GreenMailFixture.Password, null, Ct));
+        var e = await Assert.ThrowsAsync<MailServerException>(() => MailKitServer.ConnectAsync(account, GreenMailFixture.Password, new MailServerOptions(null, GreenMailFixture.OutboundRules), Ct));
         Assert.Equal("mail.tls_failed", e.Code);
     }
 

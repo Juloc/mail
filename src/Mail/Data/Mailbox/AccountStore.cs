@@ -24,9 +24,10 @@ public sealed record SealedAccount(MailAccount Account, byte[] Secret);
 /// </summary>
 public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
 {
-    private const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at";
+    /// <summary>The columns of a <see cref="MailAccount"/> and how to read them, for a service that reads through its own call's connection (the page budgets count a store's own connection).</summary>
+    internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at";
 
-    private static MailAccount Read(NpgsqlDataReader r) =>
+    internal static MailAccount Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
 
     /// <summary>The person's accounts by name (then address).</summary>

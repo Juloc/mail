@@ -32,21 +32,25 @@ public sealed record MailboxCheck(int Unread);
 
 /// <summary>The person's connected mailboxes for the settings (only their own: DATA-03). Never a password, not even sealed.</summary>
 [NoTool("the settings list of the person's own mailboxes; the AI reads its accounts through the tools")]
-public sealed class ListMailboxes(AccountStore store) : Service<None, IReadOnlyList<MailAccount>>
+public sealed class ListMailboxes : Service<None, IReadOnlyList<MailAccount>>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<IReadOnlyList<MailAccount>>> Run(Call<None> c) => (await store.ListAsync(c.UserId, c.Ct)).ToList();
+    protected override async ValueTask<Result<IReadOnlyList<MailAccount>>> Run(Call<None> c) =>
+        await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", AccountStore.Read, c.Ct, c.UserId);
 }
 
 /// <summary>One mailbox of the person for the dialog; another person's is "not found" (DATA-03).</summary>
 [NoTool("the settings dialog of the person's own mailbox")]
-public sealed class ReadMailbox(AccountStore store) : Service<Guid, MailAccount>
+public sealed class ReadMailbox : Service<Guid, MailAccount>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c) =>
-        await store.GetAsync(c.UserId, c.In, c.Ct) is { } own ? own : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+    protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c)
+    {
+        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 and id = $2", AccountStore.Read, c.Ct, c.UserId, c.In);
+        return rows.Count == 1 ? rows[0] : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+    }
 }
 
 /// <summary>
