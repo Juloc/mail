@@ -60,6 +60,7 @@ F2 (star, read, archive, move, trash with Undo on the list and thread pages) sta
 
 - E · Thread page (S3 page) with the frame endpoint from B.
 - G · Store entry, README, release (S6).
+- After G, the features of PLAN section 8, in this order: signature and address suggestions; unsubscribe; send later; important mark and push; documents to Paper (needs Paper's `paper.documents` write) and attachments to Files; invitations; the AI's follow-up and plain-word search (tools for the AI app).
 
 ## What base gives, and when (the base chief, 13 December)
 

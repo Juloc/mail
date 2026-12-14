@@ -115,3 +115,15 @@ No stopgaps (the owner's rule of 13 December): what base owns, Mail waits for an
 2. Many mails to sort: one card per group of mails, one press for the group.
 3. On a PC: the layout is a setting ("verschiedene Layouts einstellbar"); own page is the default, side by side the other choice.
 4. Building starts after base v2.0.0 is released.
+
+## 8 · More features (the owner's choices of 14 December)
+
+Compared with Gmail, Outlook, Apple Mail, Spark, Superhuman and the AI helpers Gemini in Gmail, Copilot in Outlook and Shortwave. Everything below waits for the core (sections 1 to 6).
+
+- **Basics:** a signature (one text in the settings, under every mail); address suggestions while typing "An" (from the cached senders and recipients); "Abbestellen" with one press on newsletters (the `List-Unsubscribe` header, one-click by RFC 8058 where offered, else the link opens); send later (a time on the outbox row, which already waits).
+- **Documents go to Paper, not to Mail's own store.** Mail is the only app that reads the mailbox; Paper no longer fetches mail accounts itself. When the AI recognises a document in a new mail (an invoice, a contract, a statement), Mail puts its PDF into Paper's inbox by itself (Paper's capability `paper.documents`, "add a document"); there he confirms it with one press, as every new document. Any other attachment goes to Paper with "An Paper". Receipts takes invoices from Paper, not from Mail.
+- **Attachments to Files:** "In Files speichern" on any attachment (pictures and everything that is not a document).
+- **Push for important mails:** a phone notice only for mails the AI marks as important (base's notify part).
+- **Invitations:** a calendar invitation in a mail (`text/calendar`) gets "Zusagen" / "Absagen"; the answer goes out by mail and the date goes into Calendar on the same press.
+- **AI (in the AI app, through Mail's tools):** follow-up ("no answer since 3 days" for mails he sent, from the cache); search in plain words (the AI turns "die Stromrechnung vom letzten Jahr" into Gmail's search); important / rest (the AI marks what matters; newsletters and ads move back). The mark is Mail's own (no change in the mailbox), so it is a routine write with Undo.
+- **Left out:** several accounts and other providers (later), formatted text when writing, own filter rules (the AI sorts), PGP or S/MIME, read receipts and tracking, templates and mass mail, answers "in his style" (not chosen), and the AI never sends on its own.
