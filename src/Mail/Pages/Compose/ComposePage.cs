@@ -10,12 +10,14 @@ namespace Mail.Compose;
 /// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
 /// to multipart, see ComposePage.js); the page takes up to <see cref="ComposeChecks.MaxFileBytes"/> of them and checks size, name and type itself (SEC-04).
 /// </summary>
-[Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024)]
+// The budget is declared because the compose model (an Execute service) asks the account store for the person's accounts, which takes its own connection (PERF-02): one extra trip, no more calls.
+[Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024), Budget(Calls = 3, Trips = 4)]
 public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft) : Page
 {
     private const string FormId = "compose";
     private ComposeDraft _draft = new([], [], "", "", null);
     private string _mode = ComposeRequest.New, _action = "/compose";
+    private Guid? _account;
 
     private static string ModeOf(PageContext c, out string? folder, out uint uid)
     {
@@ -30,8 +32,8 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     {
         _action = c.Here;
         _mode = ModeOf(c, out var folder, out var uid);
-        if (_mode == ComposeRequest.New) return;
-        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid));
+        _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;       // the account of the mail answered; none: the first by name
+        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid, _account));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _draft = result.Value;
     }
@@ -52,7 +54,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
             await stream.CopyToAsync(buffer, c.Request.HttpContext.RequestAborted);
             files.Add(new OutgoingFile(CleanName(f.FileName), string.IsNullOrWhiteSpace(f.ContentType) ? "application/octet-stream" : f.ContentType, buffer.ToArray()));
         }
-        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files);
+        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null);
         // anything but "send" (also a send by Enter without a pressed button) only saves a draft: nothing leaves by mistake
         if (form.Get("act") == "send")
         {
@@ -75,7 +77,13 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         var more = new FoldCard("compose.more",
             new FormControl("cc", "compose.cc", Form, start: string.Join(", ", _draft.Cc)),
             new FormControl("bcc", "compose.bcc", Form)) { Open = _draft.Cc.Count > 0 };
+        var choices = _draft.Accounts ?? [];
+        // "Von" only when the person has more than one account
+        IComponent sender = choices.Count > 1
+            ? new FormSelect("account", "compose.from", Form, [.. choices.Select(a => new Choice(a.Id.ToString("D"), "compose.from", Text: a.Label))], _draft.AccountId?.ToString("D") ?? "")
+            : new El(Tag.Div);
         page.Add(new Card(null, new Form(_action,
+            sender,
             new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
             more,
             new FormControl("subject", "compose.subject", Form, maxLength: 300, start: _draft.Subject),

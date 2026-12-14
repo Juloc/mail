@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 namespace Mail.Sync;
 
 /// <summary>
-/// The background sync (slice D): every 60 seconds, the people who have a mailbox connected one after another, one <see cref="SyncRound"/> each. A fault of one person is logged (the kind of fault and the person's id,
+/// The background sync (slice D): every 60 seconds, every connected account one after another, one <see cref="SyncRound"/> each. A fault of one account is logged (the kind of fault and the account's id,
 /// never a subject, a sender or a text, and not the message of the server either, which may quote the mail) and does not stop the others. Without a mailbox factory in the container (the connection comes
 /// with slice A) there is nothing to do and the worker only waits. <see cref="RunOnceAsync"/> is public so a test runs one pass.
 /// </summary>
@@ -12,25 +12,25 @@ public sealed class SyncWorker(IServiceProvider services, SyncRound round, ILogg
 {
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(60);
 
-    /// <summary>One pass over everybody who is connected; returns how many people were synced.</summary>
+    /// <summary>One pass over every connected account; returns how many accounts were synced.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
         if (services.GetService(typeof(IMailServerFactory)) is not IMailServerFactory factory) return 0;
         var synced = 0;
-        foreach (var owner in await factory.ConnectedOwnersAsync(ct))
+        foreach (var (owner, account) in await factory.ConnectedAccountsAsync(ct))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                await using var server = await factory.OpenAsync(owner, ct);
+                await using var server = await factory.OpenAsync(owner, account, ct);
                 if (server is null) continue;
-                var result = await round.RunAsync(owner, server, ct);
+                var result = await round.RunAsync(owner, account, server, ct);
                 synced++;
-                log.LogDebug("Synced {Owner}: {Folders} folders, {Added} new, {Refreshed} updated, {Removed} removed", owner, result.Folders, result.Added, result.Refreshed, result.Removed);
+                log.LogDebug("Synced {Account}: {Folders} folders, {Added} new, {Refreshed} updated, {Removed} removed", account, result.Folders, result.Added, result.Refreshed, result.Removed);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                log.LogWarning("The sync of {Owner} failed ({Kind}); it is tried again in a minute.", owner, e.GetType().Name);
+                log.LogWarning("The sync of account {Account} failed ({Kind}); it is tried again in a minute.", account, e.GetType().Name);
             }
         }
         return synced;

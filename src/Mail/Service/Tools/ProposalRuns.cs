@@ -26,7 +26,7 @@ public sealed record ProposalRun(Guid Id, string Hash)
 [Tool(Main = true)]
 public sealed class SendProposal(IServiceProvider services) : Service<ProposalRun, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
@@ -34,7 +34,7 @@ public sealed class SendProposal(IServiceProvider services) : Service<ProposalRu
     {
         var proposal = ProposalStore.Verify<MailPayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Send, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
-        var server = await MailAccess.OpenAsync(services, c.UserId, c.Ct);
+        var server = await MailAccess.OpenAsync(services, c.UserId, proposal.Value.AccountId, c.Ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
@@ -59,7 +59,7 @@ public sealed class DraftProposal(IServiceProvider services) : Service<ProposalR
     {
         var proposal = ProposalStore.Verify<MailPayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Draft, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
-        var server = await MailAccess.OpenAsync(services, c.UserId, c.Ct);
+        var server = await MailAccess.OpenAsync(services, c.UserId, proposal.Value.AccountId, c.Ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
@@ -87,7 +87,7 @@ public sealed class MoveProposal(IServiceProvider services) : Service<ProposalRu
         var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
-        var server = await MailAccess.OpenAsync(services, c.UserId, c.Ct);
+        var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {

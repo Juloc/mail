@@ -1,50 +1,73 @@
 using Base.Accounts;
+using Base.Core;
 using Base.Data;
 using Npgsql;
 
 namespace Mail.Data.Mailbox;
 
-/// <summary>Where a person's mailbox is. Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
-public sealed record MailAccount(Guid OwnerId, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt);
+/// <summary>One connected Gmail account of a person. <see cref="Name"/> is the shown name ("Privat"). Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
+public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt)
+{
+    /// <summary>What a chip or a list shows: the name, else the address.</summary>
+    public string Label => Name.Length > 0 ? Name : Address;
+}
+
+/// <summary>What a person gives for an account (the password comes apart: it is sealed at once).</summary>
+public sealed record AccountDetails(string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort);
 
 /// <summary>A row with the sealed app password (nonce, tag and cipher text of <see cref="SecretBox"/>); for the factory only.</summary>
 public sealed record SealedAccount(MailAccount Account, byte[] Secret);
 
 /// <summary>
-/// The connection of a person to their mailbox (table <c>mail_account</c>). The app password is sealed with <see cref="SecretBox.Encrypt"/> bound to the owner's id when it is saved; no method returns the
-/// plain password, so it can leave only through the factory that connects with it (DATA-03: every statement names the owner).
+/// The accounts of a person (table <c>mail_account</c>, several per person). The app password is sealed with <see cref="SecretBox.Encrypt"/> bound to the ACCOUNT's id, so a sealed value of one account never opens
+/// for another; no method returns the plain password, so it can leave only through the factory that connects with it. Every statement names the owner (DATA-03): an account of another person is "not found".
 /// </summary>
 public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
 {
-    private const string Columns = "owner_id, address, imap_host, imap_port, smtp_host, smtp_port, checked_at";
+    private const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at";
 
     private static MailAccount Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetInt32(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6));
+        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
 
-    public async Task<MailAccount?> GetAsync(Guid ownerId, CancellationToken ct) =>
-        (await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1", Read, ct, ownerId)).FirstOrDefault();
+    /// <summary>The person's accounts by name (then address).</summary>
+    public async Task<IReadOnlyList<MailAccount>> ListAsync(Guid ownerId, CancellationToken ct) =>
+        await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", Read, ct, ownerId);
+
+    public async Task<MailAccount?> GetAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
+        (await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1 and id = $2", Read, ct, ownerId, accountId)).FirstOrDefault();
 
     /// <summary>The row with its sealed password, for the factory.</summary>
-    public async Task<SealedAccount?> GetSealedAsync(Guid ownerId, CancellationToken ct) =>
-        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(7)), ct, ownerId)).FirstOrDefault();
+    public async Task<SealedAccount?> GetSealedAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
+        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(9)), ct, ownerId, accountId)).FirstOrDefault();
 
-    /// <summary>Writes the connection of the person (a new one replaces the old); the password is sealed here and not kept.</summary>
-    public async Task SaveAsync(MailAccount account, string password, CancellationToken ct)
+    /// <summary>Connects a new account; the password is sealed here (bound to the new account's id) and not kept. The same address twice for one person is refused by the database (unique violation).</summary>
+    public async Task<MailAccount> AddAsync(Guid ownerId, AccountDetails d, string password, DateTimeOffset? checkedAt, CancellationToken ct)
     {
-        var sealedPassword = box.Encrypt(password, account.OwnerId);
+        var id = Ids.New();
         await db.ExecAsync("""
-            insert into mail_account (owner_id, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at)
-            values ($1, $2, $3, $4, $5, $6, $7, $8)
-            on conflict (owner_id) do update set address = excluded.address, imap_host = excluded.imap_host, imap_port = excluded.imap_port,
-                smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port, secret = excluded.secret, checked_at = excluded.checked_at
-            """, ct, account.OwnerId, account.Address, account.ImapHost, account.ImapPort, account.SmtpHost, account.SmtpPort, sealedPassword, account.CheckedAt);
+            insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            """, ct, id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, box.Encrypt(password, id), checkedAt);
+        return new MailAccount(id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt);
     }
 
-    /// <returns>True when the person had a connection (it is gone now).</returns>
-    public async Task<bool> DeleteAsync(Guid ownerId, CancellationToken ct) =>
-        await db.ExecAsync("delete from mail_account where owner_id = $1", ct, ownerId) > 0;
+    /// <summary>Changes the details of an account; a new <paramref name="password"/> is sealed again, null keeps the old one.</summary>
+    /// <returns>False when the person has no such account.</returns>
+    public async Task<bool> UpdateAsync(Guid ownerId, Guid accountId, AccountDetails d, string? password, DateTimeOffset? checkedAt, CancellationToken ct) =>
+        await db.ExecAsync("""
+            update mail_account set name = $3, address = $4, imap_host = $5, imap_port = $6, smtp_host = $7, smtp_port = $8, checked_at = $9, secret = coalesce($10, secret)
+            where owner_id = $1 and id = $2
+            """, ct, ownerId, accountId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, password is null ? null : box.Encrypt(password, accountId)) > 0;
 
-    /// <summary>The people who have a mailbox connected (for the sync worker).</summary>
-    public async Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) =>
-        await db.QueryAsync("select owner_id from mail_account order by owner_id", static r => r.GetGuid(0), ct);
+    public async Task<bool> RenameAsync(Guid ownerId, Guid accountId, string name, CancellationToken ct) =>
+        await db.ExecAsync("update mail_account set name = $3 where owner_id = $1 and id = $2", ct, ownerId, accountId, name) > 0;
+
+    /// <summary>Removes the account; its cache rows, waiting mail and proposals go with it (foreign keys).</summary>
+    /// <returns>True when the person had this account (it is gone now).</returns>
+    public async Task<bool> DeleteAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
+        await db.ExecAsync("delete from mail_account where owner_id = $1 and id = $2", ct, ownerId, accountId) > 0;
+
+    /// <summary>Every connected account with its owner (for the sync worker).</summary>
+    public async Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) =>
+        await db.QueryAsync("select owner_id, id from mail_account order by owner_id, id", static r => new AccountRef(r.GetGuid(0), r.GetGuid(1)), ct);
 }

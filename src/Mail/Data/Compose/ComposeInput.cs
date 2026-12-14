@@ -3,20 +3,23 @@ using Mail.Data.Mailbox;
 
 namespace Mail.Compose;
 
-/// <summary>What a person writes: recipients as separate addresses, the subject, the text, the id of the mail it answers and the attached files.</summary>
-public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files)
+/// <summary>What a person writes: recipients as separate addresses, the subject, the text, the id of the mail it answers, the attached files and the account it is written from (the first by name when left out).</summary>
+public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, Guid? AccountId = null)
 {
     public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
 }
 
-/// <summary>What the compose page opens with: empty, a reply, a reply to all or a forward of the mail at <see cref="FolderId"/> and <see cref="Uid"/>.</summary>
-public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid)
+/// <summary>What the compose page opens with: empty, a reply, a reply to all or a forward of the mail at <see cref="FolderId"/> and <see cref="Uid"/> of the account <see cref="AccountId"/> (the first by name when left out).</summary>
+public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null)
 {
     public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
 }
 
 /// <summary>The fields a compose page starts with.</summary>
-public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo);
+public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo, IReadOnlyList<FromChoice>? Accounts = null, Guid? AccountId = null);
+
+/// <summary>An account to write from: its id and the name it is shown with.</summary>
+public sealed record FromChoice(Guid Id, string Label);
 
 /// <summary>
 /// The checks every mail of a person passes before it is stored or sent (no new package: plain code). No control character (so no CR or LF) in any header field, an address has exactly one @ with text on both sides and no blank,

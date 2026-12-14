@@ -69,12 +69,18 @@ public sealed class FakeMailServer : IMailServer
     }
 }
 
-/// <summary>Hands out one shared <see cref="FakeMailServer"/> for every person in <see cref="Connected"/>; null for everybody else.</summary>
+/// <summary>Hands out a <see cref="FakeMailServer"/> for every connected account (the shared one unless a test gives another); null for an account that is not connected or is not the asker's.</summary>
 public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFactory
 {
-    public HashSet<Guid> Connected { get; } = [];
-    public Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) => Task.FromResult<IMailServer?>(Connected.Contains(ownerId) ? new Shared(server) : null);
-    public Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>(Connected.ToList());
+    public Dictionary<Guid, (Guid Owner, FakeMailServer Server)> Accounts { get; } = [];
+
+    public void Connect(Guid owner, Guid account, FakeMailServer? own = null) => Accounts[account] = (owner, own ?? server);
+
+    public Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
+        Task.FromResult<IMailServer?>(Accounts.TryGetValue(accountId, out var a) && a.Owner == ownerId ? new Shared(a.Server) : null);
+
+    public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AccountRef>>([.. Accounts.Select(a => new AccountRef(a.Value.Owner, a.Key))]);
 
     /// <summary>Keeps the shared fake alive when a caller disposes its handle.</summary>
     sealed class Shared(FakeMailServer s) : IMailServer

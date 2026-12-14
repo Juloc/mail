@@ -9,17 +9,17 @@ namespace Mail.Tools;
 // when it refuses a run for lack of an approval, and a client shows it on its card. A preview is a read of the person's own proposal; it refuses the same way a run does (not theirs, not open, changed).
 // The limits of a proposal (NewMail, NewMove) keep every answer under 8000 characters.
 
-/// <summary>The whole mail of a send or draft proposal, as it would leave.</summary>
-public sealed record MailPreview(string Action, IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo);
+/// <summary>The whole mail of a send or draft proposal, as it would leave: <paramref name="From"/> is the address of the account it goes through.</summary>
+public sealed record MailPreview(string Action, string From, IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo);
 
 /// <summary>One mail of a group to move: where it is, who sent it and what it is about. <paramref name="Found"/> is false when the mail is not in that folder any more (the run would then refuse).</summary>
 public sealed record MovePreviewMail(string Folder, uint Uid, string From, string Subject, bool Found);
 
 /// <summary>Every mail of the group and the folder they go to.</summary>
-public sealed record MovePreview(string Action, string Target, string TargetName, IReadOnlyList<MovePreviewMail> Mails);
+public sealed record MovePreview(string Action, string Account, string Target, string TargetName, IReadOnlyList<MovePreviewMail> Mails);
 
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
-public sealed class PreviewSendProposal : Service<ProposalRun, MailPreview>
+public sealed class PreviewSendProposal(IServiceProvider services) : Service<ProposalRun, MailPreview>
 {
     public override ServiceInfo Info => new(Op.Read, "mail.write");
 
@@ -30,12 +30,12 @@ public sealed class PreviewSendProposal : Service<ProposalRun, MailPreview>
         var proposal = ProposalStore.Verify<MailPayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Send, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var m = proposal.Value;
-        return new MailPreview("Send this mail now, as it is shown, to all its recipients. It cannot be taken back.", m.To, m.Cc, m.Bcc, m.Subject, m.Text, m.InReplyTo);
+        return new MailPreview("Send this mail now, as it is shown, to all its recipients. It cannot be taken back.", await MailAccess.AddressOfAsync(services, c.UserId, m.AccountId, c.Ct), m.To, m.Cc, m.Bcc, m.Subject, m.Text, m.InReplyTo);
     }
 }
 
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
-public sealed class PreviewDraftProposal : Service<ProposalRun, MailPreview>
+public sealed class PreviewDraftProposal(IServiceProvider services) : Service<ProposalRun, MailPreview>
 {
     public override ServiceInfo Info => new(Op.Read, "mail.write");
 
@@ -46,7 +46,7 @@ public sealed class PreviewDraftProposal : Service<ProposalRun, MailPreview>
         var proposal = ProposalStore.Verify<MailPayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Draft, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var m = proposal.Value;
-        return new MailPreview("Save this mail as a draft in the mailbox. Nothing is sent.", m.To, m.Cc, m.Bcc, m.Subject, m.Text, m.InReplyTo);
+        return new MailPreview("Save this mail as a draft in the mailbox. Nothing is sent.", await MailAccess.AddressOfAsync(services, c.UserId, m.AccountId, c.Ct), m.To, m.Cc, m.Bcc, m.Subject, m.Text, m.InReplyTo);
     }
 }
 
@@ -64,7 +64,7 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
         var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
-        var server = await MailAccess.OpenAsync(services, c.UserId, c.Ct);
+        var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
@@ -75,7 +75,7 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
                 var h = await MailAccess.FindAsync(server, m.Folder, m.Uid, c.Ct);
                 mails.Add(h is null ? new MovePreviewMail(m.Folder, m.Uid, "", "", false) : new MovePreviewMail(m.Folder, m.Uid, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true));
             }
-            return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", move.Target, Cut(name, NewMove.MaxFolder), mails);
+            return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, c.Ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
         }
     }
 

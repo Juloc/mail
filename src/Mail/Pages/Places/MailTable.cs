@@ -4,7 +4,7 @@ using Mail.Inbox;
 namespace Mail.Places;
 
 /// <summary>What a list of mail needs to be drawn: the place, what the person chose (filter, search) and the answer. The page and its live part draw the same markup from it.</summary>
-public sealed record MailListView(Place Place, string Filter, string Search, MailList List);
+public sealed record MailListView(Place Place, string Filter, string Search, MailList List, Guid? Account = null);
 
 /// <summary>A place of the menu that lists mail: its role (the key of the place for <see cref="ListMail"/>), its address, its text key and its mark.</summary>
 public sealed record Place(string Role, string Path, string Key, string Icon)
@@ -30,14 +30,15 @@ public static class MailTable
         if (unread) h.Class("mb-unread");
     }
 
-    private static readonly Column<MailRow>[] Columns =
+    private static Column<MailRow>[] Columns(bool chip) =>
     [
         // the title of a phone row: the dot and the sender, with the date at the line's end (only there; a wide row has its own date column)
-        new("mail.col.from", static (ref Html h, MailRow r) =>
+        new("mail.col.from", (ref Html h, MailRow r) =>
         {
             Open(ref h, "mb-line", !r.Seen);
             if (!r.Seen) { h.Open(Tag.Span); h.Class("mb-dot"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Class("mb-from"); h.Text(r.From); h.Close(Tag.Span);
+            if (chip && r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("mb-account"); h.Text(r.AccountName); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Class("mb-date-phone"); h.Stamp(r.Date); h.Close(Tag.Span);
             h.Close(Tag.Span);
         }),
@@ -63,38 +64,48 @@ public static class MailTable
     ];
 
     /// <summary>The address of the list with the filter, the search and a cursor kept; an empty value is left out.</summary>
-    public static string Address(Place place, string filter, string search, string? after = null)
+    public static string Address(Place place, string filter, string search, string? after = null, Guid? account = null)
     {
         var parts = new List<string>(3);
         if (filter != "all") parts.Add("filter=" + filter);
         if (search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(search));
+        if (account is { } a) parts.Add("account=" + a.ToString("D"));
         if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
         return place.Path + (parts.Count == 0 ? "" : "?" + string.Join('&', parts));
     }
 
     /// <summary>The address of the live part for this view (what the region asks again when new mail came); the same place, filter, search and cursor.</summary>
-    public static string PartAddress(Place place, string filter, string search, string? after)
+    public static string PartAddress(Place place, string filter, string search, string? after, Guid? account = null)
     {
         var parts = new List<string> { "place=" + place.Role };
         if (filter != "all") parts.Add("filter=" + filter);
         if (search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(search));
+        if (account is { } a) parts.Add("account=" + a.ToString("D"));
         if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
         return "/mail/list?" + string.Join('&', parts);
     }
 
     public static IComponent Build(MailListView v, string? after)
     {
-        var (place, filter, search, list) = v;
+        var (place, filter, search, list, account) = v;
+        var accounts = list.Accounts ?? [];
+        var several = accounts.Count > 1;
         var filtered = filter != "all" || search.Length > 0;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text")
             : list.Synced ? new EmptyState(place.Icon, place.Key + ".empty", "mail.empty.text") : new EmptyState(place.Icon, place.Key + ".empty", place.Key + ".empty.text");
         List<(string, string)> keep = filter == "all" ? [] : [("filter", filter)];
-        var bar = new El(Tag.Div,
+        if (account is { } chosen) keep.Add(("account", chosen.ToString("D")));
+        List<IComponent> head =
+        [
             new Toolbar("mail.search", place.Path) { SearchValue = search, SearchPlaceholderKey = "mail.search", Keep = keep },
-            new Chips("mail.filter", [.. MailQuery.Filters.Select(f => new Chip(Address(place, f, search), "mail.filter." + f, On: f == filter))])).Class("table-bar-head");
-        var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, filter, search, next) : null)).Class("table-foot-row");
-        return new Table<MailRow>(list.Items.Items, Columns, place.Key + ".empty")
+            new Chips("mail.filter", [.. MailQuery.Filters.Select(f => new Chip(Address(place, f, search, null, account), "mail.filter." + f, On: f == filter))]),
+        ];
+        // the chips of the accounts only when the person has more than one: "all" first, then each by its name
+        if (several) head.Add(new Chips("mail.accounts", [new Chip(Address(place, filter, search), "mail.account.all", On: account is null), .. accounts.Select(a => new Chip(Address(place, filter, search, null, a.Id), null, On: account == a.Id, Text: a.Label))]));
+        var bar = new El(Tag.Div, [.. head]).Class("table-bar-head");
+        var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, filter, search, next, account) : null)).Class("table-foot-row");
+        return new Table<MailRow>(list.Items.Items, Columns(several), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,

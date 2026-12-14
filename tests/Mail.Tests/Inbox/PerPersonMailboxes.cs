@@ -9,15 +9,15 @@ namespace Mail.Tests.Inbox;
 /// </summary>
 public sealed class PerPersonMailboxes : IMailServerFactory
 {
-    public Dictionary<Guid, FakeMailServer> Servers { get; } = [];
+    public Dictionary<Guid, (Guid Owner, FakeMailServer Server)> Servers { get; } = [];
     public List<(Guid Owner, string Folder, uint Since)> HeaderCalls { get; } = [];
     public List<(Guid Owner, string Query)> Searches { get; } = [];
 
-    public FakeMailServer Connect(Guid owner) => Servers[owner] = new FakeMailServer();
+    public FakeMailServer Connect(Guid owner, Guid account) { var s = new FakeMailServer(); Servers[account] = (owner, s); return s; }
 
-    public Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) => Task.FromResult<IMailServer?>(Servers.TryGetValue(ownerId, out var s) ? new Recording(this, ownerId, s) : null);
+    public Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) => Task.FromResult<IMailServer?>(Servers.TryGetValue(accountId, out var s) && s.Owner == ownerId ? new Recording(this, ownerId, s.Server) : null);
 
-    public Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>(Servers.Keys.ToList());
+    public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<AccountRef>>([.. Servers.Select(s => new AccountRef(s.Value.Owner, s.Key))]);
 
     sealed class Recording(PerPersonMailboxes f, Guid owner, FakeMailServer s) : IMailServer
     {

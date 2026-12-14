@@ -41,13 +41,15 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("anna-undo", "member");
+        var account = await kit.AddAccountAsync(id);
         var clock = new TestClock(DateTimeOffset.UtcNow);
-        var queued = await RunAs(kit, token, new QueueSend(clock), Msg());
+        var queued = await RunAs(kit, token, new QueueSend(clock, kit.App.Services), Msg());
         Assert.True(queued.Ok);
         clock.Now = clock.Now.AddSeconds(9);
         Assert.True((await RunAs(kit, token, new UndoSend(clock), queued.Value)).Ok);
         var fake = new FakeMailServer();
-        var factory = new FakeMailServerFactory(fake) { Connected = { id } };
+        var factory = new FakeMailServerFactory(fake);
+        factory.Connect(id, account.Id);
         clock.Now = clock.Now.AddSeconds(30);
         Assert.Equal(0, await Worker(kit, factory, clock).RunOnceAsync(CancellationToken.None));
         Assert.Empty(fake.Sent);
@@ -59,11 +61,13 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("anna-send", "member");
+        var account = await kit.AddAccountAsync(id);
         var clock = new TestClock(DateTimeOffset.UtcNow);
-        var queued = await RunAs(kit, token, new QueueSend(clock), Msg(text: "Ein Gruss") with { Files = [new OutgoingFile("a.txt", "text/plain", [1, 2, 3])] });
+        var queued = await RunAs(kit, token, new QueueSend(clock, kit.App.Services), Msg(text: "Ein Gruss") with { Files = [new OutgoingFile("a.txt", "text/plain", [1, 2, 3])] });
         Assert.True(queued.Ok);
         var fake = new FakeMailServer();
-        var factory = new FakeMailServerFactory(fake) { Connected = { id } };
+        var factory = new FakeMailServerFactory(fake);
+        factory.Connect(id, account.Id);
         var worker = Worker(kit, factory, clock);
         clock.Now = clock.Now.AddSeconds(5);
         Assert.Equal(0, await worker.RunOnceAsync(CancellationToken.None));          // still inside the ten seconds
@@ -87,8 +91,9 @@ public sealed class ComposeTests
         await using var kit = await AppKit.StartAsync();
         var (anna, annaToken) = await kit.AddPersonAsync("anna-own", "member");
         var (_, otherToken) = await kit.AddPersonAsync("bert-other", "member");
+        await kit.AddAccountAsync(anna);
         var clock = new TestClock(DateTimeOffset.UtcNow);
-        var queued = await RunAs(kit, annaToken, new QueueSend(clock), Msg());
+        var queued = await RunAs(kit, annaToken, new QueueSend(clock, kit.App.Services), Msg());
         var refused = await RunAs(kit, otherToken, new UndoSend(clock), queued.Value);
         Assert.False(refused.Ok);
         Assert.Equal(ErrorKind.NotFound, refused.Error!.Kind);
@@ -100,7 +105,7 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("vera-viewer", "viewer");
-        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System), Msg())).Ok);
+        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System, kit.App.Services), Msg())).Ok);
         Assert.Equal(0, await Rows(kit, id));
     }
 
@@ -109,8 +114,8 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("anna-header", "member");
-        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System), Msg(subject: "Hallo\r\nBcc: spy@example.com"))).Ok);
-        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System), Msg(to: "a@example.com\nBcc: spy@example.com"))).Ok);
+        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System, kit.App.Services), Msg(subject: "Hallo\r\nBcc: spy@example.com"))).Ok);
+        Assert.False((await RunAs(kit, token, new QueueSend(TimeProvider.System, kit.App.Services), Msg(to: "a@example.com\nBcc: spy@example.com"))).Ok);
         Assert.Equal(0, await Rows(kit, id));
     }
 
@@ -131,12 +136,14 @@ public sealed class ComposeTests
         Assert.Equal("anna@example.com", ComposeChecks.AddressOf("Anna Beispiel <anna@example.com>"));
     }
 
-    private static (FakeMailServer Fake, ComposeModel Model, ServiceProvider Services) Setup(Guid person)
+    private static async Task<(FakeMailServer Fake, ComposeModel Model, ServiceProvider Services)> Setup(AppKit kit, Guid person)
     {
+        var account = await kit.AddAccountAsync(person);
         var fake = new FakeMailServer();
         fake.Add("INBOX", "Anna Beispiel <anna@example.com>", "Sommerfest", "Hallo Max\nWir kommen.");
-        var factory = new FakeMailServerFactory(fake) { Connected = { person } };
-        var sp = new ServiceCollection().AddSingleton<IMailServerFactory>(factory).BuildServiceProvider();
+        var factory = new FakeMailServerFactory(fake);
+        factory.Connect(person, account.Id);
+        var sp = new ServiceCollection().AddSingleton<IMailServerFactory>(factory).AddSingleton(kit.App.Services.GetRequiredService<AccountStore>()).BuildServiceProvider();
         return (fake, new ComposeModel(sp), sp);
     }
 
@@ -145,7 +152,7 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("max-reply", "member");
-        var (fake, model, sp) = Setup(id);
+        var (fake, model, sp) = await Setup(kit, id);
         await using var _services = sp;
         var reply = await RunAs(kit, token, model, new ComposeRequest(ComposeRequest.Reply, "INBOX", 1));
         Assert.True(reply.Ok);
@@ -170,7 +177,7 @@ public sealed class ComposeTests
     {
         await using var kit = await AppKit.StartAsync();
         var (id, token) = await kit.AddPersonAsync("max-draft", "member");
-        var (fake, _, sp) = Setup(id);
+        var (fake, _, sp) = await Setup(kit, id);
         await using var _services = sp;
         var saved = await RunAs(kit, token, new SaveDraft(sp), Msg(subject: "Entwurf") with { To = [] });
         Assert.True(saved.Ok);

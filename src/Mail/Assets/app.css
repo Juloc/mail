@@ -30,3 +30,4 @@
 .mb-star.on .icon { color: var(--warn); }
 .mb-date-phone { flex: 0 0 auto; display: none; }
 @container t-table (max-width: 639px) { .mb-date-phone { display: inline; } .mb-subj { max-width: none; } }
+.mb-account { flex: 0 0 auto; font-size: var(--text-sm, 0.8em); padding: 0 var(--s2); border-radius: 999px; background: var(--surface-2, transparent); color: var(--text-2, inherit); border: 1px solid var(--border, currentColor); max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
