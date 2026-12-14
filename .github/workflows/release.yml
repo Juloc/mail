@@ -1,0 +1,68 @@
+# Publishes the image of a release or a dev release: ghcr.io/juloc/mail:<version>.
+# Runs only for a version tag (v0.1.0 or v0.1.0-dev.1); the tag must be <Version> in Directory.Build.props (or it plus -dev.N),
+# so an image never carries a version that is not the one in the code. The store reads store/install.json at the tag. Nothing is pushed from a developer's machine.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  APP_IMAGE: ghcr.io/juloc/mail
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # PostgreSQL for the database tests (each test makes its own schema). A throwaway account for this run only.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: base
+          POSTGRES_USER: base
+          POSTGRES_PASSWORD: ci-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U base -d base"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      BASE_TEST_DB: Host=127.0.0.1;Port=5432;Database=base;Username=base;Password=ci-throwaway
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: The tag is the version of the code
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          code=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props | head -1)
+          # a release tag equals the code's version; a dev tag is that version plus -dev.N
+          [[ "$version" = "$code" || "$version" =~ ^${code//./\\.}-dev\.[0-9]+$ ]] || { echo "tag $version, but Directory.Build.props says $code"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build and test the code
+        run: |
+          dotnet build Mail.slnx
+          dotnet test --project tests/Mail.Tests/Mail.Tests.csproj --no-build
+
+      - name: Build the image
+        run: docker build -t "$APP_IMAGE:$VERSION" --build-arg COMMIT="$GITHUB_SHA" .
+
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$APP_IMAGE:$VERSION"
+          # the digest is what the owner may pin in the stack file instead of the tag
+          echo "Image: \`$(docker inspect --format '{{index .RepoDigests 0}}' "$APP_IMAGE:$VERSION")\`" | tee -a "$GITHUB_STEP_SUMMARY"
