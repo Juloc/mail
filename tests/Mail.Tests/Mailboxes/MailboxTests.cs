@@ -1,0 +1,247 @@
+using System.Net;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Base.Accounts;
+using Base.Data;
+using Base.Service;
+using Mail.Data.Mailbox;
+using Mail.Mailboxes;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Mail.Tests.Mailboxes;
+
+/// <summary>A mailbox probe a test controls: it answers with a number of unread mails, or refuses with a code, and writes down what it was asked (never shown in an answer).</summary>
+internal sealed class FakeProbe : IMailboxProbe
+{
+    public string? Refuse { get; set; }
+    public int Unread { get; set; } = 3;
+    public List<(string Address, string Password)> Asked { get; } = [];
+
+    public Task<int> UnreadAsync(string address, string password, CancellationToken ct)
+    {
+        Asked.Add((address, password));
+        return Refuse is { } code ? Task.FromException<int>(new MailServerException(code, "refused")) : Task.FromResult(Unread);
+    }
+}
+
+/// <summary>R3: the page where a person connects a Gmail account: the password sealed and never given back, a wrong password saves nothing, nobody reaches another person's account, never a tool, "Trennen" removes the cache.</summary>
+public sealed partial class MailboxTests
+{
+    private const string Secret = "abcdwxyzabcdwxyz";      // a made-up app password
+    private static readonly CancellationToken Ct = CancellationToken.None;
+
+    private static async Task<(AppKit Kit, FakeProbe Probe)> StartAsync()
+    {
+        var probe = new FakeProbe();
+        return (await AppKit.StartAsync(services: s => s.AddSingleton<IMailboxProbe>(probe)), probe);
+    }
+
+    [GeneratedRegex("name=\"_token\" value=\"([^\"]+)\"")]
+    private static partial Regex TokenPattern();
+
+    /// <summary>What the browser does: opens the dialog's page (for the token of its form) and posts the form with the press of the button (<c>_confirms</c>).</summary>
+    private static async Task<HttpResponseMessage> PostAsync(AppKit kit, string session, string url, Dictionary<string, string> fields, string? get = null, bool pressed = true)
+    {
+        var page = await kit.Client.SendAsync(kit.Get(get ?? url, session), Ct);
+        var token = TokenPattern().Match(await page.Content.ReadAsStringAsync(Ct)).Groups[1].Value;
+        Assert.NotEmpty(token);
+        var all = new Dictionary<string, string>(fields) { ["_token"] = token };
+        if (pressed) all["_confirms"] = SaveMailbox.Purpose;
+        var request = kit.Get(url, session);
+        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(all) };
+        post.Headers.Add("Cookie", request.Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        return await kit.Client.SendAsync(post, Ct);
+    }
+
+    private static Dictionary<string, string> Form(string name = "Privat", string address = "anna@example.com", string password = Secret, string act = "save") =>
+        new() { ["name"] = name, ["address"] = address, ["password"] = password, ["act"] = act };
+
+    private static async Task<string> Text(AppKit kit, string session, string url) => await (await kit.Client.SendAsync(kit.Get(url, session), Ct)).Content.ReadAsStringAsync(Ct);
+
+    [Fact]
+    public async Task Saving_checks_first_stores_the_password_sealed_and_never_gives_it_back()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-save", "member");
+
+        var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form());
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(("anna@example.com", Secret), Assert.Single(probe.Asked));          // opened with the typed address and password before it was saved
+
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        var account = Assert.Single(await store.ListAsync(owner, Ct));
+        Assert.Equal(("Privat", "anna@example.com", "imap.gmail.com", 993, "smtp.gmail.com", 465), (account.Name, account.Address, account.ImapHost, account.ImapPort, account.SmtpHost, account.SmtpPort));
+        Assert.NotNull(account.CheckedAt);
+
+        var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        var raw = (await db.QueryAsync("select mail_account::text, secret from mail_account where id = $1", r => (Text: r.GetString(0), Secret: r.GetFieldValue<byte[]>(1)), Ct, account.Id)).Single();
+        Assert.DoesNotContain(Secret, raw.Text);
+        Assert.Equal(Secret, kit.App.Services.GetRequiredService<SecretBox>().Decrypt(raw.Secret, account.Id));         // sealed, bound to the account
+
+        // no page, no dialog and no answer shows the password, and the password field is empty on every visit
+        foreach (var url in new[] { "/settings", $"/settings/mailboxes/{account.Id}", "/settings/mailboxes/new", $"/settings/mailboxes/{account.Id}/remove" })
+        {
+            var html = await Text(kit, session, url);
+            Assert.DoesNotContain(Secret, html);
+        }
+        Assert.Contains("type=\"password\"", await Text(kit, session, $"/settings/mailboxes/{account.Id}"));
+        Assert.Contains("Privat", await Text(kit, session, "/settings"));
+    }
+
+    [Fact]
+    public async Task A_wrong_password_saves_nothing_and_says_why_without_naming_the_password()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-wrong", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+
+        foreach (var (code, word) in new[] { ("mail.auth_failed", "App-Passwort"), ("mail.imap_disabled", "IMAP"), ("mail.unreachable", "nicht erreichbar") })
+        {
+            probe.Refuse = code;
+            var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form());
+            var html = await response.Content.ReadAsStringAsync(Ct);
+            Assert.Contains(word, html);
+            Assert.DoesNotContain(Secret, html);
+            Assert.Empty(await store.ListAsync(owner, Ct));
+        }
+
+        // a typo in an edit changes nothing either
+        probe.Refuse = null;
+        var saved = await kit.AddAccountAsync(owner, "keep@example.com", "Behalten");
+        probe.Refuse = "mail.auth_failed";
+        await PostAsync(kit, session, $"/settings/mailboxes/{saved.Id}", Form(name: "Neu", address: "keep@example.com", password: "typo-typo-typo-1"));
+        Assert.Equal("Behalten", (await store.GetAsync(owner, saved.Id, Ct))!.Name);
+    }
+
+    [Fact]
+    public async Task Check_says_how_many_are_unread_sets_the_time_and_saves_nothing_new()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-check", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        var account = await kit.AddAccountAsync(owner, "anna@example.com");
+        Assert.Null((await store.GetAsync(owner, account.Id, Ct))!.CheckedAt);
+        probe.Unread = 7;
+
+        // an empty password uses the stored one
+        var response = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(address: "anna@example.com", password: "", act: "check"), pressed: false);
+        var html = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("Ungelesen im Posteingang: 7", html);
+        Assert.Equal(("anna@example.com", AccountKit.Password), Assert.Single(probe.Asked));
+        Assert.NotNull((await store.GetAsync(owner, account.Id, Ct))!.CheckedAt);
+
+        // a new dialog checks what is typed and saves nothing
+        await PostAsync(kit, session, "/settings/mailboxes/new", Form(address: "new@example.com", act: "check"), pressed: false);
+        Assert.Single(await store.ListAsync(owner, Ct));
+    }
+
+    [Fact]
+    public async Task On_edit_an_empty_password_keeps_the_old_one_and_a_new_one_replaces_it()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-edit", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        var box = kit.App.Services.GetRequiredService<SecretBox>();
+        var account = await kit.AddAccountAsync(owner, "anna@example.com");
+
+        var kept = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(name: "Umbenannt", password: ""));
+        Assert.Equal(HttpStatusCode.SeeOther, kept.StatusCode);
+        Assert.Equal("Umbenannt", (await store.GetAsync(owner, account.Id, Ct))!.Name);
+        Assert.Equal(AccountKit.Password, box.Decrypt((await store.GetSealedAsync(owner, account.Id, Ct))!.Secret, account.Id));
+
+        await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(name: "Umbenannt", password: "abcd efgh ijkl mnop"));
+        Assert.Equal("abcdefghijklmnop", box.Decrypt((await store.GetSealedAsync(owner, account.Id, Ct))!.Secret, account.Id));        // the spaces Google shows are dropped
+        Assert.Equal("abcdefghijklmnop", probe.Asked.Last().Password);
+    }
+
+    [Fact]
+    public async Task Another_person_cannot_see_edit_check_or_remove_the_account()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, _) = await kit.AddPersonAsync("anna-own", "member");
+        var (stranger, session) = await kit.AddPersonAsync("ben-other", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        var account = await kit.AddAccountAsync(owner, "anna@example.com");
+
+        Assert.DoesNotContain("anna@example.com", await Text(kit, session, "/settings"));
+        foreach (var url in new[] { $"/settings/mailboxes/{account.Id}", $"/settings/mailboxes/{account.Id}/remove" })
+            Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get(url, session), Ct)).StatusCode);
+
+        // the posts need a page to take the token from: the stranger's own page of a new account stands in, the address of the post is the other person's
+        foreach (var act in new[] { "save", "check" })
+        {
+            var edit = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(name: "Gekapert", act: act), get: "/settings/mailboxes/new");
+            Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
+        }
+        var remove = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}/remove", [], get: "/settings/mailboxes/new", pressed: false);
+        Assert.NotEqual(HttpStatusCode.OK, remove.StatusCode);
+        Assert.Empty(probe.Asked);
+        var kept = await store.GetAsync(owner, account.Id, Ct);
+        Assert.Equal("Privat", kept!.Name);
+        Assert.Empty(await store.ListAsync(stranger, Ct));
+    }
+
+    [Fact]
+    public async Task The_services_are_never_tools_and_the_saving_asks_for_the_press_of_its_button()
+    {
+        var (kit, _) = await StartAsync();
+        await using var __ = kit;
+        foreach (var type in new[] { typeof(SaveMailbox), typeof(CheckMailbox), typeof(ListMailboxes), typeof(ReadMailbox), typeof(RemoveMailbox) })
+        {
+            Assert.NotNull(type.GetCustomAttribute<NoToolAttribute>(false));
+            Assert.Null(type.GetCustomAttribute<ToolAttribute>(false));
+        }
+        var save = kit.App.Services.GetRequiredService<SaveMailbox>();
+        Assert.Equal(SaveMailbox.Purpose, save.Info.StepUp);
+        Assert.True(save.Info.Secret);
+        Assert.NotNull(ToolMarks.NeverBecause(typeof(SaveMailbox), save.Info));
+
+        // without the press of the button nothing is saved: the person is led to confirm
+        var (owner, session) = await kit.AddPersonAsync("anna-press", "member");
+        var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form(), pressed: false);
+        Assert.Empty(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
+        Assert.NotEqual(Secret, "");
+        Assert.DoesNotContain(Secret, await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Remove_deletes_the_account_and_its_cache_rows_and_names_it_in_the_question()
+    {
+        var (kit, _) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-remove", "member");
+        var account = await kit.AddAccountAsync(owner, "anna@example.com");
+        var other = await kit.AddAccountAsync(owner, "work@example.com", "Arbeit");
+        var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        await db.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $2, 'INBOX', 'Posteingang', 'inbox', 1), ($1, $3, 'INBOX', 'Posteingang', 'inbox', 1)", Ct, owner, account.Id, other.Id);
+
+        var question = await Text(kit, session, $"/settings/mailboxes/{account.Id}/remove");
+        Assert.Contains("Postfach „Privat“ trennen?", question);
+        Assert.Contains("Die Kopie der Kopfzeilen wird gelöscht. Deine Mails bei Google bleiben.", question);
+        Assert.Contains("Trennen", question);
+
+        var done = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}/remove", [], pressed: false);
+        Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
+        Assert.Equal(0, await db.ScalarAsync<long>("select count(*) from mail_account where id = $1", Ct, account.Id));
+        Assert.Equal(0, await db.ScalarAsync<long>("select count(*) from mail_sync where account_id = $1", Ct, account.Id));
+        Assert.Equal(1, await db.ScalarAsync<long>("select count(*) from mail_sync where account_id = $1", Ct, other.Id));
+    }
+
+    [Fact]
+    public async Task The_connection_goes_through_the_outside_address_check_so_no_internal_address_is_reached()
+    {
+        var account = new MailAccount(Guid.Empty, Guid.Empty, "", "me@example.com", "127.0.0.1", 9, "127.0.0.1", 9, null);
+        var e = await Assert.ThrowsAsync<MailServerException>(() => MailKitServer.ConnectAsync(account, "throwaway", null, Ct));
+        Assert.Equal("mail.unreachable", e.Code);
+        Assert.IsType<Base.Web.Net.OutboundRefusedException>(e.InnerException);          // refused by the base before any socket was opened
+        var name = account with { ImapHost = "localhost" };
+        Assert.IsType<Base.Web.Net.OutboundRefusedException>((await Assert.ThrowsAsync<MailServerException>(() => MailKitServer.ConnectAsync(name, "throwaway", null, Ct))).InnerException);
+    }
+}

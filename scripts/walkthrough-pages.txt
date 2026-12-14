@@ -43,3 +43,6 @@
 /settings/ai-tools
 /settings/ai-activity
 /compose
+/settings/mailboxes/new
+/settings/mailboxes/00000000-0000-7000-8000-0000000000f1
+/settings/mailboxes/00000000-0000-7000-8000-0000000000f1/remove

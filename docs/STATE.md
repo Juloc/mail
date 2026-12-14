@@ -12,7 +12,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Work branches on GitHub (`s1-connection`, `s2-inbox`, `s4-compose`, `s5-tools`, `int-a`, `int-cf`, `int-d`) are merged and may be deleted. Local worktrees are removed.
 - Ready for release: no.
 
-- **R2 (branch `r2-accounts`)**: several accounts per person (migration 006, `AccountStore` with ids, tools with `account`, lists with chips and an account filter, compose "Von"). The connect page is R3; until then accounts are added through `AccountStore`.
+- **R2 (branch `r2-accounts`)**: several accounts per person (migration 006, `AccountStore` with ids, tools with `account`, lists with chips and an account filter, compose "Von"). 
+- **R3 (branch `r3-connect`)**: the connect page: settings, "Postfächer" card (a list; a tap opens one dialog for new and edit, "Entfernen" leads to the question "Trennen"). Gmail only with fixed servers, "Prüfen" says how many mails are unread, saving checks first, the password is sealed and never shown. All connections go through `Outbound.ConnectAsync`. `DialogRow`/`DialogAddRow` in `Components/` are stopgaps until base's rows have `Dialog`.
 
 ## Next steps, in this order
 

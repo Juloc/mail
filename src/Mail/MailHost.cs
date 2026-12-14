@@ -76,6 +76,9 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.AccountStore>();
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailServerFactory>(sp => new Mail.Data.Mailbox.MailServerFactory(
             sp.GetRequiredService<Mail.Data.Mailbox.AccountStore>(), sp.GetRequiredService<SecretBox>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailServerFactory>()));
+        // R3: "Prüfen" and the check before saving open the fixed Gmail servers; a test puts its own probe in through `configure`
+        builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailboxProbe>(_ => new Mail.Data.Mailbox.MailKitProbe());
+        builder.Services.TryAddSingleton<Mail.Mailboxes.MailboxChecker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
