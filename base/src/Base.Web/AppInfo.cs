@@ -31,6 +31,12 @@ internal sealed record ShownPages(BasePageSet Set);
 /// <param name="Assembly">The app's own library: its version is the version of the app.</param>
 public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 {
+    /// <summary>
+    /// The languages of the app (decision 561): German and English, which stay complete in every texts file. An app adds one (<c>"id"</c>) here and ships <c>texts/id.txt</c> with the keys it has a translation for: a key that file lacks reads as English, and
+    /// the app stops at start when it lists a language without that file. The person's choice, the language cookie and the browser's <c>Accept-Language</c> pick only among these. Each language needs the text <c>lang.&lt;code&gt;</c> (its own name) in de and en.
+    /// </summary>
+    public IReadOnlyList<string> Languages { get; init; } = ["de", "en"];
+
     /// <summary>The app's own numbered SQL scripts; they run after those of the base.</summary>
     public IReadOnlyList<MigrationSet> Migrations { get; init; } = [];
 
@@ -54,6 +60,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public IReadOnlyList<RawDoor> RawDoors { get; init; } = [];
 
     /// <summary>
+    /// The custom schemes of the native apps a sign-in may be handed back to (decision 587), named ONCE here: <c>["junotes"]</c> lets a page answer <see cref="PageResult.HandBack"/> with <c>junotes://paired?code=...&amp;state=...</c>. Any other scheme is a mistake of the
+    /// code (the answer is a 500 and a line in the log); a scheme on the short list of web, browser and dangerous ones (<c>http</c>, <c>javascript</c>, <c>data</c>, <c>ssh</c>, <c>smb</c> ...) or one of the wrong shape stops the start. Empty for most apps.
+    /// </summary>
+    public IReadOnlyList<string> HandBackSchemes { get; init; } = [];
+
+    /// <summary>
     /// The app takes people in by itself (decision 401, AUTH-11): the setting <c>people.registration</c> (an administrator invites, members may invite too, anybody may ask and an administrator approves, anybody may register; mode 1 until an administrator chooses), <c>/register</c>, <c>/people/invite</c> for a member and the approval on
     /// the people pages exist only when this is set. <see cref="RegistrationOptions.Role"/> is the role of a person who comes in that way. For an app whose accounts are local; an ordinary app with a hub keeps the hub's flow. The app's hook (<see cref="IRegistrationHook"/>, registered in the services) writes its own rows in the same transaction.
     /// </summary>
@@ -65,6 +77,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <see cref="HubMessages.QueueAsync"/> is refused. The hub's scope <c>notify</c> is the right this app holds at the hub to SEND; it is not <see cref="ConnectScope.Notify"/>, the right a hub would be given to READ this app's notifications (decision 399, not built).
     /// </summary>
     public bool SendsHubMessages { get; init; }
+
+    /// <summary>
+    /// The app uses the durable job queue (decision 739): its code calls <see cref="Jobs.QueueAsync"/> inside its writes, registers an <see cref="IJobHandler"/> per kind of job in the services, and a background service (<see cref="JobWorker"/>) runs the due jobs one at a time,
+    /// retries them with a back-off and takes a job again that was cut off by a restart. Off by default: an app that does not use the queue has no worker, never touches the table <c>jobs</c> (the migration creates it empty) and a call to <see cref="Jobs.QueueAsync"/> is refused.
+    /// </summary>
+    public bool UsesJobs { get; init; }
 
     /// <summary>
     /// The extra rights this app may ask the hub (JulOS) for, beside the ones every app knows (<c>ai</c>, <c>signin</c>, <c>notify</c>), e.g. <c>["vault", "hosts"]</c> (decision 416). There is ONE connection to the hub and it carries all its rights: the
@@ -191,6 +209,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.
     /// </summary>
     public ToolDoorOptions Tools { get; init; } = new();
+
+    /// <summary>
+    /// The person's switch "The AI may use my tools" (setting <c>ai.tools</c>, decision 557) is OFF until the person turns it on: a call through the tool door (a token or the hub) is refused <c>tools_off</c> until then. False (the default) leaves every existing app as it is:
+    /// the switch is on until the person turns it off. Browser pages are never refused.
+    /// </summary>
+    public bool AiToolsOffByDefault { get; init; }
 
     /// <summary>
     /// The outside providers the app connects people to (OAuth 2 with PKCE S256, decision 367): Google first (<see cref="OutsideProviders.Google"/>). Null or no provider (the default): the doors <c>/outside/&lt;provider&gt;/connect</c> and <c>/callback</c> and the
