@@ -1,0 +1,126 @@
+using Base.Core;
+using Base.Service;
+using Mail.Data.Mailbox;
+using Npgsql;
+
+namespace Mail.Mailboxes;
+
+/// <summary>What the form of a mailbox sends. The app password is in it: it is never written by <see cref="ToString"/>, never logged and never part of an answer.</summary>
+public sealed record MailboxInput(Guid? Id, string Name, string Address, string Password)
+{
+    public override string ToString() => "MailboxInput";
+
+    /// <summary>The input as it is used: texts trimmed; the app password without the spaces Google shows it with ("abcd efgh ijkl mnop").</summary>
+    internal MailboxInput Clean() => this with { Name = (Name ?? "").Trim(), Address = (Address ?? "").Trim(), Password = new string((Password ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray()) };
+
+    internal static Validator Check(MailboxInput raw, bool passwordNeeded)
+    {
+        var v = new Validator();
+        var i = raw.Clean();
+        v.Text("name", i.Name, 40);
+        var address = v.Text("address", i.Address, 254);
+        if (address.Length > 0 && (address.Count(ch => ch == '@') != 1 || address.StartsWith('@') || address.EndsWith('@') || address.Any(char.IsWhiteSpace) || !address[(address.IndexOf('@') + 1)..].Contains('.')))
+            v.Fail("address", Validator.NotValid);
+        if (i.Password.Length == 0) { if (passwordNeeded) v.Fail("password", Validator.Required); }
+        else if (i.Password.Length > 100) v.Fail("password", Validator.TooLong);
+        return v;
+    }
+}
+
+/// <summary>The unread count of a mailbox that "Prüfen" found.</summary>
+public sealed record MailboxCheck(int Unread);
+
+/// <summary>The person's connected mailboxes for the settings (only their own: DATA-03). Never a password, not even sealed.</summary>
+[NoTool("the settings list of the person's own mailboxes; the AI reads its accounts through the tools")]
+public sealed class ListMailboxes : Service<None, IReadOnlyList<MailAccount>>
+{
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+
+    protected override async ValueTask<Result<IReadOnlyList<MailAccount>>> Run(Call<None> c) =>
+        await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", AccountStore.Read, c.Ct, c.UserId);
+}
+
+/// <summary>One mailbox of the person for the dialog; another person's is "not found" (DATA-03).</summary>
+[NoTool("the settings dialog of the person's own mailbox")]
+public sealed class ReadMailbox : Service<Guid, MailAccount>
+{
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+
+    protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c)
+    {
+        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 and id = $2", AccountStore.Read, c.Ct, c.UserId, c.In);
+        return rows.Count == 1 ? rows[0] : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+    }
+}
+
+/// <summary>
+/// Connects a Gmail mailbox or changes one: the name, the address and the app password the person types (the servers are fixed, <see cref="Gmail"/>). The mailbox is opened first and saved only when that works, so a typo is caught;
+/// the password is sealed at once (<see cref="AccountStore"/>) and an empty password on an edit keeps the old one. Saving hands out what reaches beyond the app: a password for the person's whole Google mail, so it declares the
+/// step-up (AUTH-15) and the button of the form is the confirmation (<c>Form.Confirms</c>, decision 465). Never a tool (TOOL-04): the AI must not be able to connect a mailbox.
+/// </summary>
+[NoTool("it takes an app password: a secret that reaches beyond the app (TOOL-04)")]
+public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock) : Service<MailboxInput, MailAccount>
+{
+    public const string Purpose = "mailbox.save";
+
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Purpose, Secret = true };
+
+    protected override Error? Validate(MailboxInput input) => MailboxInput.Check(input, passwordNeeded: input.Id is null).Error;
+
+    protected override async ValueTask<Result<MailAccount>> Run(Call<MailboxInput> c)
+    {
+        var i = c.In.Clean();
+        if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
+        if (!checkedMailbox.Ok) return checkedMailbox.Error!;
+        var details = Gmail.Details(i.Name, i.Address);
+        var now = clock.GetUtcNow();
+        try
+        {
+            if (i.Id is { } known)
+            {
+                if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+                return (await store.GetAsync(c.UserId, known, c.Ct))!;
+            }
+            return await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return new Error(ErrorKind.Invalid, "invalid", "This address is already connected.", new Dictionary<string, string> { ["address"] = "mailbox.duplicate" });
+        }
+    }
+}
+
+/// <summary>
+/// "Prüfen": opens the mailbox read-only and counts the unread mails of the inbox; for a saved mailbox it sets the time it was last checked. A typed password is tried as typed, an empty one uses the stored one. Nothing is
+/// saved otherwise; the proof of the step-up is not needed because nothing leaves the app that Google does not already hold.
+/// </summary>
+[NoTool("it opens a mailbox with a password the person types or has stored")]
+public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock) : Service<MailboxInput, MailboxCheck>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Secret = true };
+
+    protected override Error? Validate(MailboxInput input) => MailboxInput.Check(input, passwordNeeded: false).Error;
+
+    protected override async ValueTask<Result<MailboxCheck>> Run(Call<MailboxInput> c)
+    {
+        var i = c.In.Clean();
+        if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        var result = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
+        if (!result.Ok) return result.Error!;
+        // a saved mailbox that was checked as it is saved (its address unchanged) carries the time; a typed password that works is not saved by "Prüfen"
+        if (i.Id is { } known && await store.GetAsync(c.UserId, known, c.Ct) is { } stored && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase) && i.Password.Length == 0)
+            await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address), null, clock.GetUtcNow(), c.Ct);
+        return new MailboxCheck(result.Value);
+    }
+}
+
+/// <summary>"Trennen": deletes the person's mailbox; the copy of its headers, waiting mail and proposals go with it (foreign keys). The mails at Google stay. Another person's mailbox is "not found".</summary>
+[NoTool("disconnecting a mailbox is the person's own step")]
+public sealed class RemoveMailbox(AccountStore store) : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
+        await store.DeleteAsync(c.UserId, c.In, c.Ct) ? new None() : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+}

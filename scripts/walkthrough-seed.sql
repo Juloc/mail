@@ -57,3 +57,12 @@ from (select id from users order by created_at limit 1) as u, (values
   ('notes', 'note.shared', 'A note was shared with you', '', null, 'info', interval '2 days', now() - interval '1 day')
 ) as t(app, kind, title, body, link, level, ago, read_at);
 
+
+-- Two connected mailboxes for the Postfächer list in the settings (R3): one checked, one never. Made-up addresses; the sealed password is filler that no key opens.
+insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at)
+select t.id::uuid, u.id, t.name, t.address, 'imap.gmail.com', 993, 'smtp.gmail.com', 465, decode('00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff', 'hex'), t.checked
+from (values
+  ('00000000-0000-7000-8000-0000000000f1', 'Privat', 'anna.beispiel@example.com', now() - interval '2 hours'),
+  ('00000000-0000-7000-8000-0000000000f2', 'Arbeit mit einem sehr langen Namen, der auf dem Handy umbricht', 'arbeit@example.com', null::timestamptz)
+) as t(id, name, address, checked)
+cross join (select id from users order by created_at limit 1) as u;

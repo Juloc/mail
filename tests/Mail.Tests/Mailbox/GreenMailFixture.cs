@@ -28,7 +28,9 @@ public sealed class GreenMailFixture : IAsyncLifetime
     public int SmtpPort { get; private set; }
 
     public static readonly RemoteCertificateValidationCallback AcceptAll = (_, _, _, _) => true;
-    public static MailServerOptions Options => new(AcceptAll);
+    /// <summary>What the check of the outside address lets through for a test: GreenMail on this machine (the app itself allows public names only).</summary>
+    public static readonly Base.Web.Net.OutboundRules OutboundRules = new(AllowPrivate: true, AllowLiterals: true, AllowLocalNames: true);
+    public static MailServerOptions Options => new(AcceptAll, OutboundRules);
 
     public void RequireDocker() => Assert.SkipUnless(Available, "GreenMail is not available: " + Why);
 

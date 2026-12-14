@@ -1,0 +1,151 @@
+using Base.Service;
+using Base.Core;
+using Base.Ui;
+using Mail.Components;
+using Mail.Data.Mailbox;
+using Mail.Mailboxes;
+
+namespace Mail.Settings;
+
+/// <summary>The second line of a mailbox in the list: the address and when it was last checked ("zuletzt geprüft"), or that it never was.</summary>
+internal sealed class MailboxSub(MailAccount a) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Text(a.Address); h.Text(" · ");
+        if (a.CheckedAt is { } at) h.T("mailbox.checked_at", "date", h.StampText(at)); else h.T("mailbox.never_checked");
+    }
+}
+
+/// <summary>"Postfächer" in the settings (pattern P3, a small list): the person's mailboxes with name, address and last check; a tap opens the one dialog for it, "+ Postfach" the same dialog empty.</summary>
+internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComponent
+{
+    public const string Base = "/settings/mailboxes";
+
+    public void Write(ref Html h)
+    {
+        if (accounts.Count == 0)
+        {
+            new Card("mailbox.title", new EmptyState(Ic.Inbox, "mailbox.empty", "mailbox.empty_text", Base + "/new", "mailbox.add") { Dialog = true }).Write(ref h);
+            return;
+        }
+        var rows = accounts.Select(a => (IComponent)new DialogRow($"{Base}/{a.Id}", Ic.Inbox, new Text(a.Label), new MailboxSub(a))).ToList();
+        rows.Add(new DialogAddRow(Base + "/new", "mailbox.add"));
+        new Card("mailbox.title", new RowList(rows) { }) { Flush = true }.Write(ref h);
+    }
+}
+
+/// <summary>The one dialog for a new mailbox and for changing one (P3): the name, the address, the app password. No host and no port: Mail talks to Gmail only.</summary>
+internal static class MailboxDialog
+{
+    public const string FormId = "mailbox-form";
+
+    public static void Define(PageBody page, FormState form, MailAccount? account, int? unread)
+    {
+        var edit = account is not null;
+        var fields = new List<IComponent>
+        {
+            new FormControl("name", "mailbox.name", form, maxLength: 40, start: account?.Name ?? "").Hint("mailbox.name_hint").Hints("off").Required().Autofocus(),
+            new FormControl("address", "mailbox.address", form, maxLength: 254, start: account?.Address ?? "").Hints("email", "email").Raw().Required(),
+            // never filled back: the field is empty on every visit; on an edit empty keeps the old password
+            new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
+            new LinkButton("https://myaccount.google.com/apppasswords", "mailbox.make_app_password", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true },
+        };
+        var body = new List<IComponent> { new ProblemNotice(form.Problem) };
+        if (unread is { } n) body.Add(new Notice("ok", new Say("mailbox.check_ok", ("count", n.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
+        IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];
+        page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", "/settings", [.. body], start,
+            [
+                new LinkButton("/settings", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
+                new Button("mailbox.check", ButtonKind.Tonal) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh },
+                new Button("mailbox.save", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check },
+            ]));
+    }
+
+    /// <summary>The post of both dialogs: "check" opens the mailbox and says how many mails are unread; anything else saves (the check runs first inside the service, so a typo is caught).</summary>
+    public static async ValueTask<(PageResult Result, int? Unread)> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
+    {
+        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"));
+        if (form.Get("act") == "check")
+        {
+            var r = await c.Run(check, input);
+            return r.Ok ? (PageResult.Render(), r.Value.Unread) : (PageResult.Again(r.Error!), null);
+        }
+        var saved = await c.Run(save, input);
+        return saved.Ok ? (PageResult.Redirect("/settings", "mailbox.saved"), null) : (PageResult.Again(saved.Error!), null);
+    }
+}
+
+/// <summary>A new mailbox (a dialog page, P3).</summary>
+[Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 4096)]
+public sealed class MailboxNewPage(CheckMailbox check, SaveMailbox save) : Page
+{
+    private int? _unread;
+
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var (result, unread) = await MailboxDialog.PostAsync(c, form, null, check, save);
+        _unread = unread;
+        return result;
+    }
+
+    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null, _unread); }
+}
+
+/// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
+[Page("/settings/mailboxes/{id:guid}", Permissions.Session, MaxBody = 4096)]
+public sealed class MailboxEditPage(ReadMailbox read, CheckMailbox check, SaveMailbox save) : Page
+{
+    private MailAccount? _account;
+    private int? _unread;
+
+    private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var r = await c.Run(read, IdOf(c));
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _account = r.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var (result, unread) = await MailboxDialog.PostAsync(c, form, IdOf(c), check, save);
+        _unread = unread;
+        return result;
+    }
+
+    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, _unread); }
+}
+
+/// <summary>"Postfach trennen?" (P4): names the mailbox, says what goes (the copy of the headers) and what stays (the mail at Google).</summary>
+[Page("/settings/mailboxes/{id:guid}/remove", Permissions.Session, MaxBody = 4096)]
+public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : Page
+{
+    private MailAccount? _account;
+
+    private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var r = await c.Run(read, IdOf(c));
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _account = r.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = await c.Run(remove, IdOf(c));
+        return done.Ok || done.Error!.Kind == ErrorKind.NotFound ? PageResult.Redirect("/settings", "mailbox.removed") : PageResult.Again(done.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var a = _account;
+        page.Title("mailbox.remove_title").AddDialog(new ConfirmDialog("mailbox.remove_title", [new Muted("mailbox.remove_text")], "mailbox.remove_do", $"{MailboxesCard.Base}/{a?.Id}/remove", "/settings", problem: Form.Problem)
+            { TitleValues = [("name", a?.Label ?? "")] });
+    }
+}
