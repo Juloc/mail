@@ -9,8 +9,8 @@ using Npgsql;
 
 namespace Mail.Logic;
 
-/// <summary>What a proposal to send or to save as a draft holds. The mail's files are not part of it: a model cannot hand over bytes (DECISIONS 2).</summary>
-public sealed record MailPayload(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo)
+/// <summary>What a proposal to send or to save as a draft holds: the account it goes through is part of it (and so of the hash). The mail's files are not part of it: a model cannot hand over bytes (DECISIONS 2).</summary>
+public sealed record MailPayload(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo, Guid AccountId = default)
 {
     public OutgoingMail ToOutgoing() => new(To, Cc, Bcc, Subject, Text, InReplyTo, []);
 }
@@ -18,7 +18,7 @@ public sealed record MailPayload(IReadOnlyList<string> To, IReadOnlyList<string>
 public sealed record MoveItem(string Folder, uint Uid);
 
 /// <summary>What a proposal to move holds: the group of mails (folder and UID each) and the folder they go to (DECISIONS 9).</summary>
-public sealed record MovePayload(string Target, IReadOnlyList<MoveItem> Mails);
+public sealed record MovePayload(string Target, IReadOnlyList<MoveItem> Mails, Guid AccountId = default);
 
 /// <summary>A row of <c>mail_proposal</c> as read; the payload is the text of the jsonb.</summary>
 public sealed record StoredProposal(Guid Id, string Kind, string Payload, string Hash, string State);
@@ -48,12 +48,12 @@ public static class ProposalStore
     public static StoredProposal Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4));
 
     /// <summary>Stores a new open proposal for the person and returns its id and hash.</summary>
-    public static async ValueTask<(Guid Id, string Hash)> AddAsync<T>(SqlTx tx, Guid owner, string kind, T payload, CancellationToken ct)
+    public static async ValueTask<(Guid Id, string Hash)> AddAsync<T>(SqlTx tx, Guid owner, Guid account, string kind, T payload, CancellationToken ct)
     {
         var json = Canonical(payload);
         var id = Ids.New();
         var hash = HashOf(json);
-        await tx.ExecAsync("insert into mail_proposal (id, owner_id, kind, payload, hash) values ($1, $2, $3, $4::text::jsonb, $5)", ct, id, owner, kind, json, hash);
+        await tx.ExecAsync("insert into mail_proposal (id, owner_id, kind, payload, hash, account_id) values ($1, $2, $3, $4::text::jsonb, $5, $6)", ct, id, owner, kind, json, hash, account);
         return (id, hash);
     }
 

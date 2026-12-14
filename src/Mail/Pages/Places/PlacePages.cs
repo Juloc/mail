@@ -12,6 +12,7 @@ public abstract class MailPlacePage(ListMail list, Place place) : Page
 {
     private MailListView _view = new(place, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
+    private Guid? _account;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -19,15 +20,16 @@ public abstract class MailPlacePage(ListMail list, Place place) : Page
         var search = (c.Query("q") ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search));
+        _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;
+        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search, _account));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = new MailListView(place, filter, search, result.Value);
+        _view = new MailListView(place, filter, search, result.Value, _account);
     }
 
     public override void Define(PageBody page)
     {
         page.Title(place.Key + ".title");
-        page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after), "/api/live/mail", MailTable.Build(_view, _after)));
+        page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after, _view.Account), "/api/live/mail", MailTable.Build(_view, _after)));
     }
 }
 
@@ -43,6 +45,7 @@ public sealed class MailListPart(ListMail list) : Part
 {
     private MailListView _view = new(Place.Inbox, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
+    private Guid? _account;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -51,9 +54,10 @@ public sealed class MailListPart(ListMail list) : Part
         var search = (c.Query("q") ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search));
+        _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;
+        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search, _account));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = new MailListView(place, filter, search, result.Value);
+        _view = new MailListView(place, filter, search, result.Value, _account);
     }
 
     public override IComponent Define() => MailTable.Build(_view, _after);
@@ -68,6 +72,7 @@ public sealed class FoldersPage(ListFolders folders) : Page
     private static readonly Column<FolderRow>[] Columns =
     [
         new("mail.col.folder", static (ref Html h, FolderRow r) => { if (Roles.Contains(r.Role)) h.T("nav." + r.Role); else h.Text(r.Name); }),
+        new("mail.col.account", static (ref Html h, FolderRow r) => h.Text(r.AccountName)),
         new("mail.col.unread", static (ref Html h, FolderRow r) => { if (r.Unread > 0) h.Text(r.Unread.ToString(System.Globalization.CultureInfo.InvariantCulture)); }) { End = true, Width = ColumnWidth.Narrow },
     ];
 
@@ -75,7 +80,7 @@ public sealed class FoldersPage(ListFolders folders) : Page
 
     public override async ValueTask Load(PageContext c)
     {
-        var result = await c.Run(folders, default);
+        var result = await c.Run(folders, new FolderQuery(Guid.TryParse(c.Query("account"), out var account) ? account : null));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _folders = result.Value;
     }

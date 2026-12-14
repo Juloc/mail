@@ -16,10 +16,10 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
 {
     public List<string> Calls { get; } = [];
 
-    public async Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct) =>
-        await inner.OpenAsync(ownerId, ct) is { } server ? new Recording(server, Calls) : null;
+    public async Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
+        await inner.OpenAsync(ownerId, accountId, ct) is { } server ? new Recording(server, Calls) : null;
 
-    public Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct) => inner.ConnectedOwnersAsync(ct);
+    public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) => inner.ConnectedAccountsAsync(ct);
 
     private sealed class Recording(IMailServer s, List<string> calls) : IMailServer
     {
@@ -37,7 +37,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
 }
 
 /// <summary>One person of a test: the id, the session (for a direct call of a service as a page would make it) and an access token (for the tool door).</summary>
-internal sealed record Person(Guid Id, string Session, string Bearer);
+internal sealed record Person(Guid Id, string Session, string Bearer, Guid Account = default);
 
 /// <summary>The app on a test database with the fake mailbox behind <see cref="IMailServerFactory"/>, people with a session and a token, and the two ways to call a tool: the tool door and the service itself.</summary>
 internal sealed class ToolHarness : IAsyncDisposable
@@ -72,11 +72,21 @@ internal sealed class ToolHarness : IAsyncDisposable
     public async Task<Person> AddAsync(string name, string role = "member", bool connected = true)
     {
         var (id, session) = await Kit.AddPersonAsync(name, role);
-        if (connected) Fake.Connected.Add(id);
+        var account = connected ? await Kit.AddAccountAsync(id, name.ToLowerInvariant().Replace(' ', '.') + "@example.com", "Privat") : null;
+        if (account is not null) Fake.Connect(id, account.Id);
         await using var tx = await SqlTx.BeginAsync(Data.Write, Ct);
         var made = (await new AccessTokenStore(Data.Write).CreateAsync(tx, id, id, "test token", 30, false, DateTimeOffset.UtcNow, Ct))!;
         await tx.CommitAsync(Ct);
-        return new Person(id, session, made.Token);
+        return new Person(id, session, made.Token, account?.Id ?? default);
+    }
+
+    /// <summary>A further account of the person with a mailbox of its own (a second fake), so two accounts can hold different mail.</summary>
+    public async Task<(Guid Account, FakeMailServer Server)> AddAccountAsync(Person person, string address, string name = "Arbeit")
+    {
+        var account = await Kit.AddAccountAsync(person.Id, address, name);
+        var server = new FakeMailServer();
+        Fake.Connect(person.Id, account.Id, server);
+        return (account.Id, server);
     }
 
     public T Svc<T>() where T : class => Kit.App.Services.GetRequiredService<T>();

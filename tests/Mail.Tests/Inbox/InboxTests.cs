@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Base.Data;
 using Mail.Data.Mailbox;
+using Mail.Tests.Fakes;
 using Mail.Sync;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -24,10 +25,23 @@ public sealed partial class InboxTests
         return (kit, boxes);
     }
 
-    private static async Task<SyncResult> RoundAsync(AppKit kit, PerPersonMailboxes boxes, Guid owner)
+    /// <summary>Connects a made-up account of the person (a row in the database) and gives it a mailbox of its own.</summary>
+    private static async Task<FakeMailServer> ConnectAsync(AppKit kit, PerPersonMailboxes boxes, Guid owner, string address = "me@example.com", string name = "Privat")
     {
-        await using var server = (await boxes.OpenAsync(owner, default))!;
-        return await kit.App.Services.GetRequiredService<SyncRound>().RunAsync(owner, server, default);
+        var account = await kit.AddAccountAsync(owner, address, name);
+        Accounts[owner] = account.Id;
+        return boxes.Connect(owner, account.Id);
+    }
+
+    private static readonly Dictionary<Guid, Guid> Accounts = [];
+
+    /// <summary>One round for the person's (first connected) account.</summary>
+    private static Task<SyncResult> RoundAsync(AppKit kit, PerPersonMailboxes boxes, Guid owner) => RoundAsync(kit, boxes, owner, Accounts[owner]);
+
+    private static async Task<SyncResult> RoundAsync(AppKit kit, PerPersonMailboxes boxes, Guid owner, Guid account)
+    {
+        await using var server = (await boxes.OpenAsync(owner, account, default))!;
+        return await kit.App.Services.GetRequiredService<SyncRound>().RunAsync(owner, account, server, default);
     }
 
     private static Task<List<T>> RowsAsync<T>(AppKit kit, string sql, Func<NpgsqlDataReader, T> map, params object?[] args) =>
@@ -46,7 +60,7 @@ public sealed partial class InboxTests
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        var server = boxes.Connect(a.Id);
+        var server = await ConnectAsync(kit, boxes, a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "First", "one");
         server.Add("INBOX", "Cleo <cleo@example.com>", "Second", "two");
 
@@ -68,7 +82,7 @@ public sealed partial class InboxTests
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        var server = boxes.Connect(a.Id);
+        var server = await ConnectAsync(kit, boxes, a.Id);
         for (var i = 1; i <= 3; i++) server.Add("INBOX", "Ben <ben@example.com>", "Mail " + i, "text");
         await RoundAsync(kit, boxes, a.Id);
         Assert.Equal(3, (await RowsAsync(kit, "select last_uid from mail_sync where owner_id = $1 and folder_id = 'INBOX'", r => r.GetInt64(0), a.Id))[0]);
@@ -91,7 +105,7 @@ public sealed partial class InboxTests
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        var server = boxes.Connect(a.Id);
+        var server = await ConnectAsync(kit, boxes, a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "Stays", "text");
         server.Add("INBOX", "Ben <ben@example.com>", "Goes", "text");
         server.Mails.Add(new MailHeader("INBOX", 3, "g9", "t9", "Ben <ben@example.com>", "Long", DateTimeOffset.UnixEpoch.AddDays(21000), new string('x', 500), false, false, false, 500));
@@ -111,8 +125,8 @@ public sealed partial class InboxTests
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
         var b = await kit.AddPersonAsync("Ben Test", "member");
-        boxes.Connect(a.Id).Add("INBOX", "Ben <ben@example.com>", "Secret of Anna", "text");
-        boxes.Connect(b.Id).Add("INBOX", "Cleo <cleo@example.com>", "Note of Ben", "text");
+        (await ConnectAsync(kit, boxes, a.Id)).Add("INBOX", "Ben <ben@example.com>", "Secret of Anna", "text");
+        (await ConnectAsync(kit, boxes, b.Id, "ben@example.com")).Add("INBOX", "Cleo <cleo@example.com>", "Note of Ben", "text");
         await RoundAsync(kit, boxes, a.Id);
         await RoundAsync(kit, boxes, b.Id);
 
@@ -136,7 +150,7 @@ public sealed partial class InboxTests
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        var server = boxes.Connect(a.Id);
+        var server = await ConnectAsync(kit, boxes, a.Id);
         server.Add("INBOX", "Ben <ben@example.com>", "Cached mail", "text");
         await RoundAsync(kit, boxes, a.Id);
         server.Add("INBOX", "Cleo <cleo@example.com>", "Newest harvest news", "text");     // on the server, not yet in the cache
@@ -153,7 +167,7 @@ public sealed partial class InboxTests
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        var server = boxes.Connect(a.Id);
+        var server = await ConnectAsync(kit, boxes, a.Id);
         for (var i = 1; i <= 60; i++) server.Add("INBOX", "Ben <ben@example.com>", "Paged mail " + i, "text");
         await RoundAsync(kit, boxes, a.Id);
 
@@ -183,5 +197,46 @@ public sealed partial class InboxTests
             Assert.Equal(0, Senders().Count(html));
         }
         Assert.Contains("class=\"empty\"", await PageAsync(kit, "/", a.Token));
+    }
+
+    [Fact]
+    public async Task Two_accounts_are_listed_together_with_a_chip_and_a_filter_and_deleting_one_removes_its_cache()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Test", "member");
+        var b = await kit.AddPersonAsync("Ben Test", "member");
+        var home = await kit.AddAccountAsync(a.Id, "anna.home@example.com", "Privat");
+        var work = await kit.AddAccountAsync(a.Id, "anna.work@example.com", "Arbeit");
+        boxes.Connect(a.Id, home.Id).Add("INBOX", "Ben <ben@example.com>", "Home mail", "text");
+        boxes.Connect(a.Id, work.Id).Add("INBOX", "Cleo <cleo@example.com>", "Work mail", "text");
+        await RoundAsync(kit, boxes, a.Id, home.Id);
+        await RoundAsync(kit, boxes, a.Id, work.Id);
+
+        var all = await PageAsync(kit, "/", a.Token);
+        Assert.Contains("Home mail", all);
+        Assert.Contains("Work mail", all);
+        Assert.Contains("class=\"mb-account\"", all);                                         // the chip of the account
+        var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
+        Assert.Contains("Work mail", onlyWork);
+        Assert.DoesNotContain("Home mail", onlyWork);
+        Assert.Contains("Arbeit", await PageAsync(kit, "/folders", a.Token));
+
+        // a second person sees none of it, even asking for the account by id
+        Assert.DoesNotContain("Work mail", await PageAsync(kit, "/?account=" + work.Id, b.Token));
+        Assert.DoesNotContain("Home mail", await PageAsync(kit, "/", b.Token));
+
+        // searching asks every account's own server and merges
+        var search = await PageAsync(kit, "/?q=mail", a.Token);
+        Assert.Contains("Home mail", search);
+        Assert.Contains("Work mail", search);
+        Assert.Equal(2, boxes.Searches.Count(s => s.Owner == a.Id));
+
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        Assert.True(await store.DeleteAsync(a.Id, work.Id, default));
+        Assert.Equal(1, (await RowsAsync(kit, "select count(*)::int from mail_header where owner_id = $1", r => r.GetInt32(0), a.Id))[0]);
+        Assert.Equal(0, (await RowsAsync(kit, "select count(*)::int from mail_header where account_id = $1", r => r.GetInt32(0), work.Id))[0]);
+        Assert.Equal(0, (await RowsAsync(kit, "select count(*)::int from mail_sync where account_id = $1", r => r.GetInt32(0), work.Id))[0]);
+        Assert.DoesNotContain("Work mail", await PageAsync(kit, "/", a.Token));
     }
 }

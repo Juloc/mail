@@ -6,6 +6,7 @@ using Base.Accounts;
 using Base.Data;
 using Mail.Data.Mailbox;
 using Mail.Logic;
+using Mail.Tests.Fakes;
 using Mail.Tools;
 using static Mail.Tests.ToolHarness;
 
@@ -373,5 +374,88 @@ public class ToolTests
         Assert.Equal(NewMove.MaxMails, movePreview.Value.Mails.Count);                          // every mail of the group is listed
         Assert.All(movePreview.Value.Mails, m => Assert.True(m.Found));
         Assert.InRange(JsonSerializer.Serialize(movePreview.Value, Plain).Length, 4000, 7999);
+    }
+
+    // R2: several accounts of one person
+
+    [Fact]
+    public async Task Two_accounts_of_one_person_both_appear_in_list_and_search_and_a_stranger_sees_none_of_them()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");                                                  // account 1: the shared fake, mia.@example.com
+        var (_, work) = await h.AddAccountAsync(mia, "mia.work@example.com");
+        var ben = await h.AddAsync("Ben");
+        var benBox = new FakeMailServer();
+        h.Fake.Connect(ben.Id, ben.Account, benBox);                                        // Ben's account has a mailbox of its own
+        h.Server.Add("INBOX", "anna@example.com", "Private invoice", "Home text.", date: DateTimeOffset.UnixEpoch.AddDays(20001));
+        work.Add("INBOX", "boss@example.com", "Work invoice", "Office text.", date: DateTimeOffset.UnixEpoch.AddDays(20002));
+        benBox.Add("INBOX", "ben@example.com", "Ben only", "Ben text.");
+
+        var (_, list) = await h.CallAsync(mia, "list_mail", new { folder = "INBOX" });
+        var subjects = P(list, "mails")!.AsArray().Select(m => P(m, "subject")!.GetValue<string>()).ToList();
+        Assert.Equal(["Work invoice", "Private invoice"], subjects.Where(x => x.Contains("invoice")).ToList());      // merged, newest first
+        Assert.Equal(new[] { "mia.work@example.com", "mia@example.com" }.Order(), P(list, "mails")!.AsArray().Select(m => P(m, "account")!.GetValue<string>()).Distinct().Order());
+
+        var (_, found) = await h.CallAsync(mia, "search_mail", new { query = "invoice" });
+        Assert.Equal(["Work invoice", "Private invoice"], P(found, "mails")!.AsArray().Select(m => P(m, "subject")!.GetValue<string>()));
+        var (_, onlyWork) = await h.CallAsync(mia, "search_mail", new { query = "invoice", account = "MIA.WORK@example.com" });
+        Assert.Equal("Work invoice", Assert.Single(P(onlyWork, "mails")!.AsArray())!["subject"]!.GetValue<string>());
+        var (_, folders) = await h.CallAsync(mia, "list_folders");
+        Assert.Equal(12, P(folders, "folders")!.AsArray().Count);
+
+        // Ben's own account holds only his mail: nothing of Mia's accounts shows, by address or by id
+        var (_, benFound) = await h.CallAsync(ben, "search_mail", new { query = "invoice" });
+        Assert.Empty(P(benFound, "mails")!.AsArray());
+        var (stranger, refused) = await h.CallAsync(ben, "list_mail", new { folder = "INBOX", account = "mia.work@example.com" });
+        Assert.True(stranger);
+        Assert.Equal("mail.account_not_found", P(refused, "error")!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Read_mail_with_another_persons_account_is_not_found_and_needs_an_account_when_there_are_several()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var ben = await h.AddAsync("Ben");
+        var (workId, work) = await h.AddAccountAsync(mia, "mia.work@example.com");
+        work.Add("INBOX", "boss@example.com", "Secret plan", "Office text.");
+        h.Server.Add("INBOX", "ben@example.com", "Hello", "Ben text.");
+
+        foreach (var account in new[] { "mia.work@example.com", workId.ToString() })
+        {
+            var (bad, body) = await h.CallAsync(ben, "read_mail", new { folder = "INBOX", uid = 1, account });
+            Assert.True(bad);
+            Assert.Equal("mail.account_not_found", P(body, "error")!.GetValue<string>());       // not yours looks like gone
+        }
+        var (_, ok) = await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 1, account = workId.ToString() });
+        Assert.Equal("Office text.", P(ok, "text")!.GetValue<string>());
+        Assert.Equal("mia.work@example.com", P(P(ok, "mail"), "account")!.GetValue<string>());
+        var (needs, why) = await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 1 });
+        Assert.True(needs);
+        Assert.Equal("mail.account_needed", P(why, "error")!.GetValue<string>());
+        Assert.DoesNotContain(h.Factory.Calls, c => c.Contains("markSeen=True"));
+    }
+
+    [Fact]
+    public async Task A_proposal_names_its_account_in_its_hash_and_with_several_accounts_a_new_mail_must_say_which()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var (_, work) = await h.AddAccountAsync(mia, "mia.work@example.com");
+
+        var unsure = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T"));
+        Assert.Equal("mail.account_needed", unsure.Error!.Code);
+        var reply = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", InReplyTo: "<a@example.com>"));
+        Assert.True(reply.Ok);                                                              // a reply without a named account takes the first by name
+        var viaWork = await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", Account: "mia.work@example.com"));
+        Assert.True(viaWork.Ok);
+        Assert.NotEqual(reply.Value.Hash, viaWork.Value.Hash);
+        Assert.Equal("mail.account_not_found", (await h.RunAsync(mia, h.Svc<ProposeSend>(), new NewMail(["max@example.com"], "S", "T", Account: "nobody@example.com"))).Error!.Code);
+
+        var preview = await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(viaWork.Value.Id, viaWork.Value.Hash));
+        Assert.Equal("mia.work@example.com", preview.Value.From);
+        Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(viaWork.Value.Id, viaWork.Value.Hash))).Ok);
+        Assert.Single(h.Fake.Accounts.Values.Single(a => a.Server != h.Server).Server.Sent);       // it left through the work account's server
+        Assert.Empty(h.Server.Sent);
     }
 }

@@ -90,7 +90,7 @@ public sealed class GreenMailFixture : IAsyncLifetime
     {
         var n = Interlocked.Increment(ref _next);
         Assert.True(n <= Users, "the fixture has no more made-up people");
-        return new MailAccount(Guid.NewGuid(), $"user{n}@example.com", "127.0.0.1", ImapPort, "127.0.0.1", SmtpPort, null);
+        return new MailAccount(Guid.NewGuid(), Guid.NewGuid(), "Privat", $"user{n}@example.com", "127.0.0.1", ImapPort, "127.0.0.1", SmtpPort, null);
     }
 
     /// <summary>Puts a mail into the person's inbox the way a sender would (SMTPS), and returns its Message-Id.</summary>

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Mail.Outbox;
 
 /// <summary>
-/// Sends the mail that waited long enough (slice F). Every <see cref="Tick"/> it takes the due rows, sends each through the mailbox of its owner and deletes the row after it was sent. A failure marks the row
+/// Sends the mail that waited long enough (slice F). Every <see cref="Tick"/> it takes the due rows, sends each through the account of its row and deletes the row after it was sent. A failure marks the row
 /// <c>failed</c> with a fixed code and logs only the row's id and the kind of fault, never what is in the mail. The time comes from the <see cref="TimeProvider"/> (the delay of ten seconds and the tick of two), so a test needs no waiting:
 /// it calls <see cref="RunOnceAsync"/> with a clock set ahead. The mailbox factory comes from slice A; without it the worker has nothing to do.
 /// </summary>
@@ -19,19 +19,19 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ti
     /// <summary>How often the worker looks.</summary>
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
-    private sealed record Row(Guid Id, Guid Owner, string Json, byte[][] Files);
+    private sealed record Row(Guid Id, Guid Owner, Guid? Account, string Json, byte[][] Files);
 
     /// <summary>One round: how many mails were sent.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
         if (services.GetService<IMailServerFactory>() is not { } factory) return 0;
-        var rows = await data.Write.QueryAsync("select id, owner_id, payload::text, files from mail_outbox where state = 'waiting' and due_at <= $1 order by due_at limit 50",
-            r => new Row(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetFieldValue<byte[][]>(3)), ct, clock.GetUtcNow());
+        var rows = await data.Write.QueryAsync("select id, owner_id, account_id, payload::text, files from mail_outbox where state = 'waiting' and due_at <= $1 order by due_at limit 50",
+            r => new Row(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetFieldValue<byte[][]>(4)), ct, clock.GetUtcNow());
         var sent = 0;
-        foreach (var owner in rows.GroupBy(r => r.Owner))
+        foreach (var owner in rows.GroupBy(r => (r.Owner, r.Account)))
         {
             IMailServer? server = null;
-            try { server = await factory.OpenAsync(owner.Key, ct); }
+            try { if (owner.Key.Account is { } account) server = await factory.OpenAsync(owner.Key.Owner, account, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The mailbox could not be opened ({Kind}).", e.GetType().Name); }
             await using (server)
             {

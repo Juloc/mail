@@ -36,11 +36,14 @@ public interface IMailServer : IAsyncDisposable
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
 }
 
-/// <summary>Opens the mailbox of a person: reads the connection, unseals the app password with base's SecretBox, connects. Null when the person has no mailbox connected.</summary>
+/// <summary>A connected account and its owner: what the sync walks through.</summary>
+public sealed record AccountRef(Guid OwnerId, Guid AccountId);
+
+/// <summary>Opens one account of a person: reads the connection, unseals the app password with base's SecretBox (bound to the account's id), connects. Null when the person has no such account (not found and not yours look the same).</summary>
 public interface IMailServerFactory
 {
-    Task<IMailServer?> OpenAsync(Guid ownerId, CancellationToken ct);
+    Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct);
 
-    /// <summary>The people who have a mailbox connected (for the sync worker).</summary>
-    Task<IReadOnlyList<Guid>> ConnectedOwnersAsync(CancellationToken ct);
+    /// <summary>Every connected account with its owner (for the sync worker).</summary>
+    Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct);
 }

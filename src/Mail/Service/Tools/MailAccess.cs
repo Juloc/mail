@@ -16,9 +16,54 @@ internal static partial class MailAccess
 
     public static Error NotConnected => Error.Conflict("mail.not_connected", "No mailbox is connected for this person.");
 
-    /// <summary>The person's mailbox, or null when none is connected (or the app has no factory yet).</summary>
-    public static async ValueTask<IMailServer?> OpenAsync(IServiceProvider services, Guid ownerId, CancellationToken ct) =>
-        services.GetService(typeof(IMailServerFactory)) is IMailServerFactory factory ? await factory.OpenAsync(ownerId, ct) : null;
+    /// <summary>The person has several accounts and the call did not say which one it means (the answer names the choices).</summary>
+    public static Error AccountNeeded(IEnumerable<MailAccount> accounts) =>
+        Error.Invalid("mail.account_needed", "This person has several accounts. Pass \"account\" with one of: " + string.Join(", ", accounts.Select(a => a.Address)));
+
+    /// <summary>The account is not one of this person's: not found and not yours look the same.</summary>
+    public static Error AccountNotFound => Error.NotFound("mail.account_not_found", "No such account.");
+
+    /// <summary>
+    /// The person's accounts a call is about: the one named by <paramref name="account"/> (its address or its id), else all of them. Only the caller's accounts are ever listed (the store names the owner),
+    /// so an account of another person is "not found". A person without any account gets <see cref="NotConnected"/>.
+    /// </summary>
+    public static async ValueTask<Result<IReadOnlyList<MailAccount>>> AccountsAsync(IServiceProvider services, Guid ownerId, string? account, CancellationToken ct)
+    {
+        if (services.GetService(typeof(AccountStore)) is not AccountStore store) return NotConnected;
+        var all = await store.ListAsync(ownerId, ct);
+        if (all.Count == 0) return NotConnected;
+        var name = account?.Trim();
+        if (string.IsNullOrEmpty(name)) return all.ToList();
+        var found = all.FirstOrDefault(a => (Guid.TryParse(name, out var id) && a.Id == id) || string.Equals(a.Address, name, StringComparison.OrdinalIgnoreCase));
+        return found is null ? AccountNotFound : new[] { found };
+    }
+
+    /// <summary>Exactly one account: the one named, else the only one the person has; with several and none named the call must say which (<see cref="AccountNeeded"/>).</summary>
+    public static async ValueTask<Result<MailAccount>> OneAsync(IServiceProvider services, Guid ownerId, string? account, CancellationToken ct)
+    {
+        var accounts = await AccountsAsync(services, ownerId, account, ct);
+        if (!accounts.Ok) return accounts.Error!;
+        return accounts.Value.Count == 1 ? accounts.Value[0] : AccountNeeded(accounts.Value);
+    }
+
+    /// <summary>
+    /// The account a proposal goes through: the one named, else the only one. With several and none named a reply (<paramref name="isReply"/>) takes the first by name (the card shows the sender, so the person sees it);
+    /// a new mail must say which (<see cref="AccountNeeded"/>).
+    /// </summary>
+    public static async ValueTask<Result<MailAccount>> SenderAsync(IServiceProvider services, Guid ownerId, string? account, bool isReply, CancellationToken ct)
+    {
+        var accounts = await AccountsAsync(services, ownerId, account, ct);
+        if (!accounts.Ok) return accounts.Error!;
+        return accounts.Value.Count == 1 || isReply ? accounts.Value[0] : AccountNeeded(accounts.Value);
+    }
+
+    /// <summary>The address of the person's account, for a card; empty when it is not theirs or gone.</summary>
+    public static async ValueTask<string> AddressOfAsync(IServiceProvider services, Guid ownerId, Guid accountId, CancellationToken ct) =>
+        services.GetService(typeof(AccountStore)) is AccountStore store && await store.GetAsync(ownerId, accountId, ct) is { } a ? a.Address : "";
+
+    /// <summary>The mailbox of one account of the person, or null when there is none like it (or the app has no factory yet).</summary>
+    public static async ValueTask<IMailServer?> OpenAsync(IServiceProvider services, Guid ownerId, Guid accountId, CancellationToken ct) =>
+        services.GetService(typeof(IMailServerFactory)) is IMailServerFactory factory ? await factory.OpenAsync(ownerId, accountId, ct) : null;
 
     /// <summary>The header of one mail, or null when the folder holds no mail with that UID (asked for just this one: the list since the UID before it, one entry).</summary>
     public static async Task<MailHeader?> FindAsync(IMailServer server, string folderId, uint uid, CancellationToken ct)

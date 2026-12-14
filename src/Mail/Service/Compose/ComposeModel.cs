@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Mail.Compose;
 
 /// <summary>
-/// What the compose page starts with: nothing, or the answer to a mail, or its forward, filled from the mail read with <c>markSeen: false</c> (opening a compose page does not mark the mail as read). Reply: the sender, "Re: " and the quoted text;
+/// What the compose page starts with (from the account of the mail answered, else the first by name; the accounts to choose from come along): nothing, or the answer to a mail, or its forward, filled from the mail read with <c>markSeen: false</c> (opening a compose page does not mark the mail as read). Reply: the sender, "Re: " and the quoted text;
 /// reply to all adds the other recipients as Cc; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along.
 /// </summary>
 [NoTool("the AI writes through proposals")]
@@ -27,24 +27,28 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
 
     protected override async ValueTask<Result<ComposeDraft>> Run(Call<ComposeRequest> c)
     {
-        if (c.In.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null);
-        if (services.GetService<IMailServerFactory>() is not { } factory) return Error.Conflict("mail.not_connected", "No mailbox is connected.");
-        await using var server = await factory.OpenAsync(c.UserId, c.Ct);
-        if (server is null) return Error.Conflict("mail.not_connected", "No mailbox is connected.");
+        var store = services.GetService<AccountStore>();
+        var from = await ComposeAccounts.PickAsync(store, c.UserId, c.In.AccountId, c.Ct);
+        if (!from.Ok) return from.Error!;
+        var choices = (await store!.ListAsync(c.UserId, c.Ct)).Select(a => new FromChoice(a.Id, a.Label)).ToList();
+        if (c.In.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null, choices, from.Value.Id);
+        if (services.GetService<IMailServerFactory>() is not { } factory) return ComposeAccounts.NotConnected;
+        await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, c.Ct);
+        if (server is null) return ComposeAccounts.NotConnected;
         MailBody body;
         try { body = await server.BodyAsync(c.In.FolderId!, c.In.Uid, markSeen: false, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return Error.NotFound("mail.not_found", "The mail was not found."); }
 
         var quote = Quote(body);
         var subject = body.Header.Subject;
-        if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null);
+        if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
 
         var sender = ComposeChecks.AddressOf(body.Header.From);
         List<string> cc = [];
         if (c.In.Mode == ComposeRequest.ReplyAll)
             cc = [.. body.To.Concat(body.Cc).Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
         // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
-        return new ComposeDraft([sender], cc, Prefix("Re: ", subject), "\n\n" + quote, null);
+        return new ComposeDraft([sender], cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
     }
 
     private static string Prefix(string prefix, string subject) => subject.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? subject : prefix + subject;
