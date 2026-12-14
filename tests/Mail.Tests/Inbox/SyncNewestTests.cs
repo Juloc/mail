@@ -16,7 +16,7 @@ public sealed partial class InboxTests
 
     private static async Task<(long Low, long High, bool Complete, int Rows)> StateAsync(AppKit kit, Guid owner, string folder)
     {
-        var s = (await RowsAsync(kit, "select low_uid, last_uid, complete from mail_sync where owner_id = $1 and folder_id = $2", r => (r.GetInt64(0), r.GetInt64(1), r.GetBoolean(2)), owner, folder))[0];
+        var s = (await RowsAsync(kit, "select low_uid, last_uid, complete from mail_sync where owner_id = $1 and folder_id = $2", r => (r.IsDBNull(0) ? 0L : r.GetInt64(0), r.GetInt64(1), r.GetBoolean(2)), owner, folder))[0];
         var n = (await RowsAsync(kit, "select count(*)::int from mail_header where owner_id = $1 and folder_id = $2", r => r.GetInt32(0), owner, folder))[0];
         return (s.Item1, s.Item2, s.Item3, n);
     }
