@@ -14,6 +14,7 @@ data/
 !**/Data/
 secret.key
 install.json
+!store/install.json
 shots/
 core.[0-9]*
 
