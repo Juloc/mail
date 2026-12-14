@@ -25,6 +25,7 @@ public static class MailHost
         Migrations = [Migrations],
         Description = new Localized("Your own mail app: read, find and write your mail in one calm place.", "Deine eigene Mail-App: Mails lesen, finden und schreiben an einem ruhigen Ort."),
         Icon = "inbox",
+        Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
         // the menu (PC side menu), and with six places the phone's pill shows four and "More" (decision 477); the settings at the foot
         Places =
         [
