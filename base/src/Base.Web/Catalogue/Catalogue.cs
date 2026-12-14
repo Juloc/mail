@@ -38,6 +38,31 @@ internal static class Catalogue
 
     private static readonly HashSet<string> Extra = ["RowAction", "Ic", "IconSprite", "IconSet", "Qr", "AccentPresets", "ErrorPages", "ButtonKind", "ColumnFrom", "RowKind", "ControlKind", "Choice", "NavLink", "FormState", "TableSelection", "BulkAction", "TableSort", "TablePanel", "TableMenu", "CardVariant", "ListVariant"];
 
+    public const string Path = "/base/catalog";
+
+    // the part that is being written (the page is written in one go on one thread): its actions say "from=<part>" so the answer goes back to its anchor, not to the top of the long page (K03, decision 545)
+    [ThreadStatic] private static string? _from;
+    [ThreadStatic] private static bool _single;
+
+    internal static void Writing(string? id, bool single) { _from = id; _single = single; }
+
+    /// <summary>The address of the page as a demo action of the part being written names it, with <paramref name="more"/> (<c>hint=counts</c>) in its query.</summary>
+    internal static string Here(string? more = null)
+    {
+        var query = new List<string>(3);
+        if (_from is not null && _single) query.Add("only=" + _from);
+        if (_from is not null) query.Add("from=" + _from);
+        if (more is not null) query.Add(more);
+        return query.Count == 0 ? Path : Path + "?" + string.Join('&', query);
+    }
+
+    /// <summary>The address a demo action returns to: the part's anchor when <paramref name="from"/> names a part that exists (nothing else is ever put into the address), else the page.</summary>
+    internal static string Back(string? from, string? only)
+    {
+        if (from is null || Entries.All(e => e.Id != from)) return Path;
+        return Path + (only == from ? "?only=" + from : "") + "#c-" + from;
+    }
+
     private static readonly Lazy<IReadOnlyList<Entry>> All = new(Build);
 
     public static IReadOnlyList<Entry> Entries => All.Value;
@@ -88,7 +113,7 @@ internal static class Catalogue
         if (from < 0 || to < 0) throw new InvalidOperationException($"The example {method} has no // show ... // end.");
         var code = lines[(from + 1)..to];
         var indent = code.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length);
-        return string.Join('\n', code.Select(l => l.Length >= indent ? l[indent..] : l));
+        return System.Text.RegularExpressions.Regex.Replace(string.Join('\n', code.Select(l => l.Length >= indent ? l[indent..] : l)), @"\bHere\b|Catalogue\.Here\(""(hint=counts)""\)|Catalogue\.Here\(\)", m => m.Groups[1].Success ? "\"/base/catalog?" + m.Groups[1].Value + "\"" : "\"/base/catalog\"");
     }
 }
 
@@ -145,7 +170,8 @@ internal sealed class CatalogueView(string? only = null) : IComponent
         h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("cat-pair"u8);
         h.Open(Tag.Div); h.Class("cat-demo"u8);
-        e.Make().Write(ref h);
+        Catalogue.Writing(e.Id, !linked);
+        try { e.Make().Write(ref h); } finally { Catalogue.Writing(null, false); }
         h.Close(Tag.Div);
         h.Open(Tag.Pre); h.Class("cat-code"u8); h.Text(e.Code); h.Close(Tag.Pre);
         h.Close(Tag.Div);
@@ -160,18 +186,28 @@ internal sealed class CatalogueView(string? only = null) : IComponent
 /// (any role). English only. A sent form of the page comes back to it with a hint, so the forms and the hint can be tried.
 /// </summary>
 [Page("/base/catalog", Permissions.Session)]
-[Budget(Kb = 490)]   // (490 with the bar charts, decision 471; 470 with the explorer table, the action pill and the settings areas, decisions 421 and 422) a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
+[Budget(Kb = 560)]   // (560 for the parts the apps wait for, decision 690, and the examples of post and swap, the bottom sheet and the add bar, decisions 731 and 732, and the options of decisions 590 to 596: six icons, three parts; 490 with the bar charts, decision 471; 470 with the explorer table, the action pill and the settings areas, decisions 421 and 422) a developer's page: every component, both icon packs (about 190 symbols) and the code of each example; it is not a page of an app's people
 internal sealed class CataloguePage : Page
 {
     private string? _only;
 
-    public override ValueTask Load(PageContext c) { _only = c.Query("only"); return ValueTask.CompletedTask; }
-
-    public override ValueTask<PageResult> Post(PageContext c, FormData form) => ValueTask.FromResult(c.Query("hint") switch
+    public override ValueTask Load(PageContext c)
     {
-        "counts" => PageResult.Redirect("/base/catalog", "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),
-        _ => PageResult.Redirect("/base/catalog", "catalog.hint"),
-    });
+        _only = c.Query("only");
+        // a demo link of a part (a sort link) comes with from=<part>: it goes back to the part's anchor (decision 545)
+        if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path) c.Redirect(back);
+        return ValueTask.CompletedTask;
+    }
+
+    public override ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var back = Catalogue.Back(c.Query("from"), c.Query("only"));
+        return ValueTask.FromResult(c.Query("hint") switch
+        {
+            "counts" => PageResult.Redirect(back, "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),
+            _ => PageResult.Redirect(back, "catalog.hint"),
+        });
+    }
 
     // the badges are the catalogue's own example of MenuBadge: a count on the first place and a dot on the second, whatever the app calls them
     public override void Define(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/ask", MenuBadge.Dot).Add(new CatalogueView(_only));
@@ -183,7 +219,8 @@ internal sealed class CataloguePage : Page
 /// <c>ChangeDesk</c>. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
-internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
+[Budget(Kb = 105)]   // the demo desk of an app that has a desk (search, saved layout) with the snap picker is a little over 100 kB (decision 737)
+internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.ReadDesk? read = null) : Page
 {
     private const string Path = "/base/catalog/desk";
     private static readonly AppEntry[] Apps =
@@ -201,9 +238,18 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
     private bool _widgets;
     private bool _empty;
     private string? _open, _local;
+    private bool _save;
+    private IReadOnlyList<DeskIcon> _icons = [];
 
     /// <summary><c>?empty=1</c>: a desk with no favourites, pins or widgets (the phone's home then shows every app). <c>?live=1</c>: the two example windows show their programs in frames (the example addresses, so a walkthrough or a test routes them); by default they show their text, because the example hosts do not exist.</summary>
-    public override ValueTask Load(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; return ValueTask.CompletedTask; }
+    public override async ValueTask Load(PageContext c)
+    {
+        _save = c.Query("save") == "1" && read is not null;       // ?save=1 (an app with a desk): the wall's icons keep their cells at the person's desk, for the walkthrough of decision 737
+        if (_save && await c.Run(read!, new None()) is { Ok: true } r) _icons = r.Value.Icons ?? [];
+        Query(c);
+    }
+
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
@@ -215,13 +261,15 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options) : Page
             Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
             Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
         };
-        if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };         // ?empty=1: a desk nobody has set up yet (decision 467)
+        if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };
+        if (_save) state = state with { Icons = _icons };         // ?empty=1: a desk nobody has set up yet (decision 467)
         var tasks = new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
             new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday"))) { Variant = ListVariant.Dense };
         var dates = new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
         page.Title("catalog.title").Desktop(new DeskFrame(state, _local is null ? Apps : [.. Apps, new AppEntry("local", "Local app", "/icon.svg", _local + "/", Symbol: "cpu")], Path)
         {
             Query = _q,
+            SaveTo = _save ? "/api/desk" : null,
             SearchAt = options.Desk is null ? null : Base.Web.Desk.DeskPaths.Search,       // an app with a desk has the search of every source (decision 398)
             Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
             Places = new AppEntry("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
