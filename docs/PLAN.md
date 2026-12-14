@@ -127,3 +127,18 @@ Compared with Gmail, Outlook, Apple Mail, Spark, Superhuman and the AI helpers G
 - **Invitations:** a calendar invitation in a mail (`text/calendar`) gets "Zusagen" / "Absagen"; the answer goes out by mail and the date goes into Calendar on the same press.
 - **AI (in the AI app, through Mail's tools):** follow-up ("no answer since 3 days" for mails he sent, from the cache); search in plain words (the AI turns "die Stromrechnung vom letzten Jahr" into Gmail's search); important / rest (the AI marks what matters; newsletters and ads move back). The mark is Mail's own (no change in the mailbox), so it is a routine write with Undo.
 - **Left out:** several accounts and other providers (later), formatted text when writing, own filter rules (the AI sorts), PGP or S/MIME, read receipts and tracking, templates and mass mail, answers "in his style" (not chosen), and the AI never sends on its own.
+
+## 9 · Stage R: read and search all his Gmail accounts, the AI searches through the tools (the owner, 14 December)
+
+The owner's wish: read all his mail accounts and let the AI search everything through the tool door (MCP) and help him find data and mails. His answers: **only Gmail, possibly several accounts**; **a test version on the home server** as soon as reading and searching work (a dev version through the Docker-App store, no release). Writing, compose and the approval cards stay as built; this stage makes reading and searching usable first.
+
+| Step | What | Done when |
+|---|---|---|
+| R1 | Mail moves to base's newest dev tag (looked up live: v2.0.1-dev.13) with base's `scripts/sync-base.sh`; the paperclip icon; read tools `Transient`, `send_proposal` `NoUndo` | GitHub check green |
+| R2 | **Several Gmail accounts per person:** an account has its own id and a name; the header cache, the sync state and the folders belong to an account; the lists show all accounts together with the account as a small chip, a filter per account; the tools take an optional `account` and search all accounts when none is given | GitHub check green; tests with two fake accounts |
+| R3 | The connect page (A2): Einstellungen › Verbindungen › Postfächer: add a Gmail account (address, app password typed by him, sealed), "Prüfen", rename, "Trennen"; the outside address check of base (`Outbound.ConnectAsync`) | GitHub check green; looked at 375/1440 light/dark |
+| R4 | Look at inbox, compose and settings in the browser with made-up mail (local GreenMail) | pictures looked at |
+| R5 | `store/install.json`, the release workflow (image `ghcr.io/juloc/mail` on a version tag), a dev tag `v0.1.0-dev.1`, Mail in the store's sources (with the Docker-App chief) | the image is public; the store lists Mail |
+| R6 | Install on the home server through the store; the AI app reaches Mail's tool door through JulOS like To-Do and Calendar (with the AI and JulOS chiefs) | he types his app passwords himself; the AI finds a mail of his by a plain question |
+
+The search: Gmail searches itself (X-GM-RAW, the owner's choice of 13 December), across every connected account; the AI turns a plain question into that search and reads the hits (Transient: no mail text stays on the AI server).
