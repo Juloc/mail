@@ -8,7 +8,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
   - **R1** base v2.0.1-dev.13; read tools `Transient`, `send_proposal` `NoUndo`, paperclip icon.
   - **R2** several Gmail accounts per person (migration 006, tools with `account`, chips and filter, compose "Von"); a reply goes out from the account of the mail answered (`replyTo`), else `mail.account_needed`.
   - **R3** Einstellungen › Postfächer: Gmail only, fixed servers, "Prüfen", saving checks first, password sealed per account, all connections through `Outbound.ConnectAsync`. `DialogRow`/`DialogAddRow` in `Components/` are stopgaps until base's rows have `Dialog`.
-  - **R5** `store/install.json` and `release.yml`; dev tag **v0.1.0-dev.1** published, image `ghcr.io/juloc/mail:0.1.0-dev.1` public. Mail is in docker-app's `catalog/sources.json`; the catalog is published on the home server (14 Dec); the JulOS store offers Mail, nothing installed yet.
+  - **R5** `store/install.json` and `release.yml`; dev tag **v0.1.0-dev.1** published, image `ghcr.io/juloc/mail:0.1.0-dev.1` public. Mail is in docker-app's `catalog/sources.json`; the catalog is published on the home server (14 Dec); Mail 0.1.0-dev.1 is installed from the store and runs on the home server (reach internet, signed in through JulOS); the owner adds his Gmail accounts himself.
 - Looked at: the Postfächer pages (walkthrough, 16 views, 0 faults). Not looked at in a browser: inbox list, compose, account chips. Never tried against a real Gmail.
 - Ready for release: no.
 
@@ -22,4 +22,4 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 ## Notes
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
-- Open owner questions: none. Running deploys: none (store install pending). No keys or access are set up for Mail.
+- Open owner questions: none. Running deploys: Mail 0.1.0-dev.1 on the home server (14 Dec). No keys or access are set up for Mail.
