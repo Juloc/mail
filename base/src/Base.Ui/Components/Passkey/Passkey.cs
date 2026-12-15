@@ -18,19 +18,16 @@ public enum PasskeyMode { SignIn, Add }
 /// work: the page asks <c>PasskeySite.Available</c> first. The script talks to the four doors (<see cref="PasskeyPaths"/>) with the own origin and <c>X-Base: 1</c>; every word it shows is a data- attribute written here (I18N-01).
 /// <list type="bullet">
 /// <item><see cref="PasskeyMode.SignIn"/>: the button, a line "or with a password" under it, and the autofill of the user name field (<c>autocomplete="username webauthn"</c>, written by the page) while the browser offers passkeys there. <see cref="Next"/> is where the person goes on.</item>
-/// <item><see cref="PasskeyMode.Add"/>: a field for the name and a button. A door that wants a proof first is answered by a way to <see cref="ConfirmUrl"/>, which comes back to this page.</item>
+/// <item><see cref="PasskeyMode.Add"/>: a field for the name and a button. A plain press adds it (decision 762): nobody is asked to sign in again.</item>
 /// </list>
 /// </summary>
 public sealed class Passkey(PasskeyMode mode) : IComponent
 {
-    private static readonly Attr DataMode = Attr.Data("mode"), DataBegin = Attr.Data("begin"), DataFinish = Attr.Data("finish"), DataNext = Attr.Data("next"), DataConfirm = Attr.Data("confirm"),
+    private static readonly Attr DataMode = Attr.Data("mode"), DataBegin = Attr.Data("begin"), DataFinish = Attr.Data("finish"), DataNext = Attr.Data("next"),
         DataFailed = Attr.Data("failed"), DataBusy = Attr.Data("busy"), DataLimit = Attr.Data("limit"), DataWait = Attr.Data("wait"), DataUnavailable = Attr.Data("unavailable");
 
     /// <summary>A path of this server: where the person goes on after a sign-in.</summary>
     public string? Next { get; init; }
-
-    /// <summary>The confirm page to lead to when adding needs a fresh proof (with the purpose and the way back in it).</summary>
-    public string? ConfirmUrl { get; init; }
 
     /// <summary>The line under a sign-in button: a text key (<c>passkey.or_password</c>, or the plain <c>auth.or</c> when another way follows). Null: none.</summary>
     public string? DividerKey { get; init; }
@@ -43,7 +40,6 @@ public sealed class Passkey(PasskeyMode mode) : IComponent
         h.Set(DataBegin, mode == PasskeyMode.SignIn ? PasskeyPaths.LoginBegin : PasskeyPaths.RegisterBegin);
         h.Set(DataFinish, mode == PasskeyMode.SignIn ? PasskeyPaths.LoginFinish : PasskeyPaths.RegisterFinish);
         if (RequestChecks.LocalOrNull(Next) is { } next) h.Set(DataNext, next);
-        if (RequestChecks.LocalOrNull(ConfirmUrl) is { } confirm) h.Set(DataConfirm, confirm);
         h.AttrT(DataFailed, "passkey.failed"); h.AttrT(DataBusy, "passkey.busy"); h.AttrT(DataLimit, "passkey.limit"); h.AttrT(DataWait, "passkey.wait"); h.AttrT(DataUnavailable, "passkey.unavailable");
 
         if (mode == PasskeyMode.Add)

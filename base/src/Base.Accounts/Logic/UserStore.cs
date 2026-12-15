@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// </summary>
 public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
 {
-    private const string Columns = "id, name, password_hash, totp_secret, totp_confirmed, totp_last_step, roles, state, hub_sub";
+    private const string Columns = "id, name, password_hash, totp_secret, totp_confirmed, totp_last_step, roles, state, hub_sub, imported, imported_at";
 
     private string Seal(Guid id, string secret) => Convert.ToBase64String(box.Encrypt(secret, id));
 
@@ -22,14 +22,14 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     }
 
     private UserRow Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.GetString(2), Open(r.GetGuid(0), r.GetString(3)), r.GetBoolean(4), r.GetInt64(5), r.GetFieldValue<string[]>(6), r.GetString(7), r.TextOrNull(8));
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), Open(r.GetGuid(0), r.GetString(3)), r.GetBoolean(4), r.GetInt64(5), r.GetFieldValue<string[]>(6), r.GetString(7), r.TextOrNull(8), r.GetBoolean(9), r.IsDBNull(10) ? null : r.Time(10));
 
-    /// <summary>True when an account exists that can sign in at all: one whose own sign-in is confirmed, or a person of the central sign-in. The first setup is open only while there is none (AUTH-09).</summary>
+    /// <summary>True when an account exists that can sign in at all: one whose own sign-in is confirmed, a person of the central sign-in, or an imported person who is not blocked (their first sign-in sets the second factor up, decision 757). The first setup is open only while there is none (AUTH-09).</summary>
     public async Task<bool> AnyCanSignInAsync(CancellationToken ct = default) =>
         await db.ScalarAsync<bool>(AnyCanSignInSql, ct);
 
     /// <summary>The statement of <see cref="AnyCanSignInAsync"/>, one text for both ways to ask it (the 0.x code on its own connection, the 1.0 service on the request's read connection).</summary>
-    public const string AnyCanSignInSql = "select exists (select 1 from users where totp_confirmed or hub_sub is not null)";
+    public const string AnyCanSignInSql = "select exists (select 1 from users where totp_confirmed or hub_sub is not null or (imported and state = 'active'))";
 
     public Task<UserRow?> FindByNameAsync(string name, CancellationToken ct = default) =>
         db.FirstAsync($"select {Columns} from users where lower(name) = lower($1)", Read, ct, name);
@@ -43,7 +43,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         var id = Ids.New();                                    // the id is part of the encrypted value, it must exist before the insert
         await db.InTransactionAsync(async (conn, tx) =>
         {
-            if (replacePending) await conn.ExecAsync(tx, "delete from users where not totp_confirmed and state = 'active' and hub_sub is null", ct);
+            if (replacePending) await conn.ExecAsync(tx, "delete from users where not totp_confirmed and state = 'active' and hub_sub is null and not imported", ct);
             await conn.ExecAsync(tx, "insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles) values ($1, $2, $3, $4, $5, $6)", ct,
                 id, name, passwordHash, Seal(id, totpSecret), confirmed, roles);
             await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
@@ -125,7 +125,7 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
     /// <summary>The statement of <see cref="ListAsync"/>, for the 1.0 service that reads the list on the request's read connection.</summary>
     internal const string ListSql = PersonSelect + PersonFrom + " where " + NotUnfinished + " order by lower(u.name)";
 
-    private const string NotUnfinished = "u.state <> 'registering' and not (u.state = 'active' and not u.totp_confirmed and u.hub_sub is null)";
+    private const string NotUnfinished = "u.state <> 'registering' and not (u.state = 'active' and not u.totp_confirmed and u.hub_sub is null and not u.imported)";
 
     /// <summary>
     /// A page of the same list for the 1.0 page of the people, with the end of each person's open invitation as the last column, in ONE statement: the rows after a name ($2, in lower case), at most $3 of them, by name. $1 is the time now.
@@ -170,6 +170,49 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox box)
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return null; }
         return new UserRow(id, name, "", "", false, 0, [role], PersonState.Active, hubSub);
     }
+
+    /// <summary>
+    /// A person who comes over from another system with the old password hash (decision 757): <paramref name="legacyHash"/> is the text <see cref="LegacyHashes.Store"/> made. The person is active (or blocked) with the flag "imported" and a placeholder authenticator key nobody can use;
+    /// the first sign-in with the old password replaces the hash by Argon2id and sets the second factor up. Null when the name is taken (the unique index decides). Only <see cref="PeopleImport"/> calls it: the name, the role and the hash are checked there.
+    /// </summary>
+    internal async Task<Guid?> CreateImportedAsync(string name, string legacyHash, string role, bool blocked, DateTimeOffset at, CancellationToken ct = default)
+    {
+        var id = Ids.New();
+        try
+        {
+            await db.ExecAsync("insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state, imported, imported_at) values ($1, $2, $3, $4, false, $5, $6, true, $7)", ct,
+                id, name, legacyHash, Seal(id, Totp.NewSecret()), new[] { role }, blocked ? PersonState.Blocked : PersonState.Active, at);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return null; }
+        return id;
+    }
+
+    /// <summary>A new authenticator key and new recovery codes for an imported person whose second factor is not set up (the sign-in with the old password shows them once). Nothing counts before <see cref="ConfirmImportedAsync"/>. False when the person is not such a person (any more).</summary>
+    public async Task<bool> SetUpImportedAsync(Guid id, string secret, IEnumerable<string> recoveryHashes, CancellationToken ct = default) =>
+        await db.InTransactionAsync(async (conn, tx) =>
+        {
+            if (await conn.ExecAsync(tx, "update users set totp_secret = $2, totp_last_step = 0 where id = $1 and imported and not totp_confirmed and state = 'active'", ct, id, Seal(id, secret)) != 1) return false;
+            await conn.ExecAsync(tx, "delete from recovery_codes where user_id = $1", ct, id);
+            await InsertRecoveryAsync(conn, tx, id, recoveryHashes, ct);
+            return true;
+        }, ct);
+
+    /// <summary>
+    /// Ends the import of every active person who was imported before <paramref name="before"/> and has not finished the second factor (decision 757): the old hash and the codes go, the person becomes an invited one (listed, no link yet), so an administrator
+    /// invites them. A blocked person stays as they are (the check at their sign-in refuses them anyway). Returns how many.
+    /// </summary>
+    public Task<int> ExpireImportsAsync(DateTimeOffset before, CancellationToken ct = default) =>
+        db.InTransactionAsync(async (conn, tx) =>
+        {
+            const string Who = "select id from users where imported and not totp_confirmed and state = 'active' and imported_at < $1";
+            await conn.ExecAsync(tx, $"delete from recovery_codes where user_id in ({Who})", ct, before);
+            await conn.ExecAsync(tx, $"delete from sign_in_steps where user_id in ({Who})", ct, before);
+            return await conn.ExecAsync(tx, "update users set state = 'invited', imported = false, imported_at = null, password_hash = '', totp_last_step = 0 where imported and not totp_confirmed and state = 'active' and imported_at < $1", ct, before);
+        }, ct);
+
+    /// <summary>The first code of the authenticator was right: the person is a normal one now (the flag goes, the code's time step is spent). False when somebody was faster or the person is not an imported one in setup.</summary>
+    public async Task<bool> ConfirmImportedAsync(Guid id, long totpStep, CancellationToken ct = default) =>
+        await db.ExecAsync("update users set totp_confirmed = true, imported = false, imported_at = null, totp_last_step = $2 where id = $1 and imported and not totp_confirmed and state = 'active' and totp_last_step < $2", ct, id, totpStep) == 1;
 
     /// <summary>
     /// A stranger's registration, step 1 (decision 401): a person in the state "registering" with a password, an authenticator key (not confirmed) and recovery codes, in one transaction. Null when the name is taken (the unique index decides, also for two at once).

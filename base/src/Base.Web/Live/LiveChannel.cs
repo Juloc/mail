@@ -219,7 +219,7 @@ public static class LiveChannel
             if (!RequestChecks.FetchSiteOk(request)) { await HttpErrors.WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused.")); return; }
             var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
             scope.Enter();
-            var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ct);
+            var caller = await scope.ResolveCallerAsync(Cookies.ReadSession(app, request).Value, ct);
             if (caller is null) { await HttpErrors.WriteAsync(ctx, Error.Unauthorized()); return; }
             if (!scope.Allows(permission)) { await HttpErrors.WriteAsync(ctx, Error.Forbidden()); return; }
             // the values of the address: each declared one is checked; a value that is not one of the app's is no such stream

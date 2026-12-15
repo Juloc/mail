@@ -92,7 +92,6 @@ class BPasskey extends HTMLElement {
     } catch (error) {
       // the person closed the dialog of the browser: nothing went wrong, nothing is said
       this.#say(error?.name === 'NotAllowedError' || error?.name === 'AbortError' ? '' : this.#wordFor(error));
-      if (error instanceof Refused && error.status === 403 && error.message === 'stepup.needed' && this.dataset.confirm) { location.assign(this.dataset.confirm); return; }
       if (this.#mode === 'signin') this.#autofill();
     } finally {
       this.#busy = false;
