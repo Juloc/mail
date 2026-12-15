@@ -21,6 +21,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 3. C follow-ups: `drop_proposal` as `Undo` of the propose tools; `send_proposal` through the outbox instead of inside the transaction.
 4. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
 
+5. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
+
 ## Notes
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
