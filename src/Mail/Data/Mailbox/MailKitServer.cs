@@ -115,7 +115,7 @@ public sealed class MailKitServer : IMailServer
             }
         }
         _folders = result;
-        _roles = RolesOf(result);
+        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList());
         return result;
     }
 
@@ -125,11 +125,15 @@ public sealed class MailKitServer : IMailServer
         ["trash"] = "trash", ["deleted items"] = "trash", ["deleted messages"] = "trash", ["bin"] = "trash", ["all mail"] = "all", ["starred"] = "starred",
     };
 
-    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged); a role no folder has by attribute is then given by the usual name; every other folder is a label.</summary>
-    private static Dictionary<string, string> RolesOf(List<IMailFolder> folders)
+    /// <summary>A folder a person can read: not a pure container (NoSelect) and not a name the server lists but does not have (NonExistent, Gmail does this for some labels); the server refuses to open such a folder.</summary>
+    private static bool Selectable(FolderAttributes a) => (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
+
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.</summary>
+    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders)
     {
         var roles = new Dictionary<string, string>();
-        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0))
+        var open = folders.Where(f => Selectable(f.Attributes)).ToList();
+        foreach (var f in open)
         {
             var a = f.Attributes;
             var role = f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || (a & FolderAttributes.Inbox) != 0 ? "inbox"
@@ -137,9 +141,9 @@ public sealed class MailKitServer : IMailServer
                 : (a & FolderAttributes.All) != 0 ? "all" : (a & FolderAttributes.Flagged) != 0 ? "starred" : null;
             if (role is not null) roles[f.FullName] = role;
         }
-        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0 && !roles.ContainsKey(f.FullName)))
+        foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName)))
             if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role)) roles[f.FullName] = role;
-        foreach (var f in folders.Where(f => (f.Attributes & FolderAttributes.NoSelect) == 0 && !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
+        foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
         return roles;
     }
 
@@ -154,7 +158,7 @@ public sealed class MailKitServer : IMailServer
             // a server that refuses the count for one folder (NO/BAD) does not take the other folders with it: that folder shows 0 unread
             try { await f.StatusAsync(StatusItems.Unread, ct); }
             catch (ImapCommandException) { }
-            list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread));
+            list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread, f.Attributes.ToString()));
         }
         return list;
     });

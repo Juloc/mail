@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Mail.Sync;
 
 /// <summary>What one round did, for the log and the tests: only numbers, never a subject, a sender or a text.</summary>
-public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0)
+public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0, int Skipped = 0)
 {
     public bool Changed => Added > 0 || Refreshed > 0 || Removed > 0;
 }
@@ -32,7 +32,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         try { all = await server.FoldersAsync(ct); }
         catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { throw new SyncFailure("folders", e); }
         var folders = all.Where(f => f.Role != "all").OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
-        int added = 0, refreshed = 0, removed = 0, failed = 0;
+        int added = 0, refreshed = 0, removed = 0, failed = 0, skipped = 0;
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
@@ -43,8 +43,9 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                     insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $6, $2, $3, $4, $5)
                     on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread
                     """, ct, owner, folder.Id, folder.Name, folder.Role, folder.Unread, account);
-                var (last, lowUid, complete) = (await db.QueryAsync("select last_uid, low_uid, complete from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
-                    r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2)), ct, owner, folder.Id, account))[0];
+                var (last, lowUid, complete, refusedAt, refusals) = (await db.QueryAsync("select last_uid, low_uid, complete, refused_at, refusals from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
+                    r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2), r.IsDBNull(3) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4)), ct, owner, folder.Id, account))[0];
+                if (refusedAt is { } at && clock.GetUtcNow() < at + Backoff(refusals)) { skipped++; continue; }       // the server refused this folder lately: not asked again yet
 
                 if (lowUid is null)
                 {
@@ -101,19 +102,31 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                 }
 
                 step = "state";
-                await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
+                await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4, refused_at = null, refusals = 0 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
                 failed++;
+                if (SyncFailure.IsRefusal(e))
+                {
+                    await RememberRefusalAsync(owner, account, folder.Id, ct);
+                    log.LogWarning("Sync of account {Account}, folder role {Role} (IMAP attributes: {Attributes}) refused by the server at {Step}; it is asked again after a back-off.", account, folder.Role, folder.Attributes, step);
+                    continue;
+                }
                 log.LogWarning("Sync of account {Account}, folder role {Role}, failed at {Step}: {Cause}; the other folders go on.", account, folder.Role, step, SyncFailure.Cause(e));
             }
         }
 
-        var result = new SyncResult(folders.Count, added, refreshed, removed, failed);
+        var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
+
+    /// <summary>How long a refused folder is left alone: 1 hour, doubling with each refusal in a row, at most 1 day.</summary>
+    public static TimeSpan Backoff(int refusals) => TimeSpan.FromHours(Math.Min(24, Math.Pow(2, Math.Clamp(refusals - 1, 0, 5))));
+
+    private Task RememberRefusalAsync(Guid owner, Guid account, string folder, CancellationToken ct) =>
+        db.ExecAsync("update mail_sync set refused_at = $4, refusals = refusals + 1 where owner_id = $1 and account_id = $3 and folder_id = $2", ct, owner, folder, account, clock.GetUtcNow());
 
     private Task Upsert(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>
         db.ExecAsync("""
@@ -142,6 +155,9 @@ public sealed class SyncFailure(string step, Exception inner) : Exception("The s
 
     /// <summary>True when the exception is the stop of the worker (its token); a cancellation of anything else (a connect limit) is a failure.</summary>
     public static bool IsStop(Exception e, CancellationToken ct) => e is OperationCanceledException && ct.IsCancellationRequested;
+
+    /// <summary>True when the mail server itself refused a command (IMAP NO or BAD, code mail.imap_command): asking again at once would get the same answer.</summary>
+    public static bool IsRefusal(Exception e) => e switch { SyncFailure f => IsRefusal(f.InnerException!), MailServerException m => m.Code == "mail.imap_command", _ => false };
 
     /// <summary>The cause for a log line: the code of a mail server fault and the kinds down the chain, else the type; a cancellation that is not a stop says "canceled".</summary>
     public static string Cause(Exception e) => e switch
