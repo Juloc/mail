@@ -128,3 +128,4 @@ err.mailbox.secret_unreadable = The stored app password cannot be read. Type it 
 err.mailbox.password_needed = Type the app password.
 err.mailbox.not_found = This mailbox is not there (anymore).
 form.error.mailbox.duplicate = This address is already connected.
+compose.new = New mail
