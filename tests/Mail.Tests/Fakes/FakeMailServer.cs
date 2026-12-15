@@ -18,6 +18,9 @@ public sealed class FakeMailServer : IMailServer
     public bool Disposed { get; private set; }
     /// <summary>Folders whose header requests fail with a mail server fault, for a test of a round that goes on.</summary>
     public HashSet<string> FailingFolders { get; } = [];
+    /// <summary>Folders whose header requests the server refuses (IMAP NO: code mail.imap_command); <see cref="HeaderRequests"/> counts every request per folder.</summary>
+    public HashSet<string> RefusedFolders { get; } = [];
+    public Dictionary<string, int> HeaderRequests { get; } = [];
 
     public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
     {
@@ -33,7 +36,11 @@ public sealed class FakeMailServer : IMailServer
 
     private Task<IReadOnlyList<MailHeader>> Run(string folderId, Func<IReadOnlyList<MailHeader>> work) { FailIfTold(folderId); return Task.FromResult(work()); }
 
-    private void FailIfTold(string folderId) { if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server")); }
+    private void FailIfTold(string folderId)
+    {
+        HeaderRequests[folderId] = HeaderRequests.GetValueOrDefault(folderId) + 1;
+        if (RefusedFolders.Contains(folderId)) throw new MailServerException("mail.imap_command", "The mail server refused a command.", new InvalidOperationException("NO secret words of the server"));
+        if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server")); }
 
     public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) =>
         Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());

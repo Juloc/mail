@@ -1,4 +1,7 @@
 using Mail.Data.Mailbox;
+using MailKit;
+using Npgsql;
+using Base.Data;
 using Mail.Sync;
 using Mail.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,6 +85,63 @@ public sealed partial class InboxTests
         server.FailingFolders.Clear();
         await RoundAsync(kit, boxes, a.Id);
         Assert.Equal(2, (await StateAsync(kit, a.Id, "Familie")).Rows);
+    }
+
+    [Fact]
+    public async Task A_folder_the_server_refuses_is_skipped_in_the_next_round_and_retried_after_the_back_off()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Test", "member");
+        var server = await ConnectAsync(kit, boxes, a.Id);
+        Fill(server, "Familie", 2);
+        Fill(server, "INBOX", 1);
+        server.RefusedFolders.Add("Familie");
+
+        var first = await RoundAsync(kit, boxes, a.Id);
+        Assert.Equal((1, 0), (first.Failed, first.Skipped));
+        var asked = server.HeaderRequests["Familie"];
+
+        var second = await RoundAsync(kit, boxes, a.Id);                                           // within the hour: not asked
+        Assert.Equal((0, 1), (second.Failed, second.Skipped));
+        Assert.Equal(asked, server.HeaderRequests["Familie"]);
+        Assert.Equal(1, (await RowsAsync(kit, "select refusals from mail_sync where owner_id = $1 and folder_id = 'Familie'", r => r.GetInt32(0), a.Id))[0]);
+
+        await AgeRefusalAsync(kit, a.Id, TimeSpan.FromMinutes(61));
+        var third = await RoundAsync(kit, boxes, a.Id);                                            // back-off over: asked again, refused again, now waits 2 h
+        Assert.Equal((1, 0), (third.Failed, third.Skipped));
+        Assert.Equal(asked + 1, server.HeaderRequests["Familie"]);
+        Assert.Equal(2, (await RowsAsync(kit, "select refusals from mail_sync where owner_id = $1 and folder_id = 'Familie'", r => r.GetInt32(0), a.Id))[0]);
+        await AgeRefusalAsync(kit, a.Id, TimeSpan.FromMinutes(61));
+        Assert.Equal(1, (await RoundAsync(kit, boxes, a.Id)).Skipped);
+
+        await AgeRefusalAsync(kit, a.Id, TimeSpan.FromHours(3));
+        server.RefusedFolders.Clear();                                                             // a good round clears the memory
+        Assert.Equal(0, (await RoundAsync(kit, boxes, a.Id)).Failed);
+        Assert.Equal((0, 2), (await RowsAsync(kit, "select refusals, (select count(*)::int from mail_header h where h.owner_id = s.owner_id and h.folder_id = s.folder_id) from mail_sync s where owner_id = $1 and folder_id = 'Familie'", r => (r.GetInt32(0), r.GetInt32(1)), a.Id))[0]);
+    }
+
+    private static Task AgeRefusalAsync(AppKit kit, Guid owner, TimeSpan by) =>
+        kit.App.Services.GetRequiredService<NpgsqlDataSource>().ExecAsync("update mail_sync set refused_at = refused_at - make_interval(secs => $2) where owner_id = $1 and refused_at is not null", default, owner, by.TotalSeconds);
+
+    [Fact]
+    public void The_back_off_starts_at_one_hour_doubles_and_stops_at_one_day()
+    {
+        Assert.Equal([1d, 2, 4, 8, 16, 24, 24], new[] { 1, 2, 3, 4, 5, 6, 9 }.Select(n => SyncRound.Backoff(n).TotalHours));
+    }
+
+    [Fact]
+    public void A_folder_that_does_not_exist_or_cannot_be_selected_gets_no_role()
+    {
+        var roles = MailKitServer.RolesOf([
+            ("INBOX", "INBOX", FolderAttributes.HasChildren), ("Real", "Real", FolderAttributes.HasNoChildren),
+            ("Ghost", "Ghost", FolderAttributes.NonExistent | FolderAttributes.HasNoChildren), ("[Gmail]", "[Gmail]", FolderAttributes.NoSelect | FolderAttributes.HasChildren),
+            ("[Gmail]/Sent Mail", "Sent Mail", FolderAttributes.Sent)]);
+        Assert.Equal("inbox", roles["INBOX"]);
+        Assert.Equal("label", roles["Real"]);
+        Assert.Equal("sent", roles["[Gmail]/Sent Mail"]);
+        Assert.False(roles.ContainsKey("Ghost"));
+        Assert.False(roles.ContainsKey("[Gmail]"));
     }
 
     [Fact]

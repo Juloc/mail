@@ -24,4 +24,5 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 ## Notes
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
+- Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
 - Open owner questions: none. Running deploys: Mail 0.1.0-dev.1 on the home server (14 Dec). No keys or access are set up for Mail.
