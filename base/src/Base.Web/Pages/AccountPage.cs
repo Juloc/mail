@@ -137,6 +137,7 @@ internal sealed class DeviceRow(SessionListItem d) : IComponent
             if (d.Ip is not null) { h.Text(" · "); h.Text(d.Ip); }
             h.Text(" · ");
             h.T("devices.since", ("date", h.StampText(d.CreatedAt)));
+            if (d.Framed) { h.Text(" · "); h.T("devices.framed"); }
         }
     }
 

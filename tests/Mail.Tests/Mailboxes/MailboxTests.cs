@@ -203,12 +203,13 @@ public sealed partial class MailboxTests
         Assert.True(save.Info.Secret);
         Assert.NotNull(ToolMarks.NeverBecause(typeof(SaveMailbox), save.Info));
 
-        // without the press of the button nothing is saved: the person is led to confirm
+        // without the press of the button nothing is saved: the same page asks "Really?" (base 2.0.1-dev.26, decision 762). Its form carries the post's values back to the
+        // person who typed them, the app password too, so the answer must never be stored (no-store); nothing is written to the database before the press.
         var (owner, session) = await kit.AddPersonAsync("anna-press", "member");
         var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form(), pressed: false);
         Assert.Empty(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
-        Assert.NotEqual(Secret, "");
-        Assert.DoesNotContain(Secret, await response.Content.ReadAsStringAsync(Ct));
+        Assert.Contains(StepUpRule.ButtonField, await response.Content.ReadAsStringAsync(Ct));
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString() ?? "");
     }
 
     [Fact]

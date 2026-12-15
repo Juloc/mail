@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// Every failure counts against the address and the account (AUTH-05); every change of an account is written to the history (AUTH-10).
 /// </summary>
 public sealed class AccountService(UserStore users, SessionStore sessions, PasswordHasher hasher, LoginLimiter limiter, SetupCode setupCode, EmergencyAccess emergency, AuditStore audit,
-    SignInStepStore steps, RememberedDeviceStore devices, AccountOptions options, TimeProvider clock, ILogger<AccountService> log, HubSignInOffer? hubOffer = null)
+    SignInStepStore steps, RememberedDeviceStore devices, AccountOptions options, TimeProvider clock, ILogger<AccountService> log, HubSignInOffer? hubOffer = null, IEnumerable<IPersonChanged>? changed = null)
 {
     private static readonly Error LoginFailed = new(ErrorKind.Unauthorized, "auth.failed", "Sign-in failed. Check your entries.");
     /// <summary>The pending second step is missing, ran out, was used, had its tries used or belongs to another address: the person begins again (the page leads to the first step).</summary>
@@ -70,7 +70,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var name = PasswordPolicy.NormalizeUserName(user);
         if (name is null) return Field("user", "account.name", "User name: 1 to 32 characters of a-z, 0-9, dot, dash and underscore.");
         // an emergency administrator is always a NEW person: a name that somebody has is refused (a begun, unconfirmed try of the same name is the one thing that is replaced below)
-        if (emergencyAccess && await users.FindByNameAsync(name, ct) is { } existing && !IsUnfinishedTry(existing)) return Field("user", "people.name_taken", "This name is taken.");
+        if (await users.FindByNameAsync(name, ct) is { } existing && (existing.Imported || emergencyAccess && !IsUnfinishedTry(existing))) return Field("user", "people.name_taken", "This name is taken.");
         if (PasswordPolicy.Problem(password, name) is { } problem) return Field("password", problem, "The password is not strong enough.");
 
         var secret = Totp.NewSecret();
@@ -125,7 +125,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
-    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null;
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null && !row.Imported;
 
     // ---- Sign-in ----
 
@@ -153,12 +153,18 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         if (password is null || password.Length is 0 or > PasswordPolicy.MaxLength) return BadInput;
 
         var user = name is null ? null : await users.FindByNameAsync(name, ct);
-        if (user is { CanSignInLocally: false }) user = null;
+        var now = clock.GetUtcNow();
+        // an import that ran out (BaseAppOptions.ImportValidFor, decision 757) is refused like a wrong password; the person becomes an invited one
+        if (user is not null && ImportExpired(user, now)) { await users.ExpireImportsAsync(now - options.ImportWindow, ct); user = null; }
+        // an imported person who is not blocked and has not set the authenticator up yet is the one exception: their right password leads into its setup (decision 757)
+        if (user is { CanSignInLocally: false, SetupPending: false }) user = null;
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
-        var (passwordOk, needsRehash) = await hasher.VerifyAsync(password, user?.PasswordHash ?? await hasher.DummyHashAsync());
+        var stored = user?.PasswordHash ?? await hasher.DummyHashAsync();
+        // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
+        var (passwordOk, needsRehash) = user is { SetupPending: true } && LegacyHashes.Is(stored) ? await hasher.VerifyLegacyAsync(password, stored) : await hasher.VerifyAsync(password, stored);
 
         // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer
-        if (user is null || !passwordOk || !user.TotpConfirmed || user.TotpSecret.Length == 0)
+        if (user is null || !passwordOk || !user.SetupPending && (!user.TotpConfirmed || user.TotpSecret.Length == 0))
         {
             foreach (var k in keys) limiter.Fail(k);
             log.LogWarning("Sign-in failed for {User} from {Ip}", name ?? "?", ip);
@@ -167,7 +173,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
 
         if (needsRehash) await users.SetPasswordAsync(user.Id, await hasher.HashAsync(password), endSessions: false, ct);
-        var now = clock.GetUtcNow();
+        if (user.SetupPending) return await BeginImportSetupAsync(user, ip, now, ct);
         // a right password and a remembered device of THIS person (AUTH-18, decision 419): the code is not asked again; the session says so (its strength) and the history too. Only after the password is right, so nothing is told to a guesser.
         if (await devices.UseAsync(deviceToken, user.Id, now, ct))
         {
@@ -179,6 +185,78 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
         var token = await steps.IssueAsync(user.Id, ip, now, ct);
         return new SignInBegun(token);
+    }
+
+    /// <summary>
+    /// The password of an imported person was right (and its hash is Argon2id now): no session. The person gets a new authenticator key and new recovery codes, shown once, and a step of the purpose "setup" (decision 757, AUTH-06): the session
+    /// comes only with the first right code (<see cref="FinishImportSetupAsync"/>). Starting again after an abandoned try gives new ones; the old key never counts.
+    /// </summary>
+    private async Task<Result<SignInBegun>> BeginImportSetupAsync(UserRow user, string ip, DateTimeOffset now, CancellationToken ct)
+    {
+        // every start with the right old password counts, as a failure does (AUTH-05): the setup cannot be restarted without limit
+        var key = "import:" + user.Id;
+        if (limiter.WaitSeconds(key) is > 0 and var wait) return Error.TooMany(wait);
+        limiter.Fail(key);
+        SetupStart start;
+        if (await steps.HasOpenAsync(user.Id, SignInStepStore.Setup, now, ct))
+        {
+            // a setup step of this person is still valid: whoever knows the old password gets the SAME key (no new key, no new codes, nothing overwritten), so the person who is in the middle of it is not locked out. The codes were shown once and are not shown again.
+            start = new SetupStart(user.TotpSecret, Totp.Uri(options.Issuer, user.Name, user.TotpSecret), []);
+        }
+        else
+        {
+            var secret = Totp.NewSecret();
+            var (plain, hashes) = RecoveryCodes.Generate();
+            if (!await users.SetUpImportedAsync(user.Id, secret, hashes, ct)) return LoginFailed;
+            start = new SetupStart(secret, Totp.Uri(options.Issuer, user.Name, secret), plain);
+        }
+        var token = await steps.IssueAsync(user.Id, ip, now, ct, SignInStepStore.Setup);
+        log.LogInformation("Import: {User} signed in with the old password from {Ip}, the second factor follows", user.Name, ip);
+        await AuditAsync(user.Name, "import.password_ok", ip);
+        return new SignInBegun(token, null, start);
+    }
+
+    /// <summary>An imported person whose time ran out: not finished within <see cref="AccountOptions.ImportWindow"/> of the import (decision 757).</summary>
+    private bool ImportExpired(UserRow user, DateTimeOffset now) => user is { Imported: true, TotpConfirmed: false, ImportedAt: { } at } && at + options.ImportWindow <= now;
+
+    /// <summary>Whether the setup step of this cookie is still open for this address (nothing is counted): the page of the setup asks it before it shows the field.</summary>
+    public Task<bool> SignInSetupOpenAsync(string? stepToken, string ip, CancellationToken ct = default) =>
+        string.IsNullOrEmpty(stepToken) || stepToken.Length > 100 ? Task.FromResult(false) : steps.IsOpenAsync(stepToken, ip, clock.GetUtcNow(), ct, SignInStepStore.Setup);
+
+    /// <summary>
+    /// The first code of the new authenticator of an imported person, for the setup step of the cookie (decision 757): counted against the address, the person and the step like a code of the second step (AUTH-05), and a step that is gone says
+    /// <see cref="StepGone"/>. A right code spends the step, makes the person a normal one (the flag goes, the authenticator is confirmed, its time step is spent) and only then the session. A recovery code does not count here: the codes were just made.
+    /// </summary>
+    public async Task<Result<SignedIn>> FinishImportSetupAsync(string? stepToken, string? code, string ip, string? userAgent, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(stepToken) || stepToken.Length > 100) return StepGone;
+        var now = clock.GetUtcNow();
+        if (limiter.WaitSeconds("ip:" + ip) is > 0 and var ipWait) return Error.TooMany(ipWait);
+        var tried = await steps.TryAsync(stepToken, ip, now, ct, SignInStepStore.Setup);
+        if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
+        var user = await users.FindByIdAsync(tried.Value.User, ct);
+        if (user is not { SetupPending: true } || ImportExpired(user, now)) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        string[] keys = ["ip:" + ip, "user:" + user.Name];
+        if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
+
+        var step = string.IsNullOrWhiteSpace(code) || code.Length > 40 ? null : Totp.Check(user.TotpSecret, Clean(code), user.TotpLastStep, now);
+        // the step is used up in the same breath, then the person is confirmed in one statement that also spends the time step: two requests at once make one session at most
+        var done = step is { } s && await steps.UseAsync(stepToken, ip, now, ct, SignInStepStore.Setup) && await users.ConfirmImportedAsync(user.Id, s, ct);
+        if (!done)
+        {
+            foreach (var k in keys) limiter.Fail(k);
+            log.LogWarning("Sign-in failed for {User} from {Ip}", user.Name, ip);
+            await AuditAsync(user.Name, "login.failed", ip);
+            if (tried.Value.Tries >= SignInStepStore.MaxTries) await steps.DropAsync(stepToken, ct);
+            return step is null ? WrongCode : LoginFailed;
+        }
+
+        limiter.Succeed("user:" + user.Name);
+        limiter.Succeed("import:" + user.Id);
+        var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now);
+        log.LogInformation("Import: {User} finished the second factor and signed in from {Ip}", user.Name, ip);
+        await AuditAsync(user.Name, "import.done", ip);
+        return new SignedIn(user.Name, user.Roles, token, RecoveryCodes.Count);
     }
 
     /// <summary>Whether the pending step of this cookie is still open for this address (nothing is counted): the page of the second step asks it before it shows the field.</summary>
@@ -298,6 +376,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         limiter.Succeed("acct:" + user.Id);
         log.LogWarning("Account: password changed for {User} from {Ip}, other devices signed out", user.Name, ip);
         await AuditAsync(user.Name, "password.changed", ip);
+        await PersonChangedHooks.NotifyAsync(changed, new PersonChange(user.Id, PersonChangeKind.PasswordChanged), log, ct);       // after the commit (IPersonChanged)
         return Result.Success;
     }
 
@@ -342,58 +421,13 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         return plain;
     }
 
-    // ---- "Confirm it is you" before a dangerous step of an app (AUTH-15) ----
-
-    /// <summary>So long a confirmation stands for the session it was given in: a sign-in, a press of the button of <c>/confirm</c>, or a sign-in at the hub of the last five minutes.</summary>
-    public static readonly TimeSpan StepUpWindow = StepUpRule.Window;     // one rule for the logic and the service framework (1.0 step 6a)
-
-    private static readonly Error StepUpNeeded = Error.Forbidden("stepup.needed", "Confirm it is you first.");
-
-    private static string StepUpWay(UserRow user) =>
-        user.HubSub is null ? StepUpWays.Password : user.TotpConfirmed && user.TotpSecret.Length > 0 ? StepUpWays.Totp : StepUpWays.Hub;
-
-    /// <summary>How the person of this session confirms, and whether a proof of the last minutes stands. Null when the session's person is gone.</summary>
-    public async Task<StepUpState?> StepUpStateAsync(SessionIdentity who, CancellationToken ct = default)
-    {
-        if (await users.FindByIdAsync(who.UserId, ct) is not { } user) return null;
-        var at = await sessions.ConfirmedAtAsync(who.Id, ct);
-        var fresh = IsFresh(at);
-        return new StepUpState(StepUpWay(user), fresh, fresh ? at!.Value + StepUpWindow : null);
-    }
-
-    private bool IsFresh(DateTimeOffset? at)
-    {
-        return StepUpRule.IsFresh(at, clock.GetUtcNow());
-    }
-
-    /// <summary>
-    /// The person confirms a dangerous step with a press of one button (decision 418, AUTH-15): no password, no code, no passkey. The confirmation then stands for this session for <see cref="StepUpWindow"/>. The press is written to the account's history
-    /// (<c>stepup.confirmed</c>) with the purpose. The owner's choice, with its risk: a stolen session can confirm; what the press cannot do is be made by the AI, because it is a form of a page that only a session reaches (TOOL-03).
-    /// </summary>
-    /// <param name="purpose">what it is for, a short key of the app (<c>bank.key</c>); it stands in the history</param>
-    public async Task<Result> ConfirmAsync(SessionIdentity who, string ip, string? purpose = null, CancellationToken ct = default)
-    {
-        var why = CleanPurpose(purpose);
-        if (await users.FindByIdAsync(who.UserId, ct) is not { } user) return Error.Unauthorized();
-        await sessions.SetConfirmedAsync(who.Id, clock.GetUtcNow(), ct);
-        log.LogInformation("Confirmed: {User} from {Ip} for {Purpose}", user.Name, ip, why ?? "-");
-        await AuditAsync(user.Name, "stepup.confirmed", ip, why);
-        return Result.Success;
-    }
-
-    /// <summary>
-    /// The check before a dangerous step of an app (AUTH-15): it passes only while a confirmation of the last <see cref="StepUpWindow"/> stands for this session, else <c>stepup.needed</c> (403): the page leads to <c>/confirm</c>.
-    /// </summary>
-    public async Task<Result> RequireConfirmedAsync(SessionIdentity who, CancellationToken ct = default) =>
-        IsFresh(await sessions.ConfirmedAtAsync(who.Id, ct)) ? Result.Success : StepUpNeeded;
-
-    private static string? CleanPurpose(string? purpose) =>
-        purpose is null ? null : new string([.. purpose.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').Take(60)]) is { Length: > 0 } p ? p : null;
-
     // ---- Sessions (the list of devices) ----
 
     /// <summary>What the hub needs to end its own session without asking (the ID token it gave this session), or null.</summary>
     public Task<string?> HubHintAsync(SessionIdentity who, CancellationToken ct = default) => who.ViaHub ? sessions.HubHintAsync(who.Id, ct) : Task.FromResult<string?>(null);
+
+    /// <summary>Whether this session was made by a hand-over for an app in a cross-site frame (decision 759): its sign-out does not go on to the hub (the desk that frames the app stays as it is).</summary>
+    public Task<bool> IsFramedSessionAsync(Guid sessionId, CancellationToken ct = default) => sessions.IsFramedAsync(sessionId, ct);
 
     public Task<SessionIdentity?> ResolveSessionAsync(string token, bool rotate, CancellationToken ct = default) => sessions.ResolveAsync(token, rotate, ct);
 
@@ -420,6 +454,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var forgotten = await devices.ForgetAllAsync(who.UserId, ct);
         if (ended > 0) await AuditAsync(who.UserName, "sessions.ended", ip, ended.ToString());
         if (forgotten > 0) await AuditAsync(who.UserName, "devices.forgotten", ip, forgotten.ToString());
+        await PersonChangedHooks.NotifyAsync(changed, new PersonChange(who.UserId, PersonChangeKind.SignedOutEverywhere), log, ct);       // after the commit (IPersonChanged)
         return ended;
     }
 

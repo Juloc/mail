@@ -87,25 +87,7 @@ internal sealed class InvitePage(CheckInvite check, BeginInvite begin, FinishInv
                     new Button("common.next") { Wide = true }) { Layout = "auth-form" }));
             return;
         }
-        var saved = Form.Value("saved") == "1";
-        var parts = new List<IComponent> { new HiddenField("step", "2") };
-        if (_started is { } s)
-        {
-            parts.Add(new El(Tag.Div,
-                new QrCode(s.Uri, "setup.qr_label"),
-                new El(Tag.P, new T("setup.secret_hint")).Class("field-hint").Class("center"),
-                new El(Tag.Div, new El(Tag.Code, new Text(Groups.OfFour(s.Secret))).Class("secret").Class("grow")).Class("line")).Class("stack").Class("s"));
-            parts.Add(new El(Tag.Div,
-                new El(Tag.H2, new T("setup.recovery_title")).Class("section-title"),
-                new El(Tag.P, new T("setup.recovery_intro")).Class("field-hint"),
-                new RecoveryCodesBox(brand.Name, RecoveryCodesBox.Today(clock), s.Recovery)).Class("stack").Class("s"));
-        }
-        else parts.Add(new El(Tag.P, new T("setup.totp_retry")).Class("field-hint"));
-        parts.Add(new FormControl("totp", "setup.totp_code", Form).LabelHidden().Code().Required().NoEcho().Autofocus());
-        if (_started is not null || !saved) parts.Add(new SavedBox(Form.Error("saved") is not null));
-        else parts.Add(new HiddenField("saved", "1"));
-        parts.Add(new Button("setup.finish") { Wide = true });
-        page.Add(new AuthCard(brand.Mark, "setup.totp_title", new T("setup.totp_intro"), Form.Problem, 2, 2, new Form(Address, [.. parts]) { Layout = "auth-form" }));
+        SecondFactorSetup.Add(page, brand, clock, Form, Address, _started);
     }
 
     /// <summary>The address the forms of this page post to: this page's own, with the token as it came (a token is URL-safe; the escape is for a link somebody mistyped).</summary>

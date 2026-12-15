@@ -71,3 +71,39 @@ public sealed class ReadSignInStep(AccountService accounts) : Service<string, bo
 
     protected override async ValueTask<Result<bool>> Run(Call<string> c) => await accounts.SignInStepOpenAsync(c.In, c.Client.Address, c.Ct);
 }
+
+/// <summary>What the setup of the second factor sends (an imported person, decision 757): the token of the pending step of the purpose "setup" (from its cookie) and the first code of the new authenticator.</summary>
+public sealed record SignInSetupInput(string Step, string Code)
+{
+    internal static (SignInSetupInput Clean, Validator Check) Check(SignInSetupInput input)
+    {
+        var v = new Validator();
+        var code = v.Text("code", input.Code, 40);
+        return (new SignInSetupInput(input.Step, code), v);
+    }
+}
+
+/// <summary>
+/// The end of the sign-in of an imported person (decision 757, AUTH-06): the first code of the authenticator that the sign-in with the old password set up. A right code makes the person a normal one and the session; a wrong one counts against the address, the person and the step;
+/// a step that is gone says <see cref="AccountService.StepGone"/>. The password is not in this call.
+/// </summary>
+public sealed class SignInSetup(AccountService accounts) : Service<SignInSetupInput, SignedIn>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(SignInSetupInput input) => SignInSetupInput.Check(input).Check.Error;
+
+    protected override async ValueTask<Result<SignedIn>> Run(Call<SignInSetupInput> c)
+    {
+        var (i, _) = SignInSetupInput.Check(c.In);
+        return await accounts.FinishImportSetupAsync(i.Step, i.Code, c.Client.Address, c.Client.UserAgent, c.Ct);
+    }
+}
+
+/// <summary>Is the setup step of this cookie open for this address (nothing is counted): true while it can still be used. Public: the page of the setup asks it before it shows the field.</summary>
+public sealed class ReadSignInSetupStep(AccountService accounts) : Service<string, bool>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override async ValueTask<Result<bool>> Run(Call<string> c) => await accounts.SignInSetupOpenAsync(c.In, c.Client.Address, c.Ct);
+}

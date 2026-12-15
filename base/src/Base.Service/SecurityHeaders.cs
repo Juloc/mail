@@ -81,6 +81,28 @@ public static class SecurityHeaders
         return System.Text.RegularExpressions.Regex.IsMatch(text, @"^https://[a-z0-9.\-\[\]:]+$") ? text : null;
     }
 
+    /// <summary>
+    /// Set by server code only, never from a request (decision 759): a <c>ctx.Items</c> key a door or a page sets before <see cref="Apply"/>, whose string value REPLACES <c>Cross-Origin-Opener-Policy: same-origin</c>. Only two values are allowed
+    /// (<see cref="OpenerAllowed"/>), any other is ignored: <c>unsafe-none</c> for the documents a popup passes that a frame of another site's desk opened (the begin door, the way back, <c>/sign-in/window?frame=1</c>, and the pages of a hub on the
+    /// paths <c>BaseAppOptions.OpenerPaths</c> names), because a popup whose chain passes a document with <c>same-origin</c> loses <c>window.opener</c> for good; and <c>same-origin-allow-popups</c> for the desk page, whose popups keep their opener
+    /// when they reach another origin. Every other answer keeps <c>same-origin</c>.
+    /// </summary>
+    public const string OpenerKey = "base.opener";
+
+    /// <summary>The two values a server may put in place of <c>same-origin</c>.</summary>
+    public static bool OpenerAllowed(string? value) => value is "unsafe-none" or "same-origin-allow-popups";
+
+    /// <summary>Sets the policy of this answer (<see cref="OpenerKey"/>), also on the header already written. A value that is not allowed is a mistake of the code that throws.</summary>
+    public static void SetOpener(HttpContext ctx, string value)
+    {
+        if (!OpenerAllowed(value)) throw new ArgumentException("Only unsafe-none and same-origin-allow-popups replace same-origin.", nameof(value));
+        ctx.Items[OpenerKey] = value;
+        ctx.Response.Headers["Cross-Origin-Opener-Policy"] = value;
+    }
+
+    /// <summary>Lets the answer of this request keep the opener of its window: <c>unsafe-none</c> (<see cref="OpenerKey"/>).</summary>
+    public static void KeepOpener(HttpContext ctx) => SetOpener(ctx, "unsafe-none");
+
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
@@ -105,7 +127,7 @@ public static class SecurityHeaders
         if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
-        h["Cross-Origin-Opener-Policy"] = "same-origin";
+        h["Cross-Origin-Opener-Policy"] = ctx.Items.TryGetValue(OpenerKey, out var opener) && opener is string o && OpenerAllowed(o) ? o : "same-origin";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
         // answers of the API are never kept by a browser or a proxy

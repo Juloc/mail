@@ -128,3 +128,4 @@ err.mailbox.secret_unreadable = Das gespeicherte App-Passwort lässt sich nicht 
 err.mailbox.password_needed = Gib das App-Passwort ein.
 err.mailbox.not_found = Dieses Postfach gibt es nicht (mehr).
 form.error.mailbox.duplicate = Diese Adresse ist schon verbunden.
+compose.new = Neue Mail

@@ -47,7 +47,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Action bar", "The main step of a page or something that waits for a decision. On a phone it is folded into the pill (the first primary link is the plus, the other actions are in the three-dots menu), on a wide screen it floats at the bottom of the content (here it is held in its box).", typeof(ActionBar))]
+    [Example("Frame", "Action bar", "The page's actions, the same in every app (decision of 2026-12-14): a page adds an ActionBar and the frame writes it in the top bar, the page itself keeps nothing. The first primary action is the one main action (on a phone an icon beside the title, on a computer a button with its text in the page's head), every other action stands behind the three dots (a popover: it opens without script). Never more than the main action and the three dots on a phone. Nothing floats over the content. This page's own bar (the check mark and the three dots above) is the live example; here the bar is written in place, held in its box, as it looks where a page is outside the frame.", typeof(ActionBar))]
     private static IComponent ActionBarExample()
     {
         // show
@@ -57,7 +57,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Action pill", "The page's main actions as a round, soft pill at the bottom centre of the content (on a phone above the bar of places): ActionBar with Pill. Every action stands in it as it is, a button may send a form that stands elsewhere on the page (Button.FormId). SelectionForm and SelectionActions turn it into \"N selected, actions, clear\" while a check box of that form is ticked; without script the pill stays as it is. Here it is held in its box.", typeof(ActionBar))]
+    [Example("Frame", "Action bar with selection and save", "The same ActionBar with its two extras, which the frame also puts in the top bar. SelectionForm and SelectionActions (with Pill) turn the top bar into the selection bar while a check box of that form is ticked: clear, \"n selected\", the actions as icons (more than three: two and the three dots), on a computer the floating bar at the bottom. ShowOnChangeOf names a form whose Save and Cancel stand in the top bar once something in it has changed (without script they stay). A button may send a form that stands elsewhere on the page (Button.FormId). Here the bar is held in its box.", typeof(ActionBar))]
     private static IComponent ActionPillExample()
     {
         // show

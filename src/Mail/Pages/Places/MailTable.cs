@@ -37,11 +37,11 @@ public static class MailTable
         {
             Open(ref h, "mb-line", !r.Seen);
             if (!r.Seen) { h.Open(Tag.Span); h.Class("mb-dot"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
-            h.Open(Tag.Span); h.Class("mb-from"); h.Text(r.From); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("mb-from"); h.Set(Attr.Title, r.From); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
             if (chip && r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("mb-account"); h.Text(r.AccountName); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Class("mb-date-phone"); h.Stamp(r.Date); h.Close(Tag.Span);
             h.Close(Tag.Span);
-        }),
+        }) { Width = ColumnWidth.Medium },
         // one line of its own on a phone: the subject, the clip, the snippet
         new("mail.col.subject", static (ref Html h, MailRow r) =>
         {

@@ -45,7 +45,7 @@ public sealed record ConnectExtra(string Name, ConnectExtraKind Kind, string Tex
 /// </summary>
 public sealed record ConnectGrant(ConnectedApp App, bool KeyMade, string Via, Guid? GrantedBy, IReadOnlyDictionary<string, string> Extras)
 {
-    public const string Consent = "consent", Install = "install";
+    public const string Consent = "consent", Install = "install", Own = "own";
 }
 
 /// <summary>What the install hook is asked (<see cref="ConnectOptions.Install"/>): the code as the app sent it, the origin the app says it is (a lower case origin and nothing else), the address of the caller, and the live connection of that origin, if there is one.</summary>

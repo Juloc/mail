@@ -10,7 +10,7 @@ namespace Base.Accounts;
 /// role nor be blocked or deleted (AUTH-12). Every change is written to the history of that person, with the name of the admin (AUTH-10).
 /// </summary>
 public sealed class PeopleService(UserStore users, SessionStore sessions, RememberedDeviceStore devices, InviteStore invites, PasswordHasher hasher, LoginLimiter limiter, AuditStore audit,
-    AppRoles roles, AccountOptions options, TimeProvider clock, IEnumerable<IPersonDeleting> deleting, ILogger<PeopleService> log, IRegistrationHook? hook = null)
+    AppRoles roles, AccountOptions options, TimeProvider clock, IEnumerable<IPersonDeleting> deleting, ILogger<PeopleService> log, IRegistrationHook? hook = null, IEnumerable<IPersonChanged>? changed = null)
 {
     // Changes that could leave the app without an admin run one at a time. An app is one container (OPS-01), so a lock in the process is enough.
     private static readonly SemaphoreSlim OneChangeAtATime = new(1, 1);
@@ -49,6 +49,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
     /// <summary>A new link for a person who has not finished the setup (the old link stops working).</summary>
     public async Task<Result<Invitation>> ReinviteAsync(SessionIdentity actor, Guid id, string ip, CancellationToken ct = default)
     {
+        await users.ExpireImportsAsync(clock.GetUtcNow() - options.ImportWindow, ct);          // an import that ran out is an invited person now (decision 757)
         if (await users.FindByIdAsync(id, ct) is not { State: PersonState.Invited } person) return NoPerson;
         var (token, until) = await invites.CreateAsync(person.Id, actor.UserName, ct);
         await AuditAsync(person.Name, "invite.created", ip, $"by {actor.UserName}");
@@ -57,24 +58,35 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
 
     // ---- Role, block, delete ----
 
-    public Task<Result> SetRoleAsync(SessionIdentity actor, Guid id, string? role, string ip, CancellationToken ct = default) =>
-        ChangeAsync(id, async person =>
+    public async Task<Result> SetRoleAsync(SessionIdentity actor, Guid id, string? role, string ip, CancellationToken ct = default)
+    {
+        string? before = null;
+        var result = await ChangeAsync(id, async person =>
         {
             if (!roles.Knows(role)) return Field("role", "people.role", "This role does not exist.");
             if (person.HubSub is not null) return ByHub;
             if (!await users.TrySetRoleAsync(person.Id, role!, ct)) return LastAdmin;
             // what the role allows changes now: the person signs in again with the new role (the guard reads it from the database, so also open sessions see it at once)
             await AuditAsync(person.Name, "person.role", ip, $"by {actor.UserName}, {person.Role} to {role}");
+            before = person.Role ?? "";
             return Result.Success;
         }, ct);
+        // after the commit and outside the lock (IPersonChanged); a role the person already had is no change
+        if (result.Ok && !string.Equals(before, role, StringComparison.Ordinal)) await PersonChangedHooks.NotifyAsync(changed, new PersonChange(id, PersonChangeKind.RoleChanged, before, role), log, ct);
+        return result;
+    }
 
-    public Task<Result> SetBlockedAsync(SessionIdentity actor, Guid id, bool blocked, string ip, CancellationToken ct = default) =>
-        ChangeAsync(id, async person =>
+    public async Task<Result> SetBlockedAsync(SessionIdentity actor, Guid id, bool blocked, string ip, CancellationToken ct = default)
+    {
+        var did = false;
+        var result = await ChangeAsync(id, async person =>
         {
             if (person.Id == actor.UserId) return Self;
             if (person.State == PersonState.Invited) return Error.Conflict("people.invited", "This person has not finished the setup yet.");
             if (person.State == PersonState.Pending) return Error.Conflict("people.pending", "This person waits for approval: approve or refuse first.");
             if (blocked && person.State == PersonState.Active && person.Role == Base.Accounts.Roles.Admin && await users.CountActiveAdminsAsync(ct) <= 1) return LastAdmin;
+            var already = blocked ? person.State == PersonState.Blocked : person.State == PersonState.Active;       // nothing to change: no hook
+            did = !already;
             await users.SetStateAsync(person.Id, blocked ? PersonState.Blocked : PersonState.Active, ct);
             if (blocked) { await sessions.DeleteAllOfAsync(person.Id, ct); await devices.ForgetAllAsync(person.Id, ct); }       // a blocked person is out now, and no remembered device brings them back (AUTH-18)
             if (blocked) await AuditAsync(person.Name, "person.blocked", ip, $"by {actor.UserName}");
@@ -82,6 +94,9 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
             log.LogWarning("People: {Admin} changed the block of {User}, blocked now: {Blocked}", actor.UserName, person.Name, blocked);
             return Result.Success;
         }, ct);
+        if (result.Ok && did) await PersonChangedHooks.NotifyAsync(changed, new PersonChange(id, blocked ? PersonChangeKind.Blocked : PersonChangeKind.Unblocked), log, ct);       // after the commit and outside the lock (IPersonChanged)
+        return result;
+    }
 
     /// <summary>
     /// Deletes a person, the ONE place that does (decision 588): the app's hooks (<see cref="IPersonDeleting.VetoAsync"/>) are asked here, so no caller can forget them. The cheap refusals come first (yourself, nobody), then the hooks, OUTSIDE the lock that serialises

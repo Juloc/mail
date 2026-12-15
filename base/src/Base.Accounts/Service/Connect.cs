@@ -17,14 +17,13 @@ public sealed class ReadConnectedApp : Service<string, ConnectedApp?>
 }
 
 /// <summary>
-/// What the person allowed (Allow on the consent page): issues the one-time code. A dangerous step (AUTH-15): the person must have confirmed it is them in the last five minutes, and that proof is USED UP by this very call
-/// (<see cref="ServiceInfo.SpendsProof"/>), so every grant asks again. The input is checked first, so a wrong request never asks for the proof, and a refusal after it (a changed return address without the tick) rolls the spending back. The key is not
-/// made here but when the code is redeemed; the history names the person and the app, never a code. Write: the code row, the history entry and the proof go in one transaction.
+/// What the person allowed (Allow on the consent page): issues the one-time code. A critical step (AUTH-15): it runs only when the person pressed the button of the "Really?" that names it, and that press serves this one call, so every grant asks again. The input is checked first, so a wrong request never asks "Really?". The key is not
+/// made here but when the code is redeemed; the history names the person and the app, never a code. Write: the code row and the history entry go in one transaction.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class GrantConnect(ConnectStore store, ConnectOptions options, AuditStore audit) : Service<ConnectGrantInput, ConnectGranted>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.grant", SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.grant" };
 
     protected override Error? Validate(ConnectGrantInput input) =>
         DenyConnect.Check(options, input.Request) is { } bad ? bad
@@ -138,13 +137,13 @@ public sealed class ListConnectedApps : Service<None, IReadOnlyList<ConnectedApp
 }
 
 /// <summary>
-/// The administrator takes back the key of a connected app (a key that leaked, an app that is retired): it stops at once, and the entry stays in the list as taken back (connecting again revives it). A dangerous step (AUTH-15): the proof is asked for and
-/// used up by the call (<see cref="ServiceInfo.SpendsProof"/>). The history gets <c>connect.revoke</c> with the person and the app, in the same transaction. An app that is not there, or whose key is already gone, is not found.
+/// The administrator takes back the key of a connected app (a key that leaked, an app that is retired): it stops at once, and the entry stays in the list as taken back (connecting again revives it). A critical step (AUTH-15): the press of the "Really?" serves
+/// this one call. The history gets <c>connect.revoke</c> with the person and the app, in the same transaction. An app that is not there, or whose key is already gone, is not found.
 /// </summary>
 [NoTool("a service of the accounts is never a tool (TOOL-04)")]
 public sealed class RevokeConnectedApp(ConnectStore store, AuditStore audit) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.revoke", SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, BasePermissions.Settings) { StepUp = "connect.revoke" };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

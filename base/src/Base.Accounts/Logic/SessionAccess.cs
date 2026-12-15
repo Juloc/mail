@@ -47,7 +47,7 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
             r.GetGuid(0), r.GetString(4), r.GetBoolean(5), r.IsDBNull(11) ? null : r.Time(11), r.TextOrNull(12) ?? Zones.Device, r.TextOrNull(13), Density: r.TextOrNull(14), Unread: (int)r.GetInt64(15)) { AiTools = r.TextOrNull(16) },
          r.GetBoolean(9), r.GetBoolean(10));
 
-    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, CancellationToken ct)
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string sessionToken, bool renew, CancellationToken ct)
     {
         if (sessionToken.Length > 100) return default;                       // as SessionStore.ResolveAsync: no cookie of ours is longer
         var rows = await sql.QueryAsync(CallerSql, Read, ct, SessionTokens.Hash(sessionToken));
@@ -56,16 +56,12 @@ public sealed class SessionAccess(SessionStore sessions, AuditStore audit) : ICa
         if (!due && !stale) return new CallerRead(caller, null);
 
         // rare: the cookie is due for renewal, or last_seen is old. The existing code does that on the write source (and sends the new value back);
-        // the statement above already said who it is, so only the side effect and the new cookie value are taken from it
-        var renewed = await sessions.ResolveAsync(sessionToken, rotate: true, ct);
+        // the statement above already said who it is, so only the side effect and the new cookie value are taken from it.
+        // The cookie is renewed only when this request may (renew: a top-level page load, decision 750): a request whose answer may not reach the browser (a stream, a frame, a fetch) leaves the cookie alone, so a lost answer signs nobody out
+        if (!renew && !stale) return new CallerRead(caller, null);           // due, but not on this request, and nothing to touch
+        var renewed = await sessions.ResolveAsync(sessionToken, rotate: renew, ct);
         return renewed is null ? default : new CallerRead(caller, renewed.NewToken);
     }
-
-    /// <summary>One statement: clears the proof of the session if there is one. The row lock makes the first of two simultaneous calls the one that gets it.</summary>
-    public async ValueTask<bool> SpendProofAsync(SqlTx tx, Caller caller, CancellationToken ct) =>
-        caller.Via == Via.Browser &&         // a token never confirms who a person is: it has no proof to spend
-        (caller.PressedFor is not null ||    // the button of this call's form was the confirmation (decision 465; only the request scope sets it, for the purpose of the service being called): used up by the call itself, nothing stands in the database
-         await tx.ExecAsync("update sessions set confirmed_at = null where id = $1 and confirmed_at is not null", ct, caller.SessionId) == 1);
 
     public async ValueTask RecordPressAsync(SqlTx? tx, Caller caller, string? ip, CancellationToken ct)
     {

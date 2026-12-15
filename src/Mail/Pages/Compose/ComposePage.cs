@@ -94,7 +94,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         page.Add(new ActionBar(null, null,
             new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
             new Button("compose.draft", ButtonKind.Quiet) { FormId = FormId, Name = "act", Value = "draft", IconName = Ic.Edit },
-            new Button("compose.send", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "send", IconName = Ic.Right })
+            new Button("compose.send", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "send", IconName = Ic.Send })
         { Pill = true, InHeadWide = true });
     }
 }

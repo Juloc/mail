@@ -2,14 +2,15 @@
 
 Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
-## Where it stands (14 Dec, evening)
+## Where it stands (15 Dec)
 
 - **On `dev`, green on GitHub (run 49374330585):** S0, A1, C, D, F1 (see `docs/history/` and DECISIONS) plus stage R of PLAN section 9:
-  - **R1** base v2.0.1-dev.13; read tools `Transient`, `send_proposal` `NoUndo`, paperclip icon.
+  - **R1** base v2.0.1-dev.13 (now **dev.27**, branch `r4-look`); read tools `Transient`, `send_proposal` `NoUndo`, paperclip icon.
   - **R2** several Gmail accounts per person (migration 006, tools with `account`, chips and filter, compose "Von"); a reply goes out from the account of the mail answered (`replyTo`), else `mail.account_needed`.
   - **R3** Einstellungen › Postfächer: Gmail only, fixed servers, "Prüfen", saving checks first, password sealed per account, all connections through `Outbound.ConnectAsync`. `DialogRow`/`DialogAddRow` in `Components/` are stopgaps until base's rows have `Dialog`.
   - **R5** `store/install.json` and `release.yml`; dev tag **v0.1.0-dev.1** published, image `ghcr.io/juloc/mail:0.1.0-dev.1` public. Mail is in docker-app's `catalog/sources.json`; the catalog is published on the home server (14 Dec); Mail 0.1.0-dev.1 is installed from the store and runs on the home server (reach internet, signed in through JulOS); the owner adds his Gmail accounts himself.
-- Looked at: the Postfächer pages (walkthrough, 16 views, 0 faults). Not looked at in a browser: inbox list, compose, account chips. Never tried against a real Gmail.
+- **R4 (15 Dec, branch `r4-look`):** looked at inbox and compose at 375 and 1440, light and dark, with made-up headers in the walkthrough seed. Fixed: a New mail action (head button wide, + in the top bar on a phone), sender shows the name only, rows with a clip stay one line, From has a fixed width, the compose text field is tall (base's `InputClass` misses textareas, decision 22), Send has the send icon. Walkthrough: 0 faults besides the clip cut by the ellipsis (report only).
+- **Sync is live on the home server** (v0.1.0-dev.5): all folders complete or backfilling, no refusals, about 4570 headers on 15 Dec.
 - Ready for release: no.
 
 - **Sync (15 Dec, branch `sync-newest`):** newest 500 first, then backfill 500 a round per folder until complete (migration 007 empties the cache once); one failing folder no longer stops the round; failures log step, code and folder role. Not yet seen against the real Gmail.
@@ -17,14 +18,13 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
-2. R4: look at inbox, compose and chips at 375 and 1440, light and dark.
-3. C follow-ups: `drop_proposal` as `Undo` of the propose tools; `send_proposal` through the outbox instead of inside the transaction.
-4. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
+2. C follow-ups: `drop_proposal` as `Undo` of the propose tools; `send_proposal` through the outbox instead of inside the transaction.
+3. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
 
-5. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
+4. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
 
 ## Notes
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
 - Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
-- Open owner questions: none. Running deploys: Mail 0.1.0-dev.1 on the home server (14 Dec). No keys or access are set up for Mail.
+- Open owner questions: none. Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.

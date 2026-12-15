@@ -66,3 +66,29 @@ from (values
   ('00000000-0000-7000-8000-0000000000f2', 'Arbeit mit einem sehr langen Namen, der auf dem Handy umbricht', 'arbeit@example.com', null::timestamptz)
 ) as t(id, name, address, checked)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- The cached folders and mail headers of the two mailboxes (R4), so the inbox, the places and the account chips are walked with rows in them. Made-up senders and subjects; a long subject and sender show the wrapping on a phone.
+insert into mail_sync (owner_id, account_id, folder_id, last_uid, synced_at, name, role, unread, low_uid, complete)
+select u.id, t.account::uuid, t.folder, 100, now() - interval '1 minute', t.name, t.role, t.unread, 1, true
+from (values
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 'Inbox', 'inbox', 3),
+  ('00000000-0000-7000-8000-0000000000f1', '[Gmail]/Sent Mail', 'Sent Mail', 'sent', 0),
+  ('00000000-0000-7000-8000-0000000000f1', '[Gmail]/Drafts', 'Drafts', 'drafts', 0),
+  ('00000000-0000-7000-8000-0000000000f1', 'Rechnungen', 'Rechnungen', 'label', 1),
+  ('00000000-0000-7000-8000-0000000000f2', 'INBOX', 'Inbox', 'inbox', 1)
+) as t(account, folder, name, role, unread)
+cross join (select id from users order by created_at limit 1) as u;
+
+insert into mail_header (owner_id, account_id, folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
+select u.id, t.account::uuid, t.folder, t.uid, 't' || t.uid, t.sender, t.subject, now() - t.ago::interval, t.snippet, t.seen, t.starred, t.att, 4096
+from (values
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 101, 'Lena Muster <lena@example.com>', 'Treffen am Donnerstag', '12 minutes', 'Passt dir 15 Uhr? Ich bringe die Unterlagen mit.', false, false, false),
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 100, 'Stadtwerke Beispielstadt <rechnung@example.com>', 'Ihre Jahresabrechnung 2026 für den Zähler 0815 liegt jetzt im Kundenportal bereit', '3 hours', 'Sehr geehrte Kundin, Ihre Abrechnung ist da. Den Betrag buchen wir am 28. ab.', false, true, true),
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 99, 'Paketdienst <noreply@example.com>', 'Ihr Paket kommt morgen', '1 day', 'Zustellung zwischen 9 und 13 Uhr.', true, false, false),
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 98, 'Max Beispiel <max@example.com>', 'Fotos vom Wochenende', '2 days', 'Hier sind die Bilder, die du wolltest.', false, false, true),
+  ('00000000-0000-7000-8000-0000000000f1', 'INBOX', 97, 'Verein Beispiel e.V. <info@example.com>', 'Einladung zur Mitgliederversammlung', '9 days', 'Liebe Mitglieder, wir laden herzlich ein.', true, false, false),
+  ('00000000-0000-7000-8000-0000000000f1', '[Gmail]/Sent Mail', 50, 'Anna Beispiel <anna.beispiel@example.com>', 'Re: Treffen am Donnerstag', '5 minutes', 'Ja, 15 Uhr passt gut.', true, false, false),
+  ('00000000-0000-7000-8000-0000000000f1', 'Rechnungen', 10, 'Versicherung Beispiel <post@example.com>', 'Beitragsrechnung', '20 days', 'Ihre Beitragsrechnung für das neue Jahr.', false, false, true),
+  ('00000000-0000-7000-8000-0000000000f2', 'INBOX', 200, 'Team Beispiel <team@example.com>', 'Wochenplan', '6 hours', 'Der Plan für die nächste Woche hängt an.', false, false, true)
+) as t(account, folder, uid, sender, subject, ago, snippet, seen, starred, att)
+cross join (select id from users order by created_at limit 1) as u;
