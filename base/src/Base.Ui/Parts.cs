@@ -297,6 +297,24 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
 }
 
 /// <summary>
+/// The bar at the foot of a step flow (decision 768): the first action on the left (a way back, "Zurück"), an optional text in the middle, the step's main action on the right. On a phone it is fixed at the bottom above the tab pill,
+/// on a wide screen at the foot of the content; the frame never moves it into the top bar (it is no <see cref="ActionBar"/>, the frame collects only those), and a spacer before it lets the page's last line scroll clear of it.
+/// Use it only for a flow whose main button must always be visible (an import's steps); a page's ordinary actions stay an <see cref="ActionBar"/>.
+/// </summary>
+public sealed class FootBar(IComponent? text, params IComponent[] actions) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("foot-bar-space"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("foot-bar"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, "bar.actions");
+        for (var i = 0; i < actions.Length && i < 1; i++) actions[i].Write(ref h);
+        if (text is not null) { h.Open(Tag.Span); h.Class("action-bar-text"u8); text.Write(ref h); h.Close(Tag.Span); }
+        for (var i = 1; i < actions.Length; i++) actions[i].Write(ref h);
+        h.Close(Tag.Div);
+    }
+}
+
+/// <summary>
 /// The list of the settings areas a person may open (decision 422): rows with the icon, the name, a line and an arrow, as a phone shows the settings (a wide screen has the same areas in its side menu, so the list is for the phone only
 /// and hidden from 900 px). A page puts it first on its settings page. It is written by the frame, because the places and the person's permissions are the frame's (a page that is no part of a frame writes nothing).
 /// </summary>

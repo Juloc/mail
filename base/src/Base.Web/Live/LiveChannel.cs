@@ -100,6 +100,9 @@ public sealed class LiveHub
         });
     }
 
+    /// <summary>The names of the topics that have a subscriber now and start with <paramref name="prefix"/> (the activity ring tells every person who is connected).</summary>
+    public string[] TopicsStartingWith(string prefix) { lock (_gate) return [.. _topics.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))]; }
+
     /// <summary>How many subscribers a topic has (for tests and the page of performance).</summary>
     public int Subscribers(string topic) { lock (_gate) return _topics.TryGetValue(topic, out var l) ? l.Count : 0; }
 }

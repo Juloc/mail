@@ -40,7 +40,7 @@ internal sealed class PasskeysCard(IReadOnlyList<PasskeyRow> passkeys, bool avai
             body.Add(new Passkey(PasskeyMode.Add));
             body.Add(new Muted("passkey.hint"));
         }
-        new Card("passkey.title", [.. body]).Write(ref h);
+        new Card("passkey.title", [.. body]) { Id = "passkeys" }.Write(ref h);
     }
 }
 

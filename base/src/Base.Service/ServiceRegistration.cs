@@ -23,8 +23,11 @@ public static class ServiceRegistration
         services.AddSingleton<PersonRequestNotifier>();
         services.AddHostedService<PersonRequestPump>();
         services.AddScoped<RequestScope>();
-        foreach (var type in assemblies.SelectMany(a => a.GetTypes()).Where(IsService))
+        var named = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach (var type in assemblies.Distinct().SelectMany(a => a.GetTypes()).Where(IsService))
         {
+            // two assemblies (the base, a part, the app) may not both have a service of one name (decision 791)
+            if (!named.TryAdd(type.FullName ?? type.Name, type)) throw new InvalidOperationException($"The service {type.FullName} exists twice: in {named[type.FullName ?? type.Name].Assembly.GetName().Name} and in {type.Assembly.GetName().Name}. Rename one.");
             services.AddSingleton(type);
             services.AddSingleton(sp => (IService)sp.GetRequiredService(type));
         }

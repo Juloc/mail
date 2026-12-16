@@ -54,8 +54,14 @@ public sealed class ShellInfo
     /// </summary>
     public IMenuBadges? Badges { get; init; }
 
+    /// <summary>What the app is doing now (<see cref="ActivityList"/>, decision 775): while it is not empty for the person the person button carries a ring and the person menu lists it. Null: no ring ever.</summary>
+    public ActivityList? Activity { get; init; }
+
     /// <summary>The app opted in to show sub-items in the dock of the hub's desk (<c>BaseAppOptions.Dock</c>, decision 475): its pages, when the hub may frame them, name the desk's origin in a meta element and load <c>dock.js</c>.</summary>
     public bool Dock { get; init; }
+
+    /// <summary>The app serves designed icons (<c>BaseAppOptions.AppIcon</c>): its pages also link <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>.</summary>
+    public bool DesignedIcons { get; init; }
 
     /// <summary>The frame of the pages (decision 438): the menu of places, or the top bar without one.</summary>
     public AppFrame Frame { get; init; } = AppFrame.Menu;
@@ -237,12 +243,21 @@ internal static class ShellFrame
         h.Close(Tag.Nav);
     }
 
-    private static void Initial(ref Html h, string name)
+    private static void Initial(ref Html h, string name, IReadOnlyList<ActivityView>? running = null)
     {
         h.Open(Tag.Span); h.Class("avatar"u8);
         var len = name.Length == 0 ? 0 : StringInfo.GetNextTextElementLength(name);
         h.Text(name.AsSpan(0, len));
+        if (running is { Count: > 0 }) ActivityRing.Write(ref h, running);       // the ring of a running app (decision 775); nothing is written when nothing runs
         h.Close(Tag.Span);
+    }
+
+    /// <summary>The name of a person button: "Account", and with something running "Account: Update Calendar, 40 %" (also as its tooltip).</summary>
+    private static void AccountName(ref Html h, IReadOnlyList<ActivityView> running, string key = "shell.account")
+    {
+        if (running.Count == 0) { h.AttrT(Attr.AriaLabel, key); return; }
+        var name = ActivityRing.Name(ref h, key, running);
+        h.Set(Attr.AriaLabel, name); h.Set(Attr.Title, name); h.Set(Attr.Data("idle-name"), ActivityRing.Plain(ref h, key));
     }
 
     private static void Brand(ref Html h, ShellInfo info, string home, ReadOnlySpan<byte> cls)
@@ -359,11 +374,12 @@ internal static class ShellFrame
                 for (var i = 0; i < info.Places.Count; i++)
                     if (info.Places[i].Foot && !info.Places[i].MenuOnly && Visible(scope, info.Places[i])) NavItem(ref h, info.Places[i], i == current, BadgeOf(badges, info.Places[i], info, caller));
             // the person opens a small menu (UI-14, decision 487): Account, Look, Sign out. It is a popover, so it opens without script
-            h.Open(Tag.Button); h.Class("person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, FootMenuId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.account");
-            Initial(ref h, caller.Name);
+            var running = ActivityRing.Of(info, caller);
+            h.Open(Tag.Button); h.Class("person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, FootMenuId); h.Set(Attr.AriaHasPopup, "menu"); AccountName(ref h, running);
+            Initial(ref h, caller.Name, running);
             h.Open(Tag.Span); h.Class("person-name"u8); h.Text(caller.Name); h.Close(Tag.Span);
             h.Close(Tag.Button);
-            FootMenu(ref h, info, scope, caller, path, Fits(path, PersonHref(info, scope)));
+            FootMenu(ref h, info, scope, caller, path, Fits(path, PersonHref(info, scope)), running);
             h.Close(Tag.Nav);
         }
         if (!top && !inDesk) h.Close(Tag.Aside);
@@ -387,8 +403,9 @@ internal static class ShellFrame
         FilterLinks(ref h, toolbar);
         acts?.WriteButtons(ref h, PageMoreHead, "top-acts");
         Bell.Write(ref h, caller.Unread, "head-bell");
-        h.Open(Tag.A); h.Class("person-button"u8); h.Set(Attr.Href, PersonHref(info, scope)); h.AttrT(Attr.AriaLabel, "shell.account");
-        Initial(ref h, caller.Name);
+        var running = ActivityRing.Of(info, caller);
+        h.Open(Tag.A); h.Class("person-button"u8); h.Set(Attr.Href, PersonHref(info, scope)); AccountName(ref h, running);
+        Initial(ref h, caller.Name, running);
         h.Close(Tag.A);
         HeadMore(ref h, info, scope, caller, headMenu, acts);
         acts?.WriteSelection(ref h, SelMoreHead);
@@ -426,12 +443,16 @@ internal static class ShellFrame
     /// </summary>
     private static void HeadMore(ref Html h, ShellInfo info, RequestScope scope, Caller caller, MenuItem[]? pageItems = null, PageActions? acts = null)
     {
+        var running = ActivityRing.Of(info, caller);
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("head-more"u8); h.Set(Attr.Type, "button");
-        h.Set(Attr.PopoverTarget, HeadMoreId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.head_more"); h.AttrT(Attr.Title, "shell.head_more");
+        h.Set(Attr.PopoverTarget, HeadMoreId); h.Set(Attr.AriaHasPopup, "menu");
+        if (running.Count == 0) { h.AttrT(Attr.AriaLabel, "shell.head_more"); h.AttrT(Attr.Title, "shell.head_more"); } else AccountName(ref h, running, "shell.head_more");
         Icon.Write(ref h, Ic.More);
+        if (running.Count > 0) ActivityRing.Write(ref h, running);       // a phone's person stands in this menu: the ring is on its button (decision 775)
         if (caller.Unread > 0) { h.Open(Tag.Span); h.Class("head-dot"u8); h.Open(Tag.Span); h.Class("sr-only"u8); h.T("notif.unread"); h.Close(Tag.Span); h.Close(Tag.Span); }
         h.Close(Tag.Button);
         h.Open(Tag.Div); h.Class("menu"u8); h.Class("head-more-menu"u8); h.Set(Attr.Id, HeadMoreId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
+        ActivityRing.Lines(ref h, running);
         // the page's other actions come first (a phone: the top bar's "⋮"), then its own lines (decision 523), then a line, then the bell, the settings and the account
         if (acts is { HasRest: true }) { acts.WriteRest(ref h); h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); }
         if (pageItems is not null) { Menu.Lines(ref h, pageItems); h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); }
@@ -450,7 +471,7 @@ internal static class ShellFrame
             break;
         }
         h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, PersonHref(info, scope)); h.Set(Attr.Role, "menuitem");
-        Initial(ref h, caller.Name);
+        Initial(ref h, caller.Name, running);
         h.Open(Tag.Span); h.Class("grow"u8); h.Text(caller.Name); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(" ("); h.T("shell.account"); h.Text(")"); h.Close(Tag.Span); h.Close(Tag.Span);
         h.Close(Tag.A);
         // a phone has no person menu: "Sign out" is the last line here (a form, so it works without script; decision 477)
@@ -499,8 +520,9 @@ internal static class ShellFrame
             break;
         }
         var account = PersonHref(info, scope);
-        h.Open(Tag.A); h.Class("person-button"u8); h.Set(Attr.Href, account); h.AttrT(Attr.AriaLabel, "shell.account"); if (Fits(path, account)) h.Set(Attr.AriaCurrent, "page");
-        Initial(ref h, caller.Name);
+        var running = ActivityRing.Of(info, caller);
+        h.Open(Tag.A); h.Class("person-button"u8); h.Set(Attr.Href, account); AccountName(ref h, running); if (Fits(path, account)) h.Set(Attr.AriaCurrent, "page");
+        Initial(ref h, caller.Name, running);
         h.Close(Tag.A);
         HeadMore(ref h, info, scope, caller, headMenu, acts);
         acts?.WriteSelection(ref h, SelMoreHead);
@@ -614,9 +636,10 @@ internal static class ShellFrame
     private const string FootMenuId = "foot-menu";
 
     /// <summary>The small menu of the person at the foot of the side menu (UI-14, decision 487): the account, the look (light, dark, or the device's) and sign out. The look is posted to the preferences with the page it came from, which answers that page again.</summary>
-    private static void FootMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, bool onAccount)
+    private static void FootMenu(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, bool onAccount, IReadOnlyList<ActivityView> running)
     {
         h.Open(Tag.Div); h.Class("menu"u8); h.Class("foot-menu"u8); h.Set(Attr.Id, FootMenuId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
+        ActivityRing.Lines(ref h, running);
         h.Open(Tag.Div); h.Class("menu-label"u8); h.Text(caller.Name); h.Close(Tag.Div);
         h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, PersonHref(info, scope)); h.Set(Attr.Role, "menuitem"); if (onAccount) h.Set(Attr.AriaCurrent, "page");
         Icon.Write(ref h, Ic.Shield);

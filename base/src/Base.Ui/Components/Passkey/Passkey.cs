@@ -2,15 +2,17 @@ using Base.Service;
 
 namespace Base.Ui;
 
-/// <summary>The four doors of the passkey ceremony (AUTH-17), listed with their proofs in <c>RawDoors</c>; the part below and its script name the ones they use.</summary>
+/// <summary>The doors of the passkey ceremony (AUTH-17), listed with their proofs in <c>RawDoors</c>; the part below and its script name the ones they use.</summary>
 public static class PasskeyPaths
 {
     public const string LoginBegin = "/api/passkey/login/begin", LoginFinish = "/api/passkey/login/finish";
+    /// <summary>The options of the passkey that finishes an invitation (decision 788); its finish is the invitation page's own post, which shows the recovery codes once.</summary>
+    public const string InviteBegin = "/api/passkey/invite/begin";
     public const string RegisterBegin = "/api/passkey/register/begin", RegisterFinish = "/api/passkey/register/finish";
 }
 
-/// <summary>What a <see cref="Passkey"/> part does: sign in with a passkey, or add one to the account. (A passkey no longer confirms a step: a press of a button does, decision 418.)</summary>
-public enum PasskeyMode { SignIn, Add }
+/// <summary>What a <see cref="Passkey"/> part does: sign in with a passkey, add one to the account, or create the account of an invitation with one (decision 788). (A passkey no longer confirms a step: a press of a button does, decision 418.)</summary>
+public enum PasskeyMode { SignIn, Add, Invite }
 
 /// <summary>
 /// The button of the passkey ceremony (AUTH-17). The browser's WebAuthn API is script, so the part is the one place where script is the way and not a help (the exception to PAGE-01 that RULES.md names): the page without script is the password way and
@@ -19,12 +21,16 @@ public enum PasskeyMode { SignIn, Add }
 /// <list type="bullet">
 /// <item><see cref="PasskeyMode.SignIn"/>: the button, a line "or with a password" under it, and the autofill of the user name field (<c>autocomplete="username webauthn"</c>, written by the page) while the browser offers passkeys there. <see cref="Next"/> is where the person goes on.</item>
 /// <item><see cref="PasskeyMode.Add"/>: a field for the name and a button. A plain press adds it (decision 762): nobody is asked to sign in again.</item>
+/// <item><see cref="PasskeyMode.Invite"/>: the primary button of an invitation (decision 788). It stands inside the page's own form (hidden fields <c>step=passkey</c> and <c>credential</c>): the script asks the door for the options of the link (<see cref="Token"/>), makes the passkey, writes the answer into <c>credential</c> and posts the form, so the page itself finishes the invitation and shows the recovery codes once.</item>
 /// </list>
 /// </summary>
 public sealed class Passkey(PasskeyMode mode) : IComponent
 {
     private static readonly Attr DataMode = Attr.Data("mode"), DataBegin = Attr.Data("begin"), DataFinish = Attr.Data("finish"), DataNext = Attr.Data("next"),
-        DataFailed = Attr.Data("failed"), DataBusy = Attr.Data("busy"), DataLimit = Attr.Data("limit"), DataWait = Attr.Data("wait"), DataUnavailable = Attr.Data("unavailable");
+        DataToken = Attr.Data("token"), DataFailed = Attr.Data("failed"), DataBusy = Attr.Data("busy"), DataLimit = Attr.Data("limit"), DataWait = Attr.Data("wait"), DataUnavailable = Attr.Data("unavailable");
+
+    /// <summary>The token of the invitation link (<see cref="PasskeyMode.Invite"/> only): the script sends it to the door that makes the options.</summary>
+    public string? Token { get; init; }
 
     /// <summary>A path of this server: where the person goes on after a sign-in.</summary>
     public string? Next { get; init; }
@@ -36,9 +42,10 @@ public sealed class Passkey(PasskeyMode mode) : IComponent
     {
         h.Use("c/Passkey.js");
         h.Open(Tag.BPasskey); h.Class("passkey"u8);
-        h.Set(DataMode, mode == PasskeyMode.SignIn ? "signin" : "add");
-        h.Set(DataBegin, mode == PasskeyMode.SignIn ? PasskeyPaths.LoginBegin : PasskeyPaths.RegisterBegin);
-        h.Set(DataFinish, mode == PasskeyMode.SignIn ? PasskeyPaths.LoginFinish : PasskeyPaths.RegisterFinish);
+        h.Set(DataMode, mode switch { PasskeyMode.SignIn => "signin", PasskeyMode.Invite => "invite", _ => "add" });
+        h.Set(DataBegin, mode switch { PasskeyMode.SignIn => PasskeyPaths.LoginBegin, PasskeyMode.Invite => PasskeyPaths.InviteBegin, _ => PasskeyPaths.RegisterBegin });
+        if (mode != PasskeyMode.Invite) h.Set(DataFinish, mode == PasskeyMode.SignIn ? PasskeyPaths.LoginFinish : PasskeyPaths.RegisterFinish);
+        if (mode == PasskeyMode.Invite && Token is { Length: > 0 } token) h.Set(DataToken, token);
         if (RequestChecks.LocalOrNull(Next) is { } next) h.Set(DataNext, next);
         h.AttrT(DataFailed, "passkey.failed"); h.AttrT(DataBusy, "passkey.busy"); h.AttrT(DataLimit, "passkey.limit"); h.AttrT(DataWait, "passkey.wait"); h.AttrT(DataUnavailable, "passkey.unavailable");
 
@@ -48,10 +55,10 @@ public sealed class Passkey(PasskeyMode mode) : IComponent
             h.Open(Tag.Input); h.Class("input"u8); h.Class("passkey-name"u8); h.Set(Attr.Type, "text"); h.Set(Attr.NameOf, "name"); h.Set(Attr.Maxlength, "60");
             h.AttrT(Attr.Value, "passkey.default_name"); h.AttrT(Attr.AriaLabel, "passkey.name"); h.Set(Attr.Autocomplete, "off"); h.Flag(Attr.Hidden);
         }
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, mode == PasskeyMode.SignIn ? ButtonKind.Neutral : ButtonKind.Tonal, iconOnly: false, wide: mode == PasskeyMode.SignIn);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, mode switch { PasskeyMode.SignIn => ButtonKind.Neutral, PasskeyMode.Invite => ButtonKind.Primary, _ => ButtonKind.Tonal }, iconOnly: false, wide: mode != PasskeyMode.Add);
         h.Class("passkey-go"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
         Icon.Write(ref h, mode == PasskeyMode.Add ? Ic.Plus : Ic.Key);
-        h.T(mode == PasskeyMode.SignIn ? "passkey.sign_in" : "passkey.add");
+        h.T(mode switch { PasskeyMode.SignIn => "passkey.sign_in", PasskeyMode.Invite => "passkey.create", _ => "passkey.add" });
         h.Close(Tag.Button);
         if (DividerKey is { } divider)
         {

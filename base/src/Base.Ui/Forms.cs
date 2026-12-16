@@ -227,6 +227,13 @@ public sealed class PageResult
             : throw new ArgumentException("Going on to another origin takes an absolute https address (http for this machine), without user, fragment or backslash.", nameof(url));
 
     /// <summary>
+    /// A sign-in succeeded and the page is rendered now as the answer (status 200, as <see cref="Render"/>) with the session cookie set: for a page that must show something ONCE after the sign-in (the recovery codes of an invitation finished with a passkey, decision 788, AUTH-07), which a redirect
+    /// would lose. The pipeline owns the cookie; the page only hands over the value the service returned. The page that follows is the person's own and carries no state of this answer.
+    /// </summary>
+    public static PageResult RenderSignedIn(string sessionToken) =>
+        !string.IsNullOrEmpty(sessionToken) ? new(Kind.Show) { SessionToken = sessionToken } : throw new ArgumentException("A sign-in brings a session.", nameof(sessionToken));
+
+    /// <summary>
     /// The page is rendered now, as the answer to the post, with the state the post left in the page (status 200). Its data is not loaded again: it is what the post
     /// produced (the second step of a setup, which shows what must be shown once). Nothing is kept for a later request.
     /// </summary>

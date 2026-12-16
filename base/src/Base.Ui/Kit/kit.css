@@ -324,6 +324,17 @@ body:has(.action-bar:not(.sel-only), .selection-bar) .shell-main { padding-botto
 .dd-option .dd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-option .dd-hint { color: var(--text-2); font-weight: 600; }
 .dd-option .icon { width: 16px; height: 16px; }
+.dd-option .dd-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.dd-option.two { padding-block: 6px; }
+.dd-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--text-xs)/1.3 var(--font); color: var(--text-2); }
+.dd-option .dd-text > .dd-label { flex: none; }
+.dd-option[aria-selected="true"] .dd-sub { font-weight: 400; }
+.dd-option .dd-badge { flex: none; }
+.dd-value.two { display: flex; flex-direction: column; justify-content: center; line-height: 1.25; }
+.dd-value.two .dd-sub { line-height: 1.2; }
+.dd-head { padding: var(--s3) 12px var(--s1); font: 600 var(--text-label)/1.3 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-2); }     /* the header of an optgroup: the quiet section label, no entry */
+.dd-group:first-child > .dd-head { padding-top: var(--s1); }
+.dd-group[hidden] { display: none; }
 .dd-none { padding: 10px 12px; font-size: var(--text-s); color: var(--text-2); }
 @media (max-width: 599px) {
   .dd-scrim { display: block; }
@@ -686,6 +697,10 @@ body:has(.action-bar, .float-bar, .selection-bar) .toasts { bottom: calc(var(--p
 .selection-bar .btn:focus-visible { outline-color: var(--bg); }
 body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { display: none; }
 @media (min-width: 900px) { .action-bar, .float-bar, .selection-bar { bottom: var(--s5); left: calc(var(--side-w) + var(--s3)); } }
+/* the foot bar of a step flow (FootBar): the first action left, the text between, the main action right; the spacer keeps the page's last line clear of it */
+.foot-bar { width: 100%; justify-content: space-between; }
+.foot-bar .action-bar-text { text-align: center; }
+.foot-bar-space { height: calc(var(--s7) + var(--s5)); }
 
 /* ---------- pieces of pages (0.4, steps 4 and 5; ui/parts.js) ---------- */
 /* a white panel: table, chart, feed, folding card */
@@ -1147,6 +1162,15 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 .flow-steps button.step-in { cursor: pointer; }
 .flow-steps button.step-in:hover { background: var(--surface-1); }
 .flow-steps button.step-in:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+@media (max-width: 599px) {      /* phone: one line, no scrolling; marks only, the current step keeps its name (decision 767) */
+  .flow-steps { overflow-x: visible; gap: var(--s1); }
+  .flow-step { flex: 0 1 auto; min-width: 0; }
+  .flow-step.now { flex: 1 1 auto; }
+  .flow-step:not(.now) .step-in { padding: 0 var(--s1); }
+  .flow-step.now .step-in { display: flex; width: 100%; }
+  .flow-step.now .step-label { overflow: hidden; text-overflow: ellipsis; }
+  .flow-step:not(.now) .step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* ---------- file drop field (0.4.8, finance) ---------- */
 .drop { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s6) var(--s4); border: 2px dashed var(--line); border-radius: var(--r-l); text-align: center; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
@@ -1244,7 +1268,7 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 .cp-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-path { font-size: var(--text-xs); color: var(--text-2); }
 .cp-tick { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 2px solid var(--line-strong); border-radius: 50%; color: transparent; }
-.cp-tick .icon { width: 14px; height: 14px; stroke-width: 3; }
+.cp-tick .icon { width: 14px; height: 14px; stroke-width: 2.5; }
 .cp-row.on .cp-tick { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .cp-fold { flex: none; }
 .cp-recent { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
@@ -1768,6 +1792,8 @@ b-drop { position: relative; }
 .drop-input { max-width: 100%; }
 .drop-pick { display: none; }
 .drop-send { margin-top: var(--s2); }
+.drop.auto-send .drop-send { display: none; }     /* data-auto (SendOnChoose): with script the form goes by itself; without script the button stays (the class is set by the script) */
+.drop-pick + .drop-input + .drop-pick { margin-inline-start: var(--s2); }
 .drop-error { margin: var(--s2) 0 0; color: var(--danger); font: 500 var(--text-s)/1.4 var(--font); }
 .drop-error[hidden] { display: none; }
 .drop-files[hidden] { display: none; }
@@ -2700,6 +2726,8 @@ a.row:focus-visible, button.row:focus-visible, .row.link:focus-visible { outline
 .rn { display: block; overflow: hidden; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
 .rm { display: block; overflow: hidden; color: var(--text-2); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .row > .badge { flex: none; }
+.app-lead { display: block; flex: none; width: 36px; height: 36px; line-height: 0; }
+.app-lead > .ico { --i: 36px; box-shadow: none; }       /* an app as the lead of a row: the app's icon (KIT-04) in the size of a .dot, in the one shape of --ico-r; own class, so the corner rule of the tiles leaves it at the start of the tile */
 .row.late, .row.danger { background: var(--danger-soft); }
 /* the entry that makes a new row: a normal row of the list with an arrow at its end; the delete row is a card of its own, red */
 .addrow, .delrow { display: flex; align-items: center; gap: 12px; min-height: 58px; border: 0; font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; user-select: none; transition: transform 0.25s var(--spring), box-shadow 0.3s, background 0.3s, color 0.3s; }
@@ -4350,9 +4378,9 @@ b-pillsel.top-sel .btn.top-act { background: none; border-color: transparent; bo
 /* tiles: each row is a tile in a grid (two columns on a phone); the tile is the lead and the tag on its first line, the name and the lines under them */
 .list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--s2); }
 .list.v-tiles > li > :is(.row, .addrow), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > :is(.row, .addrow) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--s3); width: auto; min-height: 104px; margin: 0; padding: var(--s4); border-radius: var(--r-l); background: var(--tint, var(--surface-1)); }
-.list.v-tiles > li > .row > .dot, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .dot { grid-column: 1; grid-row: 1; }
+.list.v-tiles > li > .row > :is(.dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :is(.dot, .app-lead) { grid-column: 1; grid-row: 1; }
 .list.v-tiles > li > .row > .g, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > .g { grid-column: 1 / -1; grid-row: 2; }
-.list.v-tiles > li > .row > :not(.g, .dot), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot) { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+.list.v-tiles > li > .row > :not(.g, .dot, .app-lead), :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row > :not(.g, .dot, .app-lead) { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
 .list.v-tiles > li > .row.danger, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .row.danger { background: var(--danger-soft); }
 .list.v-tiles > li > .addrow, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow { grid-template-rows: auto 1fr; align-items: center; font: inherit; }
 .list.v-tiles > li > .addrow::after, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) > li > .addrow::after { display: none; }
@@ -4504,6 +4532,21 @@ button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; 
  * Below 900 px the bar of BOTH frames shows the way back, ONE title (the brand only on a page without a title), the page's slot and a "⋮" whose popover holds the bell, the settings and the account.
  * The page's own big heading and its sub text step aside (they stay for a screen reader); the actions of the page stay. A wide screen keeps the bar as it was: the "⋮" is not drawn there. */
 .head-more { position: relative; flex: none; }
+/* the ring of a running app (decision 775): only written while something runs; an arc with progress, a slow turn without, none when idle */
+.avatar:has(> .act-ring), .head-more { position: relative; }
+.act-ring { position: absolute; left: -4px; top: -4px; width: calc(100% + 8px); height: calc(100% + 8px); pointer-events: none; transform: rotate(-90deg); overflow: visible; }
+.head-more > .act-ring { left: 2px; top: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+.shell.topbar .head-more > .act-ring { display: none; }
+.act-track, .act-arc { fill: none; stroke-width: 2.5; }
+.act-track { stroke: var(--accent); opacity: 0.22; }
+.act-arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.act-spin { animation: act-turn 2.4s linear infinite; }
+@keyframes act-turn { to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) { .act-spin { animation: none; } .act-arc { transition: none; } }
+.act-list { display: block; }
+.act-row { display: flex; gap: var(--s3); justify-content: space-between; align-items: baseline; padding: var(--s1) var(--s3); font: 500 var(--text-s)/1.3 var(--font); }
+.act-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-pct { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .head-dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: var(--r-full); background: var(--danger); }
 .head-more-menu .menu-item .bell-count { margin-left: auto; }
 @media (max-width: 899px) {

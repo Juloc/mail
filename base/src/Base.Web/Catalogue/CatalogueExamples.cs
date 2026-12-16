@@ -67,6 +67,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Foot bar of a step flow", "The bar at the foot of a step flow (decision 768): the first action on the left (the way back), an optional text in the middle, the step's main action on the right. On a phone it is fixed above the tab pill, on a computer at the foot of the content, so the main button is never below long content; the frame leaves it where the page wrote it (it is no ActionBar, which the frame moves into the top bar), and a spacer lets the page's last line scroll clear of it. Here the bar is held in its box.", typeof(FootBar))]
+    private static IComponent FootBarExample()
+    {
+        // show
+        return new FootBar(new Text("Step 2 of 4"),
+            new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
+            new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check });
+        // end
+    }
+
     [Example("Frame", "List of settings areas", "On a phone the settings are a list of areas (icon, name, a line, an arrow) and an area is a page of its own with a way back; a wide screen has the same areas in the side menu, which the settings switch to (decision 422). A page puts SettingsAreas first on its settings page; the frame writes it from the places that have a SettingsGroup. Here the markup is shown with made-up areas.", typeof(SettingsAreas))]
     private static IComponent SettingsAreasExample()
     {
@@ -604,7 +614,7 @@ internal static partial class CatalogueExamples
 
     // ---- Parts with script (step 5): script only where a view is live or the browser lacks a control; every one works without it ----
 
-    [Example("Parts with script", "Dropdown with search", "A real select that works without script. With script the base's own list takes the browser's place: a sheet on a phone, hanging at the button on a wide screen, a search field that filters as you type (Search), arrows, Enter, Escape and type-ahead. The select stays the value of the form and holds the same room.", typeof(FormSelect))]
+    [Example("Parts with script", "Dropdown with search", "A real select that works without script. A choice may carry a second line (Sub), a quiet tag (Badge) and a group (Group, shown as a header; search matches label and second line). With script the base's own list takes the browser's place: a sheet on a phone, hanging at the button on a wide screen, a search field that filters as you type (Search), arrows, Enter, Escape and type-ahead. The select stays the value of the form and holds the same room.", typeof(FormSelect))]
     private static IComponent DropdownExample()
     {
         // show
@@ -612,6 +622,14 @@ internal static partial class CatalogueExamples
         return new Form(Here,
             new FormSelect("month", "catalog.dd.month", FormState.Empty, months, start: "6") { Search = true }.Hint("catalog.dd.hint"),
             new FormSelect("view", "catalog.dd.view", FormState.Empty, [new("list", "catalog.field.list_view"), new("grid", "catalog.field.grid_view")], start: "list") { Dropdown = true },
+            // a second line (Sub), a quiet tag (Badge) and headers (Group, equal groups next to each other); without script it is the native select with optgroups and the label alone
+            new FormSelect("plan", "catalog.dd.plan", FormState.Empty,
+            [
+                new("free", "", Text: "Free", Sub: "One person, 3 projects", Group: "Personal"),
+                new("plus", "", Text: "Plus", Sub: "Unlimited projects", Badge: "Popular", Group: "Personal"),
+                new("team", "", Text: "Team", Sub: "Shared space, roles", Group: "Work"),
+                new("org", "", Text: "Organisation", Sub: "Single sign-on, audit log", Badge: "New", Group: "Work"),
+            ], start: "plus") { Search = true },
             new Button("common.save"));
         // end
     }

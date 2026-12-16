@@ -541,6 +541,8 @@ var skippedBehaviours = new List<string>();
             if (pictures.Count > 0 && page.EndsWith("menu")) { await Eval("document.getElementById('person-menu')?.showPopover()"); await Task.Delay(400); }
             if (takePicture)
             {
+                // a bar that grows (.mfill, 1.3 s with its delay) or a page that rises is drawn whole only when its animations are over: the picture waits for them (4 s at most; an endless spinner does not count)
+                for (var i = 0; i < 40 && await Eval("document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)") == "true"; i++) await Task.Delay(100);
                 // optimizeForSpeed: a quicker PNG coder, a somewhat larger file (a check's pictures are looked at once; README pictures keep the small file)
                 var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png", ["optimizeForSpeed"] = pictures.Count == 0 });
                 File.WriteAllBytes(picture, Convert.FromBase64String((string)shot!["data"]!));

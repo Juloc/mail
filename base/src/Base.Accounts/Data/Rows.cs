@@ -28,8 +28,12 @@ public static class PersonState
     public const string Pending = "pending";
 }
 
-public sealed record UserRow(Guid Id, string Name, string PasswordHash, string TotpSecret, bool TotpConfirmed, long TotpLastStep, string[] Roles, string State = PersonState.Active, string? HubSub = null, bool Imported = false, DateTimeOffset? ImportedAt = null)
+/// <param name="NoTotp">The person has set no authenticator up (<c>BaseAppOptions.SecondFactor</c>, decision 769): <c>TotpConfirmed</c> stays true (the person can sign in), the key is a placeholder nobody knows and there are no recovery codes. Such a person is let in by the right password alone when the app says so, and by nothing otherwise.</param>
+public sealed record UserRow(Guid Id, string Name, string PasswordHash, string TotpSecret, bool TotpConfirmed, long TotpLastStep, string[] Roles, string State = PersonState.Active, string? HubSub = null, bool Imported = false, DateTimeOffset? ImportedAt = null, bool NoTotp = false, string? OidcSub = null)
 {
+    /// <summary>The person has no password and no authenticator here: they come in through the hub or through the outside provider (AUTH-13, AUTH-19).</summary>
+    public bool Outside => HubSub is not null || OidcSub is not null;
+
     /// <summary>The one role of the person (SEC-03), or null.</summary>
     public string? Role => Roles.Length > 0 ? Roles[0] : null;
 
@@ -41,7 +45,7 @@ public sealed record UserRow(Guid Id, string Name, string PasswordHash, string T
 }
 
 /// <summary>A row of the list of people (no secret in it).</summary>
-public sealed record PersonRow(Guid Id, string Name, string? Role, string State, bool ViaHub, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen);
+public sealed record PersonRow(Guid Id, string Name, string? Role, string State, bool ViaHub, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, bool ViaOidc = false);
 
 /// <summary>Names of the roles the base itself knows. A role is a plain word in a person's list; an app may add its own (SEC-03).</summary>
 public static class Roles
@@ -53,3 +57,8 @@ public static class Roles
 /// <c>AuthTime</c> is when the person last signed in at the hub (its <c>auth_time</c>), the time their session was made.</summary>
 public sealed record HubIdentity(string Sub, string Sid, string? Name, string? Role, string? Hint = null, DateTimeOffset? AuthTime = null);
 
+/// <summary>
+/// What an outside OpenID Connect provider vouched for (AUTH-19): who (<c>iss</c> and <c>sub</c>, stable), its session (<c>sid</c>, may be absent), the ID token (kept on the session only, for the end-session), a label, the values of its role claim as the provider wrote them (empty when it sent none),
+/// and what it says about the person's rights (<c>entitlements</c>, a list of words, and a map of quotas).
+/// </summary>
+public sealed record OidcIdentity(string Issuer, string Sub, string? Sid, string? Name, IReadOnlyList<string> RoleClaims, string IdToken, IReadOnlyList<string> Entitlements, IReadOnlyDictionary<string, double> Quotas, DateTimeOffset? AuthTime = null);

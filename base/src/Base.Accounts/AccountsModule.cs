@@ -17,11 +17,12 @@ public static class AccountsModule
     /// <param name="fixedSetupCode">Only for tests: a known setup code instead of a random one.</param>
     /// <param name="roles">The roles of the app (default: admin and member).</param>
     /// <param name="importValidFor">How long an imported person can still move over with the old password (decision 757); null: 30 days.</param>
+    /// <param name="secondFactor">Whether a right password alone signs in a person without an authenticator (<c>BaseAppOptions.SecondFactor</c>, AUTH-06, decision 789); default: optional.</param>
     /// <param name="registration">Set when the app takes people in by itself (decision 401): the setting, <c>/register</c>, invitations by members and the approval exist only then.</param>
-    public static IServiceCollection AddBaseAccounts(this IServiceCollection services, string issuer, string secretKey, string? fixedSetupCode = null, IReadOnlyList<AppRole>? roles = null, RegistrationOptions? registration = null, TimeSpan? importValidFor = null)
+    public static IServiceCollection AddBaseAccounts(this IServiceCollection services, string issuer, string secretKey, string? fixedSetupCode = null, IReadOnlyList<AppRole>? roles = null, RegistrationOptions? registration = null, TimeSpan? importValidFor = null, SecondFactorMode secondFactor = SecondFactorMode.Optional)
     {
         if (importValidFor is { } valid && (valid <= TimeSpan.Zero || valid > TimeSpan.FromDays(3650))) throw new ArgumentOutOfRangeException(nameof(importValidFor), "ImportValidFor is between a moment and ten years.");
-        services.AddSingleton(new AccountOptions(issuer, importValidFor));
+        services.AddSingleton(new AccountOptions(issuer, importValidFor, secondFactor));
         services.AddSingleton(new SecretBox(secretKey));
         services.AddSingleton(new SetupCode(fixedSetupCode));
         services.AddSingleton<EmergencyAccess>();           // closed until a file in the data folder opens it at the start (decision 384)
@@ -53,6 +54,7 @@ public static class AccountsModule
         services.AddSingleton(new RegistrationPolicy(registration));
         services.AddSingleton<RegistrationService>();
         services.AddSingleton<HubAccounts>();
+        services.AddSingleton<OidcAccounts>();            // the person of an outside OpenID Connect provider, by (issuer, sub) only (AUTH-19)
         services.TryAddSingleton(ConnectOptions.Off);       // an app that offers connect (BaseAppOptions.Connect) registers its options before this call (CONTRACT-03)
         services.AddSingleton<ConnectStore>();
         services.AddSingleton<ConnectedApps>();

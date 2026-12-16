@@ -61,6 +61,28 @@ public sealed class ConnectStore(NpgsqlDataSource db, TimeProvider clock, AuditS
         return (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = $2 where id = $1 and revoked_at is null returning {Columns}", Read, ct, id, clock.GetUtcNow())).FirstOrDefault();
     }
 
+    /// <summary>
+    /// The granter adds rights to a live link (decision 776), inside the write's transaction and under the lock of the origin, with no reconnect and no new key: only a live row (key not taken back) of this origin, only rights this app offers
+    /// (<see cref="ConnectOptions.Scopes"/>, the same set the grant and the install are cut to; the row does not record more), only rights it does not hold yet. The rights only grow, the key and its hash stay as they are. One line <c>connect.widen</c>
+    /// with the rights before and after (never a key), then <see cref="NotifyChangedAsync"/> in this transaction: if the hook throws, the widen is undone. Returns the row as it is now, or null when nothing changed (no such origin, taken back, nothing new that is allowed).
+    /// </summary>
+    public async Task<ConnectedApp?> WidenAsync(SqlTx tx, string origin, IReadOnlyList<string> addScopes, CancellationToken ct, string by = "(connect)", string? ip = null)
+    {
+        var offered = options.Scopes.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        var wanted = addScopes.Where(offered.Contains).Distinct(StringComparer.Ordinal).ToArray();
+        if (wanted.Length == 0 || string.IsNullOrEmpty(origin)) return null;
+        await tx.ExecAsync(LockSql, ct, origin);
+        var live = (await tx.QueryAsync($"select {Columns} from connected_apps where lower(origin) = lower($1) and key_hash is not null and revoked_at is null", Read, ct, origin)).FirstOrDefault();
+        if (live is null) return null;
+        var add = wanted.Where(s => !live.Scopes.Contains(s, StringComparer.Ordinal)).ToArray();
+        if (add.Length == 0) return null;
+        var app = (await tx.QueryAsync($"update connected_apps set scopes = scopes || $2 where id = $1 and key_hash is not null and revoked_at is null returning {Columns}", Read, ct, live.Id, add)).FirstOrDefault();
+        if (app is null) return null;
+        await audit.AddAsync(tx, by, "connect.widen", ip, $"{app.Name} ({app.Origin}) scopes {string.Join(",", live.Scopes)} -> {string.Join(",", app.Scopes)}", ct);
+        await NotifyChangedAsync(tx, app, live.Scopes, app.Scopes, ct);
+        return app;
+    }
+
     // ---- the exchange: a transaction of its own ----
 
     /// <summary>

@@ -125,7 +125,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
-    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null && !row.Imported;
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && !row.Outside && !row.Imported && !row.NoTotp;
 
     // ---- Sign-in ----
 
@@ -159,12 +159,16 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         // an imported person who is not blocked and has not set the authenticator up yet is the one exception: their right password leads into its setup (decision 757)
         if (user is { CanSignInLocally: false, SetupPending: false }) user = null;
         // an unknown name is checked against a dummy hash: the answer takes as long as for a known one
-        var stored = user?.PasswordHash ?? await hasher.DummyHashAsync();
+        // a person who has no password (a passkey alone) is checked against the dummy too: the answer takes as long as for any other name (AUTH-08)
+        var stored = user is { PasswordHash.Length: > 0 } ? user.PasswordHash : await hasher.DummyHashAsync();
         // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
         var (passwordOk, needsRehash) = user is { SetupPending: true } && LegacyHashes.Is(stored) ? await hasher.VerifyLegacyAsync(password, stored) : await hasher.VerifyAsync(password, stored);
 
-        // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer
-        if (user is null || !passwordOk || !user.SetupPending && (!user.TotpConfirmed || user.TotpSecret.Length == 0))
+        // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer. The one exception is an app whose second factor is optional (BaseAppOptions.SecondFactor, decisions 769 and 789):
+        // there a person who set no authenticator up is let in by the right password, and only there; a person who has one is still asked for its code.
+        var codeWay = user is { TotpConfirmed: true, NoTotp: false } && user.TotpSecret.Length > 0;
+        var passwordAlone = options.SecondFactorOptional && user is { TotpConfirmed: true, NoTotp: true };
+        if (user is null || user.PasswordHash.Length == 0 || !passwordOk || !user.SetupPending && !codeWay && !passwordAlone)
         {
             foreach (var k in keys) limiter.Fail(k);
             log.LogWarning("Sign-in failed for {User} from {Ip}", name ?? "?", ip);
@@ -173,7 +177,17 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
 
         if (needsRehash) await users.SetPasswordAsync(user.Id, await hasher.HashAsync(password), endSessions: false, ct);
-        if (user.SetupPending) return await BeginImportSetupAsync(user, ip, now, ct);
+        if (user.SetupPending) return options.SecondFactorOptional ? await ImportPasswordOnlyAsync(user, ip, userAgent, now, ct) : await BeginImportSetupAsync(user, ip, now, ct);
+        if (passwordAlone)
+        {
+            limiter.Succeed("user:" + user.Name);
+            var alone = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now);
+            log.LogInformation("Signed in: {User} from {Ip} (password only)", user.Name, ip);
+            await AuditAsync(user.Name, "login.ok", ip, "password only");
+            // an administrator whose password is all there is gets a notice on the first page (decision 789): never a block
+            var notice = AdminHint.Applies(user.Roles, user.PasswordHash.Length > 0, await users.HasPasskeyAsync(user.Id, ct), hasAuthenticator: false);
+            return new SignInBegun(null, new SignedIn(user.Name, user.Roles, alone, RecoveryCodes.Count, AdminNotice: notice));
+        }
         // a right password and a remembered device of THIS person (AUTH-18, decision 419): the code is not asked again; the session says so (its strength) and the history too. Only after the password is right, so nothing is told to a guesser.
         if (await devices.UseAsync(deviceToken, user.Id, now, ct))
         {
@@ -185,6 +199,60 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
         var token = await steps.IssueAsync(user.Id, ip, now, ct);
         return new SignInBegun(token);
+    }
+
+    /// <summary>
+    /// The way back for a person who has no password and lost the passkey (AUTH-07, AUTH-17): the name and one recovery code of the invitation. It works only for a person without a password; for everyone else, an unknown name and a wrong code the answer is
+    /// the same failure as any other (AUTH-08): the same words, and the same time (the dummy hash is checked first in every case), and it counts toward the lockout of the address and the person (AUTH-05). A right code is spent in the same statement that checks
+    /// there is still no password; the session it makes has the fresh window open (<c>confirmedAt</c> now), so a new passkey or a password can be added at once. The history says so.
+    /// </summary>
+    public async Task<Result<SignedIn>> LostPasskeyAsync(string? userName, string? code, string ip, string? userAgent, CancellationToken ct = default)
+    {
+        var busy = "busy:" + ip;
+        if (!limiter.TryBegin(busy, MaxLoginsInFlightPerAddress)) return Error.TooMany(5);
+        try { return await LostPasskeyCoreAsync(userName, code, ip, userAgent, ct); }
+        finally { limiter.End(busy); }
+    }
+
+    private async Task<Result<SignedIn>> LostPasskeyCoreAsync(string? userName, string? code, string ip, string? userAgent, CancellationToken ct)
+    {
+        var name = PasswordPolicy.NormalizeUserName(userName);
+        string[] keys = name is null ? ["ip:" + ip] : ["ip:" + ip, "user:" + name];
+        if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 40) return BadInput;
+
+        // the cost of the sign-in's password check is paid in every case, so no answer is faster than another (AUTH-08)
+        await hasher.VerifyAsync(code, await hasher.DummyHashAsync());
+        var user = name is null ? null : await users.FindByNameAsync(name, ct);
+        var ok = user is { PasswordHash.Length: 0, CanSignInLocally: true, SetupPending: false } && RecoveryCodes.LooksLikeRecoveryCode(code)
+            && await users.ConsumeRecoveryCodeOfPasswordlessAsync(user.Id, RecoveryCodes.Hash(code), ct);
+        if (!ok)
+        {
+            foreach (var k in keys) limiter.Fail(k);
+            log.LogWarning("Sign-in failed for {User} from {Ip}", name ?? "?", ip);
+            if (user is not null) await AuditAsync(user.Name, "login.failed", ip);
+            return LoginFailed;
+        }
+
+        limiter.Succeed("user:" + user!.Name);
+        var token = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: clock.GetUtcNow());
+        log.LogWarning("Signed in: {User} from {Ip} (recovery code, no password: a lost passkey)", user.Name, ip);
+        await AuditAsync(user.Name, "signin.passkey_lost", ip);
+        return new SignedIn(user.Name, user.Roles, token, await users.RecoveryLeftAsync(user.Id, ct));
+    }
+
+    /// <summary>
+    /// The first right password of an imported person in an app that signs in with a password alone (<c>BaseAppOptions.SecondFactor</c>, decision 769): no second factor is forced. The person is a normal one without an authenticator (it can be added in the account) and the session is made at once.
+    /// The hash is Argon2id already (the caller re-hashed it). Somebody faster at the same moment makes this a failure like any other.
+    /// </summary>
+    private async Task<Result<SignInBegun>> ImportPasswordOnlyAsync(UserRow user, string ip, string? userAgent, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await users.ConfirmImportedPasswordOnlyAsync(user.Id, ct)) return LoginFailed;
+        limiter.Succeed("user:" + user.Name);
+        var session = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now);
+        log.LogInformation("Import: {User} signed in with the old password from {Ip}, no second factor (password only)", user.Name, ip);
+        await AuditAsync(user.Name, "import.done", ip, "password only");
+        return new SignInBegun(null, new SignedIn(user.Name, user.Roles, session, RecoveryCodes.Count));
     }
 
     /// <summary>
@@ -277,7 +345,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var tried = await steps.TryAsync(stepToken, ip, now, ct);
         if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
         var user = await users.FindByIdAsync(tried.Value.User, ct);
-        if (user is null || !user.CanSignInLocally) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        // a person without an authenticator has nothing to answer a step with (the step may be older than the removal of the authenticator)
+        if (user is null || !user.CanSignInLocally || user.NoTotp) { await steps.DropAsync(stepToken, ct); return StepGone; }
         string[] keys = ["ip:" + ip, "user:" + user.Name];
         if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
 
@@ -380,6 +449,29 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         return Result.Success;
     }
 
+    /// <summary>So long after a sign-in with a passkey a person who has no password may add one (the proof of that sign-in is fresh, AUTH-17, decision 788).</summary>
+    public static readonly TimeSpan PasswordAddWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// A person who has no password (an invitation finished with a passkey, decision 788) adds one. There is no current password to ask for, so the proof is the sign-in itself: only within <see cref="PasswordAddWindow"/> of it (the session's confirmed time, which a passkey sign-in sets);
+    /// later the person signs in with the passkey again ("password.fresh"). Only a local person without a password; one who has one changes it with the current one (<see cref="ChangePasswordAsync"/>). Every other device is signed out, this one stays (AUTH-10).
+    /// </summary>
+    public async Task<Result> AddPasswordAsync(SessionIdentity who, DateTimeOffset? confirmedAt, string? next, string ip, CancellationToken ct = default)
+    {
+        if (who.ViaHub) return Error.Forbidden("password.none_here", "A person of the central sign-in has no password here.");
+        var user = await users.FindByIdAsync(who.UserId, ct);
+        if (user is null || user.Outside) return Error.Forbidden("password.none_here", "A person of the central sign-in has no password here.");
+        if (user.PasswordHash.Length > 0) return Error.Conflict("password.exists", "There is a password already: change it with the current one.");
+        if (confirmedAt is not { } proof || clock.GetUtcNow() - proof > PasswordAddWindow)
+            return new Error(ErrorKind.Forbidden, "password.fresh", "Sign in with the passkey again, then add the password.");
+        if (PasswordPolicy.Problem(next, user.Name) is { } problem) return Field("next", problem, "The password is not strong enough.");
+        await users.SetPasswordAsync(user.Id, await hasher.HashAsync(next!), endSessions: true, ct, keepSession: who.Id);
+        log.LogWarning("Account: a password was added for {User} from {Ip}, other devices signed out", user.Name, ip);
+        await AuditAsync(user.Name, "password.added", ip);
+        await PersonChangedHooks.NotifyAsync(changed, new PersonChange(user.Id, PersonChangeKind.PasswordChanged), log, ct);
+        return Result.Success;
+    }
+
     /// <summary>Step 1 of a new authenticator: ask for a new key with the current password. It only counts after <see cref="FinishTotpChangeAsync"/>.</summary>
     public async Task<Result<TotpStart>> BeginTotpChangeAsync(SessionIdentity who, string? current, string ip, CancellationToken ct = default)
     {
@@ -419,6 +511,24 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         log.LogWarning("Account: authenticator replaced for {User} from {Ip}, new recovery codes, other devices signed out", who.UserName, ip);
         await AuditAsync(who.UserName, "totp.changed", ip);
         return plain;
+    }
+
+    /// <summary>
+    /// Takes the authenticator away, with the current password (<c>BaseAppOptions.SecondFactor</c>, decision 769, AUTH-10). Only an app that signs in with a password alone allows it: elsewhere the last second factor cannot go (AUTH-06). The recovery codes go with it, the other devices are signed out,
+    /// every remembered device is forgotten and the history says so. A person of the hub has none here, and a person who has none has nothing to remove.
+    /// </summary>
+    public async Task<Result> RemoveTotpAsync(SessionIdentity who, string? current, string ip, CancellationToken ct = default)
+    {
+        if (!options.SecondFactorOptional || who.ViaHub) return Error.Forbidden("totp.required", "This app needs a second factor.");
+        var verified = await VerifyCurrentAsync(who, current, ip, ct);
+        if (!verified.Ok) return verified.Error!;
+        var user = verified.Value;
+        _pendingTotp.TryRemove(user.Id, out _);
+        if (!await users.RemoveTotpAsync(user.Id, who.Id, ct)) return Error.Conflict("totp.none", "There is no authenticator to remove.");
+        limiter.Succeed("acct:" + user.Id);
+        log.LogWarning("Account: authenticator removed for {User} from {Ip}, other devices signed out", user.Name, ip);
+        await AuditAsync(user.Name, "totp.removed", ip);
+        return Result.Success;
     }
 
     // ---- Sessions (the list of devices) ----

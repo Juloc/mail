@@ -107,3 +107,32 @@ public sealed class ReadSignInSetupStep(AccountService accounts) : Service<strin
 
     protected override async ValueTask<Result<bool>> Run(Call<string> c) => await accounts.SignInSetupOpenAsync(c.In, c.Client.Address, c.Ct);
 }
+
+/// <summary>What the way back of a lost passkey sends: the name and one recovery code (AUTH-07, AUTH-17).</summary>
+public sealed record LostPasskeyInput(string User, string Code)
+{
+    internal static (LostPasskeyInput Clean, Validator Check) Check(LostPasskeyInput input)
+    {
+        var v = new Validator();
+        var user = v.Text("user", input.User, 100);
+        var code = v.Text("code", input.Code, 40);
+        return (new LostPasskeyInput(user, code), v);
+    }
+}
+
+/// <summary>
+/// The way back for a person without a password who lost the passkey: the name and one recovery code make a session whose fresh window is open (AUTH-07, AUTH-17). For everyone else every answer is the failure of any wrong sign-in (AUTH-08).
+/// Hashes the dummy first, so like the password sign-in it is exempt from the trip budgets (PERF-01).
+/// </summary>
+public sealed class SignInLost(AccountService accounts) : Service<LostPasskeyInput, SignedIn>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Execute);
+
+    protected override Error? Validate(LostPasskeyInput input) => LostPasskeyInput.Check(input).Check.Error;
+
+    protected override async ValueTask<Result<SignedIn>> Run(Call<LostPasskeyInput> c)
+    {
+        var (i, _) = LostPasskeyInput.Check(c.In);
+        return await accounts.LostPasskeyAsync(i.User, i.Code, c.Client.Address, c.Client.UserAgent, c.Ct);
+    }
+}

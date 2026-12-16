@@ -91,7 +91,10 @@ public static class PageHost
         var shell = sp.GetService<ShellInfo>();
         var errors = sp.GetRequiredService<ErrorPages>();
         MapAccent(endpoints);
+        assemblies = [.. assemblies.Distinct()];
         var pageTypes = assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Page)) && include(t)).ToList();
+        var partTypes = assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Part)) && include(t)).ToList();
+        CheckRoutes(pageTypes, partTypes);
         // the desk page of the app (decision 503): where a visit to one of its places leads when the app shows its places as windows
         if (DeskPlaces.DeskRoute(pageTypes.Select(t => t.GetCustomAttribute<PageAttribute>()).OfType<PageAttribute>()) is { } deskRoute) sp.GetService<DeskFrames>()?.NoteDeskPath(deskRoute);
         foreach (var type in pageTypes)
@@ -103,7 +106,7 @@ public static class PageHost
             if (type.GetMethod(nameof(Page.Post))!.DeclaringType != typeof(Page)) endpoints.MapPost(info.Route, runner.PostAsync).ExcludeFromDescription();
         }
         // a part is a page that answers its component alone (a fragment) when the loader asks, and a small whole page when a person opens its address
-        foreach (var type in assemblies.SelectMany(a => a.GetTypes()).Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Part)) && include(t)))
+        foreach (var type in partTypes)
         {
             var part = type.GetCustomAttribute<PartAttribute>() ?? throw new InvalidOperationException($"The part {type.Name} has no [Part(route, permission)].");
             var make = ActivatorUtilities.CreateFactory(type, Type.EmptyTypes);
@@ -112,6 +115,30 @@ public static class PageHost
             endpoints.MapGet(info.Route, runner.GetAsync).ExcludeFromDescription();
         }
         return endpoints;
+    }
+
+    /// <summary>
+    /// A path that two pages or parts answer the same way (a get, or a post) would be a request that cannot be routed: with assemblies of parts (decision 791) it stops the start and names both classes and their assemblies.
+    /// </summary>
+    internal static void CheckRoutes(IEnumerable<Type> pages, IEnumerable<Type> parts)
+    {
+        var seen = new Dictionary<(string Method, string Route), Type>();
+        void Add(string method, string route, Type type)
+        {
+            if (!seen.TryAdd((method, route.ToLowerInvariant()), type))
+            {
+                var first = seen[(method, route.ToLowerInvariant())];
+                throw new InvalidOperationException($"The path {route} ({method}) is taken twice: by {first.Name} in {first.Assembly.GetName().Name} and by {type.Name} in {type.Assembly.GetName().Name}. Give one of them another path.");
+            }
+        }
+        foreach (var type in pages)
+        {
+            if (type.GetCustomAttribute<PageAttribute>() is not { } info) continue;       // the loop below says what is missing
+            if (!info.PostOnly) Add("GET", info.Route, type);
+            if (type.GetMethod(nameof(Page.Post))!.DeclaringType != typeof(Page)) Add("POST", info.Route, type);
+        }
+        foreach (var type in parts)
+            if (type.GetCustomAttribute<PartAttribute>() is { } part) Add("GET", part.Route, type);
     }
 
     /// <summary>
@@ -190,7 +217,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     /// <summary>The security headers of the answer (SEC-01). A page that is <see cref="PageAttribute.NeverFramed"/> drops the frame ancestor the middleware may have allowed, so it is never framed by anybody.</summary>
     private void Headers(HttpContext ctx)
     {
-        if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
+        if (info.NeverFramed) { ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey); ctx.Items.Remove(Base.Service.SecurityHeaders.PlatformFrameKey); }
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
         // a place of an app whose desk shows its places as windows may be framed by its own origin (decision 502); never the desk itself (it names the workspace), a page that is never framed, a part
         if (!isPart && !info.NeverFramed && !info.IsWorkspace && OwnPlaces(ctx)) { ctx.Items[Base.Service.SecurityHeaders.OwnPlaceKey] = true; ctx.Response.Headers.Append("Vary", "Sec-Fetch-Dest, Sec-Fetch-Site"); }       // the page differs in a window of the desk (decision 507)
@@ -426,6 +453,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             case PageResult.Kind.Show:
                 // the answer is the page as the post left it: nothing is loaded again, nothing is kept (only a step of a sign-in puts its token into its cookie)
                 if (result.StepToken is { } shown) ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), shown, Cookies.StepOptions(request, result.StepLife));
+                if (result.SessionToken is { } signedIn)
+                {
+                    Cookies.WriteSession(ctx.Response, request, app, signedIn, result.Framed);          // a sign-in whose answer is a page shown once (RenderSignedIn)
+                    Cookies.ClearSignedOut(ctx.Response, request, app);
+                }
                 await RenderAsync(ctx, scope, caller, page, result.ShowStatus, null, t0, t1, Stopwatch.GetTimestamp());
                 return;
 
@@ -555,7 +587,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         b.Close(Tag.Body);
         b.Close(Tag.Html);
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null);
+            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;

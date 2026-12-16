@@ -10,7 +10,17 @@ namespace Base.Web.Pages;
 /// </summary>
 internal static class SecondFactorSetup
 {
-    public static void Add(PageBody page, DoorBrand brand, TimeProvider clock, FormState form, string address, SetupStart? started, params IComponent[] hidden)
+    public static void Add(PageBody page, DoorBrand brand, TimeProvider clock, FormState form, string address, SetupStart? started, params IComponent[] hidden) =>
+        Build(page, brand, clock, form, address, started, later: false, hidden);
+
+    /// <summary>
+    /// The same card for an invitation while the second factor is optional (<c>BaseAppOptions.SecondFactor</c>, decision 789): under the form stands a second form with one button "Later", which finishes the invitation without an authenticator (<c>step=2</c> and <c>later=1</c>, no code,
+    /// no box of kept codes). It works without script like the rest.
+    /// </summary>
+    public static void AddLeavable(PageBody page, DoorBrand brand, TimeProvider clock, FormState form, string address, SetupStart? started) =>
+        Build(page, brand, clock, form, address, started, later: true, []);
+
+    private static void Build(PageBody page, DoorBrand brand, TimeProvider clock, FormState form, string address, SetupStart? started, bool later, IComponent[] hidden)
     {
         var saved = form.Value("saved") == "1";
         var parts = new List<IComponent> { new HiddenField("step", "2") };
@@ -32,6 +42,12 @@ internal static class SecondFactorSetup
         if (started is not null || !saved) parts.Add(new SavedBox(form.Error("saved") is not null));
         else parts.Add(new HiddenField("saved", "1"));
         parts.Add(new Button("setup.finish") { Wide = true });
-        page.Add(new AuthCard(brand.Mark, "setup.totp_title", new T("setup.totp_intro"), form.Problem, 2, 2, new Form(address, [.. parts]) { Layout = "auth-form" }));
+        var card = new List<IComponent> { new Form(address, [.. parts]) { Layout = "auth-form" } };
+        if (later)
+        {
+            card.Add(new El(Tag.P, new T("setup.later_hint")).Class("field-hint").Class("center"));
+            card.Add(new Form(address, new HiddenField("step", "2"), new HiddenField("later", "1"), new Button("setup.later", ButtonKind.Quiet) { Wide = true }) { Layout = "auth-form" });
+        }
+        page.Add(new AuthCard(brand.Mark, "setup.totp_title", new T("setup.totp_intro"), form.Problem, 2, 2, [.. card]));
     }
 }

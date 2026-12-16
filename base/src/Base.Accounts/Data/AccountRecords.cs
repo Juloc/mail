@@ -4,15 +4,34 @@ namespace Base.Accounts;
 
 // What the account and people logic takes and gives (layer Data). Moved here from the services in 1.0 step 3.
 
-/// <summary>The name of the app as an authenticator app shows it next to the code.</summary>
-public sealed record AccountOptions(string Issuer, TimeSpan? ImportValidFor = null)
+/// <summary>
+/// Whether the second factor is the person's choice or the app's rule (<c>BaseAppOptions.SecondFactor</c>, AUTH-06, decision 789). <see cref="Optional"/>: a right password alone signs a person without an authenticator in, every role, administrators too (a passkey is a way in of its own);
+/// <see cref="Required"/>: a password alone opens nothing, a code (or a passkey) is always part of the sign-in.
+/// </summary>
+public enum SecondFactorMode { Optional, Required }
+
+/// <summary>The name of the app as an authenticator app shows it next to the code, and whether a right password alone signs a person without an authenticator in (<c>BaseAppOptions.SecondFactor</c>, AUTH-06).</summary>
+public sealed record AccountOptions(string Issuer, TimeSpan? ImportValidFor = null, SecondFactorMode SecondFactor = SecondFactorMode.Optional)
 {
+    /// <summary>The second factor is the person's choice here (<see cref="SecondFactorMode.Optional"/>).</summary>
+    public bool SecondFactorOptional => SecondFactor == SecondFactorMode.Optional;
+
     /// <summary>So long after its import a person can still move over with the old password (decision 757); then an invitation is needed.</summary>
     public TimeSpan ImportWindow => ImportValidFor ?? TimeSpan.FromDays(30);
 }
 
 /// <summary><c>DeviceToken</c>: the token of a device the person asked to remember (AUTH-18); it goes into its own cookie, nowhere else, and is never logged.</summary>
-public sealed record SignedIn(string User, string[] Roles, string Token, int RecoveryLeft, string? DeviceToken = null);
+/// <c>AdminNotice</c>: the person holds the admin role and signed in with a password alone, without a passkey or an authenticator (<see cref="AdminHint"/>, decision 789): the first page after the sign-in says so once, as a notice and never a block.
+public sealed record SignedIn(string User, string[] Roles, string Token, int RecoveryLeft, string? DeviceToken = null, bool AdminNotice = false);
+
+/// <summary>
+/// When an administrator is told that a password alone guards the account (decision 789): the person holds the admin role, has a password and has neither a passkey nor an authenticator. A notice on the account page and once on the first page after a sign-in, never a block.
+/// </summary>
+public static class AdminHint
+{
+    public static bool Applies(IEnumerable<string> roles, bool hasPassword, bool hasPasskey, bool hasAuthenticator) =>
+        hasPassword && !hasPasskey && !hasAuthenticator && roles.Contains(Roles.Admin, StringComparer.Ordinal);
+}
 
 /// <summary>
 /// The password was right and the person has an authenticator. Either no session yet and the code is asked for (<c>StepToken</c> goes into the cookie of the step, AUTH-06, decision 417, nowhere else, and is never logged), or the device is remembered
