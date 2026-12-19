@@ -6,7 +6,7 @@ using Npgsql;
 namespace Mail.Mailboxes;
 
 /// <summary>What the form of a mailbox sends. The app password is in it: it is never written by <see cref="ToString"/>, never logged and never part of an answer.</summary>
-public sealed record MailboxInput(Guid? Id, string Name, string Address, string Password)
+public sealed record MailboxInput(Guid? Id, string Name, string Address, string Password, string Cleanup = Mail.Data.Mailbox.Cleanup.Off)
 {
     public override string ToString() => "MailboxInput";
 
@@ -18,6 +18,7 @@ public sealed record MailboxInput(Guid? Id, string Name, string Address, string 
         var v = new Validator();
         var i = raw.Clean();
         v.Text("name", i.Name, 40);
+        v.OneOf("cleanup", i.Cleanup, Mail.Data.Mailbox.Cleanup.All);
         var address = v.Text("address", i.Address, 254);
         if (address.Length > 0 && (address.Count(ch => ch == '@') != 1 || address.StartsWith('@') || address.EndsWith('@') || address.Any(char.IsWhiteSpace) || !address[(address.IndexOf('@') + 1)..].Contains('.')))
             v.Fail("address", Validator.NotValid);
@@ -73,7 +74,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
         if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
         if (!checkedMailbox.Ok) return checkedMailbox.Error!;
-        var details = Gmail.Details(i.Name, i.Address);
+        var details = Gmail.Details(i.Name, i.Address, i.Cleanup);
         var now = clock.GetUtcNow();
         try
         {
@@ -110,7 +111,7 @@ public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, Tim
         if (!result.Ok) return result.Error!;
         // a saved mailbox that was checked as it is saved (its address unchanged) carries the time; a typed password that works is not saved by "Prüfen"
         if (i.Id is { } known && await store.GetAsync(c.UserId, known, c.Ct) is { } stored && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase) && i.Password.Length == 0)
-            await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address), null, clock.GetUtcNow(), c.Ct);
+            await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address, stored.Cleanup), null, clock.GetUtcNow(), c.Ct);
         return new MailboxCheck(result.Value);
     }
 }

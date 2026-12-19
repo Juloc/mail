@@ -19,7 +19,10 @@ public sealed record MailList(IReadOnlyList<MailSummary> Mails, uint Next);
 /// <summary>A folder with the account it belongs to (the account's address).</summary>
 public sealed record AccountFolder(string Account, string Id, string Name, string Role, int Unread);
 
-public sealed record FolderList(IReadOnlyList<AccountFolder> Folders);
+/// <summary>How far the person lets the AI tidy an account: auto, review or off. With off, propose_move is refused for this account.</summary>
+public sealed record AccountLevel(string Account, string Cleanup);
+
+public sealed record FolderList(IReadOnlyList<AccountFolder> Folders, IReadOnlyList<AccountLevel> Accounts);
 
 /// <param name="Account">The account's address or id; the folders of all accounts when left out.</param>
 public sealed record ListFoldersInput(string? Account = null);
@@ -48,6 +51,7 @@ public sealed class ListFolders(IServiceProvider services) : Service<ListFolders
         var cached = batch.Add(CachedSql, static r => (Account: r.GetGuid(0), Folder: new MailFolder(r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4))), c.UserId);
         await batch.RunAsync(c.Ct);
         var folders = new List<AccountFolder>();
+        var levels = accounts.Value.Select(a => new AccountLevel(a.Address, a.Cleanup)).ToList();
         var live = new List<MailAccount>();               // an account whose first sync is not done yet is asked live
         foreach (var account in accounts.Value)
         {
@@ -55,7 +59,7 @@ public sealed class ListFolders(IServiceProvider services) : Service<ListFolders
             if (mine.Count == 0) live.Add(account);
             else folders.AddRange(mine.Select(x => new AccountFolder(account.Address, x.Folder.Id, x.Folder.Name, x.Folder.Role, x.Folder.Unread)));
         }
-        if (live.Count == 0) return new FolderList(folders);
+        if (live.Count == 0) return new FolderList(folders, levels);
         var asked = await MailAccess.LiveAsync<List<AccountFolder>>(async ct =>
         {
             var found = new List<AccountFolder>();
@@ -69,7 +73,7 @@ public sealed class ListFolders(IServiceProvider services) : Service<ListFolders
         }, c.Ct);
         if (!asked.Ok) return asked.Error!;
         folders.AddRange(asked.Value);
-        return new FolderList(folders);
+        return new FolderList(folders, levels);
     }
 }
 

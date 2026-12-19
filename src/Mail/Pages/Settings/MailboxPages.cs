@@ -15,6 +15,7 @@ internal sealed class MailboxSub(MailAccount a) : IComponent
         h.Text(a.Address); h.Text(" · ");
         if (a.SyncedAt is { } sync) h.T("mailbox.synced_at", "date", h.StampText(sync));
         else if (a.CheckedAt is { } at) h.T("mailbox.checked_at", "date", h.StampText(at)); else h.T("mailbox.never_checked");
+        h.Text(" · "); h.T("mailbox.tag_" + a.Cleanup);
     }
 }
 
@@ -48,6 +49,9 @@ internal static class MailboxDialog
         {
             new FormControl("name", "mailbox.name", form, maxLength: 40, start: account?.Name ?? "").Hint("mailbox.name_hint").Hints("off").Required().Autofocus(),
             new FormControl("address", "mailbox.address", form, maxLength: 254, start: account?.Address ?? "").Hints("email", "email").Raw().Required(),
+            // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
+            new FormSelect("cleanup", "mailbox.cleanup", form,
+                [new Choice(Cleanup.Auto, "mailbox.cleanup_auto"), new Choice(Cleanup.Review, "mailbox.cleanup_review"), new Choice(Cleanup.Off, "mailbox.cleanup_off")], account?.Cleanup ?? Cleanup.Off).Hint("mailbox.cleanup_hint"),
             // never filled back: the field is empty on every visit; on an edit empty keeps the old password
             new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
             new LinkButton("https://myaccount.google.com/apppasswords", "mailbox.make_app_password", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true },
@@ -69,7 +73,7 @@ internal static class MailboxDialog
     /// </summary>
     public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
     {
-        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"));
+        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"));
         if (form.Get("act") == "check")
         {
             var r = await c.Run(check, input);

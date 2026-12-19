@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Base.Core;
 using Base.Service;
+using Mail.Data.Mailbox;
 using Mail.Logic;
 
 namespace Mail.Tools;
@@ -134,6 +135,10 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
     {
         var sender = await MailAccess.SenderAsync(services, c.Tx, c.UserId, c.In.Account, answered: null, c.Ct);
         if (!sender.Ok) return sender.Error!;
+        if (sender.Value.Cleanup == Cleanup.Off) return MailAccess.CleanupOff;
+        // the AI never invents labels: the target is a folder of this account in the sync cache (DATA-01: owner and account); the source is refused by Check()
+        var known = await c.Tx.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetInt32(0), c.Ct, c.UserId, sender.Value.Id, c.In.Check().Payload!.Target);
+        if (known.Count == 0) return MailAccess.NoSuchFolder;
         var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);
         return new Proposal(made.Id, made.Hash);
