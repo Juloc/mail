@@ -19,15 +19,15 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (branch `s0-sync-honest`):** the mailbox list shows "abgeglichen {date}" (newest `mail_sync.synced_at`) instead of only the last manual check; a sync round reconnects once after a folder killed the connection (`SyncRound.RunAsync` `reopen`), so the next folders still sync.
 
-- **19 Dec (branch `s1-cleanup-level`, KI-Mail S1):** per mailbox the AI's cleaning up is `auto`, `review` or `off` (default; migration 009, settings field "Aufräumen durch die KI", decision 25); `propose_move` and `move_proposal` refuse at `off`, targets must be folders of the account in the cache; `list_folders` tells the level. The auto worker is S2, not built.
+- **19 Dec (v0.1.0-dev.8, KI-Mail S1):** per mailbox the AI's cleaning up is `auto`, `review` or `off` (default; migration 009, settings field "Aufräumen durch die KI", decision 25); `propose_move` and `move_proposal` refuse at `off`, targets must be folders of the account in the cache; `list_folders` tells the level. The auto worker is S2, not built.
 
-- **19 Dec (branch `s2-tidy`, KI-Mail S2):** the `TidyWorker` (hourly, `TidyRound`) sorts new inbox mail into existing labels for mailboxes on `auto` (moves) or `review` (proposes), watermark per account, 8 AI calls a day, headers only (migration 010, decision 26); page `/tidy` "Aufräumen" with Verschieben, Verwerfen, Rückgängig. Not looked at in a browser yet.
+- **19 Dec (v0.1.0-dev.8, KI-Mail S2):** the `TidyWorker` (hourly, `TidyRound`) sorts new inbox mail into existing labels for mailboxes on `auto` (moves) or `review` (proposes), watermark per account, 8 AI calls a day, headers only (migration 010, decision 26); page `/tidy` "Aufräumen" with Verschieben, Verwerfen, Rückgängig. Not looked at in a browser yet.
 
-- **19 Dec (branch `s3-coupons`, KI-Mail S3):** the `CouponWorker` (hourly, `CouponRound`) reads new mail of a chosen label and, optionally, Gmail's tab "Werbung" and the AI lists coupons and points (code only if verbatim in the mail; 15 mails a round, 4 calls a day, 3000 characters; migration 011, decision 27); `CouponExpiry` drops expired ones and reminds once 3 days before; page `/coupons` "Gutscheine" with "Erledigt". "Mail öffnen" searches the list until the thread page exists. Not looked at in a browser yet.
+- **19 Dec (v0.1.0-dev.8, KI-Mail S3):** the `CouponWorker` (hourly, `CouponRound`) reads new mail of a chosen label and, optionally, Gmail's tab "Werbung" and the AI lists coupons and points (code only if verbatim in the mail; 15 mails a round, 4 calls a day, 3000 characters; migration 011, decision 27); `CouponExpiry` drops expired ones and reminds once 3 days before; page `/coupons` "Gutscheine" with "Erledigt". "Mail öffnen" searches the list until the thread page exists. Not looked at in a browser yet.
 
-- **19 Dec (branch `s4-tasks`, KI-Mail S4):** `mail_make_task` makes a To-Do task from a mail through To-Do's door (scope `deliver`, ref = Gmail id so a repeat makes no second task, no mail text; decision 28); needs To-Do 0.7.5-dev.3 and an administrator's connection with "deliver"; no inbox row menu yet (TableMenu is script only).
+- **19 Dec (v0.1.0-dev.8, KI-Mail S4):** `mail_make_task` makes a To-Do task from a mail through To-Do's door (scope `deliver`, ref = Gmail id so a repeat makes no second task, no mail text; decision 28); needs To-Do 0.7.5-dev.3 and an administrator's connection with "deliver"; no inbox row menu yet (TableMenu is script only).
 
-- **19 Dec (branch `s5-digest`, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
+- **19 Dec (v0.1.0-dev.8, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
 
 ## Next steps, in this order
 
