@@ -5,8 +5,8 @@ using Npgsql;
 
 namespace Mail.Data.Mailbox;
 
-/// <summary>One connected Gmail account of a person. <see cref="Name"/> is the shown name ("Privat"). Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
-public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt)
+/// <summary>One connected Gmail account of a person. <see cref="SyncedAt"/> is the newest sync of any of its folders (only the list reads it; else null), <see cref="CheckedAt"/> only the last manual check. <see cref="Name"/> is the shown name ("Privat"). Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
+public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt, DateTimeOffset? SyncedAt = null)
 {
     /// <summary>What a chip or a list shows: the name, else the address.</summary>
     public string Label => Name.Length > 0 ? Name : Address;
@@ -30,9 +30,14 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     internal static MailAccount Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
 
-    /// <summary>The person's accounts by name (then address).</summary>
+    /// <summary>The columns of a list: <see cref="Columns"/> and the newest <c>mail_sync.synced_at</c> of the account (same owner, DATA-01), in one query.</summary>
+    internal const string ListColumns = Columns + ", (select max(s.synced_at) from mail_sync s where s.owner_id = mail_account.owner_id and s.account_id = mail_account.id)";
+
+    internal static MailAccount ReadListed(NpgsqlDataReader r) => Read(r) with { SyncedAt = r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9) };
+
+    /// <summary>The person's accounts by name (then address), with the time of their last sync.</summary>
     public async Task<IReadOnlyList<MailAccount>> ListAsync(Guid ownerId, CancellationToken ct) =>
-        await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", Read, ct, ownerId);
+        await db.QueryAsync($"select {ListColumns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", ReadListed, ct, ownerId);
 
     public async Task<MailAccount?> GetAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1 and id = $2", Read, ct, ownerId, accountId)).FirstOrDefault();

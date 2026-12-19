@@ -100,6 +100,7 @@ mailbox.empty = Noch kein Postfach verbunden
 mailbox.empty_text = Verbinde dein Gmail-Postfach mit einem App-Passwort, dann erscheint deine Post hier.
 mailbox.add = Postfach
 mailbox.checked_at = zuletzt geprüft {date}
+mailbox.synced_at = abgeglichen {date}
 mailbox.never_checked = noch nicht geprüft
 mailbox.new = Postfach verbinden
 mailbox.edit = Postfach

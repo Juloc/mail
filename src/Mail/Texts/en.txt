@@ -100,6 +100,7 @@ mailbox.empty = No mailbox connected yet
 mailbox.empty_text = Connect your Gmail mailbox with an app password and your mail shows up here.
 mailbox.add = Mailbox
 mailbox.checked_at = last checked {date}
+mailbox.synced_at = synced {date}
 mailbox.never_checked = not checked yet
 mailbox.new = Connect a mailbox
 mailbox.edit = Mailbox
