@@ -55,8 +55,8 @@ public sealed partial class MailboxTests
         return await kit.Client.SendAsync(post, Ct);
     }
 
-    private static Dictionary<string, string> Form(string name = "Privat", string address = "anna@example.com", string password = Secret, string act = "save") =>
-        new() { ["name"] = name, ["address"] = address, ["password"] = password, ["act"] = act };
+    private static Dictionary<string, string> Form(string name = "Privat", string address = "anna@example.com", string password = Secret, string act = "save", string cleanup = "off") =>
+        new() { ["name"] = name, ["address"] = address, ["password"] = password, ["act"] = act, ["cleanup"] = cleanup };
 
     private static async Task<string> Text(AppKit kit, string session, string url) => await (await kit.Client.SendAsync(kit.Get(url, session), Ct)).Content.ReadAsStringAsync(Ct);
 
@@ -167,6 +167,34 @@ public sealed partial class MailboxTests
         Assert.Contains("Mein Postfach", html);
         Assert.Contains("typed@example.com", html);
         Assert.Empty(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
+    }
+
+    [Fact]
+    public async Task The_form_saves_the_cleanup_level_refuses_other_values_and_keeps_the_chosen_one_after_a_failed_check()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-level", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(kit, session, "/settings/mailboxes/new", Form(cleanup: "review"))).StatusCode);
+        var account = Assert.Single(await store.ListAsync(owner, Ct));
+        Assert.Equal("review", account.Cleanup);
+        Assert.Contains("value=\"review\" selected", await Text(kit, session, $"/settings/mailboxes/{account.Id}"));        // the edit dialog shows the saved level
+
+        // a value that is none of the three is refused and changes nothing
+        var bad = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(cleanup: "everything"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
+        Assert.Equal("review", (await store.GetAsync(owner, account.Id, Ct))!.Cleanup);
+
+        // a failing check shows the form again with the chosen level (not the saved one) kept
+        probe.Refuse = "mailbox.auth_failed";
+        var failed = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(cleanup: "auto", act: "check"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, failed.StatusCode);
+        var html = await failed.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("value=\"auto\" selected", html);
+        Assert.DoesNotContain("value=\"review\" selected", html);
+        Assert.Equal("review", (await store.GetAsync(owner, account.Id, Ct))!.Cleanup);
     }
 
     [Fact]

@@ -87,6 +87,10 @@ public sealed class MoveProposal(IServiceProvider services) : Service<ProposalRu
         var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
+        // the level may have changed since the proposal was made: re-checked at run time; nothing moves and the proposal stays open
+        var account = services.GetService(typeof(AccountStore)) is AccountStore store ? await store.GetAsync(c.UserId, move.AccountId, c.Ct) : null;
+        if (account is null) return MailAccess.NotConnected;
+        if (account.Cleanup == Cleanup.Off) return MailAccess.CleanupOff;
         var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)

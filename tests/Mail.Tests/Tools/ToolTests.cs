@@ -37,6 +37,7 @@ public class ToolTests
 
     private static async Task<Proposal> ProposeMoveAsync(ToolHarness h, Person who, string target, params MailRef[] mails)
     {
+        await h.SeedFoldersAsync(who.Id, who.Account);          // propose_move takes only folders the sync cache knows
         var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove(mails, target));
         Assert.True(made.Ok, made.Error?.Code);
         return made.Value;
@@ -161,6 +162,68 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task With_the_cleanup_off_a_move_is_refused_when_proposed_and_when_run_and_moves_nothing()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var off = await h.AddAsync("Olga", cleanup: Cleanup.Off);
+        await h.SeedFoldersAsync(off.Id, off.Account);
+        h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
+        var refused = await h.RunAsync(off, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], Trash));
+        Assert.Equal("mail.cleanup_off", refused.Error!.Code);
+        Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
+
+        // a proposal made under review, the level then set to off: the run refuses, nothing moves, the proposal stays open
+        var mia = await h.AddAsync("Mia");
+        h.Server.Add("INBOX", "b@example.com", "Plan", "Text.");
+        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+        Assert.Equal("open", await h.StateAsync(made.Id));
+        await h.SetCleanupAsync(mia.Id, mia.Account, Cleanup.Off);
+        var run = await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash));
+        Assert.Equal("mail.cleanup_off", run.Error!.Code);
+        Assert.Empty(h.Server.Moves);
+        Assert.DoesNotContain(h.Factory.Calls, c => c.StartsWith("Move"));
+        Assert.Equal("open", await h.StateAsync(made.Id));
+    }
+
+    [Fact]
+    public async Task Under_review_a_move_is_stored_and_nothing_moves_until_the_run()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia", cleanup: Cleanup.Review);
+        h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
+        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+        Assert.Equal("open", await h.StateAsync(made.Id));
+        Assert.Empty(h.Server.Moves);
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Ok);
+        Assert.Single(h.Server.Moves);
+    }
+
+    [Fact]
+    public async Task A_target_that_is_not_a_folder_of_the_account_is_refused_and_nothing_is_stored()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        var zoe = await h.AddAsync("Zoe");
+        await h.SeedFoldersAsync(mia.Id, mia.Account);
+        await h.SeedFoldersAsync(zoe.Id, zoe.Account, "Zoes label");
+        h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Invented"))).Error!.Code);
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Zoes label"))).Error!.Code);   // another person's label
+        Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
+    }
+
+    [Fact]
+    public async Task List_folders_tells_the_cleanup_level_of_each_account()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia", cleanup: Cleanup.Review);
+        await h.AddAccountAsync(mia, "mia.work@example.com");
+        var (isError, body) = await h.CallAsync(mia, "list_folders");
+        Assert.False(isError);
+        Assert.Equal("review", P(P(body, "accounts")!.AsArray().Single(a => P(a, "account")!.GetValue<string>() == "mia@example.com"), "cleanup")!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_group_move_moves_exactly_the_listed_mails_and_nothing_else()
     {
         await using var h = await ToolHarness.StartAsync();
@@ -187,7 +250,7 @@ public class ToolTests
         // a mail that is gone, or a target that is gone: nothing moves and the proposal stays open
         var gone = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 2), new MailRef("INBOX", 99));
         Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(gone.Id, gone.Hash))).Error!.Code);
-        var nowhere = await ProposeMoveAsync(h, mia, "No such folder", new MailRef("INBOX", 4));
+        var nowhere = await ProposeMoveAsync(h, mia, "Old label", new MailRef("INBOX", 4));          // in the cache, gone at the server
         Assert.Equal("proposal.folder_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(nowhere.Id, nowhere.Hash))).Error!.Code);
         Assert.Equal(3, h.Server.Moves.Count);
         Assert.Equal("open", await h.StateAsync(gone.Id));

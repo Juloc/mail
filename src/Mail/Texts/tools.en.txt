@@ -1,7 +1,7 @@
 # What a model reads about the tools of Mail (TOOL-01). English only, written for a model: what the tool does and when to use it.
 
 # slice C: the tool door and the proposals
-list_folders = Lists the folders and labels of the person's mailbox with their ids and the number of unread mails, read from Mail's own copy, which is updated every minute. Use it first to learn the folder ids the other tools take. Reads only.
+list_folders = Lists the folders and labels of the person's mailbox with their ids and the number of unread mails, read from Mail's own copy, which is updated every minute. Use it first to learn the folder ids the other tools take. Reads only. The answer also tells per account the cleanup level the person chose (accounts: auto = you may propose moves and, later, move on your own; review = propose moves, the person confirms; off = the person does not want the AI to move anything there, so do not call propose_move for it).
 list_folders.account = The account's address or id. The folders of all the person's accounts when left out.
 list_mail = Lists the mails of one folder from Mail's own copy of the headers, updated every minute (the newest ones when "since" is 0, else oldest first from a UID on): sender, subject, date, a short snippet, whether it is read or starred. It never marks anything as read. Pass the "next" of the answer as "since" to get only newer mail.
 list_mail.folder = The folder's id as list_folders gives it. INBOX when left out.
@@ -36,7 +36,7 @@ propose_draft.replyTo = Folder and uid of the mail this answers, as read_mail or
 propose_draft.account = The account's address or id the draft is saved in. For a reply pass the Account that read_mail or list_mail gave for the mail answered. Needed when the person has several accounts.
 propose_move = Stores a group of mails and a target folder as a proposal and returns its id and hash. Nothing is moved: the person must approve move_proposal for this id and hash first. One proposal holds at most 40 mails.
 propose_move.mails = The mails to move, each with the folder id and the UID it has now.
-propose_move.target = The id of the folder to move them into, as list_folders gives it.
+propose_move.target = The id of the folder to move them into, as list_folders gives it. It must be a folder of this account that list_folders showed; unknown folders are refused (mail.no_such_folder). Refused with mail.cleanup_off when the account's cleanup level is off.
 propose_move.account = The account's address or id the mails are in. Needed when the person has several accounts.
 send_proposal = Sends the mail of a proposal made with propose_send. It always needs the person's approval of exactly this id and hash; the question shows the whole mail with its recipients. A proposal that was changed, was already run or belongs to another person is refused.
 send_proposal.id = The id propose_send returned.

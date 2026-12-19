@@ -11,7 +11,7 @@ public static class Gmail
     public const int SmtpPort = 465;
 
     /// <summary>The details of an account at Gmail: the name and address of the person, the fixed servers.</summary>
-    public static AccountDetails Details(string name, string address) => new(name, address, ImapHost, ImapPort, SmtpHost, SmtpPort);
+    public static AccountDetails Details(string name, string address, string cleanup = Cleanup.Off) => new(name, address, ImapHost, ImapPort, SmtpHost, SmtpPort, cleanup);
 }
 
 /// <summary>

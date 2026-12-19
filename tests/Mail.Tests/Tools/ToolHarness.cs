@@ -80,10 +80,10 @@ internal sealed class ToolHarness : IAsyncDisposable
     }
 
     /// <summary>A person with the role (member: read and write; viewer: read), a mailbox connected unless told not to, a session and an access token.</summary>
-    public async Task<Person> AddAsync(string name, string role = "member", bool connected = true)
+    public async Task<Person> AddAsync(string name, string role = "member", bool connected = true, string cleanup = Cleanup.Review)
     {
         var (id, session) = await Kit.AddPersonAsync(name, role);
-        var account = connected ? await Kit.AddAccountAsync(id, name.ToLowerInvariant().Replace(' ', '.') + "@example.com", "Privat") : null;
+        var account = connected ? await Kit.AddAccountAsync(id, name.ToLowerInvariant().Replace(' ', '.') + "@example.com", "Privat", cleanup) : null;
         if (account is not null) Fake.Connect(id, account.Id);
         await using var tx = await SqlTx.BeginAsync(Data.Write, Ct);
         var made = (await new AccessTokenStore(Data.Write).CreateAsync(tx, id, id, "test token", 30, false, DateTimeOffset.UtcNow, Ct))!;
@@ -91,10 +91,21 @@ internal sealed class ToolHarness : IAsyncDisposable
         return new Person(id, session, made.Token, account?.Id ?? default);
     }
 
+    /// <summary>The folders the sync cache knows for an account (what propose_move checks a target against): the ones the tests move between, and a label the fake server does not have.</summary>
+    public async Task SeedFoldersAsync(Guid owner, Guid account, params string[] folders)
+    {
+        foreach (var f in folders.Length == 0 ? ["INBOX", "Familie", "[Gmail]/Trash", "Old label"] : folders)
+            await Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, $3, $3, 'label') on conflict do nothing", Ct, owner, account, f);
+    }
+
+    /// <summary>Sets the cleanup level of an account (the person changing it in the settings).</summary>
+    public async Task SetCleanupAsync(Guid owner, Guid account, string level) =>
+        await Data.Write.ExecAsync("update mail_account set cleanup = $3 where owner_id = $1 and id = $2", Ct, owner, account, level);
+
     /// <summary>A further account of the person with a mailbox of its own (a second fake), so two accounts can hold different mail.</summary>
     public async Task<(Guid Account, FakeMailServer Server)> AddAccountAsync(Person person, string address, string name = "Arbeit")
     {
-        var account = await Kit.AddAccountAsync(person.Id, address, name);
+        var account = await Kit.AddAccountAsync(person.Id, address, name, Cleanup.Review);
         var server = new FakeMailServer();
         Fake.Connect(person.Id, account.Id, server);
         return (account.Id, server);
