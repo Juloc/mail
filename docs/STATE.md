@@ -27,6 +27,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (branch `s4-tasks`, KI-Mail S4):** `mail_make_task` makes a To-Do task from a mail through To-Do's door (scope `deliver`, ref = Gmail id so a repeat makes no second task, no mail text; decision 28); needs To-Do 0.7.5-dev.3 and an administrator's connection with "deliver"; no inbox row menu yet (TableMenu is script only).
 
+- **19 Dec (branch `s5-digest`, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
