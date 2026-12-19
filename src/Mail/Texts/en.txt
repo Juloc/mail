@@ -40,6 +40,7 @@ err.mail.not_connected = No mailbox is connected yet.
 err.mail.not_found = This mail does not exist any more.
 err.mail.account_needed = Choose which account.
 err.mail.account_not_found = This account does not exist.
+err.mail.slow = Gmail answered too slowly. Try again in a moment.
 err.proposal.not_found = This proposal does not exist.
 err.proposal.not_open = This proposal was already run.
 err.proposal.changed = The proposal is not what was shown. Ask for it again.

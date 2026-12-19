@@ -16,8 +16,18 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
 {
     public List<string> Calls { get; } = [];
 
-    public async Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
-        await inner.OpenAsync(ownerId, accountId, ct) is { } server ? new Recording(server, Calls) : null;
+    /// <summary>How many times the mailbox was opened (a tool that answers from the cache opens none).</summary>
+    public int Opens { get; private set; }
+
+    /// <summary>When set, opening the mailbox waits until its token fires: a Gmail that does not answer.</summary>
+    public bool Hang { get; set; }
+
+    public async Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct)
+    {
+        Opens++;
+        if (Hang) await Task.Delay(Timeout.Infinite, ct);
+        return await inner.OpenAsync(ownerId, accountId, ct) is { } server ? new Recording(server, Calls) : null;
+    }
 
     public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) => inner.ConnectedAccountsAsync(ct);
 
