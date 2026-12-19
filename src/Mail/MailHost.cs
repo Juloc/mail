@@ -37,6 +37,8 @@ public static class MailHost
             new("/trash", "nav.trash", Ic.Trash, "mail.read"),
             // S2: only for a person with a mailbox on review or auto (asked from memory, TidyMenu); the page itself checks its permission
             new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows),
+            // S3: only for a person with a mailbox that has a coupon source (asked from memory, CouponMenu)
+            new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
@@ -86,6 +88,11 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
         builder.Services.AddHostedService<Mail.Workers.TidyWorker>();
+        // S3: the AI makes a coupon list from offer mails of a chosen label and the Gmail tab "Werbung", once an hour; a test puts its own ICouponAi in
+        builder.Services.TryAddSingleton<Mail.Coupons.ICouponAi>(sp => new Mail.Coupons.HubCouponAi(sp.GetRequiredService<HubAi>()));
+        builder.Services.AddSingleton<Mail.Coupons.CouponRound>();
+        builder.Services.AddSingleton<Mail.Coupons.CouponExpiry>();
+        builder.Services.AddHostedService<Mail.Workers.CouponWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

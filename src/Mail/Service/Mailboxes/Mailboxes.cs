@@ -6,12 +6,12 @@ using Npgsql;
 namespace Mail.Mailboxes;
 
 /// <summary>What the form of a mailbox sends. The app password is in it: it is never written by <see cref="ToString"/>, never logged and never part of an answer.</summary>
-public sealed record MailboxInput(Guid? Id, string Name, string Address, string Password, string Cleanup = Mail.Data.Mailbox.Cleanup.Off)
+public sealed record MailboxInput(Guid? Id, string Name, string Address, string Password, string Cleanup = Mail.Data.Mailbox.Cleanup.Off, string CouponFolder = "", bool CouponPromos = false)
 {
     public override string ToString() => "MailboxInput";
 
     /// <summary>The input as it is used: texts trimmed; the app password without the spaces Google shows it with ("abcd efgh ijkl mnop").</summary>
-    internal MailboxInput Clean() => this with { Name = (Name ?? "").Trim(), Address = (Address ?? "").Trim(), Password = new string((Password ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray()) };
+    internal MailboxInput Clean() => this with { CouponFolder = (CouponFolder ?? "").Trim(), Name = (Name ?? "").Trim(), Address = (Address ?? "").Trim(), Password = new string((Password ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray()) };
 
     internal static Validator Check(MailboxInput raw, bool passwordNeeded)
     {
@@ -19,6 +19,7 @@ public sealed record MailboxInput(Guid? Id, string Name, string Address, string 
         var i = raw.Clean();
         v.Text("name", i.Name, 40);
         v.OneOf("cleanup", i.Cleanup, Mail.Data.Mailbox.Cleanup.All);
+        if ((i.CouponFolder ?? "").Length > 200) v.Fail("coupon_folder", Validator.TooLong);
         var address = v.Text("address", i.Address, 254);
         if (address.Length > 0 && (address.Count(ch => ch == '@') != 1 || address.StartsWith('@') || address.EndsWith('@') || address.Any(char.IsWhiteSpace) || !address[(address.IndexOf('@') + 1)..].Contains('.')))
             v.Fail("address", Validator.NotValid);
@@ -50,7 +51,10 @@ public sealed class ReadMailbox : Service<Guid, MailAccount>
     protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c)
     {
         var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 and id = $2", AccountStore.Read, c.Ct, c.UserId, c.In);
-        return rows.Count == 1 ? rows[0] : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        if (rows.Count != 1) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        // the labels the coupon source may be (S3): the account's label folders of the cache, only this person's (DATA-01)
+        var labels = await c.Sql.QueryAsync("select folder_id, name from mail_sync where owner_id = $1 and account_id = $2 and role = 'label' order by lower(name), folder_id", static r => new MailLabel(r.GetString(0), r.GetString(1)), c.Ct, c.UserId, c.In);
+        return rows[0] with { Labels = labels };
     }
 }
 
@@ -72,9 +76,15 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
     {
         var i = c.In.Clean();
         if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        // the coupon source must be one of the account's own labels (or none); a new mailbox has no labels yet
+        if (i.CouponFolder.Length > 0 && (i.Id is not { } own || !await store.HasLabelAsync(c.UserId, own, i.CouponFolder, c.Ct)))
+        {
+            var bad = new Validator(); bad.Fail("coupon_folder", Validator.NotValid);
+            return bad.Error!;
+        }
         var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
         if (!checkedMailbox.Ok) return checkedMailbox.Error!;
-        var details = Gmail.Details(i.Name, i.Address, i.Cleanup);
+        var details = Gmail.Details(i.Name, i.Address, i.Cleanup, i.CouponFolder, i.CouponPromos);
         var now = clock.GetUtcNow();
         try
         {
@@ -86,6 +96,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
             }
             else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
             Mail.Tidy.TidyMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.Cleanup != Cleanup.Off));       // the menu shows "Aufräumen" at once
+            Mail.Coupons.CouponMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.CouponFolder.Length > 0 || a.CouponPromos));       // and "Gutscheine"
             return saved;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -114,7 +125,7 @@ public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, Tim
         if (!result.Ok) return result.Error!;
         // a saved mailbox that was checked as it is saved (its address unchanged) carries the time; a typed password that works is not saved by "Prüfen"
         if (i.Id is { } known && await store.GetAsync(c.UserId, known, c.Ct) is { } stored && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase) && i.Password.Length == 0)
-            await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address, stored.Cleanup), null, clock.GetUtcNow(), c.Ct);
+            await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address, stored.Cleanup, stored.CouponFolder, stored.CouponPromos), null, clock.GetUtcNow(), c.Ct);
         return new MailboxCheck(result.Value);
     }
 }
@@ -128,5 +139,10 @@ public sealed class RemoveMailbox(AccountStore store) : Service<Guid, None>
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await store.DeleteAsync(c.UserId, c.In, c.Ct) ? Forget(c.UserId, await store.ListAsync(c.UserId, c.Ct)) : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
 
-    private static None Forget(Guid owner, IReadOnlyList<MailAccount> left) { Mail.Tidy.TidyMenu.Set(owner, left.Any(a => a.Cleanup != Cleanup.Off)); return new None(); }
+    private static None Forget(Guid owner, IReadOnlyList<MailAccount> left)
+    {
+        Mail.Tidy.TidyMenu.Set(owner, left.Any(a => a.Cleanup != Cleanup.Off));
+        Mail.Coupons.CouponMenu.Set(owner, left.Any(a => a.CouponFolder.Length > 0 || a.CouponPromos));
+        return new None();
+    }
 }

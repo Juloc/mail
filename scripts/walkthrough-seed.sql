@@ -102,3 +102,16 @@ from (values
   ('00000000-0000-7000-8000-0000000000b3', 97, 'Verein Beispiel e.V. <info@example.com>', 'Einladung zur Mitgliederversammlung', '9 days', 'moved', now() - interval '2 hours')
 ) as t(id, uid, sender, subject, ago, state, decided)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- The coupon list (S3): the Tab "Werbung" is the source of the first mailbox, and /coupons is walked with rows: one coupon that expires in 2 days, one a month away with a long shop name, one without a date and without a code, and two points rows of one shop (only the newest shows). Made-up shops and codes.
+update mail_account set coupon_promos = true where id = '00000000-0000-7000-8000-0000000000f1';
+insert into mail_coupon (id, owner_id, account_id, gmail_id, folder_id, uid, subject, kind, shop, code, value, expires, balance, found)
+select t.id::uuid, u.id, '00000000-0000-7000-8000-0000000000f1'::uuid, 'gc' || t.n, 'INBOX', 200, t.subject, t.kind, t.shop, t.code, t.value, case when t.days is null then null else current_date + t.days end, t.balance, now() - t.ago::interval
+from (values
+  ('00000000-0000-7000-8000-0000000000c3', 1, 'Nur noch zwei Tage: 10 % auf alles', 'coupon', 'Beispiel Shop', 'FRUEHLING10', '10 %', 2, '', '1 hour'),
+  ('00000000-0000-7000-8000-0000000000c4', 2, 'Dein Gutschein für den Wochenendeinkauf bei Beispiel Gartencenter am Stadtrand', 'coupon', 'Beispiel Gartencenter am Stadtrand', 'GARTEN-2026-WOCHENENDE', '20 €', 30, '', '2 days'),
+  ('00000000-0000-7000-8000-0000000000c5', 3, 'Willkommen zurück', 'coupon', 'Muster Buchhandlung', '', '5 % in der Filiale', null::int, '', '3 days'),
+  ('00000000-0000-7000-8000-0000000000c6', 4, 'Dein Punktestand im Mai', 'points', 'Beispiel Bonusclub', '', '', null, '1.120 Punkte', '5 days'),
+  ('00000000-0000-7000-8000-0000000000c7', 5, 'Dein Punktestand im Juni', 'points', 'Beispiel Bonusclub', '', '', null, '1.340 Punkte', '1 day')
+) as t(id, n, subject, kind, shop, code, value, days, balance, ago)
+cross join (select id from users order by created_at limit 1) as u;

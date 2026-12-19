@@ -52,6 +52,10 @@ internal static class MailboxDialog
             // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
             new FormSelect("cleanup", "mailbox.cleanup", form,
                 [new Choice(Cleanup.Auto, "mailbox.cleanup_auto"), new Choice(Cleanup.Review, "mailbox.cleanup_review"), new Choice(Cleanup.Off, "mailbox.cleanup_off")], account?.Cleanup ?? Cleanup.Off).Hint("mailbox.cleanup_hint"),
+            // S3: the coupon sources (both off by default); a failed post keeps the chosen label and the switch (decision 24). A new mailbox has no labels yet, so only "none" stands there.
+            new FormSelect("coupon_folder", "mailbox.coupons", form,
+                [new Choice("", "mailbox.coupons_none"), .. (account?.Labels ?? []).Select(l => new Choice(l.Id, "mailbox.coupons_none", Text: l.Name))], account?.CouponFolder ?? "").Hint("mailbox.coupons_hint"),
+            new FormSwitch("coupon_promos", "mailbox.coupons_promos", form, account?.CouponPromos ?? false, "mailbox.coupons_promos_hint"),
             // never filled back: the field is empty on every visit; on an edit empty keeps the old password
             new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
             new LinkButton("https://myaccount.google.com/apppasswords", "mailbox.make_app_password", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true },
@@ -73,7 +77,7 @@ internal static class MailboxDialog
     /// </summary>
     public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
     {
-        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"));
+        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"), form.Get("coupon_folder"), form.Get("coupon_promos") == "1");
         if (form.Get("act") == "check")
         {
             var r = await c.Run(check, input);
