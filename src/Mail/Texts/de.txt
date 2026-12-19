@@ -154,7 +154,6 @@ tidy.col.from = Von
 tidy.col.subject = Betreff
 tidy.col.date = Datum
 tidy.col.target = Label
-tidy.col.undo = Rückgängig
 tidy.move = Verschieben
 tidy.dismiss = Verwerfen
 tidy.undo = Rückgängig

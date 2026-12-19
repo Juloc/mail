@@ -154,7 +154,6 @@ tidy.col.from = From
 tidy.col.subject = Subject
 tidy.col.date = Date
 tidy.col.target = Label
-tidy.col.undo = Undo
 tidy.move = Move
 tidy.dismiss = Dismiss
 tidy.undo = Undo

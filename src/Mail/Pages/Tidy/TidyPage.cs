@@ -34,10 +34,11 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
         new("tidy.col.from", static (ref Html h, TidyRow r) => h.Text(SenderName.Of(r.From))),
         new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
         new("tidy.col.target", static (ref Html h, TidyRow r) => h.Text(r.TargetName)) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
-        // one small form per row: "Rückgängig" posts the row's id as the value of the button (the forms of the two lists do not nest)
-        new("tidy.col.undo", static (ref Html h, TidyRow r) =>
-            new Form("/tidy", new Button("tidy.undo", ButtonKind.Quiet) { IconName = Ic.Left, Name = "undo", Value = r.Id.ToString("D") }) { Layout = "" }.Write(ref h)) { End = true },
     ];
+
+    // "Rückgängig" is the row's own action (base RowAction, UI-19): one small form per row that posts the row's id as "undo"; the main action of the row, so it stays beside the row on a phone, where no page of the row offers it
+    private static void Undo(ref Html h, TidyRow r) =>
+        RowAction.Post(ref h, "/tidy?row=", r.Id, "", "tidy.undo", Ic.Left, RowKind.Main, "undo", r.Id.ToString("D"), "/tidy");
 
     public override async ValueTask Load(PageContext c)
     {
@@ -84,6 +85,6 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
                     new Button("tidy.dismiss", ButtonKind.Quiet) { Name = "act", Value = TidyPick.Dismiss, IconName = Ic.X }) { Id = FormId }));
         }
         if (_view.Moved.Count > 0)
-            page.Add(new Card("tidy.moved", new Muted("tidy.moved_text"), new Table<TidyRow>(_view.Moved, MovedColumns, "tidy.empty") { LabelKey = "tidy.moved" }));
+            page.Add(new Card("tidy.moved", new Muted("tidy.moved_text"), new Table<TidyRow>(_view.Moved, MovedColumns, "tidy.empty") { LabelKey = "tidy.moved", Actions = Undo }));
     }
 }
