@@ -64,18 +64,23 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
         var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
-        var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
+        return await MailAccess.LiveAsync(ct => Preview(c, move, ct), c.Ct);
+    }
+
+    private async ValueTask<Result<MovePreview>> Preview(Call<ProposalRun> c, MovePayload move, CancellationToken ct)
+    {
+        var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
-            var name = (await server.FoldersAsync(c.Ct)).FirstOrDefault(f => f.Id == move.Target)?.Name ?? move.Target;
+            var name = (await server.FoldersAsync(ct)).FirstOrDefault(f => f.Id == move.Target)?.Name ?? move.Target;
             var mails = new List<MovePreviewMail>();
             foreach (var m in move.Mails)
             {
-                var h = await MailAccess.FindAsync(server, m.Folder, m.Uid, c.Ct);
+                var h = await MailAccess.FindAsync(server, m.Folder, m.Uid, ct);
                 mails.Add(h is null ? new MovePreviewMail(m.Folder, m.Uid, "", "", false) : new MovePreviewMail(m.Folder, m.Uid, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true));
             }
-            return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, c.Ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
+            return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
         }
     }
 

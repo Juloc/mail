@@ -15,6 +15,24 @@ internal static partial class MailAccess
     /// <summary>The longest text of a mail a read tool hands out (the tool door cuts every answer at 32000 characters anyway).</summary>
     public const int MaxText = 20_000;
 
+    /// <summary>How long a tool waits for Gmail when it must open the mailbox live. The AI app gives up after 15 s, so a slow Gmail gets a clear answer first (<see cref="Slow"/>).</summary>
+    public static readonly TimeSpan LiveLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>Gmail did not answer within <see cref="LiveLimit"/>.</summary>
+    public static Error Slow => new(ErrorKind.GatewayTimeout, "mail.slow", "Gmail answered too slowly. Try again in a moment.");
+
+    /// <summary>
+    /// Runs a live part (opening the mailbox and asking it) under <see cref="LiveLimit"/>: the work gets a token that fires after the limit. When the limit fired (not the caller's own cancel) the answer is <see cref="Slow"/>;
+    /// the caller's own cancel stays a cancellation.
+    /// </summary>
+    public static async ValueTask<Result<T>> LiveAsync<T>(Func<CancellationToken, ValueTask<Result<T>>> work, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(LiveLimit);
+        try { return await work(limit.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && limit.IsCancellationRequested) { return Slow; }
+    }
+
     public static Error NotConnected => Error.Conflict("mail.not_connected", "No mailbox is connected for this person.");
 
     /// <summary>The person has several accounts and the call did not say which one it means (the answer names the choices).</summary>
