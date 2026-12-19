@@ -84,7 +84,7 @@ internal sealed class ToolHarness : IAsyncDisposable
     {
         var (id, session) = await Kit.AddPersonAsync(name, role);
         var account = connected ? await Kit.AddAccountAsync(id, name.ToLowerInvariant().Replace(' ', '.') + "@example.com", "Privat", cleanup) : null;
-        if (account is not null) { Fake.Connect(id, account.Id); await SeedFoldersAsync(id, account.Id); }
+        if (account is not null) Fake.Connect(id, account.Id);
         await using var tx = await SqlTx.BeginAsync(Data.Write, Ct);
         var made = (await new AccessTokenStore(Data.Write).CreateAsync(tx, id, id, "test token", 30, false, DateTimeOffset.UtcNow, Ct))!;
         await tx.CommitAsync(Ct);
@@ -106,7 +106,6 @@ internal sealed class ToolHarness : IAsyncDisposable
     public async Task<(Guid Account, FakeMailServer Server)> AddAccountAsync(Person person, string address, string name = "Arbeit")
     {
         var account = await Kit.AddAccountAsync(person.Id, address, name, Cleanup.Review);
-        await SeedFoldersAsync(person.Id, account.Id);
         var server = new FakeMailServer();
         Fake.Connect(person.Id, account.Id, server);
         return (account.Id, server);

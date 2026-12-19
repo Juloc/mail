@@ -37,6 +37,7 @@ public class ToolTests
 
     private static async Task<Proposal> ProposeMoveAsync(ToolHarness h, Person who, string target, params MailRef[] mails)
     {
+        await h.SeedFoldersAsync(who.Id, who.Account);          // propose_move takes only folders the sync cache knows
         var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove(mails, target));
         Assert.True(made.Ok, made.Error?.Code);
         return made.Value;
@@ -165,6 +166,7 @@ public class ToolTests
     {
         await using var h = await ToolHarness.StartAsync();
         var off = await h.AddAsync("Olga", cleanup: Cleanup.Off);
+        await h.SeedFoldersAsync(off.Id, off.Account);
         h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
         var refused = await h.RunAsync(off, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], Trash));
         Assert.Equal("mail.cleanup_off", refused.Error!.Code);
@@ -202,6 +204,7 @@ public class ToolTests
         await using var h = await ToolHarness.StartAsync();
         var mia = await h.AddAsync("Mia");
         var zoe = await h.AddAsync("Zoe");
+        await h.SeedFoldersAsync(mia.Id, mia.Account);
         await h.SeedFoldersAsync(zoe.Id, zoe.Account, "Zoes label");
         h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
         Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Invented"))).Error!.Code);
