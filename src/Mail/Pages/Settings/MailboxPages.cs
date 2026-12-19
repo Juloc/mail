@@ -40,7 +40,7 @@ internal static class MailboxDialog
 {
     public const string FormId = "mailbox-form";
 
-    public static void Define(PageBody page, FormState form, MailAccount? account, int? unread)
+    public static void Define(PageBody page, FormState form, MailAccount? account)
     {
         var edit = account is not null;
         var fields = new List<IComponent>
@@ -52,7 +52,6 @@ internal static class MailboxDialog
             new LinkButton("https://myaccount.google.com/apppasswords", "mailbox.make_app_password", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true },
         };
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
-        if (unread is { } n) body.Add(new Notice("ok", new Say("mailbox.check_ok", ("count", n.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
         IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];
         page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", "/settings", [.. body], start,
@@ -63,17 +62,24 @@ internal static class MailboxDialog
             ]));
     }
 
-    /// <summary>The post of both dialogs: "check" opens the mailbox and says how many mails are unread; anything else saves (the check runs first inside the service, so a typo is caught).</summary>
-    public static async ValueTask<(PageResult Result, int? Unread)> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
+    /// <summary>
+    /// The post of both dialogs: "check" opens the mailbox and, when that works, saves it at once with the same input (the form's confirm field satisfies the step-up) and says how many mails are unread;
+    /// a check that fails shows the form again with the name and address kept (the password is never echoed, FORM-02). Anything else saves (the check runs first inside the service, so a typo is caught).
+    /// </summary>
+    public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
     {
         var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"));
         if (form.Get("act") == "check")
         {
             var r = await c.Run(check, input);
-            return r.Ok ? (PageResult.Render(), r.Value.Unread) : (PageResult.Again(r.Error!), null);
+            if (!r.Ok) return PageResult.Again(r.Error!);
+            var kept = await c.Run(save, input);
+            return kept.Ok
+                ? PageResult.Redirect("/settings", "mailbox.checked_saved", [("count", r.Value.Unread)])
+                : PageResult.Again(kept.Error!);
         }
         var saved = await c.Run(save, input);
-        return saved.Ok ? (PageResult.Redirect("/settings", "mailbox.saved"), null) : (PageResult.Again(saved.Error!), null);
+        return saved.Ok ? PageResult.Redirect("/settings", "mailbox.saved") : PageResult.Again(saved.Error!);
     }
 }
 
@@ -81,18 +87,14 @@ internal static class MailboxDialog
 [Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 4096)]
 public sealed class MailboxNewPage(CheckMailbox check, SaveMailbox save) : Page
 {
-    private int? _unread;
-
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var (result, unread) = await MailboxDialog.PostAsync(c, form, null, check, save);
-        _unread = unread;
-        return result;
+        return await MailboxDialog.PostAsync(c, form, null, check, save);
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null, _unread); }
+    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null); }
 }
 
 /// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
@@ -100,8 +102,6 @@ public sealed class MailboxNewPage(CheckMailbox check, SaveMailbox save) : Page
 public sealed class MailboxEditPage(ReadMailbox read, CheckMailbox check, SaveMailbox save) : Page
 {
     private MailAccount? _account;
-    private int? _unread;
-
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
     public override async ValueTask Load(PageContext c)
@@ -113,12 +113,10 @@ public sealed class MailboxEditPage(ReadMailbox read, CheckMailbox check, SaveMa
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var (result, unread) = await MailboxDialog.PostAsync(c, form, IdOf(c), check, save);
-        _unread = unread;
-        return result;
+        return await MailboxDialog.PostAsync(c, form, IdOf(c), check, save);
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, _unread); }
+    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account); }
 }
 
 /// <summary>"Postfach trennen?" (P4): names the mailbox, says what goes (the copy of the headers) and what stays (the mail at Google).</summary>
