@@ -59,12 +59,12 @@ from (select id from users order by created_at limit 1) as u, (values
 
 
 -- Two connected mailboxes for the Postfächer list in the settings (R3): one checked, one never. Made-up addresses; the sealed password is filler that no key opens.
-insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at)
-select t.id::uuid, u.id, t.name, t.address, 'imap.gmail.com', 993, 'smtp.gmail.com', 465, decode('00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff', 'hex'), t.checked
+insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at, cleanup)
+select t.id::uuid, u.id, t.name, t.address, 'imap.gmail.com', 993, 'smtp.gmail.com', 465, decode('00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff', 'hex'), t.checked, t.cleanup
 from (values
-  ('00000000-0000-7000-8000-0000000000f1', 'Privat', 'anna.beispiel@example.com', now() - interval '2 hours'),
-  ('00000000-0000-7000-8000-0000000000f2', 'Arbeit mit einem sehr langen Namen, der auf dem Handy umbricht', 'arbeit@example.com', null::timestamptz)
-) as t(id, name, address, checked)
+  ('00000000-0000-7000-8000-0000000000f1', 'Privat', 'anna.beispiel@example.com', now() - interval '2 hours', 'review'),
+  ('00000000-0000-7000-8000-0000000000f2', 'Arbeit mit einem sehr langen Namen, der auf dem Handy umbricht', 'arbeit@example.com', null::timestamptz, 'off')
+) as t(id, name, address, checked, cleanup)
 cross join (select id from users order by created_at limit 1) as u;
 
 -- The cached folders and mail headers of the two mailboxes (R4), so the inbox, the places and the account chips are walked with rows in them. Made-up senders and subjects; a long subject and sender show the wrapping on a phone.

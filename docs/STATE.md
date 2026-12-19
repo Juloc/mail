@@ -19,6 +19,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (branch `s0-sync-honest`):** the mailbox list shows "abgeglichen {date}" (newest `mail_sync.synced_at`) instead of only the last manual check; a sync round reconnects once after a folder killed the connection (`SyncRound.RunAsync` `reopen`), so the next folders still sync.
 
+- **19 Dec (branch `s1-cleanup-level`, KI-Mail S1):** per mailbox the AI's cleaning up is `auto`, `review` or `off` (default; migration 009, settings field "Aufräumen durch die KI", decision 25); `propose_move` and `move_proposal` refuse at `off`, targets must be folders of the account in the cache; `list_folders` tells the level. The auto worker is S2, not built.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
