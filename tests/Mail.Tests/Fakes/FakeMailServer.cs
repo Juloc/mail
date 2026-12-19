@@ -11,6 +11,9 @@ public sealed class FakeMailServer : IMailServer
         new("[Gmail]/Trash", "Papierkorb", "trash", 0), new("[Gmail]/All Mail", "Alle Nachrichten", "all", 0), new("Familie", "Familie", "label", 0),
     ];
     public List<MailHeader> Mails { get; } = [];
+    /// <summary>What Gmail's tab "Werbung" holds: a search for <c>category:promotions</c> answers with these (the same headers as in <see cref="Mails"/> when a mail is in both). Every query is written down in <see cref="Searches"/>.</summary>
+    public List<MailHeader> Promotions { get; } = [];
+    public List<string> Searches { get; } = [];
     public Dictionary<(string Folder, uint Uid), MailBody> Bodies { get; } = [];
     public List<OutgoingMail> Sent { get; } = [];
     public List<OutgoingMail> Drafts { get; } = [];
@@ -57,8 +60,12 @@ public sealed class FakeMailServer : IMailServer
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
 
-    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).ToList());
+    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct)
+    {
+        Searches.Add(query);
+        if (query.StartsWith("category:promotions", StringComparison.Ordinal)) return Task.FromResult<IReadOnlyList<MailHeader>>(Promotions.Take(max).ToList());
+        return Task.FromResult<IReadOnlyList<MailHeader>>(Mails.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).ToList());
+    }
 
     public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct)
     {

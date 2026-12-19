@@ -49,3 +49,4 @@
 /folders
 /?filter=unread
 /tidy
+/coupons

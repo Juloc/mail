@@ -53,6 +53,10 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     public async Task<MailAccount?> GetAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns} from mail_account where owner_id = $1 and id = $2", Read, ct, ownerId, accountId)).FirstOrDefault();
 
+    /// <summary>Whether the folder is one of this account's labels in the sync cache (S3: the only folders a coupon source may be). Only the person's own account (DATA-03).</summary>
+    public async Task<bool> HasLabelAsync(Guid ownerId, Guid accountId, string folderId, CancellationToken ct) =>
+        (await db.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and role = 'label' and folder_id = $3", static r => r.GetInt32(0), ct, ownerId, accountId, folderId)).Count > 0;
+
     /// <summary>The row with its sealed password, for the factory.</summary>
     public async Task<SealedAccount?> GetSealedAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
         (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(12)), ct, ownerId, accountId)).FirstOrDefault();

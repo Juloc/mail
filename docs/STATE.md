@@ -23,6 +23,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (branch `s2-tidy`, KI-Mail S2):** the `TidyWorker` (hourly, `TidyRound`) sorts new inbox mail into existing labels for mailboxes on `auto` (moves) or `review` (proposes), watermark per account, 8 AI calls a day, headers only (migration 010, decision 26); page `/tidy` "Aufräumen" with Verschieben, Verwerfen, Rückgängig. Not looked at in a browser yet.
 
+- **19 Dec (branch `s3-coupons`, KI-Mail S3):** the `CouponWorker` (hourly, `CouponRound`) reads new mail of a chosen label and, optionally, Gmail's tab "Werbung" and the AI lists coupons and points (code only if verbatim in the mail; 15 mails a round, 4 calls a day, 3000 characters; migration 011, decision 27); `CouponExpiry` drops expired ones and reminds once 3 days before; page `/coupons` "Gutscheine" with "Erledigt". "Mail öffnen" searches the list until the thread page exists. Not looked at in a browser yet.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

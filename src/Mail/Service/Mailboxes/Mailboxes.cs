@@ -77,7 +77,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
         var i = c.In.Clean();
         if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         // the coupon source must be one of the account's own labels (or none); a new mailbox has no labels yet
-        if (i.CouponFolder.Length > 0 && (i.Id is not { } own || (await c.Tx.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and role = 'label' and folder_id = $3", static r => r.GetInt32(0), c.Ct, c.UserId, own, i.CouponFolder)).Count == 0))
+        if (i.CouponFolder.Length > 0 && (i.Id is not { } own || !await store.HasLabelAsync(c.UserId, own, i.CouponFolder, c.Ct)))
         {
             var bad = new Validator(); bad.Fail("coupon_folder", Validator.NotValid);
             return bad.Error!;
