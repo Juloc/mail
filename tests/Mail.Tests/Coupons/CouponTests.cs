@@ -257,7 +257,8 @@ public sealed partial class CouponTests
         Assert.True(html.IndexOf("SOON", StringComparison.Ordinal) < html.IndexOf("LATE", StringComparison.Ordinal) && html.IndexOf("LATE", StringComparison.Ordinal) < html.IndexOf("NODATE", StringComparison.Ordinal));
         Assert.Contains("250 Punkte", html);
         Assert.DoesNotContain("100 Punkte", html);
-        Assert.Contains("Mail öffnen", html);
+        Assert.Contains("href=\"/?q=", html);           // the shop opens the mail (the row's link)
+        Assert.Contains("Erledigt", html);               // the row's tick
     }
 
     private static async Task<string> Text(CouponKit t, string url) => await (await t.Kit.Client.SendAsync(t.Kit.Get(url, t.Session), Ct)).Content.ReadAsStringAsync(Ct);
