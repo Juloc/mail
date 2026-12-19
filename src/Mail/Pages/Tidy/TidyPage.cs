@@ -1,0 +1,89 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Mail.Places;
+
+namespace Mail.Tidy;
+
+/// <summary>
+/// "Aufräumen" (S2): what the AI sorted from the inbox into the person's labels. The open proposals stand grouped by label, each with a box ticked by default; "Verschieben" moves the ticked ones, "Verwerfen" drops them.
+/// Below, the mails the AI moved by itself in the last seven days, each with "Rückgängig". Plain forms with the token and the origin (SEC-04), so it works without script. One service call to show it (PERF-01), one to act.
+/// </summary>
+[Page("/tidy", "mail.write", MaxBody = 16384)]
+public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Page
+{
+    private const string FormId = "tidy-form";
+    private TidyView _view = new([], []);
+
+    private static readonly Column<TidyRow>[] ProposedColumns =
+    [
+        // the box is inside the sender's label, so the first column (the title of a phone row) is both: a tap on the sender ticks or unticks the mail
+        new("tidy.col.from", static (ref Html h, TidyRow r) =>
+        {
+            h.Open(Tag.Label); h.Class("check"u8);
+            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "pick"); h.SetValue(Attr.Value, r.Id); h.Flag(Attr.Checked); h.AttrT(Attr.AriaLabel, "table.select_row");
+            h.Open(Tag.Span); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
+            h.Close(Tag.Label);
+        }),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.date", static (ref Html h, TidyRow r) => { if (r.Date is { } d) h.Stamp(d); }) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
+    ];
+
+    private static readonly Column<TidyRow>[] MovedColumns =
+    [
+        new("tidy.col.from", static (ref Html h, TidyRow r) => h.Text(SenderName.Of(r.From))),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.target", static (ref Html h, TidyRow r) => h.Text(r.TargetName)) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
+        // one small form per row: "Rückgängig" posts the row's id as the value of the button (the forms of the two lists do not nest)
+        new("tidy.col.undo", static (ref Html h, TidyRow r) =>
+            new Form("/tidy", new Button("tidy.undo", ButtonKind.Quiet) { IconName = Ic.Left, Name = "undo", Value = r.Id.ToString("D") }) { Layout = "" }.Write(ref h)) { End = true },
+    ];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (Guid.TryParse(form.Get("undo"), out var undoId))
+        {
+            var back = await c.Run(undo, undoId);
+            return back.Ok ? PageResult.Redirect("/tidy", "tidy.did_undone") : PageResult.Again(back.Error!);
+        }
+        var ids = form.GetAll("pick").Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+        var act = form.Get("act");
+        var done = await c.Run(apply, new TidyPick(act, ids));
+        if (!done.Ok) return PageResult.Again(done.Error!);
+        return act == TidyPick.Move
+            ? PageResult.Redirect("/tidy", done.Value.Gone > 0 ? "tidy.did_moved_gone" : "tidy.did_moved", [("count", done.Value.Changed), ("gone", done.Value.Gone)])
+            : PageResult.Redirect("/tidy", "tidy.did_dismissed", [("count", done.Value.Changed)]);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("tidy.title");
+        if (_view.Proposed.Count == 0 && _view.Moved.Count == 0)
+        {
+            page.Add(new Card(null, new EmptyState(Ic.Check, "tidy.empty", "tidy.empty_text")));
+            return;
+        }
+        if (_view.Proposed.Count > 0)
+        {
+            var several = _view.Proposed.Select(r => r.AccountId).Distinct().Count() > 1;
+            var groups = _view.Proposed.GroupBy(r => (r.AccountId, r.TargetId))
+                .Select(g => new TableGroup<TidyRow>(several ? g.First().AccountName + " › " + g.First().TargetName : g.First().TargetName, g.ToList()) { Head = new Text(several ? g.First().AccountName + " › " + g.First().TargetName : g.First().TargetName), Count = g.Count() })
+                .ToList();
+            var table = new Table<TidyRow>(new TableGroups<TidyRow>(groups), ProposedColumns, "tidy.empty") { LabelKey = "tidy.proposed" };
+            page.Add(new Card("tidy.proposed",
+                new Muted("tidy.proposed_text"),
+                new Form("/tidy", table,
+                    new Button("tidy.move", ButtonKind.Primary) { Name = "act", Value = TidyPick.Move, IconName = Ic.Check },
+                    new Button("tidy.dismiss", ButtonKind.Quiet) { Name = "act", Value = TidyPick.Dismiss, IconName = Ic.X }) { Id = FormId }));
+        }
+        if (_view.Moved.Count > 0)
+            page.Add(new Card("tidy.moved", new Muted("tidy.moved_text"), new Table<TidyRow>(_view.Moved, MovedColumns, "tidy.empty") { LabelKey = "tidy.moved" }));
+    }
+}

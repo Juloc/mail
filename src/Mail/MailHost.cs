@@ -35,6 +35,8 @@ public static class MailHost
             new("/folders", "nav.folders", Ic.Folder, "mail.read"),
             new("/starred", "nav.starred", Ic.Star, "mail.read"),
             new("/trash", "nav.trash", Ic.Trash, "mail.read"),
+            // S2: only for a person with a mailbox on review or auto (asked from memory, TidyMenu); the page itself checks its permission
+            new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
@@ -80,6 +82,10 @@ public static class MailHost
         // R3: "Prüfen" and the check before saving open the fixed Gmail servers; a test puts its own probe in through `configure`
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailboxProbe>(_ => new Mail.Data.Mailbox.MailKitProbe());
         builder.Services.TryAddSingleton<Mail.Mailboxes.MailboxChecker>();
+        // S2: the AI sorts new inbox mail into the person's labels, once an hour; the AI only through the base's HubAi (AI-01), a test puts its own ITidyAi in
+        builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
+        builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
+        builder.Services.AddHostedService<Mail.Workers.TidyWorker>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
