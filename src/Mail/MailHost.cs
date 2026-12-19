@@ -93,9 +93,6 @@ public static class MailHost
         builder.Services.AddSingleton<Mail.Coupons.CouponRound>();
         builder.Services.AddSingleton<Mail.Coupons.CouponExpiry>();
         builder.Services.AddHostedService<Mail.Workers.CouponWorker>();
-        // S4: a task from a mail through To-Do's own door (scope "deliver"); a test puts its own TodoDoor (a fake handler) in through `configure`
-        builder.Services.TryAddSingleton(sp => new Mail.Tasks.TodoDoor(Mail.Tasks.TodoDoor.NewClient(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Tasks.TodoDoor>()));
-        builder.Services.AddSingleton<Mail.Tasks.TodoLink>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

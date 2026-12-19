@@ -48,14 +48,6 @@ move_proposal = Moves the group of mails of a proposal made with propose_move in
 move_proposal.id = The id propose_move returned.
 move_proposal.hash = The hash propose_move returned.
 
-# S4: a To-Do task from a mail
-make_task = Makes a task in the person's To-Do from one mail. The task gets the mail's subject as its title (or the title you pass) and the sender and date as its note; the text of the mail is never sent. Asking again for the same mail makes no second task (the answer then says created = false). It changes the person's To-Do, so use it only when the person asked for a task. Fails when To-Do is not connected or the person is not known to it.
-make_task.folder = The folder id of the mail, as list_mail or search_mail gives it.
-make_task.uid = The UID of the mail in that folder.
-make_task.account = The account's address, as list_mail or search_mail gives it. Needed when the person has several accounts.
-make_task.title = The task's title, at most 200 characters. The mail's subject when left out.
-make_task.dueOn = The day the task is due, as yyyy-MM-dd. No due day when left out.
-make_task.note = A note for the task, at most 2000 characters. The sender and the date of the mail when left out.
 
 # S5: the morning overview
 digest = One compact picture of the person's mail for a daily overview (for example a morning summary; you write the summary, this only hands over the facts). It is Mail's own copy, updated every minute, so it is fast and never asks Gmail; use list_mail or search_mail when you need more than that. Per mailbox: newCount (inbox mails since the time asked), unread (unread in the inbox), newest (up to 15 of the new ones, newest first, with folder, uid and a short snippet: pass folder, uid and account to read_mail to read one), lastSynced, cleanup (the person's level) and tidyOpen (moves proposed that the person has not decided). Once for the person: couponsSoon, the open coupons that run out within 7 days (shop, value, expires, hasCode; never the code). It never marks anything as read.
