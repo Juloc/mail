@@ -27,6 +27,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (v0.1.0-dev.8, KI-Mail S4):** `mail_make_task` makes a To-Do task from a mail through To-Do's door (scope `deliver`, ref = Gmail id so a repeat makes no second task, no mail text; decision 28); needs To-Do 0.7.5-dev.3 and an administrator's connection with "deliver"; no inbox row menu yet (TableMenu is script only).
 
+- **19 Dec (dev, after dev.8): a save without a new address or password no longer asks Gmail (it looked hung); spam, "Wichtig" and "[Gmail]" are no labels any more (DECISIONS 30).**
 - **19 Dec (v0.1.0-dev.8, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
 
 ## Next steps, in this order

@@ -218,6 +218,29 @@ public sealed partial class MailboxTests
     }
 
     [Fact]
+    public async Task A_save_that_changes_neither_address_nor_password_does_not_ask_gmail_and_keeps_the_check_time()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-level", "member");
+        var store = kit.App.Services.GetRequiredService<AccountStore>();
+        var account = await kit.AddAccountAsync(owner, "anna@example.com");
+        var before = (await store.GetAsync(owner, account.Id, Ct))!.CheckedAt;
+        probe.Refuse = "mail.auth_failed";          // Gmail would refuse: a save that asked it would fail
+
+        var saved = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(password: "", cleanup: "auto"));
+        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
+        Assert.Empty(probe.Asked);
+        var now = (await store.GetAsync(owner, account.Id, Ct))!;
+        Assert.Equal("auto", now.Cleanup);
+        Assert.Equal(before, now.CheckedAt);
+
+        var moved = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(address: "anna.neu@example.com", password: "", cleanup: "auto"));
+        Assert.Single(probe.Asked);                  // another address is asked about first
+        Assert.NotEqual(HttpStatusCode.SeeOther, moved.StatusCode);
+    }
+
+    [Fact]
     public async Task Another_person_cannot_see_edit_check_or_remove_the_account()
     {
         var (kit, probe) = await StartAsync();

@@ -82,8 +82,15 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
             var bad = new Validator(); bad.Fail("coupon_folder", Validator.NotValid);
             return bad.Error!;
         }
-        var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
-        if (!checkedMailbox.Ok) return checkedMailbox.Error!;
+        // Gmail is asked only when what it checks changed: a new mailbox, another address or a new password. A change of the name or of the AI's settings saves at once
+        // (asking Gmail lists every folder and took over a minute for a large mailbox, so a save looked hung) and keeps the time of the last check.
+        var stored = i.Id is { } sid ? await store.GetAsync(c.UserId, sid, c.Ct) : null;
+        var unchanged = stored is not null && i.Password.Length == 0 && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase);
+        if (!unchanged)
+        {
+            var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
+            if (!checkedMailbox.Ok) return checkedMailbox.Error!;
+        }
         var details = Gmail.Details(i.Name, i.Address, i.Cleanup, i.CouponFolder, i.CouponPromos);
         var now = clock.GetUtcNow();
         try
@@ -91,7 +98,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
             MailAccount saved;
             if (i.Id is { } known)
             {
-                if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+                if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, unchanged ? stored!.CheckedAt : now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
                 saved = (await store.GetAsync(c.UserId, known, c.Ct))!;
             }
             else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);

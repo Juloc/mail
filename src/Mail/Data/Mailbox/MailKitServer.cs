@@ -123,22 +123,27 @@ public sealed class MailKitServer : IMailServer
     {
         ["drafts"] = "drafts", ["draft"] = "drafts", ["sent"] = "sent", ["sent items"] = "sent", ["sent mail"] = "sent", ["sent messages"] = "sent",
         ["trash"] = "trash", ["deleted items"] = "trash", ["deleted messages"] = "trash", ["bin"] = "trash", ["all mail"] = "all", ["starred"] = "starred",
+        ["spam"] = "junk", ["junk"] = "junk", ["junk e-mail"] = "junk", ["important"] = "important", ["wichtig"] = "important",
     };
+
+    /// <summary>Gmail's own container of its system folders: never a label of the person, even when the server lists it as selectable.</summary>
+    private static bool Container(string fullName) => fullName is "[Gmail]" or "[Google Mail]";
 
     /// <summary>A folder a person can read: not a pure container (NoSelect) and not a name the server lists but does not have (NonExistent, Gmail does this for some labels); the server refuses to open such a folder.</summary>
     private static bool Selectable(FolderAttributes a) => (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
 
-    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.</summary>
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.</summary>
     public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders)
     {
         var roles = new Dictionary<string, string>();
-        var open = folders.Where(f => Selectable(f.Attributes)).ToList();
+        var open = folders.Where(f => Selectable(f.Attributes) && !Container(f.FullName)).ToList();
         foreach (var f in open)
         {
             var a = f.Attributes;
             var role = f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || (a & FolderAttributes.Inbox) != 0 ? "inbox"
                 : (a & FolderAttributes.Drafts) != 0 ? "drafts" : (a & FolderAttributes.Sent) != 0 ? "sent" : (a & FolderAttributes.Trash) != 0 ? "trash"
-                : (a & FolderAttributes.All) != 0 ? "all" : (a & FolderAttributes.Flagged) != 0 ? "starred" : null;
+                : (a & FolderAttributes.All) != 0 ? "all" : (a & FolderAttributes.Flagged) != 0 ? "starred"
+                : (a & FolderAttributes.Junk) != 0 ? "junk" : (a & FolderAttributes.Important) != 0 ? "important" : null;     // spam and "important" are Gmail's, not the person's labels: the AI never sorts into them
             if (role is not null) roles[f.FullName] = role;
         }
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName)))

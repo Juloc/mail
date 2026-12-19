@@ -186,6 +186,21 @@ public sealed partial class InboxTests
     }
 
     [Fact]
+    public void Spam_important_and_the_gmail_container_are_never_labels()
+    {
+        var roles = MailKitServer.RolesOf([
+            ("INBOX", "INBOX", FolderAttributes.HasNoChildren), ("[Gmail]", "[Gmail]", FolderAttributes.HasChildren),
+            ("[Gmail]/Spam", "Spam", FolderAttributes.Junk), ("[Gmail]/Wichtig", "Wichtig", FolderAttributes.Important),
+            ("Spam", "Spam", FolderAttributes.HasNoChildren), ("09 Angebote", "09 Angebote", FolderAttributes.HasNoChildren)]);
+        Assert.False(roles.ContainsKey("[Gmail]"));                 // selectable or not, the container is no label
+        Assert.Equal("junk", roles["[Gmail]/Spam"]);
+        Assert.Equal("important", roles["[Gmail]/Wichtig"]);
+        Assert.Equal("label", roles["Spam"]);                       // the junk role is taken by the attribute: a person's own folder of that name stays a label
+        Assert.Equal("label", roles["09 Angebote"]);
+        Assert.Equal(["09 Angebote", "Spam"], roles.Where(r => r.Value == "label").Select(r => r.Key).Order().ToArray());
+    }
+
+    [Fact]
     public void The_cause_of_a_failure_names_the_code_and_kinds_but_no_message()
     {
         var e = new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server"));
