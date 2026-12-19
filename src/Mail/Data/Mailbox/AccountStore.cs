@@ -13,14 +13,18 @@ public static class Cleanup
 }
 
 /// <summary>One connected Gmail account of a person. <see cref="SyncedAt"/> is the newest sync of any of its folders (only the list reads it; else null), <see cref="CheckedAt"/> only the last manual check. <see cref="Name"/> is the shown name ("Privat"). Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
-public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt, DateTimeOffset? SyncedAt = null, string Cleanup = Cleanup.Off)
+public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt, DateTimeOffset? SyncedAt = null, string Cleanup = Cleanup.Off,
+    string CouponFolder = "", bool CouponPromos = false, IReadOnlyList<MailLabel>? Labels = null)
 {
     /// <summary>What a chip or a list shows: the name, else the address.</summary>
     public string Label => Name.Length > 0 ? Name : Address;
 }
 
+/// <summary>A label folder of an account (id as the server knows it, the name the person gave it): what the coupon source may be (S3).</summary>
+public sealed record MailLabel(string Id, string Name);
+
 /// <summary>What a person gives for an account (the password comes apart: it is sealed at once).</summary>
-public sealed record AccountDetails(string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, string Cleanup = Mail.Data.Mailbox.Cleanup.Off);
+public sealed record AccountDetails(string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, string Cleanup = Mail.Data.Mailbox.Cleanup.Off, string CouponFolder = "", bool CouponPromos = false);
 
 /// <summary>A row with the sealed app password (nonce, tag and cipher text of <see cref="SecretBox"/>); for the factory only.</summary>
 public sealed record SealedAccount(MailAccount Account, byte[] Secret);
@@ -32,15 +36,15 @@ public sealed record SealedAccount(MailAccount Account, byte[] Secret);
 public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
 {
     /// <summary>The columns of a <see cref="MailAccount"/> and how to read them, for a service that reads through its own call's connection (the page budgets count a store's own connection).</summary>
-    internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at, cleanup";
+    internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at, cleanup, coupon_folder, coupon_promos";
 
     internal static MailAccount Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), Cleanup: r.GetString(9));
+        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), Cleanup: r.GetString(9), CouponFolder: r.GetString(10), CouponPromos: r.GetBoolean(11));
 
     /// <summary>The columns of a list: <see cref="Columns"/> and the newest <c>mail_sync.synced_at</c> of the account (same owner, DATA-01), in one query.</summary>
     internal const string ListColumns = Columns + ", (select max(s.synced_at) from mail_sync s where s.owner_id = mail_account.owner_id and s.account_id = mail_account.id)";
 
-    internal static MailAccount ReadListed(NpgsqlDataReader r) => Read(r) with { SyncedAt = r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10) };
+    internal static MailAccount ReadListed(NpgsqlDataReader r) => Read(r) with { SyncedAt = r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12) };
 
     /// <summary>The person's accounts by name (then address), with the time of their last sync.</summary>
     public async Task<IReadOnlyList<MailAccount>> ListAsync(Guid ownerId, CancellationToken ct) =>
@@ -51,26 +55,26 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
 
     /// <summary>The row with its sealed password, for the factory.</summary>
     public async Task<SealedAccount?> GetSealedAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
-        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(10)), ct, ownerId, accountId)).FirstOrDefault();
+        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(12)), ct, ownerId, accountId)).FirstOrDefault();
 
     /// <summary>Connects a new account; the password is sealed here (bound to the new account's id) and not kept. The same address twice for one person is refused by the database (unique violation).</summary>
     public async Task<MailAccount> AddAsync(Guid ownerId, AccountDetails d, string password, DateTimeOffset? checkedAt, CancellationToken ct)
     {
         var id = Ids.New();
         await db.ExecAsync("""
-            insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at, cleanup)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            """, ct, id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, box.Encrypt(password, id), checkedAt, d.Cleanup);
-        return new MailAccount(id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, Cleanup: d.Cleanup);
+            insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at, cleanup, coupon_folder, coupon_promos)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            """, ct, id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, box.Encrypt(password, id), checkedAt, d.Cleanup, d.CouponFolder, d.CouponPromos);
+        return new MailAccount(id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, Cleanup: d.Cleanup, CouponFolder: d.CouponFolder, CouponPromos: d.CouponPromos);
     }
 
     /// <summary>Changes the details of an account; a new <paramref name="password"/> is sealed again, null keeps the old one.</summary>
     /// <returns>False when the person has no such account.</returns>
     public async Task<bool> UpdateAsync(Guid ownerId, Guid accountId, AccountDetails d, string? password, DateTimeOffset? checkedAt, CancellationToken ct) =>
         await db.ExecAsync("""
-            update mail_account set name = $3, address = $4, imap_host = $5, imap_port = $6, smtp_host = $7, smtp_port = $8, checked_at = $9, secret = coalesce($10, secret), cleanup = $11
+            update mail_account set name = $3, address = $4, imap_host = $5, imap_port = $6, smtp_host = $7, smtp_port = $8, checked_at = $9, secret = coalesce($10, secret), cleanup = $11, coupon_folder = $12, coupon_promos = $13
             where owner_id = $1 and id = $2
-            """, ct, ownerId, accountId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, password is null ? null : box.Encrypt(password, accountId), d.Cleanup) > 0;
+            """, ct, ownerId, accountId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, password is null ? null : box.Encrypt(password, accountId), d.Cleanup, d.CouponFolder, d.CouponPromos) > 0;
 
     public async Task<bool> RenameAsync(Guid ownerId, Guid accountId, string name, CancellationToken ct) =>
         await db.ExecAsync("update mail_account set name = $3 where owner_id = $1 and id = $2", ct, ownerId, accountId, name) > 0;

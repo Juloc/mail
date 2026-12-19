@@ -34,3 +34,5 @@
 .mb-account { flex: 0 0 auto; font-size: var(--text-sm, 0.8em); padding: 0 var(--s2); border-radius: 999px; background: var(--surface-2, transparent); color: var(--text-2, inherit); border: 1px solid var(--border, currentColor); max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (.mb-subj is positioned so the screen-reader text of the clip is clipped with the line, not parked past the edge) the phone's subject line stands in a cell of the base's own-line block, which may grow to its text; it must give way, so the line ends with an ellipsis */
 .t-own > span:has(> .mb-subj) { min-width: 0; max-width: 100%; flex: 1 1 0; }
+/* S3: a coupon code is plain text the person selects with one tap or click and copies */
+.coupon-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; overflow-wrap: anywhere; }
