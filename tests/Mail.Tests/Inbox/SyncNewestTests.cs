@@ -88,6 +88,47 @@ public sealed partial class InboxTests
     }
 
     [Fact]
+    public async Task A_connection_that_dies_in_one_folder_is_reopened_so_the_next_folder_is_still_synced()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Test", "member");
+        var server = await ConnectAsync(kit, boxes, a.Id);
+        Fill(server, "INBOX", 3);
+        Fill(server, "Familie", 2);
+        server.ConnectionKillers.Add("INBOX");                                                     // the inbox goes first and kills the connection
+
+        await using var open = (await boxes.OpenAsync(a.Id, Accounts[a.Id], default))!;
+        var round = await kit.App.Services.GetRequiredService<SyncRound>().RunAsync(a.Id, Accounts[a.Id], open, default, _ => { server.Reconnect(); return boxes.OpenAsync(a.Id, Accounts[a.Id], default); });
+
+        Assert.Equal(1, round.Failed);                                                             // only the inbox failed
+        Assert.Equal(1, server.Reconnects);
+        Assert.Equal(2, (await StateAsync(kit, a.Id, "Familie")).Rows);
+    }
+
+    [Fact]
+    public async Task A_connection_that_cannot_be_reopened_ends_the_round_for_the_account()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Test", "member");
+        var server = await ConnectAsync(kit, boxes, a.Id);
+        Fill(server, "INBOX", 3);
+        Fill(server, "Familie", 2);
+        Fill(server, "Zweig", 2);
+        server.Folders.Add(new("Zweig", "Zweig", "label", 0));
+        server.ConnectionKillers.Add("INBOX");
+
+        await using var open = (await boxes.OpenAsync(a.Id, Accounts[a.Id], default))!;
+        var tries = 0;
+        var round = await kit.App.Services.GetRequiredService<SyncRound>().RunAsync(a.Id, Accounts[a.Id], open, default, _ => { tries++; throw new MailServerException("mail.unreachable", "gone"); });
+
+        Assert.Equal(1, tries);                                                                    // one try, then the round stops
+        Assert.Equal(1, round.Failed);
+        Assert.Equal(0, server.HeaderRequests.GetValueOrDefault("Familie"));
+    }
+
+    [Fact]
     public async Task A_folder_the_server_refuses_is_skipped_in_the_next_round_and_retried_after_the_back_off()
     {
         var (kit, boxes) = await StartAsync();

@@ -17,6 +17,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **19 Dec (v0.1.0-dev.7, not deployed yet):** a good "Prüfen" saves the mailbox at once; every failed post of the mailbox dialog and of compose shows the form again with what was typed (the password is typed anew, base's NoEcho). The AI's `list_folders` and `list_mail` read the cache; live Gmail calls stop after 10 s with `mail.slow`. Cause found on the server: every tool opened Gmail live and the AI app gave up after 15 s (Caddy 499), shown to it as "source cannot be reached".
 
+- **19 Dec (branch `s0-sync-honest`):** the mailbox list shows "abgeglichen {date}" (newest `mail_sync.synced_at`) instead of only the last manual check; a sync round reconnects once after a folder killed the connection (`SyncRound.RunAsync` `reopen`), so the next folders still sync.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

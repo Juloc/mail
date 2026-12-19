@@ -24,7 +24,7 @@ public sealed class SyncWorker(IServiceProvider services, SyncRound round, ILogg
             {
                 await using var server = await factory.OpenAsync(owner, account, ct);
                 if (server is null) continue;
-                var result = await round.RunAsync(owner, account, server, ct);
+                var result = await round.RunAsync(owner, account, server, ct, c => factory.OpenAsync(owner, account, c));
                 synced++;
                 log.LogDebug("Synced {Account}: {Folders} folders, {Added} new, {Refreshed} updated, {Removed} removed", account, result.Folders, result.Added, result.Refreshed, result.Removed);
             }
