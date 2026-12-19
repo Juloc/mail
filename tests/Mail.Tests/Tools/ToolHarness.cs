@@ -70,12 +70,12 @@ internal sealed class ToolHarness : IAsyncDisposable
 
     public DataSources Data => Kit.App.Services.GetRequiredService<DataSources>();
 
-    public static async Task<ToolHarness> StartAsync()
+    public static async Task<ToolHarness> StartAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null)
     {
         var server = new FakeMailServer();
         var fake = new FakeMailServerFactory(server);
         var factory = new RecordingFactory(fake);
-        var kit = await AppKit.StartAsync(configure: b => b.Services.AddSingleton<IMailServerFactory>(factory));
+        var kit = await AppKit.StartAsync(configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
         return new ToolHarness(kit, server, fake, factory);
     }
 
