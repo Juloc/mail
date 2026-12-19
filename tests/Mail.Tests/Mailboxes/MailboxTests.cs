@@ -118,26 +118,37 @@ public sealed partial class MailboxTests
     }
 
     [Fact]
-    public async Task Check_says_how_many_are_unread_sets_the_time_and_saves_nothing_new()
+    public async Task A_good_check_saves_the_mailbox_at_once_and_goes_to_the_settings()
     {
         var (kit, probe) = await StartAsync();
         await using var _ = kit;
         var (owner, session) = await kit.AddPersonAsync("anna-check", "member");
         var store = kit.App.Services.GetRequiredService<AccountStore>();
-        var account = await kit.AddAccountAsync(owner, "anna@example.com");
-        Assert.Null((await store.GetAsync(owner, account.Id, Ct))!.CheckedAt);
         probe.Unread = 7;
 
-        // an empty password uses the stored one
-        var response = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}", Form(address: "anna@example.com", password: "", act: "check"), pressed: false);
-        var html = await response.Content.ReadAsStringAsync(Ct);
-        Assert.Contains("Ungelesen im Posteingang: 7", html);
-        Assert.Equal(("anna@example.com", AccountKit.Password), Assert.Single(probe.Asked));
-        Assert.NotNull((await store.GetAsync(owner, account.Id, Ct))!.CheckedAt);
+        // the button "Prüfen" is the confirmation of the form too (_confirms), so the step-up is met and the account is stored
+        var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form(act: "check"));
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal("/settings", response.Headers.Location?.OriginalString);
+        var account = Assert.Single(await store.ListAsync(owner, Ct));
+        Assert.Equal(("Privat", "anna@example.com"), (account.Name, account.Address));
+        Assert.NotNull(account.CheckedAt);
+    }
 
-        // a new dialog checks what is typed and saves nothing
-        await PostAsync(kit, session, "/settings/mailboxes/new", Form(address: "new@example.com", act: "check"), pressed: false);
-        Assert.Single(await store.ListAsync(owner, Ct));
+    [Fact]
+    public async Task A_failing_check_saves_nothing_and_shows_the_form_with_what_was_typed()
+    {
+        var (kit, probe) = await StartAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-badcheck", "member");
+        probe.Refuse = "mailbox.auth_failed";
+
+        var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form(name: "Mein Postfach", address: "typed@example.com", act: "check"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("Mein Postfach", html);
+        Assert.Contains("typed@example.com", html);
+        Assert.Empty(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
     }
 
     [Fact]

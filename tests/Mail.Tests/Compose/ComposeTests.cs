@@ -186,4 +186,32 @@ public sealed class ComposeTests
         Assert.Empty(fake.Sent);
         Assert.Equal(0, await Rows(kit, id));
     }
+
+    [Fact]
+    public async Task A_failed_draft_shows_the_form_again_with_everything_typed()
+    {
+        // the factory has no connection for the account, so saving the draft fails with "not connected" (an error without a field)
+        await using var kit = await AppKit.StartAsync(services: s => s.AddSingleton<IMailServerFactory>(new FakeMailServerFactory(new FakeMailServer())));
+        var (id, token) = await kit.AddPersonAsync("max-keep", "member");
+        await kit.AddAccountAsync(id);
+
+        var page = await kit.Client.SendAsync(kit.Get("/compose", token));
+        var formToken = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(), "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(formToken);
+        var post = new HttpRequestMessage(HttpMethod.Post, "/compose")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["_token"] = formToken, ["act"] = "draft", ["to"] = "anna@example.com", ["subject"] = "Behalte mich", ["text"] = "Mein langer Text"
+            })
+        };
+        post.Headers.Add("Cookie", kit.Get("/compose", token).Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        var response = await kit.Client.SendAsync(post);
+        Assert.Equal(System.Net.HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Behalte mich", html);
+        Assert.Contains("Mein langer Text", html);
+        Assert.Contains("anna@example.com", html);
+    }
 }

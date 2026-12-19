@@ -48,7 +48,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         {
             if (f.Length == 0) continue;          // the chooser was left empty
             total += f.Length;
-            if (files.Count >= ComposeChecks.MaxFiles || total > ComposeChecks.MaxFileBytes) return PageResult.Fail(Error.Invalid("mail.files_invalid", "Too many or too large files."));
+            if (files.Count >= ComposeChecks.MaxFiles || total > ComposeChecks.MaxFileBytes) return PageResult.Again(Error.Invalid("mail.files_invalid", "Too many or too large files."));
             await using var stream = f.OpenReadStream();
             var buffer = new MemoryStream((int)f.Length);
             await stream.CopyToAsync(buffer, c.Request.HttpContext.RequestAborted);
@@ -59,10 +59,10 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         if (form.Get("act") == "send")
         {
             var sent = await c.Run(queue, input);
-            return sent.Ok ? PageResult.Redirect("/", "hint.sent", action: new HintAction($"/compose/{sent.Value}/undo", "common.undo", Post: true)) : PageResult.From(sent.Error!);
+            return sent.Ok ? PageResult.Redirect("/", "hint.sent", action: new HintAction($"/compose/{sent.Value}/undo", "common.undo", Post: true)) : PageResult.Again(sent.Error!);
         }
         var saved = await c.Run(saveDraft, input);
-        return saved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : PageResult.From(saved.Error!);
+        return saved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : PageResult.Again(saved.Error!);
     }
 
     private static string CleanName(string? name)
