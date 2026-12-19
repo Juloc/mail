@@ -40,6 +40,7 @@ err.mail.not_connected = Es ist noch kein Postfach verbunden.
 err.mail.not_found = Diese Mail gibt es nicht mehr.
 err.mail.account_needed = Wähle ein Konto.
 err.mail.account_not_found = Dieses Konto gibt es nicht.
+err.mail.slow = Gmail hat zu langsam geantwortet. Versuche es gleich noch einmal.
 err.proposal.not_found = Diesen Vorschlag gibt es nicht.
 err.proposal.not_open = Dieser Vorschlag wurde schon ausgeführt.
 err.proposal.changed = Der Vorschlag ist nicht mehr der gezeigte. Bitte neu anfordern.
