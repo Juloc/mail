@@ -37,7 +37,7 @@ public sealed class ListMailboxes : Service<None, IReadOnlyList<MailAccount>>
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<MailAccount>>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", AccountStore.Read, c.Ct, c.UserId);
+        await c.Sql.QueryAsync($"select {AccountStore.ListColumns} from mail_account where owner_id = $1 order by lower(name), lower(address), id", AccountStore.ReadListed, c.Ct, c.UserId);
 }
 
 /// <summary>One mailbox of the person for the dialog; another person's is "not found" (DATA-03).</summary>

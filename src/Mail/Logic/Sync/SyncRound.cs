@@ -26,8 +26,31 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
     /// <summary>The live topic of a person's mail lists; the stream of <c>MailHost</c> subscribes to it.</summary>
     public static string Topic(Guid owner) => "mail:" + owner;
 
-    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct)
+    /// <summary>
+    /// Runs the round. <paramref name="reopen"/> opens a fresh connection (the worker passes the factory); when a folder fails with an error that leaves the connection dead, the round reconnects through it once before the
+    /// next folder, and ends for this account (the existing warning, step "reconnect") when that fails too. Without it a dead connection is not repaired. A connection the round opened itself is closed by the round.
+    /// </summary>
+    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen = null)
     {
+        var held = new Held(server);
+        try { return await RunCoreAsync(owner, account, held, ct, reopen); }
+        finally { await held.CloseOwnedAsync(); }
+    }
+
+    /// <summary>The connection in use: the caller's own, or one this round opened (and so closes).</summary>
+    private sealed class Held(IMailServer server)
+    {
+        public IMailServer Server { get; private set; } = server;
+        private bool _owned;
+
+        public async Task ReplaceAsync(IMailServer fresh) { await CloseOwnedAsync(); Server = fresh; _owned = true; }
+
+        public async Task CloseOwnedAsync() { if (_owned) { _owned = false; await Server.DisposeAsync(); } }
+    }
+
+    private async Task<SyncResult> RunCoreAsync(Guid owner, Guid account, Held held, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen)
+    {
+        var server = held.Server;
         IReadOnlyList<MailFolder> all;
         try { all = await server.FoldersAsync(ct); }
         catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { throw new SyncFailure("folders", e); }
@@ -114,6 +137,21 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                     continue;
                 }
                 log.LogWarning("Sync of account {Account}, folder role {Role}, failed at {Step}: {Cause}; the other folders go on.", account, folder.Role, step, SyncFailure.Cause(e));
+                if (reopen is not null && SyncFailure.IsDeadConnection(e))
+                {
+                    // the connection is gone: one try to open a new one, else the folders after this one would fail the same way
+                    try
+                    {
+                        var fresh = await reopen(ct) ?? throw new MailServerException("mail.unreachable", "The mail server could not be reached.");
+                        await held.ReplaceAsync(fresh);
+                        server = fresh;
+                    }
+                    catch (Exception re) when (!SyncFailure.IsStop(re, ct))
+                    {
+                        log.LogWarning("Sync of account {Account} ends: the connection is gone and could not be reopened: {Cause}.", account, SyncFailure.Cause(re));
+                        break;
+                    }
+                }
             }
         }
 
@@ -158,6 +196,15 @@ public sealed class SyncFailure(string step, Exception inner) : Exception("The s
 
     /// <summary>True when the mail server itself refused a command (IMAP NO or BAD, code mail.imap_command): asking again at once would get the same answer.</summary>
     public static bool IsRefusal(Exception e) => e switch { SyncFailure f => IsRefusal(f.InnerException!), MailServerException m => m.Code == "mail.imap_command", _ => false };
+
+    /// <summary>True when the failure leaves the IMAP connection unusable: a protocol error, a broken stream, or "not connected" (MailKit's own types, or the codes the server class gives them). A refusal (NO or BAD) is not.</summary>
+    public static bool IsDeadConnection(Exception e) => e switch
+    {
+        SyncFailure f => IsDeadConnection(f.InnerException!),
+        MailServerException m => m.Code is "mail.imap_protocol" or "mail.unreachable" || (m.InnerException is { } i && IsDeadConnection(i)),
+        MailKit.Net.Imap.ImapProtocolException or System.IO.IOException or MailKit.ServiceNotConnectedException => true,
+        _ => false,
+    };
 
     /// <summary>The cause for a log line: the code of a mail server fault and the kinds down the chain, else the type; a cancellation that is not a stop says "canceled".</summary>
     public static string Cause(Exception e) => e switch

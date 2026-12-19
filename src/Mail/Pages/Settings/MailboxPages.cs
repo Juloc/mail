@@ -7,13 +7,14 @@ using Mail.Mailboxes;
 
 namespace Mail.Settings;
 
-/// <summary>The second line of a mailbox in the list: the address and when it was last checked ("zuletzt geprüft"), or that it never was.</summary>
+/// <summary>The second line of a mailbox in the list: the address and when it was last synced ("abgeglichen"); before the first sync when it was last checked ("zuletzt geprüft"), or that it never was.</summary>
 internal sealed class MailboxSub(MailAccount a) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Text(a.Address); h.Text(" · ");
-        if (a.CheckedAt is { } at) h.T("mailbox.checked_at", "date", h.StampText(at)); else h.T("mailbox.never_checked");
+        if (a.SyncedAt is { } sync) h.T("mailbox.synced_at", "date", h.StampText(sync));
+        else if (a.CheckedAt is { } at) h.T("mailbox.checked_at", "date", h.StampText(at)); else h.T("mailbox.never_checked");
     }
 }
 

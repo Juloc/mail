@@ -21,6 +21,11 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>Folders whose header requests the server refuses (IMAP NO: code mail.imap_command); <see cref="HeaderRequests"/> counts every request per folder.</summary>
     public HashSet<string> RefusedFolders { get; } = [];
     public Dictionary<string, int> HeaderRequests { get; } = [];
+    /// <summary>Folders whose header request kills the connection with a protocol error; until <see cref="Reconnect"/> every request then fails as "not connected" (what the real server does).</summary>
+    public HashSet<string> ConnectionKillers { get; } = [];
+    public bool Dead { get; private set; }
+    public int Reconnects { get; private set; }
+    public void Reconnect() { Dead = false; Reconnects++; }
 
     public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
     {
@@ -39,6 +44,8 @@ public sealed class FakeMailServer : IMailServer
     private void FailIfTold(string folderId)
     {
         HeaderRequests[folderId] = HeaderRequests.GetValueOrDefault(folderId) + 1;
+        if (Dead) throw new MailServerException("mail.unreachable", "The mail server could not be reached.", new MailKit.ServiceNotConnectedException("not connected"));
+        if (ConnectionKillers.Contains(folderId)) { Dead = true; throw new MailServerException("mail.imap_protocol", "The mail server sent an answer that could not be understood.", new MailKit.Net.Imap.ImapProtocolException("garbled")); }
         if (RefusedFolders.Contains(folderId)) throw new MailServerException("mail.imap_command", "The mail server refused a command.", new InvalidOperationException("NO secret words of the server"));
         if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server")); }
 

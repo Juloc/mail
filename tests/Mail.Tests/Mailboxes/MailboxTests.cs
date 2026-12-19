@@ -92,6 +92,24 @@ public sealed partial class MailboxTests
     }
 
     [Fact]
+    public async Task The_mailbox_list_shows_the_last_sync_once_the_account_has_one_and_the_check_before()
+    {
+        var (kit, _) = await StartAsync();
+        await using var _k = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-synced", "member");
+        var account = await kit.AddAccountAsync(owner, "sync@example.com", "Abgleich");
+        var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        var before = await Text(kit, session, "/settings");
+        Assert.DoesNotContain("abgeglichen", before);
+
+        await db.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread, synced_at) values ($1, $2, 'INBOX', 'Posteingang', 'inbox', 0, $3), ($1, $2, 'Familie', 'Familie', 'label', 0, $4)",
+            Ct, owner, account.Id, new DateTimeOffset(2020, 3, 4, 5, 6, 0, TimeSpan.Zero), DateTimeOffset.UtcNow.AddMinutes(-1));
+        var stored = (await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct)).Single();
+        Assert.True(stored.SyncedAt > DateTimeOffset.UtcNow.AddMinutes(-2));                      // the newest of the account's folders
+        Assert.Contains("abgeglichen", await Text(kit, session, "/settings"));
+    }
+
+    [Fact]
     public async Task A_wrong_password_saves_nothing_and_says_why_without_naming_the_password()
     {
         var (kit, probe) = await StartAsync();
