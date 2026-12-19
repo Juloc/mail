@@ -17,7 +17,8 @@ public sealed class CouponsPage(ReadCoupons read, FinishCoupon finish) : Page
 
     private static readonly Column<CouponRow>[] OpenColumns =
     [
-        new("coupons.col.shop", static (ref Html h, CouponRow r) => h.Text(r.Shop)),
+        // the shop opens the mail the coupon came from (the row's link, on a phone the whole row)
+        new("coupons.col.shop", static (ref Html h, CouponRow r) => h.Text(r.Shop)) { Link = static (ref Html h, CouponRow r) => h.Set(Attr.Href, CouponLink.Mail(r)) },
         // the code is plain text the person can select and copy (a copy button waits until the base has one)
         new("coupons.col.code", static (ref Html h, CouponRow r) =>
         {
@@ -31,11 +32,11 @@ public sealed class CouponsPage(ReadCoupons read, FinishCoupon finish) : Page
             var days = day.DayNumber - Today(ref h).DayNumber;
             if (days < 0) h.T("coupons.exp_over"); else if (days == 0) h.T("coupons.exp_today"); else h.Plural("coupons.exp_in", days);
         }) { Width = ColumnWidth.Medium },
-        new("coupons.col.mail", static (ref Html h, CouponRow r) => new LinkButton(CouponLink.Mail(r), "coupons.open_mail", ButtonKind.Quiet) { IconName = Ic.External }.Write(ref h)) { From = ColumnFrom.M },
-        // one small form per row: "Erledigt" posts the row's id as the value of the button
-        new("coupons.col.done", static (ref Html h, CouponRow r) =>
-            new Form("/coupons", new Button("coupons.done", ButtonKind.Quiet) { IconName = Ic.Check, Name = "done", Value = r.Id.ToString("D") }) { Layout = "" }.Write(ref h)) { End = true },
     ];
+
+    // "Erledigt" is the row's main action (base RowAction, UI-19): one small form per row that posts the row's id as "done"; it stays beside the row on a phone
+    private static void Done(ref Html h, CouponRow r) =>
+        RowAction.Post(ref h, "/coupons?row=", r.Id, "", "coupons.done", Ic.Check, RowKind.Main, "done", r.Id.ToString("D"), "/coupons");
 
     private static readonly Column<PointsRow>[] PointsColumns =
     [
@@ -67,7 +68,7 @@ public sealed class CouponsPage(ReadCoupons read, FinishCoupon finish) : Page
             return;
         }
         if (_view.Open.Count > 0)
-            page.Add(new Card("coupons.open", new Muted("coupons.open_text"), new Table<CouponRow>(_view.Open, OpenColumns, "coupons.empty") { LabelKey = "coupons.open" }));
+            page.Add(new Card("coupons.open", new Muted("coupons.open_text"), new Table<CouponRow>(_view.Open, OpenColumns, "coupons.empty") { LabelKey = "coupons.open", Actions = Done }));
         if (_view.Points.Count > 0)
             page.Add(new Card("coupons.points", new Muted("coupons.points_text"), new Table<PointsRow>(_view.Points, PointsColumns, "coupons.empty") { LabelKey = "coupons.points" }));
     }
