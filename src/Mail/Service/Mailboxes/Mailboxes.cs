@@ -78,12 +78,15 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
         var now = clock.GetUtcNow();
         try
         {
+            MailAccount saved;
             if (i.Id is { } known)
             {
                 if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
-                return (await store.GetAsync(c.UserId, known, c.Ct))!;
+                saved = (await store.GetAsync(c.UserId, known, c.Ct))!;
             }
-            return await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
+            else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
+            Mail.Tidy.TidyMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.Cleanup != Cleanup.Off));       // the menu shows "Aufräumen" at once
+            return saved;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -123,5 +126,7 @@ public sealed class RemoveMailbox(AccountStore store) : Service<Guid, None>
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
-        await store.DeleteAsync(c.UserId, c.In, c.Ct) ? new None() : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        await store.DeleteAsync(c.UserId, c.In, c.Ct) ? Forget(c.UserId, await store.ListAsync(c.UserId, c.Ct)) : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+
+    private static None Forget(Guid owner, IReadOnlyList<MailAccount> left) { Mail.Tidy.TidyMenu.Set(owner, left.Any(a => a.Cleanup != Cleanup.Off)); return new None(); }
 }

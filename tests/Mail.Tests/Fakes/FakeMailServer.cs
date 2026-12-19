@@ -15,6 +15,8 @@ public sealed class FakeMailServer : IMailServer
     public List<OutgoingMail> Sent { get; } = [];
     public List<OutgoingMail> Drafts { get; } = [];
     public List<(string Folder, uint Uid, string Target)> Moves { get; } = [];
+    /// <summary>When set, a move also puts the mail into the target folder under a new UID (as the real server does), so a test can find it there and move it back.</summary>
+    public bool PlaceMoves { get; set; }
     public bool Disposed { get; private set; }
     /// <summary>Folders whose header requests fail with a mail server fault, for a test of a round that goes on.</summary>
     public HashSet<string> FailingFolders { get; } = [];
@@ -69,7 +71,13 @@ public sealed class FakeMailServer : IMailServer
 
     public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
-        foreach (var uid in uids) { Moves.Add((folderId, uid, targetFolderId)); Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid); }
+        foreach (var uid in uids)
+        {
+            Moves.Add((folderId, uid, targetFolderId));
+            var moved = Mails.FirstOrDefault(m => m.FolderId == folderId && m.Uid == uid);
+            Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid);
+            if (PlaceMoves && moved is not null) Mails.Add(moved with { FolderId = targetFolderId, Uid = Mails.Where(m => m.FolderId == targetFolderId).Select(m => m.Uid).DefaultIfEmpty(0u).Max() + 1 });
+        }
         return Task.CompletedTask;
     }
 

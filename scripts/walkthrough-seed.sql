@@ -92,3 +92,13 @@ from (values
   ('00000000-0000-7000-8000-0000000000f2', 'INBOX', 200, 'Team Beispiel <team@example.com>', 'Wochenplan', '6 hours', 'Der Plan für die nächste Woche hängt an.', false, false, true)
 ) as t(account, folder, uid, sender, subject, ago, snippet, seen, starred, att)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- The AI's tidying (S2): two proposals for the label "Rechnungen" and one mail moved by itself, so /tidy is walked with rows in both lists. Made-up heads; the mails are those of the inbox above.
+insert into mail_tidy (id, owner_id, account_id, uid, gmail_id, target_id, from_text, subject, mail_date, state, made, decided)
+select t.id::uuid, u.id, '00000000-0000-7000-8000-0000000000f1'::uuid, t.uid, 'g' || t.uid, 'Rechnungen', t.sender, t.subject, now() - t.ago::interval, t.state, now() - interval '1 hour', t.decided
+from (values
+  ('00000000-0000-7000-8000-0000000000b1', 100, 'Stadtwerke Beispielstadt <rechnung@example.com>', 'Ihre Jahresabrechnung 2026 für den Zähler 0815 liegt jetzt im Kundenportal bereit', '3 hours', 'proposed', null::timestamptz),
+  ('00000000-0000-7000-8000-0000000000b2', 99, 'Paketdienst <noreply@example.com>', 'Ihr Paket kommt morgen', '1 day', 'proposed', null),
+  ('00000000-0000-7000-8000-0000000000b3', 97, 'Verein Beispiel e.V. <info@example.com>', 'Einladung zur Mitgliederversammlung', '9 days', 'moved', now() - interval '2 hours')
+) as t(id, uid, sender, subject, ago, state, decided)
+cross join (select id from users order by created_at limit 1) as u;
