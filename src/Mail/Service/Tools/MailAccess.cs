@@ -39,12 +39,12 @@ internal static partial class MailAccess
     public static Error AccountNeeded(IEnumerable<MailAccount> accounts) =>
         Error.Invalid("mail.account_needed", "This person has several accounts. Pass \"account\" with one of: " + string.Join(", ", accounts.Select(a => a.Address)));
 
-    /// <summary>The account is not one of this person's: not found and not yours look the same.</summary>
     /// <summary>The person turned the AI's cleaning up off for this mailbox (Cleanup.Off): nothing is proposed and nothing is moved.</summary>
     public static Error CleanupOff => Error.Conflict("mail.cleanup_off", "The person has switched off the AI's cleaning up for this mailbox. Do not propose moves here.");
 
     public static Error NoSuchFolder => Error.NotFound("mail.no_such_folder", "No such folder in this account. Use a folder id from list_folders; never invent one.");
 
+    /// <summary>The account is not one of this person's: not found and not yours look the same.</summary>
     public static Error AccountNotFound => Error.NotFound("mail.account_not_found", "No such account.");
 
     /// <summary>
