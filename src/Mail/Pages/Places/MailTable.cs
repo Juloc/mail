@@ -35,33 +35,33 @@ public static class MailTable
         if (on && !r.Seen) h.Close(Tag.Strong);
     }
 
-    private static Column<MailRow>[] Columns(bool chip) =>
-    [
-        // the title of a phone row: the sender, and the account's tag when the person has several
-        new("mail.col.from", (ref Html h, MailRow r) =>
+    // a phone row is two lines of base's table: the first column is its title, the others its second line (those with PhoneHide stay off it)
+    private static Column<MailRow>[] Columns(bool chip)
+    {
+        var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
             Unread(ref h, r, true);
             if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Set(Attr.Title, r.From); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
             EndUnread(ref h, r, true);
-            if (chip && r.AccountName.Length > 0) { h.Gap(); h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); }
-        }) { Width = ColumnWidth.Medium },
-        // the subject, the clip and the snippet
-        new("mail.col.subject", static (ref Html h, MailRow r) =>
+        }) { Width = ColumnWidth.Medium };
+        var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
-            if (r.HasAttachments) { h.Gap(); Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); }
-            if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
-        }),
-        new("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { Width = ColumnWidth.Medium },
-        // the star only shows now; starring comes with slice F
-        new("mail.col.starred", static (ref Html h, MailRow r) =>
+        });
+        var snippet = new Column<MailRow>("mail.col.snippet", static (ref Html h, MailRow r) => { if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(r.Snippet); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true };
+        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Medium };
+        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { Width = ColumnWidth.Medium };
+        // the clip and the star only show (starring comes with slice F)
+        var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
         {
+            if (r.HasAttachments) { Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); }
             if (r.Starred) { Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.starred"); h.Close(Tag.Span); }
-        }) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow },
-    ];
+        }) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow };
+        return chip ? [from, subject, snippet, account, date, marks] : [from, subject, snippet, date, marks];
+    }
 
     /// <summary>The address of the list with the filter, the search and a cursor kept; an empty value is left out.</summary>
     public static string Address(Place place, string filter, string search, string? after = null, Guid? account = null)
