@@ -19,19 +19,19 @@ public sealed class CouponsPage(ReadCoupons read, FinishCoupon finish) : Page
     [
         // the shop opens the mail the coupon came from (the row's link, on a phone the whole row)
         new("coupons.col.shop", static (ref Html h, CouponRow r) => h.Text(r.Shop)) { Link = static (ref Html h, CouponRow r) => h.Set(Attr.Href, CouponLink.Mail(r)) },
-        // the code is plain text the person can select and copy (a copy button waits until the base has one)
-        new("coupons.col.code", static (ref Html h, CouponRow r) =>
-        {
-            if (r.Code.Length == 0) { h.Open(Tag.Span); h.Class("muted"u8); h.T("coupons.no_code"); h.Close(Tag.Span); return; }
-            h.Open(Tag.Code); h.Text(r.Code); h.Close(Tag.Code);
-        }),
-        new("coupons.col.value", static (ref Html h, CouponRow r) => h.Text(r.Value)) { From = ColumnFrom.M },
+        new("coupons.col.value", static (ref Html h, CouponRow r) => h.Text(r.Value)),
         new("coupons.col.expires", static (ref Html h, CouponRow r) =>
         {
             if (r.Expires is not { } day) { h.T("coupons.exp_none"); return; }
             var days = day.DayNumber - Today(ref h).DayNumber;
             if (days < 0) h.T("coupons.exp_over"); else if (days == 0) h.T("coupons.exp_today"); else h.Plural("coupons.exp_in", days);
         }) { Width = ColumnWidth.Medium },
+        // the code is base's CopyText (one tap selects it, the button copies it); on a phone it has a line of its own
+        new("coupons.col.code", static (ref Html h, CouponRow r) =>
+        {
+            if (r.Code.Length == 0) { h.Open(Tag.Span); h.Class("muted"u8); h.T("coupons.no_code"); h.Close(Tag.Span); return; }
+            new CopyText(r.Code).Write(ref h);
+        }) { OwnLine = true },
     ];
 
     // "Erledigt" is the row's main action (base RowAction, UI-19): one small form per row that posts the row's id as "done"; it stays beside the row on a phone
