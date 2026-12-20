@@ -23,7 +23,7 @@ public sealed class CouponsPage(ReadCoupons read, FinishCoupon finish) : Page
         new("coupons.col.code", static (ref Html h, CouponRow r) =>
         {
             if (r.Code.Length == 0) { h.Open(Tag.Span); h.Class("muted"u8); h.T("coupons.no_code"); h.Close(Tag.Span); return; }
-            h.Open(Tag.Span); h.Class("coupon-code"u8); h.Text(r.Code); h.Close(Tag.Span);
+            h.Open(Tag.Code); h.Text(r.Code); h.Close(Tag.Code);
         }),
         new("coupons.col.value", static (ref Html h, CouponRow r) => h.Text(r.Value)) { From = ColumnFrom.M },
         new("coupons.col.expires", static (ref Html h, CouponRow r) =>

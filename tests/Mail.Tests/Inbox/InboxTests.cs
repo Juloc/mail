@@ -12,7 +12,7 @@ namespace Mail.Tests.Inbox;
 /// <summary>Slice D: the sync round, the cache and the lists of mail, with a mailbox of its own per person (<see cref="PerPersonMailboxes"/>). Made-up mail only (SEC-06).</summary>
 public sealed partial class InboxTests
 {
-    [GeneratedRegex("class=\"mb-from\"")]
+    [GeneratedRegex("<span title=\"")]
     private static partial Regex Senders();
 
     [GeneratedRegex("href=\"([^\"]+)\"[^>]*rel=\"next\"|rel=\"next\"[^>]*href=\"([^\"]+)\"")]
@@ -216,7 +216,7 @@ public sealed partial class InboxTests
         var all = await PageAsync(kit, "/", a.Token);
         Assert.Contains("Home mail", all);
         Assert.Contains("Work mail", all);
-        Assert.Contains("class=\"mb-account\"", all);                                         // the chip of the account
+        Assert.Contains("class=\"badge no\"", all);                                         // the chip of the account
         var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
         Assert.Contains("Work mail", onlyWork);
         Assert.DoesNotContain("Home mail", onlyWork);

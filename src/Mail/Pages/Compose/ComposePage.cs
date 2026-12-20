@@ -87,9 +87,9 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
             new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
             more,
             new FormControl("subject", "compose.subject", Form, maxLength: 300, start: _draft.Subject),
-            new FormControl("text", "compose.text", Form, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: _draft.Text).InputClass("mc-text"),
+            new FormControl("text", "compose.text", Form, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: _draft.Text),
             new AttachField())
-        { Id = FormId, Layout = "stack mc-form" }));
+        { Id = FormId }));
         // PC: Verwerfen, Entwurf and Senden stand in the page head; phone: the action pill. The first button of the form is the draft, so a stray Enter never sends.
         page.Add(new ActionBar(null, null,
             new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
@@ -115,21 +115,18 @@ public sealed class ComposeUndoPage(UndoSend undo) : Page
 }
 
 /// <summary>
-/// The attachments: a real file input of the form (named "files") with a button as its label, and a list where the script shows the chosen files as chips with a remove button. Base has no file field for a form of other
-/// fields (its <c>FileDrop</c> is a form of its own), so this is the one input; the form's <c>enctype</c> is set by ComposePage.js.
+/// The attachments: a plain file input of the form (named "files") in base's field (label above, the browser draws the chooser and the chosen names). Base has no file field for a form of other fields (its <c>FileDrop</c> is a form
+/// of its own and forms do not nest), so this is the one input; the form's <c>enctype</c> is set by ComposePage.js.
 /// </summary>
 internal sealed class AttachField : IComponent
 {
-    private static readonly Attr FormOf = Attr.Of("form"), Multiple = Attr.Of("multiple"), Remove = Attr.Data("remove");
+    private static readonly Attr FormOf = Attr.Of("form"), Multiple = Attr.Of("multiple");
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("mc-files"u8);
-        h.Open(Tag.Div); h.Class("mc-chips"u8); h.AttrT(Remove, "compose.remove"); h.Close(Tag.Div);
-        h.Open(Tag.Input); h.Class("mc-file"u8); h.Set(Attr.Id, "compose-files"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, "files"); h.Set(FormOf, "compose"); h.Flag(Multiple);
-        h.Open(Tag.Label); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.For, "compose-files");
-        Icon.Write(ref h, "upload"); h.Open(Tag.Span); h.T("compose.attach"); h.Close(Tag.Span);
-        h.Close(Tag.Label);
+        h.Open(Tag.Div); h.Class("field"u8);
+        h.Open(Tag.Label); h.Set(Attr.For, "compose-files"); h.T("compose.attach"); h.Close(Tag.Label);
+        h.Open(Tag.Input); h.Set(Attr.Id, "compose-files"); h.Set(Attr.Type, "file"); h.Set(Attr.NameOf, "files"); h.Set(FormOf, "compose"); h.Flag(Multiple);
         h.Close(Tag.Div);
     }
 }
