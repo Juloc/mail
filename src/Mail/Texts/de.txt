@@ -62,7 +62,6 @@ compose.more = Mehr: Cc, Bcc
 compose.subject = Betreff
 compose.text = Text
 compose.attach = Anhang
-compose.remove = Entfernen
 compose.send = Senden
 compose.draft = Entwurf speichern
 compose.discard = Verwerfen
