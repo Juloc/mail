@@ -30,6 +30,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **19 Dec (dev, after dev.8): a save without a new address or password no longer asks Gmail (it looked hung); spam, "Wichtig" and "[Gmail]" are no labels any more (DECISIONS 30).**
 - **19 Dec (v0.1.0-dev.8, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
 
+- **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

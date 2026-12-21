@@ -1,7 +1,7 @@
 {
   "label": "Mail",
   "image": "ghcr.io/juloc/mail",
-  "compose": "services:\n  mail:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    environment:\n      BASE_DB: Host=db;Database=postgres;Username=postgres\n    volumes:\n      - data:/data\n    networks:\n      - default\n      - proxy\n    depends_on:\n      - db\n  db:\n    image: postgres:18.7\n    restart: unless-stopped\n    environment:\n      POSTGRES_HOST_AUTH_METHOD: trust\n    volumes:\n      - db:/var/lib/postgresql\n    networks:\n      - default\nvolumes:\n  data:\n  db:\nnetworks:\n  proxy:\n    external: true\n",
+  "compose": "services:\n  mail:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    environment:\n      BASE_DB: Host=db;Database=postgres;Username=postgres\n      BASE_PROXY_TRUSTED: caddy\n    volumes:\n      - data:/data\n    networks:\n      - default\n      - proxy\n    depends_on:\n      - db\n  db:\n    image: postgres:18.7\n    restart: unless-stopped\n    environment:\n      POSTGRES_HOST_AUTH_METHOD: trust\n    volumes:\n      - db:/var/lib/postgresql\n    networks:\n      - default\nvolumes:\n  data:\n  db:\nnetworks:\n  proxy:\n    external: true\n",
   "service": "mail",
   "port": 8080,
   "database": false,
