@@ -167,6 +167,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - KIT-04 (GUIDE) An app's icon on the desk is one kit symbol (AppEntry.Symbol) in the theme's tint, never a foreign picture.
 - KIT-05 (GUIDE) A list entry's state (active, attention, blocked, hidden, waiting) is a StateTag: soft tag with icon,...
 - KIT-06 (GUIDE) Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (h.Gap()).
+- KIT-07 (MUST) No selector of the kit is redefined in the same context (the count in tests/Base.Tests/css-overrides.txt...
 
 ## TEST: tests and checking
 
@@ -188,7 +189,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - UI-09 (GUIDE) A page has its title and at most three text sizes; monospace only for addresses and technical values.
 - UI-10 (GUIDE) The menu is a text side menu on a computer, the pill on a phone.
 - UI-11 (GUIDE) Sub-parts are tabs at the top, not menu entries.
-- UI-12 (GUIDE) Settings are one page listing the areas; on a wide screen the side menu swaps to "‹ app name" and the areas.
+- UI-12 (GUIDE) Settings are one page listing the areas; on a wide screen the side menu swaps to "‹ app name" and the...
 - UI-13 (GUIDE) One way back at one fixed place (menu top, or top bar left on a phone).
 - UI-14 (GUIDE) The foot of the side menu holds only Settings and the person (Account, Look, Sign out); the bell is top right.
 - UI-15 (GUIDE) Settings areas: the app's own, System (people, connections, installation), Me (account, appearance, AI).
@@ -201,12 +202,12 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - UI-22 (GUIDE) A click on a row opens the item's own page: facts on top, actions in one row.
 - UI-23 (GUIDE) On a phone an entry has two lines (name, key fact) and the rest in a panel.
 - UI-24 (withdrawn) *Why:* merged into UI-03.
-- UI-25 (GUIDE) Page actions stand in the top bar (UI-30); the bottom pill holds only places.
+- UI-25 (GUIDE) Page actions stand in the bottom dock, a floating pill, on a wide screen (BaseAppOptions.ActionsDock, on...
 - UI-26 (GUIDE) One save per area, in the top bar.
 - UI-27 (GUIDE) Settings are one column of at most about 720 px.
 - UI-28 (GUIDE) The page keeps room at the bottom as high as the pill.
 - UI-29 (GUIDE) No chart without data: a short sentence instead.
-- UI-30 (GUIDE) The top bar holds the title, at most ONE main action, "⋮" for the others, then the profile; chosen rows...
+- UI-30 (GUIDE) On a phone the top bar holds the title, at most ONE main action, "⋮" for the others, then the profile;...
 - UI-31 (GUIDE) Every item kind has a list page and ONE page that creates, edits and deletes it (UI-22): actions in one...
 
 ## DOC: the README

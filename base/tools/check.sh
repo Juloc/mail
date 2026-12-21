@@ -8,6 +8,8 @@
 # PERF-04), and the walkthrough prints the table of times. Since decision 725 (the owner, 13 Dec) the check blocks only on the build, the tests (security
 # tests among them), the migration and the guards of the base; what the walkthrough measures (layout shifts, page times, budgets) and a page over its budget
 # are warnings, named under their step and counted in the last line. An app must HAVE a PageBudgetTests.
+# Two more guards of the kit layer (KIT-07): "ui guard" (an app only: tools/ui-guard.sh, no CSS beyond tokens and no free class beyond the layout helpers, today's hits on
+# scripts/ui-allow.txt that only shrinks) and "test count" (tools/test-count.sh: fewer tests than the target branch fail; no comparison possible is a skip).
 # --quick leaves the walkthrough out (for a change no page shows). A step that cannot run on this machine (no Docker, no Chromium) is
 # skipped and named in the last line; it never turns the check red. BASE_REPO names the base repository for the file rules (default: ../base).
 # Logs of a red run stay in ~/.cache/base-check/<app>/ for reading.
@@ -46,8 +48,10 @@ step() {
     # colour codes off first (decision 620): on a GitHub runner the test lines start with them, and the grep found nothing
     local plain="$log.plain"
     sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$log" >"$plain"
-    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A4 '^failed |^- |: error |^error' "$plain" | head -n 30 | sed 's/^/       /'
+    if grep -qE '^failed |^- |: error |^error' "$plain"; then grep -E -A8 '^failed |^- |: error |^error' "$plain" | head -n 40 | sed 's/^/       /'
     else tail -n 25 "$plain" | sed 's/^/       /'; fi
+    # on GitHub (CI is set) also the last 30 lines, since the log file stays on the runner
+    if [ -n "${CI:-}" ]; then echo "       --- the last 30 lines of the log:"; tail -n 30 "$plain" | sed 's/^/       /'; fi
     printf '       log: %s\n' "$log"
     failed+=("$name")
   fi
@@ -64,7 +68,7 @@ tests() {
   if [ -z "${BASE_TEST_DB:-}" ]; then
     command -v docker >/dev/null 2>&1 || { echo "Docker is not available and BASE_TEST_DB is not set"; return 3; }
     local pg="check-pg-$$" port probe
-    . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args postgres:18 check)" || return 1
+    . "$here/probe-db.sh"; probe_sweep; probe="$(probe_args postgres:18 check)" || { echo "no PostgreSQL image for the tests"; return 1; }
     # shellcheck disable=SC2086 # the probe arguments are words on purpose
     docker run -d --rm --name "$pg" $probe -e POSTGRES_DB=base -e POSTGRES_USER=base -e POSTGRES_PASSWORD=test-throwaway -p 127.0.0.1::5432 postgres:18 >/dev/null || return 1
     trap 'docker rm -f -v "'"$pg"'" >/dev/null 2>&1' RETURN
@@ -114,12 +118,23 @@ warn_lines() {
   warnings+=("$n")
 }
 
+# a merge whose conflict was not resolved leaves its markers in a file that may still build (a CHANGELOG, a CSS or a text file): a line that starts with
+# seven < or > and a space or the line end is red, in every tracked text file (the 18:00 review of 18 Dec)
+conflict_markers() {
+  local hits
+  hits="$(git -C "$root" grep -InE '^(<{7}|>{7})( |$)' -- . 2>/dev/null | head -n 20)"
+  [ -z "$hits" ] && return 0
+  echo "a conflict was not resolved (merge markers left in the files):"; echo "$hits"; return 1
+}
 
 sln="$(ls ./*.slnx ./*.sln 2>/dev/null | head -n1)"
 [ -n "$sln" ] || { echo "check: red (no solution file in $root)"; exit 1; }
+step "conflict markers" conflict_markers
 step "build" nice -n 10 dotnet build "$sln" -clp:ErrorsOnly
 if [ ${#failed[@]} -eq 0 ]; then
   [ "$is_app" -eq 0 ] || step "file rules" rules
+  [ "$is_app" -eq 0 ] || step "ui guard" "$here/ui-guard.sh"
+  step "test count" "$here/test-count.sh"
   # the base only: an app does not have these scripts. The guard of the major version, a fresh app that builds and is clean, and the move of a 0.x app
   if [ "$is_app" -eq 0 ]; then
     step "rules index" rules_index
@@ -129,7 +144,9 @@ if [ ${#failed[@]} -eq 0 ]; then
     step "new app" scripts/test-new-app.sh
     step "migration" scripts/test-migrate.sh
     step "layout check" scripts/test-check-layout.sh
+    step "ui guard script" scripts/test-ui-guard.sh
     step "walkthrough pages" scripts/test-walkthrough-pages.sh
+    step "walkthrough project" scripts/test-walkthrough-project.sh
   elif [ -d base/src/Base.Ui ]; then
     step "page budgets" budget_test
   fi
@@ -150,8 +167,9 @@ if [ ${#failed[@]} -eq 0 ]; then
       warn_lines "$logs/walk-faults.txt"
     }
     # in the base repository the walkthrough walks the start app named in scripts/lib.sh (START_APP_DIR)
-    # the start app runs with its desk (--desk-demo) so the behaviours of the desktop wall can keep what they change (decision 737)
-    WALK_APP_ARGS="${WALK_APP_ARGS:---desk-demo}" walk "walkthrough"
+    # the start app runs with its desk (--desk-demo) so the behaviours of the desktop wall can keep what they change (decision 737); WALK_NODESK keeps the
+    # walk's own visits on the pages themselves, which the desk would otherwise catch (decision 503)
+    WALK_NODESK="${WALK_NODESK:-1}" WALK_APP_ARGS="${WALK_APP_ARGS:---desk-demo}" walk "walkthrough"
   fi
 fi
 

@@ -125,6 +125,18 @@ public sealed class PageContext
         Ct = ct;
     }
 
+    /// <summary>The key under which a page that was asked to speak another language says so (<see cref="SpeakIn"/>); the host reads it when it writes the answer.</summary>
+    internal const string SpeakKey = "base.speak";
+
+    /// <summary>
+    /// Writes THIS answer in <paramref name="language"/> (one of the app's languages, else nothing changes) and keeps it for this device as the language cookie, for a page nobody is signed in on: the welcome step of the first start, whose language choice is the first thing the person
+    /// does, so the next steps speak it (decision 802). A signed-in person's language is their own setting and wins.
+    /// </summary>
+    public void SpeakIn(string? language)
+    {
+        if (language is { Length: > 0 and <= 20 } && Caller is null) _request.HttpContext.Items[SpeakKey] = language;
+    }
+
     /// <summary>
     /// The token of the pending second step of a sign-in (the cookie the first step set, <see cref="PageResult.NextStep"/>), or null when the request has none. It only names a step, which the server looks up by its hash and checks (its address, its age, its tries);
     /// nothing else of a request is read through it.
@@ -154,6 +166,9 @@ public sealed class PageContext
     {
         return _request.Query.TryGetValue(name, out var v) ? v.ToString() : null;
     }
+
+    /// <summary>Every value of a name that the query repeats (<c>?created=week&amp;created=month</c>), in the order given; empty when there is none. A caller checks each against what it offers.</summary>
+    public string[] QueryAll(string name) => _request.Query.TryGetValue(name, out var v) ? [.. v.OfType<string>()] : [];
 
     /// <summary>A value of the query that was given exactly once; null when it is missing or given more than once (nobody may hide a second value behind the first).</summary>
     public string? QueryOnce(string name)
@@ -277,6 +292,9 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
+    /// <summary>The page drew itself no head with <see cref="WithoutHead"/> (it writes its own heading, or an unseen one): the shell bar then shows no title either, so nothing stands twice.</summary>
+    internal bool NoBarTitle { get; private set; }
+
     /// <summary>The place this page says it belongs to (<see cref="Place"/>); null when it says none.</summary>
     internal string? NamedPlace { get; private set; }
 
@@ -340,6 +358,30 @@ public sealed class PageBody
         IsBare = true;
         return this;
     }
+
+    /// <summary>
+    /// The page is its parts alone like <see cref="Bare"/>, and its own origin may frame it (<c>frame-ancestors 'self'</c>, nobody else; SEC-02): the isolated preview of the catalogue. <paramref name="scheme"/> is <c>light</c> or <c>dark</c> and
+    /// sets <c>data-scheme</c> on the root element of this answer only (anything else is dropped, nothing is stored).
+    /// </summary>
+    public PageBody Alone(string? scheme)
+    {
+        IsBare = true;
+        FramedBySelf = true;
+        Scheme = scheme is "light" or "dark" ? scheme : null;
+        return this;
+    }
+
+    internal bool FramedBySelf { get; private set; }
+    internal string? Scheme { get; private set; }
+
+    /// <summary>The page shows frames of its own origin (<c>frame-src 'self'</c> in its policy, nothing else is added): the catalogue's single view, which frames its bare answer.</summary>
+    public PageBody FramesSelf()
+    {
+        FramesOwn = true;
+        return this;
+    }
+
+    internal bool FramesOwn { get; private set; }
 
     /// <summary>The frame of the door: the page is one card in the middle of an empty page (<c>main.auth</c>), as sign-in and setup have always looked.</summary>
     internal bool IsDoor { get; private set; }
@@ -430,6 +472,7 @@ public sealed class PageBody
         IsDialog = true;
         NoHead = true;
         if (dialog is ConfirmDialog confirmDialog) BackHref ??= confirmDialog.CancelHref;
+        else if (dialog is IClosesTo closes) BackHref ??= closes.CloseHref;      // a FormDialog: the way back is where its cross leads
         Children.Add(dialog);
         return this;
     }
@@ -448,6 +491,7 @@ public sealed class PageBody
     public PageBody WithoutHead()
     {
         NoHead = true;
+        NoBarTitle = true;
         return this;
     }
 
