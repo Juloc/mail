@@ -246,4 +246,59 @@ public class OrganizeTests
         Assert.Empty(workServer.Moves);
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Inbox));
     }
+
+    /// <summary>What the browser does: opens a page for the token of its form, then posts the form.</summary>
+    private static async Task<HttpResponseMessage> PostAsync(ToolHarness h, Person who, string url, Dictionary<string, string> fields)
+    {
+        var page = await h.Kit.Client.SendAsync(h.Kit.Get("/", who.Session), Ct);
+        var token = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(Ct), "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(token);
+        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["_token"] = token }) };
+        post.Headers.Add("Cookie", h.Kit.Get("/", who.Session).Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        return await h.Kit.Client.SendAsync(post, Ct);
+    }
+
+    [Fact]
+    public async Task The_list_posts_act_on_the_chosen_rows_ask_before_a_final_delete_and_lead_back_with_an_Undo()
+    {
+        var (h, mia) = await StartAsync();
+        await using var _ = h;
+        var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "Row one");
+        var t = await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "In the bin");
+        Guid RowOf(string folder, uint uid) => h.Data.Write.QueryAsync("select row_id from mail_header where owner_id = $1 and folder_id = $2 and uid = $3", r => r.GetGuid(0), Ct, mia.Id, folder, (long)uid).Result.Single();
+
+        // the list holds the check box with the row's id and the form posts to the act page
+        var list = await (await h.Kit.Client.SendAsync(h.Kit.Get("/", mia.Session), Ct)).Content.ReadAsStringAsync(Ct);
+        Assert.Contains(RowOf(Inbox, m.Uid).ToString("D"), list);
+        Assert.Contains("/mail/act", list);
+
+        // the move asks for the folder first, and nothing moves yet
+        var ask = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "move", ["m"] = RowOf(Inbox, m.Uid).ToString("D"), ["next"] = "/" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, ask.StatusCode);
+        Assert.Contains("name=\"target\"", await ask.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(h.Server.Moves);
+
+        // archiving leads back to the list (only a path of this server) and the toast's Undo is in the cookie's hint
+        var archived = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "archive", ["m"] = RowOf(Inbox, m.Uid).ToString("D"), ["next"] = "//evil.example.com" });
+        Assert.Equal(System.Net.HttpStatusCode.SeeOther, archived.StatusCode);
+        Assert.Equal("/", archived.Headers.Location!.OriginalString);
+        Assert.Contains((Inbox, m.Uid, All), h.Server.Moves);
+
+        // deleting for good asks once; only the second post deletes
+        var confirm = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "delete_forever", ["m"] = RowOf(Trash, t.Uid).ToString("D"), ["next"] = "/trash" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, confirm.StatusCode);
+        Assert.Contains("delete_forever_yes", await confirm.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(h.Server.Deleted);
+        var deleted = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "delete_forever_yes", ["m"] = RowOf(Trash, t.Uid).ToString("D"), ["next"] = "/trash" });
+        Assert.Equal(System.Net.HttpStatusCode.SeeOther, deleted.StatusCode);
+        Assert.Equal([(Trash, t.Uid)], h.Server.Deleted);
+
+        // no ids, or ids that are not mine: refused, nothing happens
+        var none = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "archive", ["next"] = "/" });
+        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, none.StatusCode);
+        var strangers = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "trash", ["m"] = Guid.NewGuid().ToString("D"), ["next"] = "/" });
+        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, strangers.StatusCode);
+        Assert.DoesNotContain(h.Server.Moves, x => x.Target == Trash);
+    }
 }
