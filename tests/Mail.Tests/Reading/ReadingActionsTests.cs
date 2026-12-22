@@ -37,7 +37,10 @@ public sealed partial class ReadingActionsTests
     private static async Task<List<KeyValuePair<string, string>>> FormAsync(ReadingKit kit, Reader who, MailHeader mail, string action)
     {
         var page = await (await kit.GetAsync(who, Page(who, mail))).Content.ReadAsStringAsync();
-        var fields = Hidden().Matches(page).Select(m => new KeyValuePair<string, string>(m.Groups["name"].Value, WebUtility.HtmlDecode(m.Groups["value"].Value))).ToList();
+        // only the organizing form: the frame around the page has forms of its own, also with a "next"
+        var form = Regex.Match(page, "<form[^>]*id=\"organize\".*?</form>", RegexOptions.Singleline).Value;
+        Assert.NotEmpty(form);
+        var fields = Hidden().Matches(form).Select(m => new KeyValuePair<string, string>(m.Groups["name"].Value, WebUtility.HtmlDecode(m.Groups["value"].Value))).ToList();
         Assert.Contains(fields, f => f.Key == "account");
         Assert.Contains($"value=\"{action}\"", page);
         fields.Add(new("do", action));
