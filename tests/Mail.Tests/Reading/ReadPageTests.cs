@@ -19,6 +19,9 @@ public sealed partial class ReadPageTests
     [GeneratedRegex(@"calls=(\d+), trips=(\d+), kb=(\d+)")]
     private static partial Regex Budget();
 
+    // the mail's own side of the page: the list beside it names other mails and their first words
+    private static string Entry(string page) => page[page.IndexOf("split-entry", StringComparison.Ordinal)..];
+
     [Fact]
     public async Task A_conversation_shows_every_mail_open_the_newest_on_top_with_the_own_mails()
     {
@@ -32,7 +35,7 @@ public sealed partial class ReadPageTests
         a.Server.InThread("other", "INBOX", Ben, "Something else", "not of this conversation", seen: true, date: Day.AddHours(3));
         await kit.SyncAsync(a);
 
-        var page = await kit.PageAsync(a, ReadingKit.Address(a, first.GmailId));
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, first.GmailId)));
         var newest = page.IndexOf("the newest reply", StringComparison.Ordinal);
         var mine = page.IndexOf("my own answer", StringComparison.Ordinal);
         var oldest = page.IndexOf("the first question", StringComparison.Ordinal);
@@ -114,7 +117,7 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
         a.Server.Renumber("INBOX");          // the copy's number now names the other mail
 
-        var page = await kit.PageAsync(a, ReadingKit.Address(a, wanted.GmailId));
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, wanted.GmailId)));
         Assert.Contains("the wanted text", page);
         Assert.DoesNotContain("the other text", page);
         Assert.False(a.Server.Mails.Single(m => m.GmailId != wanted.GmailId).Seen);
@@ -201,11 +204,11 @@ public sealed partial class ReadPageTests
         var only = a.Server.InThread("q", "INBOX", Ben, "Fwd", "> nothing but a quote");
         await kit.SyncAsync(a);
 
-        var folded = await kit.PageAsync(a, ReadingKit.Address(a, reply.GmailId));
+        var folded = Entry(await kit.PageAsync(a, ReadingKit.Address(a, reply.GmailId)));
         var summary = folded.IndexOf("<details class=\"muted\"><summary>", StringComparison.Ordinal);
         Assert.True(summary > folded.IndexOf("Yes.", StringComparison.Ordinal) && summary < folded.IndexOf("Which day?", StringComparison.Ordinal));
         Assert.True(folded.IndexOf("wrote:", StringComparison.Ordinal) > summary, "the line that introduces the quote is folded with it");
-        var open = await kit.PageAsync(a, ReadingKit.Address(a, only.GmailId));
+        var open = Entry(await kit.PageAsync(a, ReadingKit.Address(a, only.GmailId)));
         Assert.Contains("nothing but a quote", open);
         Assert.DoesNotContain("<details class=\"muted\"><summary>", open);
     }
@@ -333,9 +336,9 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
 
         // eleven mails: the one that arrived first is not among the ten newest, whatever its Date line says
-        var page = await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId));
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId)));
         Assert.DoesNotContain("mail from the future", page);
-        var all = await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId) + "?all=1");
+        var all = Entry(await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId) + "?all=1"));
         Assert.True(all.IndexOf("real mail 01", StringComparison.Ordinal) < all.IndexOf("mail from the future", StringComparison.Ordinal), "it stands at the bottom");
         // the arrival is shown, not the Date line four years off (only these two forms: an account's id may hold the digits)
         Assert.DoesNotContain("Jan. 2030", all);
@@ -351,14 +354,14 @@ public sealed partial class ReadPageTests
         var apart = a.Server.InThread("other", "INBOX", Ben, "Apart", "not shown");
         await kit.SyncAsync(a);
 
-        var page = await kit.PageAsync(a, ReadingKit.Address(a, thread[^1].GmailId));
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, thread[^1].GmailId)));
         Assert.DoesNotContain("mail number 02", page);
         Assert.Contains("?all=1", page);
         var unread = a.Server.Mails.Where(m => !m.Seen).Select(m => m.GmailId).Order().ToList();
         Assert.Equal(new[] { thread[0].GmailId, thread[1].GmailId, apart.GmailId }.Order(), unread);
         Assert.Equal(unread, (await kit.CacheAsync(a)).Where(m => !m.Seen).Select(m => m.Id).Order());
 
-        var all = await kit.PageAsync(a, ReadingKit.Address(a, thread[^1].GmailId) + "?all=1");
+        var all = Entry(await kit.PageAsync(a, ReadingKit.Address(a, thread[^1].GmailId) + "?all=1"));
         Assert.Contains("mail number 01", all);
         Assert.Equal([apart.GmailId], a.Server.Mails.Where(m => !m.Seen).Select(m => m.GmailId));
     }
@@ -412,7 +415,7 @@ public sealed partial class ReadPageTests
             a.Server.Away = !hang;
             var response = await kit.GetAsync(a, at);
             Assert.Equal(status, response.StatusCode);
-            var page = await response.Content.ReadAsStringAsync();
+            var page = Entry(await response.Content.ReadAsStringAsync());
             Assert.Contains($"href=\"{at}\"", page);
             Assert.DoesNotContain("never seen text", page);
             Assert.False(a.Server.Mails.Single().Seen);
