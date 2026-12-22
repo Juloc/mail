@@ -95,6 +95,7 @@ public sealed partial class ReadPageTests
             Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
             Assert.DoesNotContain("only for Anna", await page.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/file/2")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/html")).StatusCode);
         }
         Assert.Empty(a.Server.FileReads);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(a, ReadingKit.Address(a, "g999"))).StatusCode);
@@ -208,7 +209,7 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
-    public async Task An_html_mail_shows_its_text_and_its_html_waits_in_memory_until_the_mailbox_is_removed()
+    public async Task An_html_mail_is_a_locked_frame_and_its_html_waits_in_memory_until_the_mailbox_is_removed()
     {
         await using var kit = await ReadingKit.StartAsync();
         var a = await kit.PersonAsync("Anna Html");
@@ -220,8 +221,9 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
 
         var page = await kit.PageAsync(a, ReadingKit.Address(a, rich.GmailId));
-        Assert.Contains("Offer of the week", page);
-        Assert.DoesNotContain("<table><tr><td>", page);
+        Assert.DoesNotContain("Offer of the week", page);                         // never in the page itself
+        Assert.Contains($"src=\"/mail/{a.Account:D}/{rich.GmailId}/html\"", page);
+        Assert.DoesNotContain("images=1", page);                                   // its only picture is its own: nothing to load
         await kit.PageAsync(a, ReadingKit.Address(a, simple.GmailId));
         var store = kit.Kit.App.Services.GetRequiredService<HtmlStore>();
         Assert.Contains("data:image/png;base64,AQI=", store.Get(a.Id, a.Account, rich.GmailId));
@@ -231,6 +233,42 @@ public sealed partial class ReadPageTests
         Assert.True(removed.Ok);
         Assert.Null(store.Get(a.Id, a.Account, rich.GmailId));
         Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task The_frames_html_is_locked_shows_outside_pictures_only_when_asked_and_is_read_again_when_memory_has_it_no_more()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Frame");
+        var offer = a.Server.InThread("r", "INBOX", Ben, "Offer", "x");
+        a.Server.Body(offer, null, "<table><tr><td>Offer</td></tr></table><script>alert(1)</script><meta http-equiv=refresh content=\"0;url=https://example.com/\"><img src=\"https://example.com/p.gif\">");
+        await kit.SyncAsync(a);
+        var at = ReadingKit.Address(a, offer.GmailId);
+        Assert.Contains("images=1", await kit.PageAsync(a, at));
+        Assert.Contains($"src=\"/mail/{a.Account:D}/{offer.GmailId}/html?images=1\"", await kit.PageAsync(a, at + "?images=1"));
+
+        var plain = await kit.GetAsync(a, at + "/html");
+        var policy = string.Join(";", plain.Headers.GetValues("Content-Security-Policy"));
+        Assert.StartsWith("sandbox", policy);
+        Assert.DoesNotContain("https:", policy);
+        Assert.DoesNotContain("refresh", await plain.Content.ReadAsStringAsync());
+        Assert.Contains("https:", string.Join(";", (await kit.GetAsync(a, at + "/html?images=1")).Headers.GetValues("Content-Security-Policy")));
+
+        kit.Kit.App.Services.GetRequiredService<HtmlStore>().Forget(a.Id, a.Account);
+        Assert.Contains("Offer", await (await kit.GetAsync(a, at + "/html")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_mail_that_lies_only_in_all_mail_belongs_to_the_conversation()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Archive");
+        a.Server.InThread("th", "[Gmail]/All Mail", Ben, "Plan", "the archived first mail", date: Day);
+        var newest = a.Server.InThread("th", "INBOX", Ben, "Plan", "the newest mail", date: Day.AddHours(1));
+        await kit.SyncAsync(a);
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, newest.GmailId));
+        Assert.Contains("the archived first mail", page);
+        Assert.True(page.IndexOf("the newest mail", StringComparison.Ordinal) < page.IndexOf("the archived first mail", StringComparison.Ordinal));
     }
 
     [Fact]

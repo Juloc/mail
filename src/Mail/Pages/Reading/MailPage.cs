@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Ui;
 using Mail.Components;
 using Mail.Compose;
+using Mail.Data.Mailbox;
 using Mail.Places;
 
 namespace Mail.Reading;
@@ -19,7 +20,7 @@ public sealed class MailPage(ReadConversation read) : Page
     private Error? _failed;
     private Guid _account;
     private string _id = "", _here = "/", _back = "/";
-    private bool _all, _mayWrite;
+    private bool _all, _images, _mayWrite;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -28,6 +29,7 @@ public sealed class MailPage(ReadConversation read) : Page
         _here = c.Here;
         _back = MailLink.Back(c.Query("from"));
         _all = c.Query("all") == "1";
+        _images = c.Query(LockedFrame.ImagesParam) == "1";
         _mayWrite = c.Allows("mail.write");
         var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite));
         if (result.Ok) { _conversation = result.Value; return; }
@@ -78,21 +80,34 @@ public sealed class MailPage(ReadConversation read) : Page
         return new RowList(new ListRow(new Avatar(name) { Cat = colour }, new Sender(name, address, m.Own), new Sent(m, own)));
     }
 
-    /// <summary>The text of one mail. THE ONE PLACE where the locked frame goes in: for a framed mail base's <c>LockedFrame</c> (base v2.0.1-dev.69) replaces the note and the text, its address a page that answers
-    /// <c>LockedHtml</c> from <see cref="HtmlStore"/> (and reads the mail again when the store has it no more); the pictures its HTML shows (<see cref="ThreadFile.Inline"/>) then leave the files.</summary>
-    private static IComponent[] Body(ShownMail m)
+    /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin, pictures from outside only after "Bilder laden", which this page offers only for a mail that names some.</summary>
+    private IComponent[] Body(ShownMail m)
     {
         List<IComponent> parts = [];
         if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
-        if (m.Framed) parts.Add(Notice.Info("mail.textonly"));
+        if (m.Framed)
+        {
+            parts.Add(new LockedFrame(MailHtmlPage.Address(_account, m.Id)) { OutsideImages = _images, LoadImagesHref = m.OutsidePictures ? WithImages() : null });
+            return [.. parts];
+        }
         if (m.Text.Length > 0) parts.Add(new MailText(m.Text));
         else if (!m.TooBig) parts.Add(new Muted("mail.notext"));
         if (m.Cut) parts.Add(Notice.Info("mail.cut"));
         return [.. parts];
     }
 
+    /// <summary>This page again with the pictures from outside, for every mail on it.</summary>
+    private string WithImages()
+    {
+        var address = MailLink.To(_account, _id, _back) is var to && _all ? to + (to.Contains('?') ? "&all=1" : "?all=1") : MailLink.To(_account, _id, _back);
+        return address + (address.Contains('?') ? "&" : "?") + LockedFrame.ImagesParam + "=1";
+    }
+
+    // the pictures the HTML shows are no files beside it
+    private static IReadOnlyList<ThreadFile> Separate(ShownMail m) => m.Framed ? [.. m.Files.Where(f => !f.Inline)] : m.Files;
+
     private IComponent[] Files(ShownMail m) =>
-        m.Files.Count == 0 ? [] : [new MailFiles("/mail/" + _account.ToString("D") + "/" + Uri.EscapeDataString(m.Id) + "/file/", m.Files)];
+        Separate(m) is { Count: > 0 } files ? [new MailFiles("/mail/" + _account.ToString("D") + "/" + Uri.EscapeDataString(m.Id) + "/file/", files)] : [];
 
     /// <summary>What can be done with the conversation: the newest mail is answered or passed on. Archive, move, trash and star belong here too; they come with their own branch.</summary>
     private ActionBar Actions(string newest)

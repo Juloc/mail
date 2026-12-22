@@ -34,6 +34,7 @@ public sealed class PerPersonMailboxes : IMailServerFactory
         public Task SetFlagsAsync(string folder, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => s.SetFlagsAsync(folder, uids, seen, starred, ct);
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => s.SaveDraftAsync(mail, ct);
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) => s.SendAsync(mail, ct);
+        public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => s.WasSentAsync(messageId, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -28,6 +28,19 @@ public sealed partial class MailKitServer
         return items;
     }
 
+    /// <summary>Gmail keeps every mail but trash and spam under all mail, also an archived one without a label, and knows its conversation there. At most the newest 500; drafts are left out.</summary>
+    public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Guard<IReadOnlyList<ThreadMember>>(async () =>
+    {
+        if (!_gmail || !ulong.TryParse(threadId, NumberStyles.None, CultureInfo.InvariantCulture, out var thread)) return [];
+        if ((await AllFoldersAsync(ct)).FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all") is not { } all) return [];
+        var home = await OpenAsync(all.FullName, FolderAccess.ReadOnly, ct);
+        var found = await home.SearchAsync(SearchQuery.GMailThreadId(thread).And(SearchQuery.NotDraft), ct);
+        if (found.Count == 0) return [];
+        var newest = found.OrderByDescending(u => u.Id).Take(500).ToList();
+        var heads = await home.FetchAsync(newest, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate), ct);
+        return [.. heads.Where(h => h.GMailMessageId is not null).Select(h => new ThreadMember(h.GMailMessageId!.Value.ToString(CultureInfo.InvariantCulture), ToHeader(all.FullName, h).Date))];
+    });
+
     public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => Guard<IReadOnlyList<ThreadMail>>(async () =>
     {
         var result = new List<ThreadMail>();

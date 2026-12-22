@@ -17,6 +17,9 @@ public sealed record MailAttachment(string PartId, string Name, string ContentTy
 /// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
 public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
 
+/// <summary>A mail of a conversation: its id and date.</summary>
+public sealed record ThreadMember(string GmailId, DateTimeOffset Date);
+
 /// <summary>A file of a mail: its part, name, type and size (of the decoded file, about), and whether the HTML of the mail shows it as a picture (<c>cid:</c>).</summary>
 public sealed record ThreadFile(string PartId, string Name, string ContentType, long Size, bool Inline = false);
 
@@ -33,7 +36,7 @@ public sealed record MailFile(string Name, string ContentType, byte[] Data);
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
-    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files);
+    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null);
 
 /// <summary>
 /// The one door to a person's mailbox (IMAP and SMTP). One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.
@@ -55,6 +58,8 @@ public interface IMailServer : IAsyncDisposable
     /// nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
     /// </summary>
     Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
+    /// <summary>The ids and dates of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>
+    Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Task.FromResult<IReadOnlyList<ThreadMember>>([]);
     /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
     Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
@@ -64,7 +69,10 @@ public interface IMailServer : IAsyncDisposable
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
+    /// <summary>Sends the mail. A failure is a <see cref="MailSendException"/> that says whether it may be tried again.</summary>
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
+    /// <summary>Whether the mailbox holds a sent mail with this Message-ID (Gmail: all mail; else the sent folder). Throws when it cannot be looked: "no" is only ever an answer of the server.</summary>
+    Task<bool> WasSentAsync(string messageId, CancellationToken ct);
 }
 
 /// <summary>A connected account and its owner: what the sync walks through.</summary>

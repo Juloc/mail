@@ -21,9 +21,6 @@ public sealed class QueueSend(TimeProvider clock, IServiceProvider services) : S
     {
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, c.In.AccountId, c.Ct);
         if (!from.Ok) return from.Error!;
-        var id = Ids.New();
-        var (json, files) = OutboxPayload.Pack(c.In.ToMail());
-        await c.Tx.ExecAsync("insert into mail_outbox (id, owner_id, account_id, payload, files, due_at) values ($1, $2, $6, $3::jsonb, $4, $5)", c.Ct, id, c.UserId, json, files, clock.GetUtcNow().Add(OutboxWorker.Delay), from.Value.Id);
-        return id;
+        return await OutboxStore.AddAsync(c.Tx, c.UserId, from.Value.Id, c.In.ToMail(), clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct, c.In.Key);
     }
 }

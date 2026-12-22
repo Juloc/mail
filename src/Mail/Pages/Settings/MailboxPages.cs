@@ -128,6 +128,12 @@ public sealed class MailboxEditPage(ReadMailbox read, CheckMailbox check, SaveMa
     public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account); }
 }
 
+/// <summary>How many mails of the outbox go with the mailbox.</summary>
+internal sealed class UnsentCount(int n) : IComponent
+{
+    public void Write(ref Html h) => h.Plural("mailbox.remove_unsent", n);
+}
+
 /// <summary>"Postfach trennen?" (P4): names the mailbox, says what goes (the copy of the headers) and what stays (the mail at Google).</summary>
 [Page("/settings/mailboxes/{id:guid}/remove", Permissions.Session, MaxBody = 4096)]
 public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : Page
@@ -152,7 +158,7 @@ public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : 
     public override void Define(PageBody page)
     {
         var a = _account;
-        page.Title("mailbox.remove_title").AddDialog(new ConfirmDialog("mailbox.remove_title", [new Muted("mailbox.remove_text")], "mailbox.remove_do", $"{MailboxesCard.Base}/{a?.Id}/remove", "/settings", problem: Form.Problem)
+        page.Title("mailbox.remove_title").AddDialog(new ConfirmDialog("mailbox.remove_title", a is { Unsent: > 0 } ? [new Muted("mailbox.remove_text"), new Muted(new UnsentCount(a.Unsent))] : [new Muted("mailbox.remove_text")], "mailbox.remove_do", $"{MailboxesCard.Base}/{a?.Id}/remove", "/settings", problem: Form.Problem)
             { TitleValues = [("name", a?.Label ?? "")] });
     }
 }

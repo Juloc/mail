@@ -6,6 +6,9 @@ namespace Mail.Compose;
 /// <summary>What a person writes: recipients as separate addresses, the subject, the text, the id of the mail it answers, the attached files and the account it is written from (the first by name when left out).</summary>
 public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, Guid? AccountId = null)
 {
+    /// <summary>The id the form was given when it was shown: the same form sent twice (a double click) is one mail.</summary>
+    public Guid? Key { get; init; }
+
     public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
 }
 

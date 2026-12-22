@@ -43,20 +43,25 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             await using var server = await factory.OpenAsync(c.UserId, q.Account, limit.Token);
             if (server is null) return NotThere;
 
-            var picked = Picked.From(cached.Copies, q.Id, q.All);
+            Picked picked;
             List<ThreadMail> mails;
-            if (cached.Copies.Any(x => x.GmailId == q.Id)) mails = [.. await server.ReadThreadAsync(picked.Refs, limit.Token)];
+            if (cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is { } known)
+            {
+                picked = Picked.From(await WholeAsync(server, cached.Copies, known.ThreadId, limit.Token), q.Id, q.All);
+                mails = [.. await server.ReadThreadAsync(picked.Refs, limit.Token)];
+            }
             else
             {
                 // a mail the copy does not hold (an old search hit): read it from all mail first, then what the copy knows of its conversation
+                picked = Picked.From(cached.Copies, q.Id, q.All);
                 mails = [.. await server.ReadThreadAsync([new ThreadRef("", 0, q.Id)], limit.Token)];
                 if (mails.Count > 0 && mails[0].Header.ThreadId.Length > 0)
                 {
-                    var copies = await CachedMail.ThreadAsync(db, c.UserId, q.Account, mails[0].Header.ThreadId, c.Ct);
+                    var copies = await WholeAsync(server, await CachedMail.ThreadAsync(db, c.UserId, q.Account, mails[0].Header.ThreadId, c.Ct), mails[0].Header.ThreadId, limit.Token);
                     if (copies.Count > 0)
                     {
                         var header = mails[0].Header;
-                        picked = Picked.From([.. copies, new MailCopy("", 0, q.Id, header.ThreadId, header.Date, "", "")], q.Id, q.All);
+                        picked = Picked.From([.. copies.Where(x => x.FolderId.Length > 0 || x.GmailId != q.Id), new MailCopy("", 0, q.Id, header.ThreadId, header.Date, "", "")], q.Id, q.All);
                         mails.AddRange(await server.ReadThreadAsync([.. picked.Refs.Where(r => r.GmailId != q.Id)], limit.Token));
                     }
                 }
@@ -71,13 +76,21 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 var framed = MailShape.NeedsFrame(m.Text, m.Html);
                 if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
                 var (text, cut) = MailShape.TextOf(m);
-                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, IsAddress(m.Header.From, cached.Address), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files));
+                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, IsAddress(m.Header.From, cached.Address), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
             }
             shown.Reverse();
             return new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
         }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return MailAccess.Slow; }
         catch (MailServerException e) { return Failed(e); }
+    }
+
+    /// <summary>What the copy knows of the conversation plus the mails only "all mail" holds (archived, without a label: the sync does not copy that folder). The server's answer is a help: without it the page shows what the copy knows.</summary>
+    private static async Task<IReadOnlyList<MailCopy>> WholeAsync(IMailServer server, IReadOnlyList<MailCopy> copies, string threadId, CancellationToken ct)
+    {
+        if (threadId.Length == 0) return copies;
+        var known = copies.Select(x => x.GmailId).ToHashSet(StringComparer.Ordinal);
+        return [.. copies, .. (await server.ThreadMembersAsync(threadId, ct)).Where(m => known.Add(m.GmailId)).Select(m => new MailCopy("", 0, m.GmailId, threadId, m.Date, "", ""))];
     }
 
     private static bool IsAddress(string from, string address) => string.Equals(Compose.ComposeChecks.AddressOf(from), address, StringComparison.OrdinalIgnoreCase);
