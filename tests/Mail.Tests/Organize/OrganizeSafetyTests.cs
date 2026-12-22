@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Base.Data;
 using Mail.Data.Mailbox;
 using Mail.Inbox;
@@ -7,7 +9,7 @@ using static Mail.Tests.OrganizeTests;
 
 namespace Mail.Tests;
 
-/// <summary>F2: never the wrong mail (a renumbered folder, a lost answer), and an Undo that is honest and seen at once.</summary>
+/// <summary>F2: never the wrong mail (a renumbered folder, a lost answer), an Undo that is honest and seen at once, and approval cards that name the mails.</summary>
 public class OrganizeSafetyTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -188,6 +190,23 @@ public class OrganizeSafetyTests
         Assert.Equal(2, h.Server.Moves.Count);
     }
 
+    [Fact]
+    public async Task Archive_is_only_for_the_inbox_in_the_service_and_on_the_lists()
+    {
+        var (h, mia) = await StartAsync();
+        await using var _ = h;
+        var label = await MailAsync(h, h.Server, mia.Id, mia.Account, Label, "In a label", starred: true);
+        Assert.Equal("organize.not_here", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Label, [label.Uid]))).Error!.Code);
+        Assert.Empty(h.Server.Moves);
+        await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "Starred one", starred: true);
+
+        async Task<string> PageAsync(string url) => await (await h.Kit.Client.SendAsync(h.Kit.Get(url, mia.Session), Ct)).Content.ReadAsStringAsync(Ct);
+        Assert.Contains("value=\"archive\"", await PageAsync("/"));
+        var starred = await PageAsync("/starred");
+        Assert.Contains("Starred one", starred);
+        Assert.DoesNotContain("value=\"archive\"", starred);
+    }
+
     private static async Task<string> HintAsync(ToolHarness h, Person who, IEnumerable<KeyValuePair<string, string>> fields)
     {
         var answer = await PostAsync(h, who, "/mail/act", fields);
@@ -232,5 +251,44 @@ public class OrganizeSafetyTests
         Assert.Contains("hint.org.deleted_partly|n=1", hint);
         Assert.DoesNotContain("/mail/undo", hint);
         Assert.Single(await CachedAsync(h, mia.Id, Trash));
+    }
+
+    [Fact]
+    public async Task The_approval_cards_name_every_mail_of_the_call_and_only_the_callers_own()
+    {
+        var (h, mia) = await StartAsync();
+        await using var _ = h;
+        var bo = await h.AddAsync("Bo");
+        await SeedRolesAsync(h, bo.Id, bo.Account);
+        // the worst case for the length: a hundred mails with long texts full of what JSON would write longer
+        var subject = string.Concat(Enumerable.Repeat("\"Ä\\\u00a0\ud83d\ude00\n", 30));
+        var uids = new List<uint>();
+        for (var i = 0; i < MailSelection.MaxMails; i++)
+            uids.Add((await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, $"N{i:D3} {subject}")).Uid);
+        var one = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "The invoice");
+
+        async Task<JsonNode> PreviewAsync(Person who, string tool, object arguments)
+        {
+            var (isError, body) = await h.CallAsync(who, tool, arguments);
+            Assert.True(isError);
+            Assert.Equal("approval_needed", ToolHarness.P(body, "error")!.GetValue<string>());
+            return body;
+        }
+
+        var deleting = ToolHarness.P(await PreviewAsync(mia, "delete_forever", new { account = mia.Account, folder = Trash, uids }), "preview")!;
+        var lines = ToolHarness.P(deleting, "mails")!.AsArray().Select(x => x!.GetValue<string>()).ToArray();
+        Assert.Equal(MailSelection.MaxMails, lines.Length);
+        for (var i = 0; i < MailSelection.MaxMails; i++) Assert.Contains(lines, l => l.Contains($"N{i:D3} ") && l.Contains("anna@example.com"));
+        Assert.InRange(deleting.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Length, 4000, 7999);
+        Assert.Equal("mia@example.com", ToolHarness.P(deleting, "mailbox")!.GetValue<string>());
+
+        var trashing = ToolHarness.P(await PreviewAsync(mia, "trash_mail", new { account = mia.Account, folder = Inbox, uids = new[] { one.Uid } }), "preview")!;
+        Assert.EndsWith("anna@example.com | The invoice", Assert.Single(ToolHarness.P(trashing, "mails")!.AsArray())!.GetValue<string>());
+
+        // another person gets no preview of them, neither by naming the account nor the numbers
+        Assert.Null(ToolHarness.P(await PreviewAsync(bo, "trash_mail", new { account = mia.Account, folder = Inbox, uids = new[] { one.Uid } }), "preview"));
+        Assert.Null(ToolHarness.P(await PreviewAsync(bo, "delete_forever", new { account = bo.Account, folder = Trash, uids }), "preview"));
+        Assert.Empty(h.Server.Moves);
+        Assert.Empty(h.Server.Deleted);
     }
 }

@@ -10,7 +10,7 @@ namespace Mail.Organize;
 [Tool]
 public sealed class DeleteForever(IServiceProvider services) : Service<MailSelection, DeletedMails>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 

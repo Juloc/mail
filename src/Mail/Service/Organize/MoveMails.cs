@@ -7,7 +7,7 @@ namespace Mail.Organize;
 // They answer the id of that Undo. Archive, move and restore are routine and name the Undo; trash deletes data and is dangerous (TOOL-03: only a routine tool names an Undo, so trash_mail
 // is always asked for, and its answer still carries the id for undo_organize and the toast).
 
-/// <summary>Archives mails: out of the inbox (or a label) into All Mail.</summary>
+/// <summary>Archives mails: out of the inbox, into All Mail. Only from the inbox: from a label folder the same move would take the label off.</summary>
 [Tool(Main = true)]
 public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
@@ -19,7 +19,7 @@ public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) :
     {
         var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
         if (!p.Ok) return p.Error!;
-        if (p.Value.Role is not ("inbox" or "label")) return Organizer.NotHere;
+        if (p.Value.Role != "inbox") return Organizer.NotHere;
         var target = await Organizer.FolderOfRoleAsync(c.Tx, c.UserId, p.Value.Account.Id, "all", c.Ct);
         if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
         var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target, clock, c.Ct);
@@ -52,7 +52,7 @@ public sealed class MoveMail(IServiceProvider services, TimeProvider clock) : Se
 [Tool(Main = true)]
 public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewTrashMail) };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 
