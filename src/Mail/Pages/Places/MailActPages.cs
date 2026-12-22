@@ -91,7 +91,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
                 failed = true;               // the folders before this one are done: say so and offer their Undo
                 break;
             }
-            if (done.Value.Undo is { } step && step != Guid.Empty) undo.Add(step);
+            undo.AddRange(done.Value.Undo.Where(step => step != Guid.Empty));
             count += done.Value.Count;
             failed |= done.Value.Unchecked > 0;
             labels |= done.Value.LabelsTaken;
@@ -112,7 +112,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
 
     private static Error TooMany => Error.Invalid("organize.rows", "Choose between 1 and 100 mails.");
 
-    private sealed record Acted(int Count, Guid? Undo, int Unchecked = 0, bool LabelsTaken = false);
+    private sealed record Acted(int Count, IReadOnlyList<Guid> Undo, int Unchecked = 0, bool LabelsTaken = false);
 
     /// <summary>The mails a step is about, each with the folder to take it from. For the rows of a list that is what was chosen; for a conversation the step says which of the shown mails it concerns.</summary>
     private async ValueTask<Result<IReadOnlyList<RowRef>>> TargetsAsync(PageContext c, string action, string target)
@@ -125,10 +125,13 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             MailActions.Archive => static m => m.Inbox,
             MailActions.Restore or MailActions.DeleteForeverYes => static m => m.Trash,
             MailActions.Trash => static m => m.InTrash ? null : m.Best,
-            MailActions.Move or MailActions.MoveTo => m => m.InTrash || m.Places.Any(p => p.Folder == target) ? null : m.Best,
+            MailActions.Move or MailActions.MoveTo => m => m.MoveFrom(target),
             _ => static m => m.Best ?? m.Trash,          // read and star: the mark is the mail's own, wherever it is
         };
-        return placed.Value.Select(m => (m.Id, Folder: from(m))).Where(m => m.Folder is not null).Select(m => new RowRef(_account, m.Folder!, m.Id, Guid.Empty)).ToList();
+        IEnumerable<PlacedMail> about = placed.Value;
+        // the person's own answers stay in Sent when the conversation moves: a move out of Sent would only add the label there and take the mail off Mail's list of sent mail. A conversation of sent mail alone moves as asked
+        if ((action is MailActions.Move or MailActions.MoveTo) && placed.Value.Any(m => !m.OnlySent)) about = about.Where(m => !m.OnlySent);
+        return about.Select(m => (m.Id, Folder: from(m))).Where(m => m.Folder is not null).Select(m => new RowRef(_account, m.Folder!, m.Id, Guid.Empty)).ToList();
     }
 
     // one step on the mails of one folder, a hundred at most at a time
@@ -139,12 +142,15 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             var first = await ActAsync(c, action, target, account, folder, ids[..MailSelection.MaxMails]);
             if (!first.Ok) return first;
             var rest = await ActAsync(c, action, target, account, folder, ids[MailSelection.MaxMails..]);
-            return rest.Ok ? first.Value with { Count = first.Value.Count + rest.Value.Count } : first;
+            // what the first hundred did stays done and keeps its Undo; the rest that failed is said as "not all"
+            return rest.Ok
+                ? new Acted(first.Value.Count + rest.Value.Count, [.. first.Value.Undo, .. rest.Value.Undo], first.Value.Unchecked + rest.Value.Unchecked, first.Value.LabelsTaken || rest.Value.LabelsTaken)
+                : rest.Error!.Code == Organizer.MovedOn.Code || rest.Error.Code == Organizer.GoneFromTrash.Code ? first : first.Value with { Unchecked = first.Value.Unchecked + ids.Length - MailSelection.MaxMails };
         }
         if (action == MailActions.DeleteForeverYes)
         {
             var deleted = await c.Run(delete, new MailSelection(account, folder, ids));
-            return deleted.Ok ? new Acted(deleted.Value.Count, null) : deleted.Error!;
+            return deleted.Ok ? new Acted(deleted.Value.Count, []) : deleted.Error!;
         }
         Result<Organized> done;
         switch (action)
@@ -159,7 +165,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             case MailActions.MoveTo: done = await c.Run(move, new MoveSelection(account, folder, ids, target)); break;
             default: return Error.Invalid("organize.action", "Unknown action.");
         }
-        return done.Ok ? new Acted(done.Value.Count, done.Value.Id, done.Value.Unchecked, done.Value.LabelsTaken) : done.Error!;
+        return done.Ok ? new Acted(done.Value.Count, [done.Value.Id], done.Value.Unchecked, done.Value.LabelsTaken) : done.Error!;
     }
 
     // the folders the person may move into: those of the account of the chosen mails (one account only), in the order of the folder list

@@ -139,13 +139,47 @@ public sealed partial class ReadingActionsTests
         Assert.Empty(a.Server.Moves);
 
         var answer = await kit.PostAsync(a, "/mail/act", [.. fields.Where(f => f.Key != "do"), new("do", "move_to"), new("target", Label)]);
-        AssertBackToTheList(answer, "hint.org.move|n=3");
-        foreach (var mail in new[] { first, own, archived }) Assert.Contains(Label, FoldersOf(a.Server, mail));
+        AssertBackToTheList(answer, "hint.org.move|n=2");
+        foreach (var mail in new[] { first, archived }) Assert.Contains(Label, FoldersOf(a.Server, mail));
         Assert.DoesNotContain(Inbox, FoldersOf(a.Server, first));
+        Assert.Equal([Sent], FoldersOf(a.Server, own));          // the person's own answer stays with the sent mail
 
         await UndoAsync(kit, a, answer);
         Assert.Equal([Inbox], FoldersOf(a.Server, first));
-        Assert.DoesNotContain(Label, FoldersOf(a.Server, own));
+        Assert.Equal([Sent], FoldersOf(a.Server, own));
+    }
+
+    [Fact]
+    public async Task Move_takes_an_inbox_mail_out_of_the_inbox_also_when_it_carries_the_label_already()
+    {
+        var (kit, a, first, _, _) = await StartAsync();
+        await using var disposing = kit;
+        a.Server.Mails.Add(first with { FolderId = Label, Uid = 900 });
+        await kit.SyncAsync(a);
+
+        var fields = await FormAsync(kit, a, first, "move");
+        var answer = await kit.PostAsync(a, "/mail/act", [.. fields.Where(f => f.Key != "do"), new("do", "move_to"), new("target", Label)]);
+        AssertBackToTheList(answer, "hint.org.move");
+        var folders = FoldersOf(a.Server, first);
+        Assert.Contains(Label, folders);
+        Assert.DoesNotContain(Inbox, folders);
+    }
+
+    [Fact]
+    public async Task A_step_on_more_than_a_hundred_mails_is_taken_back_as_a_whole()
+    {
+        var kit = await ReadingKit.StartAsync();
+        await using var disposing = kit;
+        var a = await kit.PersonAsync("Anna Many");
+        var mails = Enumerable.Range(0, 101).Select(i => a.Server.InThread("many", Inbox, Ben, "Many", "mail " + i, date: Day.AddMinutes(i))).ToList();
+        await kit.SyncAsync(a);
+
+        var answer = await kit.PostAsync(a, "/mail/act", [new("account", a.Account.ToString("D")), .. mails.Select(m => new KeyValuePair<string, string>("id", m.GmailId)), new("next", Back), new("do", "trash")]);
+        AssertBackToTheList(answer, "hint.org.trash|n=101");
+        Assert.All(mails, m => Assert.Equal([Trash], FoldersOf(a.Server, m)));
+
+        await UndoAsync(kit, a, answer);
+        Assert.All(mails, m => Assert.Equal([Inbox], FoldersOf(a.Server, m)));
     }
 
     [Fact]
