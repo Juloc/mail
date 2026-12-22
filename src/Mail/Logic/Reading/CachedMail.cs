@@ -48,6 +48,9 @@ public static class CachedMail
     public static async Task<IReadOnlyList<MailCopy>> ThreadAsync(NpgsqlDataSource db, Guid owner, Guid account, string threadId, CancellationToken ct) =>
         await db.QueryAsync(ThreadSql, static r => Copy(r, 0), ct, owner, account, threadId);
 
+    /// <summary>The mails of these copies that the person wrote: those that lie in the sent folder. The From line alone says nothing, anyone can write any address there.</summary>
+    public static HashSet<string> SentOf(IEnumerable<MailCopy> copies) => copies.Where(c => c.Role == "sent").Select(c => c.GmailId).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Which copy of a mail counts when it lies in several folders: the inbox first, then sent, a label, anything else; drafts, trash and spam last.</summary>
     public static int Rank(string role) => role switch { "inbox" => 0, "sent" => 1, "label" => 2, "drafts" => 4, "trash" => 5, "junk" => 6, _ => 3 };
 

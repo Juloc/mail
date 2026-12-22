@@ -91,6 +91,8 @@ public sealed class FakeMailServer : IMailServer
     public bool FailFlags { get; set; }
     /// <summary>Mails that are read but cannot be prepared for the page: their pictures fail when they are looked at.</summary>
     public HashSet<string> Broken { get; } = [];
+    /// <summary>Mails that carry Gmail's label "\Sent" when read (sent mail that was archived, or the person's own mail to themself).</summary>
+    public HashSet<string> LabelledSent { get; } = [];
 
     private sealed class BrokenList : IReadOnlyList<InlinePicture>
     {
@@ -128,7 +130,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? []));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId)));
         }
         return result;
     }

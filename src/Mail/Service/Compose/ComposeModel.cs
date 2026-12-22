@@ -38,6 +38,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, c.Ct);
         if (server is null) return ComposeAccounts.NotConnected;
         MailBody body;
+        var own = false;          // the person wrote it: it lies in the sent folder
         if (c.In.MailId is { Length: > 0 } mailId)
         {
             // by the lasting id, as the reading page names a mail: never by a remembered number (DECISIONS 36)
@@ -46,6 +47,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
             try { read = await server.ReadThreadAsync([CachedMail.RefOf(cached.Copies, mailId)], c.Ct); }
             catch (MailServerException e) { return ReadConversation.Failed(e); }
             if (read.Count == 0) return NotFound;
+            own = read[0].Sent || CachedMail.SentOf(cached.Copies).Contains(mailId);
             body = new MailBody(read[0].Header, read[0].To, read[0].Cc, MailShape.TextOf(read[0]).Text, null, []);
         }
         else
@@ -64,10 +66,10 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
 
         var sender = ComposeChecks.AddressOf(body.Header.From);
         // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
-        var own = from.Value.Address;
-        if (c.In.MailId is { Length: > 0 } && string.Equals(sender, own, StringComparison.OrdinalIgnoreCase))
+        var mine = from.Value.Address;
+        if (own)
         {
-            List<string> Others(IReadOnlyList<string> list) => [.. list.Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, own, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
+            List<string> Others(IReadOnlyList<string> list) => [.. list.Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, mine, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
             if (Others(body.To) is { Count: > 0 } to)
                 return new ComposeDraft(to, c.In.Mode == ComposeRequest.ReplyAll ? Others(body.Cc) : [], Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
         }

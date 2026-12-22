@@ -45,6 +45,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
 
             Picked picked;
             List<ThreadMail> mails;
+            var sent = CachedMail.SentOf(cached.Copies);
             if (cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is { } known)
             {
                 picked = Picked.From(await WholeAsync(server, cached.Copies, known.ThreadId, limit.Token), q.Id, q.All);
@@ -58,6 +59,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 if (mails.Count > 0 && mails[0].Header.ThreadId.Length > 0)
                 {
                     var copies = await WholeAsync(server, await CachedMail.ThreadAsync(db, c.UserId, q.Account, mails[0].Header.ThreadId, c.Ct), mails[0].Header.ThreadId, limit.Token);
+                    sent.UnionWith(CachedMail.SentOf(copies));
                     if (copies.Count > 0)
                     {
                         var header = mails[0].Header;
@@ -74,7 +76,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 var framed = MailShape.NeedsFrame(m.Text, m.Html);
                 if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
                 var (text, cut) = MailShape.TextOf(m);
-                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, IsAddress(m.Header.From, cached.Address), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
+                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
             }
             shown.Reverse();
             var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
@@ -94,8 +96,6 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         var known = copies.Select(x => x.GmailId).ToHashSet(StringComparer.Ordinal);
         return [.. copies, .. (await server.ThreadMembersAsync(threadId, ct)).Where(m => known.Add(m.GmailId)).Select(m => new MailCopy("", 0, m.GmailId, threadId, m.Date, "", ""))];
     }
-
-    private static bool IsAddress(string from, string address) => string.Equals(Compose.ComposeChecks.AddressOf(from), address, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A mail server's fault as the error of a page: its stable code, never its words.</summary>
     internal static Error Failed(MailServerException e) => e.Code == "mail.not_connected" ? MailAccess.NotConnected : new Error(ErrorKind.BadGateway, e.Code, "The mailbox did not answer.");

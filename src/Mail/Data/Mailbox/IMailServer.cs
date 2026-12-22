@@ -26,9 +26,10 @@ public sealed record ThreadFile(string PartId, string Name, string ContentType, 
 /// <summary>A small picture the HTML of a mail names by <c>cid:</c>, with its bytes.</summary>
 public sealed record InlinePicture(string ContentId, string ContentType, byte[] Data);
 
-/// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: a text part is too large to read. Never stored.</summary>
+/// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
+/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). Never stored.</summary>
 public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false);
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false);
 
 /// <summary>One file read for a download.</summary>
 public sealed record MailFile(string Name, string ContentType, byte[] Data);

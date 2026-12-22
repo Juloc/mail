@@ -41,6 +41,7 @@ public sealed partial class ReadPageTests
         Assert.DoesNotContain("<details><summary>", page);          // nothing is folded
         Assert.Contains("ben@example.com", page);
         Assert.Contains("cleo@example.com", page);
+        Assert.Contains("(du)", page);
         Assert.Contains("Meeting", page);
         Assert.Contains($"/compose?account={a.Account:D}&mail=", page);
         Assert.Contains("&mode=forward", page);
@@ -370,6 +371,28 @@ public sealed partial class ReadPageTests
             Assert.True(int.Parse(counts.Groups[2].Value) <= int.Parse(budget.Groups[2].Value), "trips: " + counts.Value);
             Assert.True(int.Parse(counts.Groups[4].Value) <= int.Parse(budget.Groups[3].Value) * 1000, "bytes: " + counts.Value);
         }
+    }
+
+    [Fact]
+    public async Task A_forged_From_with_the_persons_own_address_is_not_their_mail()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Forged");
+        var forged = a.Server.InThread("th", "INBOX", "Anna <me@example.com>", "Pay today", "please pay");
+        a.Server.Body(forged, "please pay", null, to: ["victim@example.com"]);
+        var archived = a.Server.InThread("sent", "[Gmail]/All Mail", "me@example.com", "Archived", "sent and archived");
+        a.Server.LabelledSent.Add(archived.GmailId);
+        a.Server.Body(archived, "sent and archived", null, to: ["Ben Muster <ben@example.com>"]);
+        await kit.SyncAsync(a);
+
+        Assert.DoesNotContain("(du)", await kit.PageAsync(a, ReadingKit.Address(a, forged.GmailId)));
+        var reply = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={forged.GmailId}&mode=reply");
+        Assert.Contains("value=\"me@example.com\"", reply);
+        Assert.DoesNotContain("value=\"victim@example.com\"", reply);
+
+        // Gmail's label "\Sent" says it too, wherever the mail is read from
+        Assert.Contains("(du)", await kit.PageAsync(a, ReadingKit.Address(a, archived.GmailId)));
+        Assert.Contains("value=\"ben@example.com\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={archived.GmailId}&mode=reply"));
     }
 
     [Fact]
