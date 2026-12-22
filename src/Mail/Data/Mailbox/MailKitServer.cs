@@ -323,6 +323,15 @@ public sealed class MailKitServer : IMailServer
         if (starred is { } st) await f.StoreAsync(ids, new StoreFlagsRequest(st ? StoreAction.Add : StoreAction.Remove, MessageFlags.Flagged) { Silent = true }, ct);
     });
 
+    public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard(async () =>
+    {
+        if (uids.Count == 0) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        var ids = uids.Select(u => new UniqueId(u)).ToList();
+        await f.StoreAsync(ids, new StoreFlagsRequest(StoreAction.Add, MessageFlags.Deleted) { Silent = true }, ct);
+        await f.ExpungeAsync(ids, ct);
+    });
+
     private static MailboxAddress Parse(string address)
     {
         try { return MailboxAddress.Parse(address); }

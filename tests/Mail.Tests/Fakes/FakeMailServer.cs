@@ -78,6 +78,7 @@ public sealed class FakeMailServer : IMailServer
 
     public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
+        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         foreach (var uid in uids)
         {
             Moves.Add((folderId, uid, targetFolderId));
@@ -88,8 +89,22 @@ public sealed class FakeMailServer : IMailServer
         return Task.CompletedTask;
     }
 
+    /// <summary>When set, every move, flag change and delete fails with a server fault (the cache must then stay as it was).</summary>
+    public bool FailWrites { get; set; }
+    public List<(string Folder, uint Uid)> Deleted { get; } = [];
+    public List<(string Folder, uint Uid, bool? Seen, bool? Starred)> FlagChanges { get; } = [];
+
+    public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct)
+    {
+        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        foreach (var uid in uids) { Deleted.Add((folderId, uid)); Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid); }
+        return Task.CompletedTask;
+    }
+
     public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct)
     {
+        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        foreach (var uid in uids) FlagChanges.Add((folderId, uid, seen, starred));
         foreach (var uid in uids) Replace(folderId, uid, h => h with { Seen = seen ?? h.Seen, Starred = starred ?? h.Starred });
         return Task.CompletedTask;
     }
@@ -132,6 +147,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) => s.MoveAsync(f, uids, target, ct);
         public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => s.SetFlagsAsync(f, uids, seen, starred, ct);
         public Task<uint> SaveDraftAsync(OutgoingMail m, CancellationToken ct) => s.SaveDraftAsync(m, ct);
+        public Task DeleteAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.DeleteAsync(f, uids, ct);
         public Task SendAsync(OutgoingMail m, CancellationToken ct) => s.SendAsync(m, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

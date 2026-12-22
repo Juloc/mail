@@ -34,6 +34,8 @@ public interface IMailServer : IAsyncDisposable
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
+    /// <summary>Removes mails for good: flags them deleted and expunges exactly these UIDs. The caller only does this in the trash folder (F2).</summary>
+    Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
 }
