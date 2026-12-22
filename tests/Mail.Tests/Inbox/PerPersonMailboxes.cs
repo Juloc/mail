@@ -25,6 +25,9 @@ public sealed class PerPersonMailboxes : IMailServerFactory
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folder, uint since, int max, CancellationToken ct) { lock (f.HeaderCalls) f.HeaderCalls.Add((owner, folder, since)); return s.HeadersAsync(folder, since, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folder, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(folder, before, max, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) { lock (f.Searches) f.Searches.Add((owner, query)); return s.SearchAsync(query, max, ct); }
+        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folder, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(folder, ids, ct);
+        public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => s.ReadThreadAsync(mails, ct);
+        public Task<MailFile?> FileAsync(ThreadRef mail, string part, CancellationToken ct) => s.FileAsync(mail, part, ct);
         public Task<MailBody> BodyAsync(string folder, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(folder, uid, markSeen, ct);
         public Task<Stream> AttachmentAsync(string folder, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(folder, uid, part, ct);
         public Task MoveAsync(string folder, IReadOnlyList<uint> uids, string target, CancellationToken ct) => s.MoveAsync(folder, uids, target, ct);

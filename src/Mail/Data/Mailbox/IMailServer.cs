@@ -14,6 +14,22 @@ public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IRead
 
 public sealed record MailAttachment(string PartId, string Name, string ContentType, long Size);
 
+/// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
+public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
+
+/// <summary>A file of a mail: its part, name, type and size (of the decoded file, about), and whether the HTML of the mail shows it as a picture (<c>cid:</c>).</summary>
+public sealed record ThreadFile(string PartId, string Name, string ContentType, long Size, bool Inline = false);
+
+/// <summary>A small picture the HTML of a mail names by <c>cid:</c>, with its bytes.</summary>
+public sealed record InlinePicture(string ContentId, string ContentType, byte[] Data);
+
+/// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: a text part is too large to read. Never stored.</summary>
+public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false);
+
+/// <summary>One file read for a download.</summary>
+public sealed record MailFile(string Name, string ContentType, byte[] Data);
+
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
@@ -29,6 +45,18 @@ public interface IMailServer : IAsyncDisposable
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
     /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
+    /// <summary>
+    /// The current UID in this folder of each of these mail ids (<see cref="MailHeader.GmailId"/>: Gmail's message id, else IMAP's EMAILID). An id that is not in the folder is left out; a server with neither kind of id
+    /// finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
+    /// <summary>
+    /// Several mails of a conversation for the reading page, without downloading attachments: the structure first, then only the text and HTML parts and the pictures the HTML names by <c>cid:</c> (at most 2 MB a mail). Read-only, so
+    /// nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
+    /// </summary>
+    Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
+    /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
+    Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);

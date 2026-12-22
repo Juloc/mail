@@ -76,6 +76,52 @@ public sealed class FakeMailServer : IMailServer
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
 
+    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, uint>>(Mails.Where(m => m.FolderId == folderId && m.GmailId.Length > 0 && gmailIds.Contains(m.GmailId)).ToDictionary(m => m.GmailId, m => m.Uid));
+
+    /// <summary>The files and pictures of a mail by its id, and their bytes by id and part; <see cref="FileReads"/> holds every file that was asked for, <see cref="Read"/> every mail a conversation read handed out.</summary>
+    public Dictionary<string, List<ThreadFile>> Files { get; } = [];
+    public Dictionary<string, List<InlinePicture>> Pictures { get; } = [];
+    public Dictionary<(string Id, string Part), byte[]> FileData { get; } = [];
+    public List<(string Id, string Part)> FileReads { get; } = [];
+    public List<string> Read { get; } = [];
+    /// <summary>A mailbox that does not answer (a read waits until it is given up), one that is away, and one whose flags cannot be changed.</summary>
+    public bool Hang { get; set; }
+    public bool Away { get; set; }
+    public bool FailFlags { get; set; }
+
+    private async Task Answer(CancellationToken ct)
+    {
+        if (Hang) await Task.Delay(Timeout.Infinite, ct);
+        if (Away) throw new MailServerException("mail.unreachable", "The mail server could not be reached.");
+    }
+
+    // in the folder named, else anywhere (the server's "all mail"); the remembered UID is never taken alone
+    private MailHeader? Locate(ThreadRef r) =>
+        r.GmailId.Length == 0 ? null : Mails.FirstOrDefault(m => m.FolderId == r.FolderId && m.GmailId == r.GmailId) ?? Mails.FirstOrDefault(m => m.GmailId == r.GmailId);
+
+    public async Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct)
+    {
+        await Answer(ct);
+        var result = new List<ThreadMail>();
+        foreach (var r in mails)
+        {
+            if (Locate(r) is not { } h) continue;
+            Read.Add(h.GmailId);
+            var body = Bodies[(h.FolderId, h.Uid)];
+            result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [], Pictures.GetValueOrDefault(h.GmailId) ?? []));
+        }
+        return result;
+    }
+
+    public async Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct)
+    {
+        await Answer(ct);
+        if (Locate(mail) is not { } h || Files.GetValueOrDefault(h.GmailId)?.FirstOrDefault(f => f.PartId == partId) is not { } file) return null;
+        FileReads.Add((h.GmailId, partId));
+        return new MailFile(file.Name, file.ContentType, FileData.GetValueOrDefault((h.GmailId, partId)) ?? [1, 2, 3]);
+    }
+
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct)
     {
         Searches.Add(query);
@@ -106,6 +152,7 @@ public sealed class FakeMailServer : IMailServer
 
     public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct)
     {
+        if (FailFlags) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         foreach (var uid in uids) Replace(folderId, uid, h => h with { Seen = seen ?? h.Seen, Starred = starred ?? h.Starred });
         return Task.CompletedTask;
     }
@@ -142,6 +189,9 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
+        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);
+        public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> m, CancellationToken ct) => s.ReadThreadAsync(m, ct);
+        public Task<MailFile?> FileAsync(ThreadRef m, string part, CancellationToken ct) => s.FileAsync(m, part, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => s.SearchAsync(q, max, ct);
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(f, uid, markSeen, ct);
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(f, uid, part, ct);

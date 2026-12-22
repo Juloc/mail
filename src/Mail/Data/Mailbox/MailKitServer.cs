@@ -15,15 +15,15 @@ namespace Mail.Data.Mailbox;
 /// <summary>
 /// What a test may change about the connection. Certificates are always checked; only test code passes a callback here (GreenMail's certificate is self-signed). The factory never reads this from
 /// configuration, so a setting cannot switch the check off. <c>Outbound</c> is the rule of the address check (SEC-09); without it the strictest applies (a public name only), so a test that talks to GreenMail on
-/// 127.0.0.1 names the rules it needs.
+/// 127.0.0.1 names the rules it needs. <c>Protocol</c> records the IMAP commands, so a test can see what was asked of the server.
 /// </summary>
-public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null, OutboundRules? Outbound = null);
+public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null, OutboundRules? Outbound = null, IProtocolLogger? Protocol = null);
 
 /// <summary>
 /// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
 /// One instance is one open IMAP connection for one request or one sync round (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
 /// </summary>
-public sealed class MailKitServer : IMailServer
+public sealed partial class MailKitServer : IMailServer
 {
     private const int MaxSnippet = 200;
     private const int MaxFolders = 500;
@@ -50,7 +50,8 @@ public sealed class MailKitServer : IMailServer
     /// <summary>Connects and signs in over IMAP. Throws <see cref="MailServerException"/> with a stable code and a message without the password.</summary>
     public static async Task<MailKitServer> ConnectAsync(MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
     {
-        var imap = new ImapClient { Timeout = Timeout };
+        var imap = options?.Protocol is { } record ? new ImapClient(record) : new ImapClient();
+        imap.Timeout = Timeout;
         if (options?.ServerCertificateValidation is { } check) imap.ServerCertificateValidationCallback = check;
         try
         {
@@ -198,13 +199,15 @@ public sealed class MailKitServer : IMailServer
         return one.Length <= MaxSnippet ? one : one[..MaxSnippet];
     }
 
+    /// <summary>The id of a mail that stays when its UID changes: Gmail's message id, else IMAP's EMAILID, else empty.</summary>
+    private static string IdOf(IMessageSummary s) => s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
+
     private static MailHeader ToHeader(string folderId, IMessageSummary s)
     {
         var env = s.Envelope;
         var flags = s.Flags ?? MessageFlags.None;
-        var gmailId = s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
-        return new MailHeader(folderId, s.UniqueId.Id, gmailId, threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
+        return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
             s.Attachments?.Any() == true, s.Size ?? 0);
     }
@@ -238,6 +241,32 @@ public sealed class MailKitServer : IMailServer
         var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(1), top)), ct);
         var uids = found.Where(u => u.Id < beforeUid).OrderByDescending(u => u.Id).Take(max).ToList();
         return await FetchHeadersAsync(f, uids, ct);
+    });
+
+    /// <summary>
+    /// With Gmail its search for message ids (OR-ed, 20 in a command). A server with OBJECTID alone has no search for an EMAILID in MailKit, so the ids of the whole folder are fetched. Without either nothing is found.
+    /// </summary>
+    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Guard<IReadOnlyDictionary<string, uint>>(async () =>
+    {
+        var found = new Dictionary<string, uint>(StringComparer.Ordinal);
+        var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
+        if (wanted.Count == 0 || !(_gmail || _objectId)) return found;
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (f.Count == 0) return found;
+        IList<IMessageSummary> summaries;
+        if (_gmail)
+        {
+            var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
+            var hits = new List<UniqueId>();
+            foreach (var group in numbers.Chunk(20))
+                hits.AddRange(await f.SearchAsync(group.Select<ulong, SearchQuery>(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
+            if (hits.Count == 0) return found;
+            summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
+        }
+        else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
+        foreach (var s in summaries)
+            if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
+        return found;
     });
 
     // ---- search ----
