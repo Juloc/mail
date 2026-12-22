@@ -34,11 +34,14 @@ public sealed class FakeMailServer : IMailServer
 
     private int _added;
 
+    /// <summary>A server that offers no mail ids (neither Gmail's nor EMAILID): heads carry none and <see cref="FindAsync"/> finds nothing.</summary>
+    public bool NoIds { get; set; }
+
     public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
     {
         var uid = (uint)(Mails.Count(m => m.FolderId == folder) + 1);
         var n = ++_added;                                                   // a mail id is never given twice, also after mails left
-        var h = new MailHeader(folder, uid, $"g{n}", $"t{n}", from, subject, date ?? DateTimeOffset.UnixEpoch.AddDays(20000 + Mails.Count),
+        var h = new MailHeader(folder, uid, NoIds ? "" : $"g{n}", $"t{n}", from, subject, date ?? DateTimeOffset.UnixEpoch.AddDays(20000 + Mails.Count),
             text.Length > 200 ? text[..200] : text, seen, starred, false, text.Length);
         Mails.Add(h);
         Bodies[(folder, uid)] = new MailBody(h, ["max@example.com"], [], text, null, []);
@@ -50,12 +53,13 @@ public sealed class FakeMailServer : IMailServer
     {
         var all = Mails.Where(m => m.FolderId == folder).ToList();
         var uids = all.Select(m => m.Uid).Reverse().ToList();
-        var bodies = all.Select(m => Bodies[(folder, m.Uid)]).ToList();
+        var bodies = all.Select(m => Bodies.GetValueOrDefault((folder, m.Uid))).ToList();          // a mail that was moved here has none
+        var places = all.Select(m => Mails.IndexOf(m)).ToList();
         for (var i = 0; i < all.Count; i++)
         {
             var now = all[i] with { Uid = uids[i] };
-            Mails[Mails.IndexOf(all[i])] = now;
-            Bodies[(folder, now.Uid)] = bodies[i] with { Header = now };
+            Mails[places[i]] = now;
+            if (bodies[i] is { } body) Bodies[(folder, now.Uid)] = body with { Header = now };
         }
         var at = Folders.FindIndex(f => f.Id == folder);
         if (at >= 0) Folders[at] = Folders[at] with { Validity = Folders[at].Validity + 1 };
@@ -80,7 +84,7 @@ public sealed class FakeMailServer : IMailServer
         Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
 
     public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyDictionary<string, uint>>(Mails.Where(m => m.FolderId == folderId && gmailIds.Contains(m.GmailId)).ToDictionary(m => m.GmailId, m => m.Uid));
+        Task.FromResult<IReadOnlyDictionary<string, uint>>(Mails.Where(m => m.FolderId == folderId && m.GmailId.Length > 0 && gmailIds.Contains(m.GmailId)).ToDictionary(m => m.GmailId, m => m.Uid));
 
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct)
     {
@@ -101,6 +105,7 @@ public sealed class FakeMailServer : IMailServer
     public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
         FailWrite(folderId);
+        if (FailingTargets.Contains(targetFolderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         foreach (var uid in uids)
         {
             Moves.Add((folderId, uid, targetFolderId));
@@ -116,6 +121,8 @@ public sealed class FakeMailServer : IMailServer
     public bool FailWrites { get; set; }
     /// <summary>Folders whose writes fail like with <see cref="FailWrites"/>, so one folder of a call can fail and another not.</summary>
     public HashSet<string> FailingWrites { get; } = [];
+    /// <summary>Folders a move cannot go into (it fails and nothing moves), so one target of a call can fail and another not.</summary>
+    public HashSet<string> FailingTargets { get; } = [];
     /// <summary>When set, a move or delete does its work and then fails: the server did it, but its answer was lost.</summary>
     public bool LoseAnswers { get; set; }
 

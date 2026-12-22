@@ -102,23 +102,27 @@ public sealed class TidyTests
     }
 
     [Fact]
-    public async Task Auto_moves_no_mail_whose_number_names_another_one_now()
+    public async Task Auto_moves_the_mail_it_judged_not_the_one_that_got_its_number()
     {
         await using var t = await TidyKit.StartAsync(Cleanup.Auto);
         t.Ai.Choose = s => s == "Einladung" ? "Familie" : null;
         t.Ai.WhileThinking = () => { t.Server.Renumber("INBOX"); return Task.CompletedTask; };      // the inbox gets new numbers after Mail copied it
         await t.SwitchedOnThenArrive("Einladung", "Werbung");
+        var judged = t.Server.Mails.Single(m => m.Subject == "Einladung").GmailId;
 
         var result = await t.Round.RunAsync(Ct);
-        Assert.Equal(0, result.Moved);
-        Assert.Empty(t.Server.Moves);
-        Assert.DoesNotContain(await t.RowsAsync(), r => r.State == "moved");
+        Assert.Equal(1, result.Moved);
+        var moved = Assert.Single(t.Server.Moves);
+        Assert.NotEqual(3u, moved.Uid);                                                             // 3 was its number in Mail's copy
+        Assert.DoesNotContain(t.Server.Mails, m => m.GmailId == judged);
+        Assert.Contains(t.Server.Mails, m => m.Subject == "Werbung");
     }
 
     [Fact]
-    public async Task Verschieben_moves_no_mail_whose_number_names_another_one_now()
+    public async Task Verschieben_moves_the_proposed_mails_under_whatever_number_they_have_now()
     {
         await using var t = await TidyKit.StartAsync(Cleanup.Review);
+        t.Server.PlaceMoves = true;
         await t.SwitchedOnThenArrive("Einladung", "Rechnung");
         await t.Round.RunAsync(Ct);
         t.Server.Renumber("INBOX");
@@ -126,8 +130,9 @@ public sealed class TidyTests
         var view = await t.RunAsync(t.Svc<ReadTidy>(), new None());
         var done = await t.RunAsync(t.Svc<ApplyTidyPicks>(), new TidyPick(TidyPick.Move, [.. view.Value.Proposed.Select(r => r.Id)]));
         Assert.True(done.Ok, done.Error?.Code);
-        Assert.Equal(new TidyDone(0, 2), done.Value);
-        Assert.Empty(t.Server.Moves);
+        Assert.Equal(new TidyDone(2, 0), done.Value);
+        Assert.Equal(["Einladung", "Rechnung"], t.Server.Mails.Where(m => m.FolderId == "Familie").Select(m => m.Subject).Order());
+        Assert.Equal(["old 1", "old 2"], t.Server.Mails.Where(m => m.FolderId == "INBOX").Select(m => m.Subject).Order());
     }
 
     [Fact]

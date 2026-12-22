@@ -206,14 +206,13 @@ public class ToolTests
         await using var h = await ToolHarness.StartAsync();
         var mia = await h.AddAsync("Mia");
         for (var i = 1; i <= 4; i++) h.Server.Add("INBOX", $"s{i}@example.com", $"Subject {i}", "Text.");
-        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1), new MailRef("INBOX", 2));
+        var made = await ProposeMoveAsync(h, mia, Label, new MailRef("INBOX", 1), new MailRef("INBOX", 2));
         h.Server.Renumber("INBOX");
 
         var card = await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(made.Id, made.Hash));
-        Assert.All(card.Value.Mails, m => Assert.False(m.Found));                       // the card never shows another mail as the one meant
-        Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Error!.Code);
-        Assert.Empty(h.Server.Moves);
-        Assert.Equal("open", await h.StateAsync(made.Id));
+        Assert.Equal(["Subject 1", "Subject 2"], card.Value.Mails.Select(m => m.Subject).Order());          // the card names the mails that were meant, not what has their numbers now
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Ok);
+        Assert.Equal(["Subject 3", "Subject 4"], h.Server.Mails.Select(m => m.Subject).Order());             // exactly the meant ones left
     }
 
     [Fact]
