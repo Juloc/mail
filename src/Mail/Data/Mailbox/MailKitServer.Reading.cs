@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using MailKit;
+using MailKit.Search;
 using MimeKit;
 
 namespace Mail.Data.Mailbox;
