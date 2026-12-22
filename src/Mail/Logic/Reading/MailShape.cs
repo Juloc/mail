@@ -40,12 +40,36 @@ public static partial class MailShape
         catch (RegexMatchTimeoutException) { return ("", false); }
     }
 
-    /// <summary>The HTML with each <c>cid:</c> picture of the mail as a <c>data:</c> picture, which is all the locked frame's policy lets through.</summary>
+    /// <summary>How long the HTML with its pictures inside may get, in characters (about 8 MB as it is sent).</summary>
+    public const int MaxWithPictures = 8 * 1024 * 1024;
+
+    /// <summary>How often one picture of a mail is put into its HTML.</summary>
+    private const int MaxUses = 2;
+
+    /// <summary>
+    /// The HTML with each <c>cid:</c> picture of the mail as a <c>data:</c> picture, which is all the locked frame's policy lets through. A mail may name one picture thousands of times, so each is put in at most twice
+    /// and the whole never grows past <see cref="MaxWithPictures"/>: what does not fit stays as <c>cid:</c>. Of two pictures with the same content id the first counts.
+    /// </summary>
     public static string WithPictures(string html, IReadOnlyList<InlinePicture> pictures)
     {
         if (pictures.Count == 0) return html;
-        var byId = pictures.ToDictionary(p => p.ContentId, p => "data:" + p.ContentType + ";base64," + Convert.ToBase64String(p.Data), StringComparer.OrdinalIgnoreCase);
-        try { return ContentIds().Replace(html, m => byId.TryGetValue(Uri.UnescapeDataString(m.Groups[1].Value), out var data) ? data : m.Value); }
+        var byId = new Dictionary<string, InlinePicture>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in pictures) byId.TryAdd(p.ContentId, p);
+        var written = new Dictionary<InlinePicture, (string Data, int Uses)>(ReferenceEqualityComparer.Instance);
+        long length = html.Length;
+        try
+        {
+            return ContentIds().Replace(html, m =>
+            {
+                if (!byId.TryGetValue(Uri.UnescapeDataString(m.Groups[1].Value), out var picture)) return m.Value;
+                var (data, uses) = written.TryGetValue(picture, out var known) ? known : ("data:" + picture.ContentType + ";base64," + Convert.ToBase64String(picture.Data), 0);
+                var grows = data.Length - m.Length;
+                if (uses >= MaxUses || length + grows > MaxWithPictures) return m.Value;
+                written[picture] = (data, uses + 1);
+                length += grows;
+                return data;
+            });
+        }
         catch (RegexMatchTimeoutException) { return html; }
     }
 }

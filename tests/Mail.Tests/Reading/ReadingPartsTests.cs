@@ -1,3 +1,4 @@
+using Mail.Data.Mailbox;
 using Mail.Reading;
 using Mail.Tests.Compose;
 
@@ -33,6 +34,30 @@ public sealed class ReadingPartsTests
     [InlineData(null, "<p>only html</p>", true)]
     [InlineData("  ", "<p>only html</p>", true)]
     public void The_text_is_shown_when_the_html_is_simple(string? text, string? html, bool frame) => Assert.Equal(frame, MailShape.NeedsFrame(text, html));
+
+    [Fact]
+    public void A_picture_a_mail_names_thousands_of_times_is_put_in_twice_and_the_whole_stays_below_the_limit()
+    {
+        var html = string.Concat(Enumerable.Repeat("<img src=\"cid:a@example.com\">", 5000));
+        var out1 = MailShape.WithPictures(html, [new InlinePicture("a@example.com", "image/png", new byte[100_000])]);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(out1, "data:image/png"));
+        Assert.Equal(4998, System.Text.RegularExpressions.Regex.Count(out1, "cid:a@example.com"));
+        Assert.InRange(out1.Length, 1, MailShape.MaxWithPictures);
+
+        // a picture that does not fit any more stays as it is named
+        var full = new string('x', MailShape.MaxWithPictures - 1000) + "<img src=\"cid:big\"><img src=\"cid:small\">";
+        var out2 = MailShape.WithPictures(full, [new InlinePicture("big", "image/png", new byte[3000]), new InlinePicture("small", "image/png", [1, 2])]);
+        Assert.Contains("src=\"cid:big\"", out2);
+        Assert.Contains("data:image/png;base64,AQI=", out2);
+        Assert.InRange(out2.Length, 1, MailShape.MaxWithPictures);
+    }
+
+    [Fact]
+    public void Of_two_pictures_with_one_content_id_the_first_counts()
+    {
+        var whole = MailShape.WithPictures("<img src=\"cid:Same@example.com\">", [new InlinePicture("same@example.com", "image/png", [1, 2]), new InlinePicture("Same@Example.com", "image/gif", [3])]);
+        Assert.Equal("<img src=\"data:image/png;base64,AQI=\">", whole);
+    }
 
     [Fact]
     public void A_conversation_reads_each_mail_once_and_leaves_drafts_and_trash_out()
