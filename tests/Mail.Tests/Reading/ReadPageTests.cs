@@ -336,7 +336,9 @@ public sealed partial class ReadPageTests
         Assert.DoesNotContain("mail from the future", page);
         var all = await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId) + "?all=1");
         Assert.True(all.IndexOf("real mail 01", StringComparison.Ordinal) < all.IndexOf("mail from the future", StringComparison.Ordinal), "it stands at the bottom");
-        Assert.DoesNotContain("2030", all);
+        // the arrival is shown, not the Date line four years off (only these two forms: an account's id may hold the digits)
+        Assert.DoesNotContain("Jan. 2030", all);
+        Assert.DoesNotContain("2030-01-01T", all);
     }
 
     [Fact]
