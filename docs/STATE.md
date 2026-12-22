@@ -32,6 +32,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
 
+- **22 Dec (branch `tool-gaps`, not merged):** every action of a person except typing the app password is an AI tool now (DECISIONS 35): `read_tidy`, `apply_tidy`, `undo_tidy`, `read_coupons`, `finish_coupon`, `reopen_coupon`, `undo_send`, `drop_proposal`, `undo_move_proposal`, `check_mailbox`, `set_mailbox_options`, `undo_mailbox_options`, `remove_mailbox`, `read_thread`; `draft_proposal` and `move_proposal` are routine (no move into the trash). Migration 014 (F2 has 013).
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

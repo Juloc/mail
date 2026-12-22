@@ -222,6 +222,7 @@ err.coupons.not_found = Diesen Gutschein gibt es nicht (mehr).
 err.proposal.use_trash_mail = Das Verschieben in den Papierkorb ist kein Verschiebe-Vorschlag. Dafür nutzt die KI ihr Werkzeug für den Papierkorb.
 err.proposal.nothing_to_undo = Von diesem Vorschlag lässt sich nichts zurücknehmen.
 err.proposal.undo_gone = Die Mails liegen nicht mehr im Zielordner.
+err.mail.thread_not_found = Diese Unterhaltung gibt es nicht mehr.
 err.mailbox.unchanged = Das Postfach hat diese Einstellungen schon.
 err.mailbox.nothing = Sag, was sich ändern soll.
 err.mailbox.nothing_to_undo = Es gibt keine Änderung der Postfach-Einstellungen zum Zurücknehmen.

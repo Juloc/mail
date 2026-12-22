@@ -222,6 +222,7 @@ err.coupons.not_found = This coupon is not there (anymore).
 err.proposal.use_trash_mail = A move into the trash is not a move proposal. The AI uses its tool for the trash.
 err.proposal.nothing_to_undo = Nothing of this proposal can be taken back.
 err.proposal.undo_gone = The mails are not in the target folder any more.
+err.mail.thread_not_found = This conversation does not exist any more.
 err.mailbox.unchanged = The mailbox already has these settings.
 err.mailbox.nothing = Say what to change.
 err.mailbox.nothing_to_undo = There is no change of mailbox settings to take back.

@@ -56,6 +56,9 @@ digest.since = An ISO time, for example 2026-12-19T06:00:00Z. 24 hours ago when 
 # the actions of a person that were missing as tools
 drop_proposal = Removes one of your own open proposals (made with propose_send, propose_draft or propose_move) so it cannot be run any more. Nothing in the mailbox changes. A proposal that was already run or dropped is refused.
 drop_proposal.id = The id the propose tool returned.
+read_thread = Reads a whole conversation as plain text, oldest first: sender, date and text of each mail, at most 20 mails (the newest, "older" says how many were left out) and about 8000 characters of text together, filled from the newest mail back (a mail's textCut says it was cut). Which mails belong to it comes from Mail's own copy; it never marks anything as read. The person's own mail is private: use it only for what the person asked.
+read_thread.thread = The thread id of a mail, as list_mail, search_mail or read_mail gives it.
+read_thread.account = The account's address, as list_mail gives it. Needed when the person has several accounts.
 read_tidy = Lists the tidy proposals of the AI that the person has not decided (mails of the inbox it would move into one of the person's labels, with the label) and the mails it moved by itself in the last 7 days. Each entry has an id that apply_tidy and undo_tidy take. From Mail's own copy; no Gmail call.
 apply_tidy = Accepts or drops one open tidy proposal: "move" puts the mail into its label (refused when the person switched the AI's cleaning up off for that mailbox, and the proposal is dropped when the mail has left the inbox), "dismiss" only drops the proposal. undo_tidy takes either step back. Needs the person's approval unless the person freed this tool.
 apply_tidy.id = The id of the proposal, as read_tidy gives it.
