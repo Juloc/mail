@@ -167,15 +167,23 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         db.ExecAsync("update mail_sync set refused_at = $4, refusals = refusals + 1 where owner_id = $1 and account_id = $3 and folder_id = $2", ct, owner, folder, account, clock.GetUtcNow());
 
     private Task Upsert(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>
-        db.ExecAsync("""
-            insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
-            select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
-            on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
-              date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
-            """, ct, owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
-            headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
-            headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
-            headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account);
+        db.ExecAsync(UpsertSql, ct, UpsertArgs(owner, account, folder, headers));
+
+    /// <summary>The one way heads of mails are written to the cache: the sync, and an Undo that moved mails back (F2) inside its own transaction.</summary>
+    internal const string UpsertSql = """
+        insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
+        select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
+        on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
+          date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
+        """;
+
+    internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
+    [
+        owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
+        headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
+        headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
+        headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account,
+    ];
 
     /// <summary>Writes the flags of the cached mails that the server still has; returns how many changed.</summary>
     private Task<int> Update(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>

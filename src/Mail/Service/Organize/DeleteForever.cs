@@ -5,7 +5,7 @@ namespace Mail.Organize;
 
 /// <summary>
 /// Deletes mails of the trash for good (F2). Dangerous and without Undo (DECISIONS 3): the tool door runs it only with the hub's statement that the person approved exactly these arguments, and the service
-/// itself refuses mail that is not in the trash folder of the account.
+/// itself refuses mail that is not in the trash folder of the account. The mails are found by their mail id before they are deleted; one that cannot be identified or is not there stops the whole call.
 /// </summary>
 [Tool]
 public sealed class DeleteForever(IServiceProvider services) : Service<MailSelection, DeletedMails>
@@ -27,11 +27,11 @@ public sealed class DeleteForever(IServiceProvider services) : Service<MailSelec
 
 /// <summary>Takes back what an organizing step did: moved mails go back to their folder, read and star go back to what they were. Takes the id the step answered; works once.</summary>
 [Tool]
-public sealed class UndoOrganize(IServiceProvider services) : Service<Guid, None>
+public sealed class UndoOrganize(IServiceProvider services) : Service<Guid, Undone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Undone>> Run(Call<Guid> c)
     {
         var done = await Organizer.UndoAsync(services, c.Tx, c.UserId, c.In, c.Ct);
         if (done.Ok) c.Changed("undo", "mail", c.In.ToString("D"), null, null);

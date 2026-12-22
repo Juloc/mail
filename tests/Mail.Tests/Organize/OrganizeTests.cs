@@ -10,19 +10,19 @@ namespace Mail.Tests;
 /// </summary>
 public class OrganizeTests
 {
-    private const string Inbox = "INBOX", Trash = "[Gmail]/Trash", All = "[Gmail]/All Mail", Label = "Familie";
+    internal const string Inbox = "INBOX", Trash = "[Gmail]/Trash", All = "[Gmail]/All Mail", Label = "Familie";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The cache's folders with their roles (what the sync would have written) for an account.</summary>
-    private static async Task SeedRolesAsync(ToolHarness h, Guid owner, Guid account)
+    internal static async Task SeedRolesAsync(ToolHarness h, Guid owner, Guid account)
     {
         foreach (var (id, role) in new[] { (Inbox, "inbox"), (Trash, "trash"), (All, "all"), (Label, "label") })
             await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, $3, $3, $4) on conflict do nothing", Ct, owner, account, id, role);
     }
 
     /// <summary>A mail on the fake server and the same head in the cache.</summary>
-    private static async Task<MailHeader> MailAsync(ToolHarness h, FakeMailServer server, Guid owner, Guid account, string folder, string subject = "Plan", bool seen = false, bool starred = false)
+    internal static async Task<MailHeader> MailAsync(ToolHarness h, FakeMailServer server, Guid owner, Guid account, string folder, string subject = "Plan", bool seen = false, bool starred = false)
     {
         var m = server.Add(folder, "anna@example.com", subject, "A text.", seen, starred);
         await h.Data.Write.ExecAsync("""
@@ -32,7 +32,7 @@ public class OrganizeTests
         return m;
     }
 
-    private static async Task<(ToolHarness H, Person Mia)> StartAsync()
+    internal static async Task<(ToolHarness H, Person Mia)> StartAsync()
     {
         var h = await ToolHarness.StartAsync();
         var mia = await h.AddAsync("Mia");
@@ -248,12 +248,12 @@ public class OrganizeTests
     }
 
     /// <summary>What the browser does: opens a page for the token of its form, then posts the form.</summary>
-    private static async Task<HttpResponseMessage> PostAsync(ToolHarness h, Person who, string url, Dictionary<string, string> fields)
+    internal static async Task<HttpResponseMessage> PostAsync(ToolHarness h, Person who, string url, IEnumerable<KeyValuePair<string, string>> fields)
     {
         var page = await h.Kit.Client.SendAsync(h.Kit.Get("/", who.Session), Ct);
         var token = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(Ct), "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.NotEmpty(token);
-        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["_token"] = token }) };
+        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields.Append(new("_token", token))) };
         post.Headers.Add("Cookie", h.Kit.Get("/", who.Session).Headers.GetValues("Cookie").Single());
         post.Headers.Add("Origin", "http://localhost");
         return await h.Kit.Client.SendAsync(post, Ct);

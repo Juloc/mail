@@ -51,6 +51,9 @@ public sealed record StarChange(Guid Account, string Folder, IReadOnlyList<uint>
 /// <summary>What an organizing action did: the id of its Undo (what undo_organize takes) and how many mails it touched.</summary>
 public sealed record Organized(Guid Id, int Count);
 
+/// <summary>What an Undo did: how many of the mails of the step are as they were again, of how many, and the same in words (an Undo that could not find every mail says so).</summary>
+public sealed record Undone(int Count, int Total, string Result);
+
 /// <summary>What a final delete did.</summary>
 public sealed record DeletedMails(int Count);
 

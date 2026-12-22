@@ -60,7 +60,7 @@ public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : S
     {
         var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
         if (!p.Ok) return p.Error!;
-        if (p.Value.Role == "trash") return Error.Conflict("organize.in_trash", "These mails are in the trash already.");
+        if (p.Value.Role == "trash") return Organizer.InTrash;
         var target = await Organizer.FolderOfRoleAsync(c.Tx, c.UserId, p.Value.Account.Id, "trash", c.Ct);
         if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
         var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target, clock, c.Ct);
