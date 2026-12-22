@@ -11,7 +11,7 @@ namespace Mail.Reading;
 
 /// <summary>
 /// The conversation of one mail for the reading page: found by the mail's lasting id in the person's own account (else "not found"), read from the mailbox over ONE connection without its attachments, the newest mail first.
-/// Nothing of the text is stored (DECISIONS 5); the HTML of a mail that goes into the frame stays in memory for a few minutes (<see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are then marked read on the
+/// Nothing of the text is stored (DECISIONS 5); the HTML of a mail that goes into the frame stays in memory for a few minutes (<see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read, once the page's data is complete, on the
 /// server and in the copy, asked for by their ids right before (DECISIONS 36); when that fails the page is shown all the same. A mailbox that does not answer is an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
@@ -68,8 +68,6 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             }
             if (mails.FirstOrDefault(m => m.Header.GmailId == q.Id) is not { } opened) return NotThere;
 
-            if (q.MarkRead) await MarkReadAsync(server, c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], c.Ct);
-
             var shown = new List<ShownMail>(mails.Count);
             foreach (var m in mails.OrderBy(m => m.Header.Date))       // oldest first into the store, so the newest mails stay when it is full
             {
@@ -79,7 +77,11 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, IsAddress(m.Header.From, cached.Address), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
             }
             shown.Reverse();
-            return new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
+            var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
+
+            // last: a fault anywhere before leaves every mail unread
+            if (q.MarkRead) await MarkReadAsync(server, c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], c.Ct);
+            return conversation;
         }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return MailAccess.Slow; }
         catch (MailServerException e) { return Failed(e); }

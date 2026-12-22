@@ -293,6 +293,21 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
+    public async Task A_fault_while_the_page_is_put_together_marks_nothing()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Fault");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Broken", "x");
+        a.Server.Body(mail, null, "<table><tr><td>rich</td></tr></table>");
+        a.Server.Broken.Add(mail.GmailId);
+        await kit.SyncAsync(a);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, (await kit.GetAsync(a, ReadingKit.Address(a, mail.GmailId))).StatusCode);
+        Assert.False(a.Server.Mails.Single().Seen);
+        Assert.False((await kit.CacheAsync(a)).Single().Seen);
+    }
+
+    [Fact]
     public async Task A_person_who_may_only_read_marks_nothing_and_a_failed_mark_does_not_break_the_page()
     {
         await using var kit = await ReadingKit.StartAsync();

@@ -89,6 +89,17 @@ public sealed class FakeMailServer : IMailServer
     public bool Hang { get; set; }
     public bool Away { get; set; }
     public bool FailFlags { get; set; }
+    /// <summary>Mails that are read but cannot be prepared for the page: their pictures fail when they are looked at.</summary>
+    public HashSet<string> Broken { get; } = [];
+
+    private sealed class BrokenList : IReadOnlyList<InlinePicture>
+    {
+        private static InvalidOperationException Fault => new("a made-up fault while the page is put together");
+        public int Count => throw Fault;
+        public InlinePicture this[int index] => throw Fault;
+        public IEnumerator<InlinePicture> GetEnumerator() => throw Fault;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private async Task Answer(CancellationToken ct)
     {
@@ -116,7 +127,8 @@ public sealed class FakeMailServer : IMailServer
             if (Locate(r) is not { } h) continue;
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
-            result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [], Pictures.GetValueOrDefault(h.GmailId) ?? []));
+            result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? []));
         }
         return result;
     }
