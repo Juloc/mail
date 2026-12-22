@@ -48,7 +48,7 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 - Address checks without a new package: no CR or LF in any header field, one `@`, at most 100 recipients.
 - Tests (FakeMailServer): Undo within 10 s sends nothing; after the delay exactly one mail is sent and the row is gone; nobody can undo or see another person's outbox; a header with CR/LF is refused; reply fills recipient, `Re:` subject and the quote; a draft goes to `SaveDraftAsync`.
 
-F2 (star, read, archive, move, trash, restore, delete for good, with Undo) **built on the list pages** (branch `join-organize-tools`, 22 Dec, not merged into `dev`): services `ArchiveMail`, `MoveMail`, `TrashMail`, `RestoreMail`, `DeleteForever`, `SetRead`, `SetStar` and `UndoOrganize` in `src/Mail/Service/Organize/`, migration 015 (`mail_undo` and the list row's `row_id`), the selection in the page pill and the row menu on `MailTable`, the posts `/mail/act` and `/mail/undo`, `IMailServer.DeleteAsync`, `FindAsync`, `RolesAsync`, `HeadersOfAsync`, `LabelsAsync` and `AddLabelsAsync`, the approval previews. `Logic/Organize/Organizer.cs` is the one way anything moves, flags or deletes mail, by its Gmail id (DECISIONS 36). **Not built:** the thread page's own actions (it waits for the base part), a "Leeren" button for the trash.
+F2 (star, read, archive, move, trash, restore, delete for good, with Undo) **built** on the list pages and on the reading page (branch `next-idle-organize`, not merged into `dev`): services `ArchiveMail`, `MoveMail`, `TrashMail`, `RestoreMail`, `DeleteForever`, `SetRead`, `SetStar`, `UndoOrganize`, `ResolveRows` and `ResolveMails` in `src/Mail/Service/Organize/`, migration 015 (`mail_undo` and the list row's `row_id`), the selection in the page pill and the row menu on `MailTable`, the actions on `MailPage`, the posts `/mail/act` and `/mail/undo`. `Logic/Organize/Organizer.cs` is the one way anything moves, flags or deletes mail, by its Gmail id (DECISIONS 36, 40). Deleting for good is switched off (DECISIONS 41). **Not built:** a "Leeren" button for the trash.
 
 ## Mail in base's search (base/docs/PLAN-SEARCH.md; Mail comes last there)
 
@@ -58,7 +58,7 @@ F2 (star, read, archive, move, trash, restore, delete for good, with Undo) **bui
 
 ## Later slices (the owner looks at the design when he has time; building goes on)
 
-- E · Thread page (S3 page) with the frame endpoint from B.
+- E · Thread page (S3 page): built (`/mail/{account}/{id}`), with base's locked frame for HTML mail.
 - G · Store entry, README, release (S6).
 - After G, the features of PLAN section 8, in this order: signature and address suggestions; unsubscribe; send later; important mark and push; documents to Paper (needs Paper's `paper.documents` write) and attachments to Files; invitations; the AI's follow-up and plain-word search (tools for the AI app).
 

@@ -2,7 +2,7 @@
 
 Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
-## Where it stands (15 Dec)
+## Where it stands (22 Dec)
 
 - **On `dev`, green on GitHub (run 49374330585):** S0, A1, C, D, F1 (see `docs/history/` and DECISIONS) plus stage R of PLAN section 9:
   - **R1** base v2.0.1-dev.13 (now **dev.27**, branch `r4-look`); read tools `Transient`, `send_proposal` `NoUndo`, paperclip icon.
@@ -34,17 +34,13 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **22 Dec (v0.1.0-dev.11, live):** the automatic clean-up and `move_proposal` check the Gmail id before they move, and the sync reads a folder again when the server gave it new numbers (DECISIONS 36).
 
 - **22 Dec (v0.1.0-dev.12, live):** a mail leaves exactly once or the person is told and keeps it (DECISIONS 38, migration 014).
-- **22 Dec (branch `read-page`, not merged):** a tap on a mail in any list opens its conversation (`/mail/{account}/{id}`): every mail open, newest first by arrival, archived ones too, files as downloads, reply/forward by the mail's id, mails shown are marked read. HTML mails are in base's `LockedFrame`, "Bilder laden" for one mail. A security review's findings are closed (DECISIONS 39). Open: the inbox list still sorts by the Date line (a mail dated far ahead stands on top), and so does the pick of the ten newest inside a trash or draft conversation; a forward takes no files along (the compose page says so). Not looked at in a browser; the search by mail id has not run against a real server with ids (Gmail or Stalwart).
-- **22 Dec (branch `join-organize-tools`, not merged into `dev`):** the hotfix `fix/move-right-mail`, F2 (`f2-organize`) and the missing AI tools (`tool-gaps`) in one. Lists: archive, move, trash, restore, delete for good, read and star with Undo (DECISIONS 34). Every action of a person except typing the app password is an AI tool (DECISIONS 35). Every move, flag and delete names the mail by its Gmail id, half a success is told as one (DECISIONS 36). Migrations 013 to 015. Not looked at in a browser, not run against a real server with a UIDVALIDITY change; the hotfix is meant to ship on its own first.
-- **22 Dec (branch `organize-safe`, from `join-organize-tools`, not merged):** a review's faults in organizing mail are closed (DECISIONS 34, 36): archive finds All Mail on the server, the clean-up never moves back what the person brought into the inbox, the list tools and `propose_move` take mail ids instead of UIDs, a lost answer is found again with its Undo, Gmail's labels come back with an Undo, gone rows are counted, Gmail's trash is only the `\Trash` folder. Migration 014 changed (not live). Not run against real Gmail: the label calls and moves into All Mail; not looked at in a browser.
-
-- **22 Dec (branch `inbox-idle`, from `join-organize-tools`, not merged):** new mail in the inbox at once, one IDLE watcher per account beside the slow round (DECISIONS 37). Not run against the real Gmail; the home server runs without it.
+- **22 Dec (branch `next-idle-organize`, from `read-page`, not merged into `dev`):** everything after the reading page in one. The conversation page `/mail/{account}/{id}` (DECISIONS 39); the inbox watcher beside the slow round (37); organizing mail by Gmail id on the lists, the reading page and as AI tools (34 to 36, 40); deleting for good switched off (41); lists sort by arrival (42). Migrations 015 (organize), 016 (option undo), 017 (arrival); 013 and 014 are live and unchanged. Open: a forward takes no files along; a move out of All Mail or the trash, reading and storing Gmail's labels, IDLE and the search by mail id have not run against the real Gmail; not looked at in a browser.
 
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
-2. C follow-ups: `drop_proposal` as `Undo` of the propose tools.
-3. F2 on the reading page; then the features of PLAN section 8.
+2. Look at the reading page's actions at 375 and 1440 px, then merge `next-idle-organize` into `dev` (the chief's call).
+3. The features of PLAN section 8. To base: a way to leave a `[Tool]` out (`HiddenTools`, DECISIONS 41).
 
 4. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
 
@@ -52,4 +48,4 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
 - Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
-- Open owner questions: none. Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.
+- Open owner question: does the first live version delete mail for good (DECISIONS 41)? Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.
