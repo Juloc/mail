@@ -38,6 +38,44 @@ public sealed class FakeMailServer : IMailServer
 
     private int _added;
 
+    // ---- waiting for changes: RaiseChange wakes the wait, DropConnection fails it ----
+    private readonly SemaphoreSlim _news = new(0);
+    private volatile bool _drop;
+    private int _waiting;
+    /// <summary>A server without IDLE.</summary>
+    public bool NoIdle { get; set; }
+    /// <summary>Every wait fails like a lost connection (IDLE that keeps breaking).</summary>
+    public bool BreakWaits { get; set; }
+    /// <summary>The clock the end of a wait goes by.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+    /// <summary>How many waits are open now.</summary>
+    public int Waiting => Volatile.Read(ref _waiting);
+
+    public void RaiseChange() => _news.Release();
+
+    public void DropConnection() { _drop = true; _news.Release(); }
+
+    public async Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct)
+    {
+        if (NoIdle) throw new MailServerException("mail.idle_unsupported", "The mail server cannot tell about changes.");
+        if (BreakWaits) throw Lost();
+        using var over = new CancellationTokenSource(max, Clock);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, over.Token);
+        Interlocked.Increment(ref _waiting);
+        try
+        {
+            await _news.WaitAsync(either.Token);
+            while (_news.Wait(0)) { }
+            if (!_drop) return true;
+            _drop = false;
+            throw Lost();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+        finally { Interlocked.Decrement(ref _waiting); }
+
+        static MailServerException Lost() => new("mail.unreachable", "The mail server could not be reached.", new IOException("gone"));
+    }
+
     /// <summary>A server that offers no mail ids (neither Gmail's nor EMAILID): heads carry none and <see cref="FindAsync"/> finds nothing.</summary>
     public bool NoIds { get; set; }
 
@@ -108,6 +146,8 @@ public sealed class FakeMailServer : IMailServer
     }
 
     public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);
+
+    public Task<MailFolder?> InboxAsync(CancellationToken ct) => Task.FromResult(Folders.FirstOrDefault(f => f.Role == "inbox"));
 
     public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(Folders.DistinctBy(f => f.Id).ToDictionary(f => f.Id, f => f.Role));
 
@@ -392,6 +432,8 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
     sealed class Shared(FakeMailServer s) : IMailServer
     {
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
+        public Task<MailFolder?> InboxAsync(CancellationToken ct) => s.InboxAsync(ct);
+        public Task<bool> WaitForChangeAsync(string f, TimeSpan max, CancellationToken ct) => s.WaitForChangeAsync(f, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);

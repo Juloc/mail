@@ -78,6 +78,9 @@ public static class MailHost
         // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
         builder.Services.AddSingleton<Mail.Sync.SyncRound>();
         builder.Services.AddHostedService<Mail.Sync.SyncWorker>();
+        // and new mail at once: per account one connection that waits on the inbox (DECISIONS 37)
+        builder.Services.AddSingleton<Mail.Sync.InboxWatcher>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Sync.InboxWatcher>());
         // slice A: the connection to the mailbox (certificates are always checked: the factory gets no options here).
         // TryAdd: a test that put its own factory (the fake) in through `configure` above keeps it.
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.AccountStore>();

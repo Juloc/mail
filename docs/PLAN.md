@@ -60,10 +60,10 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 ## 4 · Sync
 
 - MailKit (the owner's yes of 12 December, MIT) for IMAP, SMTP and the mail format. No other package.
-- One worker per connected mailbox: IMAP IDLE on the inbox for new mail at once; the other folders every 5 minutes; Gmail's stable ids (`X-GM-MSGID`, threads by `X-GM-THRID`, labels by `X-GM-LABELS`); changes since the last time by `UIDVALIDITY`, `UIDNEXT` and `CONDSTORE`.
-- First sync: the headers of the last 12 months, in the background at low priority, newest first; the inbox is usable after the first page.
+- **The inbox at once, the rest in a slow round** (DECISIONS 37). Per mailbox one watcher with a connection of its own waits on the inbox (IMAP IDLE): new mail and a read or star set elsewhere are in the app within seconds. A slow round goes through every account one after another every 60 seconds (with 54 folders one pass took about 7 minutes) and leaves out the inbox of an account whose watcher works. Changes are found by UIDs, the flags of the newest 200 cached mails per folder and `UIDVALIDITY`; Gmail's ids are `X-GM-MSGID` and `X-GM-THRID`. `CONDSTORE` and `X-GM-LABELS` are not used.
+- First sync: the newest 500 headers of each folder first, then 500 more a round until the oldest mail (DECISIONS 20).
 - Writes of the person (archive, move, star, read) go to IMAP at once and change the cache only after the server said yes; on an error the row goes back and a toast says why.
-- Connections are limited (Gmail allows 15 per account): one IDLE, one for the rest.
+- Connections are limited (Gmail allows 15 per account): at most two stay open per account (the watcher, the slow round); an action of the person and the hourly AI rounds open their own for a short time.
 
 ## 5 · What is kept where (said plainly)
 

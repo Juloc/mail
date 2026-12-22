@@ -28,6 +28,8 @@ public sealed class PerPersonMailboxes : IMailServerFactory
     sealed class Recording(PerPersonMailboxes f, Guid owner, FakeMailServer s) : IMailServer
     {
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
+        public Task<MailFolder?> InboxAsync(CancellationToken ct) => s.InboxAsync(ct);
+        public Task<bool> WaitForChangeAsync(string folder, TimeSpan max, CancellationToken ct) => s.WaitForChangeAsync(folder, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folder, uint since, int max, CancellationToken ct) { lock (f.HeaderCalls) f.HeaderCalls.Add((owner, folder, since)); return s.HeadersAsync(folder, since, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folder, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(folder, before, max, ct);
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folder, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(folder, ids, ct);

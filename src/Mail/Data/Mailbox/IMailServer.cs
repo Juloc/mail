@@ -87,6 +87,15 @@ public interface IMailServer : IAsyncDisposable
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Whether the mailbox holds a sent mail with this Message-ID (Gmail: all mail; else the sent folder). Throws when it cannot be looked: "no" is only ever an answer of the server.</summary>
     Task<bool> WasSentAsync(string messageId, CancellationToken ct);
+
+    /// <summary>The inbox alone, as <see cref="FoldersAsync"/> lists it: what the round for the inbox asks, so that it does not count every folder of the mailbox each time.</summary>
+    Task<MailFolder?> InboxAsync(CancellationToken ct);
+    /// <summary>
+    /// Waits until the server tells of a change in this folder (new mail, mail removed, read or star changed), at most <paramref name="max"/>. True: something changed, also when it did since the folder was
+    /// last opened by this connection; false: the time is over (a server connection may end a wait earlier than <paramref name="max"/> so as not to be hung up on). A server that cannot do this throws
+    /// <c>mail.idle_unsupported</c>.
+    /// </summary>
+    Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct);
 }
 
 /// <summary>A connected account and its owner: what the sync walks through.</summary>

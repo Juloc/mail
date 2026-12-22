@@ -34,6 +34,8 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
     private sealed class Recording(IMailServer s, List<string> calls) : IMailServer
     {
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) { calls.Add("Folders"); return s.FoldersAsync(ct); }
+        public Task<MailFolder?> InboxAsync(CancellationToken ct) { calls.Add("Inbox"); return s.InboxAsync(ct); }
+        public Task<bool> WaitForChangeAsync(string f, TimeSpan max, CancellationToken ct) { calls.Add($"Wait:{f}"); return s.WaitForChangeAsync(f, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
@@ -80,12 +82,12 @@ internal sealed class ToolHarness : IAsyncDisposable
 
     public DataSources Data => Kit.App.Services.GetRequiredService<DataSources>();
 
-    public static async Task<ToolHarness> StartAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null)
+    public static async Task<ToolHarness> StartAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null, bool background = true)
     {
         var server = new FakeMailServer();
         var fake = new FakeMailServerFactory(server);
         var factory = new RecordingFactory(fake);
-        var kit = await AppKit.StartAsync(background: false, configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
+        var kit = await AppKit.StartAsync(background, configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
         return new ToolHarness(kit, server, fake, factory);
     }
 
