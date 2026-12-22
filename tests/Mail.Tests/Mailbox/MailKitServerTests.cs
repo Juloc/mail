@@ -273,8 +273,8 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
     {
         var (_, server) = await PersonAsync();
         await using var _s = server;
-        // GreenMail takes every address but reads one with ">" in it as an unknown parameter and answers 555 at RCPT: a real refusal
-        var refused = await Assert.ThrowsAsync<MailSendException>(() => server.SendAsync(new OutgoingMail(["\"a>b\"@example.com"], [], [], "s", "t", null, []), Ct));
+        // GreenMail takes nearly every address, but not one with ">" outside quotes: it answers 501 at RCPT, a real refusal of the recipient
+        var refused = await Assert.ThrowsAsync<MailSendException>(() => server.SendAsync(new OutgoingMail(["a@[>]"], [], [], "s", "t", null, []), Ct));
         Assert.Equal((SendFault.Final, SendReason.Address), (refused.Fault, refused.Reason));
     }
 
