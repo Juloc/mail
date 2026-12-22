@@ -131,6 +131,28 @@ public sealed class TidyTests
     }
 
     [Fact]
+    public async Task New_numbers_of_the_inbox_take_the_open_proposals_away_keep_the_undo_and_never_sort_the_old_mail()
+    {
+        await using var t = await TidyKit.StartAsync(Cleanup.Review);
+        t.Server.PlaceMoves = true;
+        await t.SwitchedOnThenArrive("Einladung", "Rechnung");
+        await t.Round.RunAsync(Ct);
+        var view = await t.RunAsync(t.Svc<ReadTidy>(), new None());
+        var first = view.Value.Proposed.Single(r => r.Subject == "Einladung").Id;
+        Assert.Equal(new TidyDone(1, 0), (await t.RunAsync(t.Svc<ApplyTidy>(), new TidyPick(TidyPick.Move, [first]))).Value);
+
+        await t.SyncServerAsync();
+        t.Server.Renumber("INBOX");
+        await t.SyncServerAsync();
+        var calls = t.Ai.Calls;
+        await t.Round.RunAsync(Ct);
+        Assert.Equal(calls, t.Ai.Calls);                                                // the mail that was there before is not asked about again
+        Assert.Equal([("Einladung", "moved", "Familie")], await t.RowsAsync());
+        Assert.True((await t.RunAsync(t.Svc<UndoTidy>(), first)).Ok);
+        Assert.Contains(t.Server.Mails, m => m.FolderId == "INBOX" && m.Subject == "Einladung");
+    }
+
+    [Fact]
     public async Task An_unknown_folder_or_a_broken_answer_moves_nothing()
     {
         await using var t = await TidyKit.StartAsync(Cleanup.Auto);

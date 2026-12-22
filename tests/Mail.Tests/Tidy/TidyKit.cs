@@ -76,6 +76,13 @@ internal sealed class TidyKit : IAsyncDisposable
                 Ct, Owner, Account, (long)m.Uid, m.GmailId, m.ThreadId, m.From, m.Subject, m.Date, m.Snippet);
     }
 
+    /// <summary>One real sync round of the mailbox (it also writes down the UIDVALIDITY of each folder).</summary>
+    public async Task SyncServerAsync()
+    {
+        await using var server = (await Factory.OpenAsync(Owner, Account, Ct))!;
+        await Kit.App.Services.GetRequiredService<Mail.Sync.SyncRound>().RunAsync(Owner, Account, server, Ct);
+    }
+
     /// <summary>Mail that arrives: made-up senders, the subject as given.</summary>
     public void Arrive(params string[] subjects)
     {

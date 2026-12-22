@@ -1,7 +1,8 @@
 namespace Mail.Data.Mailbox;
 
-/// <summary>A folder of the mailbox. <see cref="Role"/> is one of inbox, drafts, sent, trash, all, starred, label. <see cref="Attributes"/> are the IMAP flags of the folder (e.g. "HasNoChildren, Marked"), for the log of a refused folder.</summary>
-public sealed record MailFolder(string Id, string Name, string Role, int Unread, string Attributes = "");
+/// <summary>A folder of the mailbox. <see cref="Role"/> is one of inbox, drafts, sent, trash, all, starred, label. <see cref="Attributes"/> are the IMAP flags of the folder (e.g. "HasNoChildren, Marked"), for the log of a refused folder.
+/// <see cref="Validity"/> is the folder's UIDVALIDITY: when it changes, every UID remembered before may name another mail (0: the server did not say).</summary>
+public sealed record MailFolder(string Id, string Name, string Role, int Unread, string Attributes = "", uint Validity = 0);
 
 /// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5).</summary>
 public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,

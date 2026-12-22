@@ -39,6 +39,10 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         try { body = await server.BodyAsync(c.In.FolderId!, c.In.Uid, markSeen: false, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return Error.NotFound("mail.not_found", "The mail was not found."); }
 
+        // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
+        var cached = (await c.Sql.QueryAsync("select gmail_id from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = $4", static r => r.GetString(0), c.Ct, c.UserId, from.Value.Id, c.In.FolderId!, (long)c.In.Uid)).FirstOrDefault();
+        if (cached is { Length: > 0 } && cached != body.Header.GmailId) return Error.NotFound("mail.not_found", "The mail was not found.");
+
         var quote = Quote(body);
         var subject = body.Header.Subject;
         if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id);

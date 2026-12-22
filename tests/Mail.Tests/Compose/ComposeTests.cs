@@ -148,6 +148,19 @@ public sealed class ComposeTests
     }
 
     [Fact]
+    public async Task A_reply_is_refused_when_the_number_names_another_mail_than_the_list_showed()
+    {
+        await using var kit = await AppKit.StartAsync();
+        var (id, token) = await kit.AddPersonAsync("max-other", "member");
+        var (_, model, sp) = await Setup(kit, id);
+        await using var _services = sp;
+        var account = (await sp.GetRequiredService<AccountStore>().ListAsync(id, TestContext.Current.CancellationToken))[0].Id;
+        await kit.App.Services.GetRequiredService<DataSources>().Write.ExecAsync(
+            "insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, subject, date) values ($1, $2, 'INBOX', 1, 'another mail', 'Kita', now())", TestContext.Current.CancellationToken, id, account);
+        Assert.Equal("mail.not_found", (await RunAs(kit, token, model, new ComposeRequest(ComposeRequest.Reply, "INBOX", 1))).Error!.Code);
+    }
+
+    [Fact]
     public async Task A_reply_fills_the_recipient_the_Re_subject_and_the_quote()
     {
         await using var kit = await AppKit.StartAsync();

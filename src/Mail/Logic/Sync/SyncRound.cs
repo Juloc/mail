@@ -66,6 +66,8 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                     insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $6, $2, $3, $4, $5)
                     on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread
                     """, ct, owner, folder.Id, folder.Name, folder.Role, folder.Unread, account);
+                if (folder.Validity > 0 && await ForgetRenumberedAsync(owner, account, folder, ct))
+                    log.LogWarning("Sync of account {Account}, folder role {Role}: the server gave the folder new numbers (UIDVALIDITY); Mail's copy of it is read again.", account, folder.Role);
                 var (last, lowUid, complete, refusedAt, refusals) = (await db.QueryAsync("select last_uid, low_uid, complete, refused_at, refusals from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
                     r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2), r.IsDBNull(3) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4)), ct, owner, folder.Id, account))[0];
                 if (refusedAt is { } at && clock.GetUtcNow() < at + Backoff(refusals)) { skipped++; continue; }       // the server refused this folder lately: not asked again yet
@@ -158,6 +160,35 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
+    }
+
+    /// <summary>
+    /// Compares the folder's UIDVALIDITY with the one written down. When it changed, everything that remembers a UID of this folder goes, in one statement: the cached headers and the state (the folder fills again newest first),
+    /// for the inbox the tidy proposals and answers (a move stays for its Undo, which finds the mail by its Gmail id, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
+    /// old mail is never sorted. True when the folder was forgotten.
+    /// </summary>
+    private async Task<bool> ForgetRenumberedAsync(Guid owner, Guid account, MailFolder folder, CancellationToken ct)
+    {
+        var known = (await db.QueryAsync("select uid_validity from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.IsDBNull(0) ? (long?)null : r.GetInt64(0), ct, owner, account, folder.Id))[0];
+        if (known == folder.Validity) return false;
+        if (known is null)
+        {
+            await db.ExecAsync("update mail_sync set uid_validity = $4 where owner_id = $1 and account_id = $2 and folder_id = $3", ct, owner, account, folder.Id, (long)folder.Validity);
+            return false;
+        }
+        await db.ExecAsync("""
+            with headers as (delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3),
+            answers as (delete from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone')),
+            moves as (
+                update mail_tidy t set uid = n.uid
+                from (select id, least((select min(uid) from mail_tidy where account_id = $2), 0) - row_number() over (order by uid) as uid
+                      from mail_tidy where owner_id = $1 and account_id = $2 and state in ('moved', 'undone')) n
+                where $5 and t.id = n.id),
+            marks as (update mail_account set tidy_from_uid = case when $5 then null else tidy_from_uid end, coupon_from_uid = case when coupon_mark_folder = $3 then null else coupon_from_uid end
+                      where owner_id = $1 and id = $2)
+            update mail_sync set uid_validity = $4, last_uid = 0, low_uid = null, complete = false, synced_at = null where owner_id = $1 and account_id = $2 and folder_id = $3
+            """, ct, owner, account, folder.Id, (long)folder.Validity, folder.Role == "inbox");
+        return true;
     }
 
     /// <summary>How long a refused folder is left alone: 1 hour, doubling with each refusal in a row, at most 1 day.</summary>

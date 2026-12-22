@@ -7,7 +7,7 @@ public sealed class FakeMailServer : IMailServer
 {
     public List<MailFolder> Folders { get; } =
     [
-        new("INBOX", "Posteingang", "inbox", 0), new("[Gmail]/Drafts", "Entwürfe", "drafts", 0), new("[Gmail]/Sent Mail", "Gesendet", "sent", 0),
+        new("INBOX", "Posteingang", "inbox", 0, Validity: 7), new("[Gmail]/Drafts", "Entwürfe", "drafts", 0), new("[Gmail]/Sent Mail", "Gesendet", "sent", 0),
         new("[Gmail]/Trash", "Papierkorb", "trash", 0), new("[Gmail]/All Mail", "Alle Nachrichten", "all", 0), new("Familie", "Familie", "label", 0),
     ];
     public List<MailHeader> Mails { get; } = [];
@@ -54,6 +54,8 @@ public sealed class FakeMailServer : IMailServer
             Mails[Mails.IndexOf(all[i])] = now;
             Bodies[(folder, now.Uid)] = bodies[i] with { Header = now };
         }
+        var at = Folders.FindIndex(f => f.Id == folder);
+        if (at >= 0) Folders[at] = Folders[at] with { Validity = Folders[at].Validity + 1 };
     }
 
     public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);

@@ -48,6 +48,26 @@ public sealed partial class InboxTests
     }
 
     [Fact]
+    public async Task A_folder_with_new_numbers_is_forgotten_and_read_again()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Test", "member");
+        var server = await ConnectAsync(kit, boxes, a.Id);
+        Fill(server, "INBOX", 4);
+        Fill(server, "Familie", 2);
+        await RoundAsync(kit, boxes, a.Id);
+        Assert.Equal("Mail 1", (await RowsAsync(kit, "select subject from mail_header where owner_id = $1 and folder_id = 'INBOX' and uid = 1", r => r.GetString(0), a.Id))[0]);
+
+        server.Renumber("INBOX");
+        await RoundAsync(kit, boxes, a.Id);
+        var rows = await RowsAsync(kit, "select uid, gmail_id from mail_header where owner_id = $1 and folder_id = 'INBOX' order by uid", r => (Uid: (uint)r.GetInt64(0), GmailId: r.GetString(1)), a.Id);
+        Assert.Equal(server.Mails.Where(m => m.FolderId == "INBOX").OrderBy(m => m.Uid).Select(m => (m.Uid, m.GmailId)), rows);          // each number names the mail the server has under it
+        Assert.Equal((1L, 4L, true, 4), await StateAsync(kit, a.Id, "INBOX"));
+        Assert.Equal(2, (await StateAsync(kit, a.Id, "Familie")).Rows);                            // the other folders stay
+    }
+
+    [Fact]
     public async Task New_mail_during_the_backfill_is_fetched_first()
     {
         var (kit, boxes) = await StartAsync();
