@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
@@ -7,17 +8,22 @@ using Microsoft.Extensions.Logging;
 namespace Mail.Sync;
 
 /// <summary>What one round did, for the log and the tests: only numbers, never a subject, a sender or a text.</summary>
-public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0, int Skipped = 0)
+/// <param name="Inbox">The id of the inbox, when the round went through it.</param>
+/// <param name="Backfilling">True when a folder of the round still has older mail to fetch.</param>
+public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0, int Skipped = 0, string? Inbox = null, bool Backfilling = false)
 {
     public bool Changed => Added > 0 || Refreshed > 0 || Removed > 0;
 }
+
+/// <summary>Which folders a round goes through: all of them, only the inbox (the watcher), or all but the inbox (the slow round while the account's watcher reads it).</summary>
+public enum SyncFolders { All, Inbox, AllButInbox }
 
 /// <summary>
 /// One sync round for one account of a person (slice D, R2): the folder list, then per folder (inbox first): a fresh folder takes its NEWEST <see cref="MaxNew"/> headers; later rounds take the new ones above the
 /// highest UID fetched, then one backfill batch of <see cref="MaxNew"/> older headers below the lowest UID cached until the oldest mail is cached (the folder is then complete). A folder that fails is logged (step, code,
 /// role; never a name, address, subject or the server's words) and the round goes on; only an unreadable folder list fails the round. The round also takes the flags of the newest
 /// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
-/// The folder "all mail" is not synced: it holds every mail a second time.
+/// The folder "all mail" is not synced: it holds every mail a second time. The watcher and the slow round may run for one account at once; each folder is written by one of them at a time.
 /// </summary>
 public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log)
 {
@@ -26,14 +32,25 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
     /// <summary>The live topic of a person's mail lists; the stream of <c>MailHost</c> subscribes to it.</summary>
     public static string Topic(Guid owner) => "mail:" + owner;
 
+    private readonly ConcurrentDictionary<(Guid Account, string Folder), SemaphoreSlim> _folderLocks = new();
+
+    private async Task<IDisposable> LockAsync(Guid account, string folder, CancellationToken ct)
+    {
+        var gate = _folderLocks.GetOrAdd((account, folder), static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Release(gate);
+    }
+
+    private sealed class Release(SemaphoreSlim gate) : IDisposable { public void Dispose() => gate.Release(); }
+
     /// <summary>
     /// Runs the round. <paramref name="reopen"/> opens a fresh connection (the worker passes the factory); when a folder fails with an error that leaves the connection dead, the round reconnects through it once before the
     /// next folder, and ends for this account (the existing warning, step "reconnect") when that fails too. Without it a dead connection is not repaired. A connection the round opened itself is closed by the round.
     /// </summary>
-    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen = null)
+    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen = null, SyncFolders which = SyncFolders.All)
     {
         var held = new Held(server);
-        try { return await RunCoreAsync(owner, account, held, ct, reopen); }
+        try { return await RunCoreAsync(owner, account, held, ct, reopen, which); }
         finally { await held.CloseOwnedAsync(); }
     }
 
@@ -48,17 +65,19 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         public async Task CloseOwnedAsync() { if (_owned) { _owned = false; await Server.DisposeAsync(); } }
     }
 
-    private async Task<SyncResult> RunCoreAsync(Guid owner, Guid account, Held held, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen)
+    private async Task<SyncResult> RunCoreAsync(Guid owner, Guid account, Held held, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen, SyncFolders which)
     {
         var server = held.Server;
         IReadOnlyList<MailFolder> all;
-        try { all = await server.FoldersAsync(ct); }
+        try { all = which != SyncFolders.Inbox ? await server.FoldersAsync(ct) : await server.InboxAsync(ct) is { } only ? [only] : []; }
         catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { throw new SyncFailure("folders", e); }
-        var folders = all.Where(f => f.Role != "all").OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
+        var folders = all.Where(f => f.Role != "all" && (which != SyncFolders.AllButInbox || f.Role != "inbox")).OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
         int added = 0, refreshed = 0, removed = 0, failed = 0, skipped = 0;
+        var backfilling = false;
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
+            using var mine = await LockAsync(account, folder.Id, ct);
             var step = "state";
             try
             {
@@ -128,6 +147,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
                 step = "state";
                 await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4, refused_at = null, refusals = 0 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
+                backfilling |= !complete;
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
@@ -157,7 +177,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
             }
         }
 
-        var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped);
+        var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped, folders.FirstOrDefault(f => f.Role == "inbox")?.Id, backfilling);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
