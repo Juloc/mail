@@ -31,7 +31,9 @@ public abstract class MailPlacePage(ListMail list, Place place) : Page
         page.Title(place.Key + ".title");
         page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after, _view.Account), "/api/live/mail", MailTable.Build(_view, _after)));
         // "New mail": the button in the head on a wide screen, the round button on a phone (the first primary link of a pill bar that opted in, base's ActionBar)
-        page.Add(new ActionBar(null, null, new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        // F2: ticked rows turn the pill into "N chosen" with the actions of the place (base's selection in the pill)
+        var sel = MailTable.Selection(place, MailTable.Address(_view.Place, _view.Filter, _view.Search, _after, _view.Account));
+        page.Add(new ActionBar(null, null, new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() });
     }
 }
 

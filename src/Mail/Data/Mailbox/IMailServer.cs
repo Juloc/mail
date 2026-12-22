@@ -29,12 +29,19 @@ public interface IMailServer : IAsyncDisposable
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
     /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
+    /// <summary>
+    /// The current UID in this folder of each of these mail ids (<see cref="MailHeader.GmailId"/>: Gmail's message id, else IMAP's EMAILID). An id that is not in the folder is left out; a server with neither kind of id
+    /// finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
+    /// <summary>Removes mails for good: flags them deleted and expunges exactly these UIDs. The caller only does this in the trash folder (F2).</summary>
+    Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
 }

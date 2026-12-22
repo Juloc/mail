@@ -198,13 +198,15 @@ public sealed class MailKitServer : IMailServer
         return one.Length <= MaxSnippet ? one : one[..MaxSnippet];
     }
 
+    /// <summary>The id of a mail that stays when its UID changes: Gmail's message id, else IMAP's EMAILID, else empty.</summary>
+    private static string IdOf(IMessageSummary s) => s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
+
     private static MailHeader ToHeader(string folderId, IMessageSummary s)
     {
         var env = s.Envelope;
         var flags = s.Flags ?? MessageFlags.None;
-        var gmailId = s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
-        return new MailHeader(folderId, s.UniqueId.Id, gmailId, threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
+        return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
             s.Attachments?.Any() == true, s.Size ?? 0);
     }
@@ -238,6 +240,32 @@ public sealed class MailKitServer : IMailServer
         var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(1), top)), ct);
         var uids = found.Where(u => u.Id < beforeUid).OrderByDescending(u => u.Id).Take(max).ToList();
         return await FetchHeadersAsync(f, uids, ct);
+    });
+
+    /// <summary>
+    /// With Gmail its search for message ids (OR-ed, 20 in a command). A server with OBJECTID alone has no search for an EMAILID in MailKit, so the ids of the whole folder are fetched. Without either nothing is found.
+    /// </summary>
+    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Guard<IReadOnlyDictionary<string, uint>>(async () =>
+    {
+        var found = new Dictionary<string, uint>(StringComparer.Ordinal);
+        var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
+        if (wanted.Count == 0 || !(_gmail || _objectId)) return found;
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (f.Count == 0) return found;
+        IList<IMessageSummary> summaries;
+        if (_gmail)
+        {
+            var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
+            var hits = new List<UniqueId>();
+            foreach (var group in numbers.Chunk(20))
+                hits.AddRange(await f.SearchAsync(group.Select<ulong, SearchQuery>(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
+            if (hits.Count == 0) return found;
+            summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
+        }
+        else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
+        foreach (var s in summaries)
+            if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
+        return found;
     });
 
     // ---- search ----
@@ -321,6 +349,15 @@ public sealed class MailKitServer : IMailServer
         var ids = uids.Select(u => new UniqueId(u)).ToList();
         if (seen is { } s) await f.StoreAsync(ids, new StoreFlagsRequest(s ? StoreAction.Add : StoreAction.Remove, MessageFlags.Seen) { Silent = true }, ct);
         if (starred is { } st) await f.StoreAsync(ids, new StoreFlagsRequest(st ? StoreAction.Add : StoreAction.Remove, MessageFlags.Flagged) { Silent = true }, ct);
+    });
+
+    public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard(async () =>
+    {
+        if (uids.Count == 0) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        var ids = uids.Select(u => new UniqueId(u)).ToList();
+        await f.StoreAsync(ids, new StoreFlagsRequest(StoreAction.Add, MessageFlags.Deleted) { Silent = true }, ct);
+        await f.ExpungeAsync(ids, ct);
     });
 
     private static MailboxAddress Parse(string address)

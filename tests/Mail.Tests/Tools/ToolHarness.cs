@@ -36,12 +36,14 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) { calls.Add("Folders"); return s.FoldersAsync(ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
+        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) { calls.Add($"Search:{q}"); return s.SearchAsync(q, max, ct); }
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) { calls.Add($"Body:{f}:{uid}:markSeen={markSeen}"); return s.BodyAsync(f, uid, markSeen, ct); }
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) { calls.Add($"Attachment:{f}:{uid}:{part}"); return s.AttachmentAsync(f, uid, part, ct); }
         public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) { calls.Add($"Move:{f}:{string.Join(',', uids)}:{target}"); return s.MoveAsync(f, uids, target, ct); }
         public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) { calls.Add($"SetFlags:{f}"); return s.SetFlagsAsync(f, uids, seen, starred, ct); }
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("SaveDraft"); return s.SaveDraftAsync(mail, ct); }
+        public Task DeleteAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Delete:{f}:{string.Join(',', uids)}"); return s.DeleteAsync(f, uids, ct); }
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("Send"); return s.SendAsync(mail, ct); }
         public ValueTask DisposeAsync() => s.DisposeAsync();
     }
