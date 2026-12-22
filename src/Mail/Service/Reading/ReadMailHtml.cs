@@ -9,7 +9,7 @@ namespace Mail.Reading;
 
 /// <summary>The HTML of one mail with its own pictures inside, for the locked frame: from the memory the reading page filled a moment ago, else from the mailbox. Only a mail of the person's own account; anything else is "not found". Marks nothing as read.</summary>
 [NoTool("the HTML is for the frame of the person's page; the AI reads the text with read_mail")]
-public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, ReadLimits limits) : Service<MailHtmlQuery, string>
+public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, FrameMailboxes mailboxes, ReadLimits limits) : Service<MailHtmlQuery, string>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
 
@@ -21,13 +21,22 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
         if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return ReadConversation.NotThere;
         if (services.GetService<IMailServerFactory>() is not { } factory) return MailAccess.NotConnected;
 
+        // the frames of one page ask at once: one mailbox for all of them, one after the other
+        await using var turn = await mailboxes.WaitAsync(c.UserId, q.Account, c.Ct);
+        if (frames.Get(c.UserId, q.Account, q.Id) is { } meanwhile) return meanwhile;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-        limit.CancelAfter(limits.Read);
+        limit.CancelAfter(limits.Read);          // from here: waiting for the others is not this mail's time
         try
         {
-            await using var server = await factory.OpenAsync(c.UserId, q.Account, limit.Token);
-            if (server is null) return ReadConversation.NotThere;
-            var mail = (await server.ReadThreadAsync([CachedMail.RefOf(cached.Copies, q.Id)], limit.Token)).FirstOrDefault(m => m.Header.GmailId == q.Id);
+            if ((turn.Server ??= await factory.OpenAsync(c.UserId, q.Account, limit.Token)) is not { } server) return ReadConversation.NotThere;
+            IReadOnlyList<ThreadMail> read;
+            try { read = await server.ReadThreadAsync([CachedMail.RefOf(cached.Copies, q.Id)], limit.Token); }
+            catch
+            {
+                await turn.DropAsync();
+                throw;
+            }
+            var mail = read.FirstOrDefault(m => m.Header.GmailId == q.Id);
             if (mail?.Html is not { Length: > 0 } html) return ReadConversation.NotThere;
             var whole = MailShape.WithPictures(html, mail.Pictures);
             frames.Put(c.UserId, q.Account, q.Id, whole);

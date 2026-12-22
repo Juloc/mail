@@ -260,6 +260,31 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
+    public async Task Frames_that_ask_at_once_share_one_mailbox()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Frames");
+        var one = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day);
+        var two = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day.AddHours(1));
+        a.Server.Body(one, null, "<table><tr><td>the first offer</td></tr></table>");
+        a.Server.Body(two, null, "<table><tr><td>the second offer</td></tr></table>");
+        await kit.SyncAsync(a);
+        kit.Boxes.Opens = 0;          // the store holds nothing: nobody has opened the page
+        a.Server.Held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = kit.GetAsync(a, ReadingKit.Address(a, one.GmailId) + "/html");
+        var second = kit.GetAsync(a, ReadingKit.Address(a, two.GmailId) + "/html");
+        await a.Server.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(500);          // time for the other request to get as far as it can
+        Assert.Equal(1, kit.Boxes.Opens);
+        a.Server.Held.SetResult();
+
+        Assert.Contains("the first offer", await (await first).Content.ReadAsStringAsync());
+        Assert.Contains("the second offer", await (await second).Content.ReadAsStringAsync());
+        Assert.Equal(1, kit.Boxes.Opens);
+    }
+
+    [Fact]
     public async Task Pictures_from_outside_are_loaded_for_one_mail_only()
     {
         await using var kit = await ReadingKit.StartAsync();

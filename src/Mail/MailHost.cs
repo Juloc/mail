@@ -89,6 +89,7 @@ public static class MailHost
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        builder.Services.TryAddSingleton<Mail.Reading.FrameMailboxes>();
         // S2: the AI sorts new inbox mail into the person's labels, once an hour; the AI only through the base's HubAi (AI-01), a test puts its own ITidyAi in
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();

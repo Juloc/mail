@@ -12,10 +12,16 @@ public sealed class PerPersonMailboxes : IMailServerFactory
     public Dictionary<Guid, (Guid Owner, FakeMailServer Server)> Servers { get; } = [];
     public List<(Guid Owner, string Folder, uint Since)> HeaderCalls { get; } = [];
     public List<(Guid Owner, string Query)> Searches { get; } = [];
+    /// <summary>How often a mailbox was opened.</summary>
+    public int Opens;
 
     public FakeMailServer Connect(Guid owner, Guid account) { var s = new FakeMailServer(); Servers[account] = (owner, s); return s; }
 
-    public Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) => Task.FromResult<IMailServer?>(Servers.TryGetValue(accountId, out var s) && s.Owner == ownerId ? new Recording(this, ownerId, s.Server) : null);
+    public Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct)
+    {
+        Interlocked.Increment(ref Opens);
+        return Task.FromResult<IMailServer?>(Servers.TryGetValue(accountId, out var s) && s.Owner == ownerId ? new Recording(this, ownerId, s.Server) : null);
+    }
 
     public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<AccountRef>>([.. Servers.Select(s => new AccountRef(s.Value.Owner, s.Key))]);
 
