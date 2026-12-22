@@ -7,6 +7,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
+    # Behind a reverse proxy that is another container or machine, name it, or sign-in cookies are not Secure and the lockout counts all people as one address:
+    # environment:
+    #   BASE_PROXY_TRUSTED: caddy
     volumes:
       - data:/data
     depends_on:
