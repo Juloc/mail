@@ -21,7 +21,7 @@ public sealed record MailServerOptions(RemoteCertificateValidationCallback? Serv
 
 /// <summary>
 /// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
-/// One instance is one open IMAP connection for one request or one sync round (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
+/// One instance is one open IMAP connection for one request, one sync round or one inbox watcher (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
 /// </summary>
 public sealed class MailKitServer : IMailServer
 {
@@ -174,9 +174,70 @@ public sealed class MailKitServer : IMailServer
     private async Task<IMailFolder> OpenAsync(string folderId, FolderAccess access, CancellationToken ct)
     {
         var f = await FolderAsync(folderId, ct);
-        if (!f.IsOpen || f.Access != access) await f.OpenAsync(access, ct);
+        if (!f.IsOpen || f.Access != access)
+        {
+            await f.OpenAsync(access, ct);
+            Listen(f);
+        }
         return f;
     }
+
+    // ---- changes the server tells of (IDLE) ----
+
+    /// <summary>The server hangs up on a connection that waits too long (Gmail after about 10 minutes), so one wait is never longer.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(9);
+
+    private readonly HashSet<string> _changed = [];
+    private string? _awaited;
+    private CancellationTokenSource? _wake;
+
+    /// <summary>
+    /// Notes every change the server tells about a folder, from the moment it is opened: a server may tell of a new mail in the answer to any command, so a change that arrives while the folder is being read is not lost
+    /// before the wait begins. Opening reads the folder's state anew, so what was noted before is forgotten.
+    /// </summary>
+    private void Listen(IMailFolder f)
+    {
+        f.CountChanged -= OnChange;
+        f.CountChanged += OnChange;
+        f.MessageExpunged -= OnChange;
+        f.MessageExpunged += OnChange;
+        f.MessageFlagsChanged -= OnChange;
+        f.MessageFlagsChanged += OnChange;
+        _changed.Remove(f.FullName);
+    }
+
+    private void OnChange(object? sender, EventArgs e)
+    {
+        if (sender is not IMailFolder f) return;
+        _changed.Add(f.FullName);
+        if (f.FullName == _awaited) _wake?.Cancel();
+    }
+
+    public Task<MailFolder?> InboxAsync(CancellationToken ct) => Guard<MailFolder?>(async () =>
+    {
+        var f = _imap.Inbox;
+        if (f.IsOpen) await f.CloseAsync(false, ct);          // as in FoldersAsync: an open folder's counter is not refreshed
+        try { await f.StatusAsync(StatusItems.Unread | StatusItems.UidValidity, ct); }
+        catch (ImapCommandException) { }
+        return new MailFolder(f.FullName, f.Name, "inbox", f.Unread, f.Attributes.ToString(), f.UidValidity);
+    });
+
+    /// <summary>IMAP IDLE on the folder, opened read-only. A connection that died without a word would keep the wait open for ever, so it counts as lost when the server does not end it in time.</summary>
+    public Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct) => Guard(async () =>
+    {
+        if (!_imap.Capabilities.Contains(ImapCapability.Idle)) throw new MailServerException("mail.idle_unsupported", "The mail server cannot tell about changes (no IDLE).");
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (_changed.Remove(f.FullName)) return true;
+        var wait = max < LongestWait ? max : LongestWait;
+        using var done = new CancellationTokenSource(wait);
+        using var lost = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lost.CancelAfter(wait + TimeSpan.FromMilliseconds(Timeout));
+        (_awaited, _wake) = (f.FullName, done);
+        try { await _imap.IdleAsync(done.Token, lost.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new MailServerException("mail.unreachable", "The mail server could not be reached."); }
+        finally { (_awaited, _wake) = (null, null); }
+        return _changed.Remove(f.FullName);
+    });
 
     // ---- headers ----
 
@@ -427,7 +488,8 @@ public sealed class MailKitServer : IMailServer
     public async ValueTask DisposeAsync()
     {
         // closing is a courtesy: a connection that is already gone must not turn a finished request into a failure
-        try { if (_imap.IsConnected) await _imap.DisconnectAsync(true); }
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));          // a server that does not answer the goodbye is left
+        try { if (_imap.IsConnected) await _imap.DisconnectAsync(true, limit.Token); }
         catch (Exception) { }
         _imap.Dispose();
     }

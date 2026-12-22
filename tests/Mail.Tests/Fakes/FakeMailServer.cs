@@ -34,6 +34,44 @@ public sealed class FakeMailServer : IMailServer
 
     private int _added;
 
+    // ---- waiting for changes: RaiseChange wakes the wait, DropConnection fails it ----
+    private readonly SemaphoreSlim _news = new(0);
+    private volatile bool _drop;
+    private int _waiting;
+    /// <summary>A server without IDLE.</summary>
+    public bool NoIdle { get; set; }
+    /// <summary>Every wait fails like a lost connection (IDLE that keeps breaking).</summary>
+    public bool BreakWaits { get; set; }
+    /// <summary>The clock the end of a wait goes by.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+    /// <summary>How many waits are open now.</summary>
+    public int Waiting => Volatile.Read(ref _waiting);
+
+    public void RaiseChange() => _news.Release();
+
+    public void DropConnection() { _drop = true; _news.Release(); }
+
+    public async Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct)
+    {
+        if (NoIdle) throw new MailServerException("mail.idle_unsupported", "The mail server cannot tell about changes.");
+        if (BreakWaits) throw Lost();
+        using var over = new CancellationTokenSource(max, Clock);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, over.Token);
+        Interlocked.Increment(ref _waiting);
+        try
+        {
+            await _news.WaitAsync(either.Token);
+            while (_news.Wait(0)) { }
+            if (!_drop) return true;
+            _drop = false;
+            throw Lost();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+        finally { Interlocked.Decrement(ref _waiting); }
+
+        static MailServerException Lost() => new("mail.unreachable", "The mail server could not be reached.", new IOException("gone"));
+    }
+
     /// <summary>A server that offers no mail ids (neither Gmail's nor EMAILID): heads carry none and <see cref="FindAsync"/> finds nothing.</summary>
     public bool NoIds { get; set; }
 
