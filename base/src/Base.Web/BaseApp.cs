@@ -175,7 +175,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, SettingsBeside = options.SettingsBeside, ActionsDock = options.ActionsDock, Activity = sp.GetRequiredService<ActivityList>(), Dock = options.Dock, AiPath = options.AiPage, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         // The middleware itself believes any address, but only requests from a trusted proxy reach it at all (UseWhen in UseBase, ProxyTrust).
         services.Configure<ForwardedHeadersOptions>(o =>
         {
@@ -265,6 +265,7 @@ public static class BaseApp
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
         if (route == OutsideClientsPage.Address || route.StartsWith(OutsideClientsPage.Address + "/", StringComparison.Ordinal)) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true };       // the clients of the outside providers exist only for an app that names one (decision 367)
+        if (route == "/administration") return shown.HasFlag(BasePageSet.Settings) || shown.HasFlag(BasePageSet.People);       // the list of the administration areas (decision 859)
         bool Under(string prefix) => route == prefix || route.StartsWith(prefix + "/", StringComparison.Ordinal);
         if (Under("/account")) return shown.HasFlag(BasePageSet.Account);
         if (Under("/people") || Under("/invite")) return shown.HasFlag(BasePageSet.People);
@@ -407,6 +408,13 @@ public static class BaseApp
         return missing;
     }
 
+    /// <summary>One warning at start with the tools, reads too, that may go out and say nothing about it (<see cref="ToolMarks.UnsaidOut"/>, decision 904). It never stops the start.</summary>
+    internal static void WarnUnsaidOut(IEnumerable<IService> services, ILogger log)
+    {
+        var unsaid = ToolMarks.UnsaidOut(services);
+        if (unsaid.Count > 0) log.LogWarning("Tools that may give something to the outside but do not say so (set GoesOut = true, which makes a read a write, or, after looking, false): {Tools}.", string.Join(", ", unsaid));
+    }
+
     /// <summary>
     /// Maps the pages of the base (the door, the account, the people, the settings) and of the app, the files under the build id, the contract of the family (<c>/api/health</c> and <c>/api/about</c>, CONTRACT-01, CONTRACT-02) and the installable frame (the manifest, the icons, <c>/sw.js</c>, <c>/offline.html</c>, OPS-04).
     /// </summary>
@@ -418,6 +426,7 @@ public static class BaseApp
         CheckToolTexts(app);
         CheckLanguageNames(app);
         _ = app.Services.GetRequiredService<ToolCatalog>();      // the descriptions, the schemas: a tool with no description (Texts/tools.en.txt) stops the start here, not at the first call
+        WarnUnsaidOut(app.Services.GetServices<IService>(), app.Logger);
         app.MapJobDoor();                // GET /api/jobs/v1 in every app: a hub with the scope jobs follows the jobs with steps (decision 785, RawDoors.All)
         app.MapToolDoor();               // POST /api/mcp/v1 in every app: the tools as one person, by an access token (RawDoors.All)
         app.MapHealth(info);
@@ -444,7 +453,7 @@ public static class BaseApp
         app.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;
-        app.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets.BuildId), () => Pwa.PagesOfflineHtml(options, assets.BuildId, glyph)), glyph);
+        app.MapPwa(info, options, new Pwa.PagesParts(() => Pwa.PagesWorker(info, assets), () => Pwa.PagesOfflineHtml(options, assets, glyph)), glyph);
     }
 }
 

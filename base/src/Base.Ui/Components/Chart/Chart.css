@@ -10,7 +10,7 @@ b-chart { display: block; }
 /* with script a key is a button (Chart.js): it hides or shows its layer; the room it takes is the room of the plain text, so nothing moves */
 .ch-legend button.ch-key { cursor: pointer; }
 @media (hover: hover) { .ch-legend button.ch-key:hover { background: var(--surface-2); } }
-.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ch-c); }
+.ch-legend button.ch-key[aria-pressed="false"] .ch-swatch { background: transparent; --own: var(--ch-c); box-shadow: var(--ring-own); }
 .ch-layer.ch-off { display: none; }
 .ch-swatch { --ch-c: var(--accent); background: var(--ch-c); }
 .ch-sok { --ch-c: var(--ok); } .ch-swarn { --ch-c: var(--warn); } .ch-sdanger { --ch-c: var(--danger); }

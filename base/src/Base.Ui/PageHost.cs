@@ -338,7 +338,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
 
         var set = SetFor(ctx, caller);
         using var content = new PooledBuffer(2 * 1024);
-        var b = new Html(content, set, caller?.FormToken, new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false), new PageUses(), FormatFor(ctx, caller));
+        var uses = new PageUses();
+        var b = new Html(content, set, caller?.FormToken, new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url), uses, FormatFor(ctx, caller));
         page.Part.Define().Write(ref b);
         var t3 = Stopwatch.GetTimestamp();
 
@@ -346,6 +347,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         response.StatusCode = StatusCodes.Status200OK;
         response.ContentType = "text/html; charset=utf-8";
         response.Headers.CacheControl = "no-store";
+        PageDocument.WriteStylesHeader(response, assets, uses);        // the stylesheets of the parts in this answer: a script that shows it waits for them (decision 862)
         response.Headers["Server-Timing"] = string.Create(CultureInfo.InvariantCulture,
             $"shell;dur={Ms(t0, t1):0.0}, data;dur={Ms(t1, t2):0.0}, render;dur={Ms(t2, t3):0.0}, total;dur={Ms(t0, t3):0.0}");
         SetCountsHeader(response, scope, content.WrittenCount);
@@ -447,6 +449,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 return;
 
             case PageResult.Kind.Redirect:
+                // the background save of a floating window (decision 930): the post did its work, and the script wants no page back
+                if (request.Headers.ContainsKey(FloatWindows.SaveHeader) && result is { SessionToken: null, EndSession: false })
+                {
+                    SetCounts(ctx, scope, 0, t0, t1);
+                    ctx.Response.StatusCode = StatusCodes.Status204NoContent;
+                    return;
+                }
                 if (result.SessionToken is { } session)
                 {
                     Cookies.WriteSession(ctx.Response, request, app, session, result.Framed);
@@ -469,6 +478,14 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                     ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), step, Cookies.StepOptions(request, result.StepLife));
                 else if (result.ClearStep)
                     ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), "", Cookies.StepOptions(request, TimeSpan.Zero));
+                // a form that saves at once (AutoSave.js, decision 877): the post passed the same checks as a press; its answer is an empty 204 that only the script understands, with no hint left for a later page
+                if (request.Headers[AutoSaveHeader] == "1" && result.SessionToken is null && result.StepToken is null && !result.EndSession)
+                {
+                    SetCounts(ctx, scope, 0, t0, t1);
+                    ctx.Response.Headers[SavedHeader] = "1";
+                    ctx.Response.StatusCode = StatusCodes.Status204NoContent;
+                    return;
+                }
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
                     ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem), Cookies.Options(request, HintAge));
                 if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
@@ -552,12 +569,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         IComponent? banner = null;
         if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && (!InDeskWindow(ctx) || ctx.Request.Query.ContainsKey("setup")) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
             banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted, stepOnly: InDeskWindow(ctx));
+        var floating = await FloatingAsync(ctx, scope, caller, body);
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
-        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false);
+        var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
         var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm);
         b.Open(Tag.Body);
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
@@ -598,36 +616,31 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var headItems = body.HeadMenuItems;
             if (toolbar?.Menu is Menu toolMenu && toolMenu.Entries.Length > 0)
                 headItems = headItems is null ? toolMenu.Entries : [.. headItems, new MenuItem(MenuKind.Separator), .. toolMenu.Entries];
-            // the settings beside their areas (ShellInfo.SettingsBeside): the section writes the one way back (UI-13), so a page's own way back into the settings is not drawn in the head as well
-            var beside = shell.SettingsBeside && ShellFrame.InSettings(shell, path) && !body.Children.Any(c => c is SettingsLayout);
-            var back = beside && body.BackHref is { } own && ShellFrame.InSettings(shell, own) ? null : body.BackHref;
-            ShellFrame.Begin(ref b, shell, scope, caller, path, back, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, headSlot: body.HeadSlotWanted);
+            // the place the person came from, for the "Back" of the swapped menu under the settings (decision 859): remembered when a place of work is shown, read when the settings are
+            var fromName = Cookies.FromName(app, ctx.Request.IsHttps);
+            ctx.Request.Cookies.TryGetValue(fromName, out var fromCookie);
+            if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
+                ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted);
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
             var acts = inDesk || shell.DocksActions ? null : PageActions.Of(bars);      // with ActionsDock the wide screen's actions stand in the bottom dock (ShellFrame.End), not in the page's head
-            // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, back ?? (beside ? null : ShellFrame.SettingsBack(shell, path)), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
+            // the way back is ONE, top left (UI-13): the page's own, or under the settings the list (decisions 488 and 859); a wide screen has the menu's "Back" and hides this one under the settings
+            var listBack = ShellFrame.SettingsBack(shell, path);
+            var backIsList = listBack is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == listBack);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
-            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (beside && ShellFrame.SettingsBack(shell, path) is not null) b.Class("settings-beside"u8);      // only a section beside the list makes the page wide; the list alone stays narrow
-            if (beside)
-            {
-                // the settings beside their areas: the page's own content is the section (the settings page itself has none: the list, then what else the page wrote); a list the page wrote itself is not written twice
-                // a list of sub areas (Connections' pages, decision 488) stays in the section, written by the frame like everywhere
-                var rest = body.Children.Where(c => c is not ActionBar and not SettingsAreas { Parent: null }).Select(c => c is SettingsAreas sub ? new SubAreas(shell, scope, sub.Parent) : c).ToList();
-                var onSettings = ShellFrame.SettingsBack(shell, path) is null;
-                ShellFrame.SettingsBeside(ref b, shell, scope, path, onSettings ? null : new Many(rest));
-                if (onSettings) foreach (var c in rest) c.Write(ref b);
-            }
-            else foreach (var c in body.Children)
+            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (ShellFrame.InSettings(shell, path)) b.Class("settings-page"u8);      // under the settings and the administration the content uses the width beside the side menu (decision 859)
+            foreach (var c in body.Children)
             {
                 if (c is ActionBar) continue;
-                if (c is SettingsLayout layout) ShellFrame.SettingsBeside(ref b, shell, scope, path, layout.Section);
-                else if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent);
+                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent, admin: areas.Admin);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
-            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace);
+            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace, frameBar: body.OwnBar ?? shell.FrameBar?.Invoke());
+            floating?.Write(ref b);      // over the page, after it (decision 930)
         }
         else
         {
@@ -648,6 +661,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         response.StatusCode = status;
         response.ContentType = "text/html; charset=utf-8";
         response.Headers.CacheControl = "no-store";
+        PageDocument.WriteStylesHeader(response, assets, uses);
         response.Headers["Server-Timing"] = string.Create(CultureInfo.InvariantCulture,
             $"shell;dur={Ms(t0, t1):0.0}, data;dur={Ms(t1, t2):0.0}, render;dur={Ms(t2, t3):0.0}, total;dur={Ms(t0, t3):0.0}");
         SetCountsHeader(response, scope, bytes);
@@ -660,6 +674,29 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         writer.Write(head.WrittenSpan);
         writer.Write(content.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
+    }
+
+    /// <summary>
+    /// The app's floating window for this answer (<see cref="IFloatWindow"/>, decision 930), or null: only a whole page of a signed-in person in the shell (not a part, a widget, the desk, a dialog's fetch), and not the window's own page.
+    /// The kept state is read from its cookie; a mark "just opened" is used once.
+    /// </summary>
+    private async ValueTask<FloatWindowView?> FloatingAsync(HttpContext ctx, RequestScope scope, Caller? caller, PageBody body)
+    {
+        var request = ctx.Request;
+        if (isPart || caller is null || shell is null || body.IsBare || body.IsDoor || body.DesktopFrame is not null || request.Headers.ContainsKey(DialogHeader) || request.Headers.ContainsKey(ProbeHeader)) return null;
+        if (ctx.RequestServices.GetService<IFloatWindow>() is not { } provider) return null;
+        FloatWindow? window;
+        try { window = await provider.OpenFor(scope, caller, ctx.RequestAborted); }
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
+        {
+            log.LogWarning(e, "The floating window could not be asked.");
+            return null;
+        }
+        if (window is null || window.PageHref?.Split('?', '#')[0] == request.Path.Value) return null;
+        var name = FloatWindows.CookieName(app, request.IsHttps);
+        var (state, focus) = FloatWindows.Read(request.Cookies[name], window.Key);
+        if (focus) ctx.Response.Cookies.Append(name, FloatWindows.Encode(state, window.Key, false), Cookies.Options(request, FloatWindows.Kept));
+        return new FloatWindowView(window, state) { Focus = focus, Next = RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/" };
     }
 
     /// <summary>
@@ -776,6 +813,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         RequestChecks.IsSilentCandidate(request) && request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "document" && !request.Headers.ContainsKey(DialogHeader) && !request.Headers.ContainsKey(ProbeHeader);
 
     internal const string DialogHeader = "X-Base-Dialog", ProbeHeader = "X-Base-Probe";
+    internal const string AutoSaveHeader = "X-Base-Autosave", SavedHeader = "X-Base-Saved";
 
     /// <summary>A 302 to another server (<see cref="PageContext.Away"/>, a get): the silent sign-in through the hub (decision 758).</summary>
     private static void Found(HttpContext ctx, RequestScope scope, string to, long t0, long t1)

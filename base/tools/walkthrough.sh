@@ -97,6 +97,8 @@ work="$(mktemp -d)"
 pg="walk-pg-$$"
 app_pid=""
 cleanup() {
+  # the browser of this run (its profile is under $work) never outlives it, also when the run broke off or the tool died: the whole set of its processes is stopped
+  pkill -f -- "--user-data-dir=$work" 2>/dev/null; pkill -f -- "$work/" 2>/dev/null
   [ -z "$app_pid" ] || { kill "$app_pid" 2>/dev/null; wait "$app_pid" 2>/dev/null; }
   docker rm -f -v "$pg" >/dev/null 2>&1
   # the app's own log stays beside the pictures, also when the app did not start, so a failed run can be read afterwards
@@ -105,6 +107,8 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM       # a stop is an exit, so the cleanup above runs
 # the browser profile and Chromium's own temporary folders (org.chromium.Chromium.*) live under $work, so the trap removes them whatever happens;
 # $work is short on purpose: Chromium's socket path inside it must stay under the 108 characters of a Unix socket
 export TMPDIR="$work"
@@ -147,6 +151,8 @@ export WALK_SQL="docker exec -i $pg psql -U postgres -At -q -v ON_ERROR_STOP=1"
 [ ! -f "$extras/walkthrough-pages.txt" ] || export WALK_PAGES="$extras/walkthrough-pages.txt"
 export WALK_IN_BASE="$in_base"          # the behaviours of the start app's own pages run in the base repository, or where the pages file says @behaviours
 [ ! -f "$extras/walkthrough-seed.sql" ] || export WALK_AFTER_SETUP="docker exec -i $pg psql -U postgres -q -v ON_ERROR_STOP=1 < '$extras/walkthrough-seed.sql' >/dev/null"
+# Git Bash on Windows turns "name=/path" into a Windows path when it starts a Windows program: this one stays as it is
+export MSYS2_ENV_CONV_EXCL="WALK_PICTURES${MSYS2_ENV_CONV_EXCL:+;$MSYS2_ENV_CONV_EXCL}"
 [ -z "$pictures_dir" ] || { out="$pictures_dir"; export WALK_PICTURES="$pictures"; }
 [ -z "$styles_dir" ] || { out="$styles_dir"; export WALK_STYLES="$(native "$styles_dir")"; }
 if [ "${#flows[@]}" -gt 0 ]; then

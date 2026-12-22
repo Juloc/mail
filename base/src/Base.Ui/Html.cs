@@ -410,6 +410,13 @@ public ref struct Html
         return new string(b[..Format.Stamp(b, value, Context.Now, Context.Zone, Texts.Format)]);
     }
 
+    /// <summary>A notice's time as a string, short (<see cref="Format.Notice"/>): <c>Vor 2 Std.</c>, <c>Gestern, 18:30</c>, <c>Montag, 14:05</c>, <c>17. Dez.</c>.</summary>
+    public readonly string NoticeText(DateTimeOffset value)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Notice(b, value, Context.Now, Context.Zone, Texts.Format)]);
+    }
+
     /// <summary>A moment as <c>yyyy-MM-dd HH:mm</c> in UTC, whoever reads it. A page uses <see cref="When"/>, which is in the person's zone.</summary>
     public static string MomentText(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 

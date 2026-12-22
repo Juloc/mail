@@ -199,10 +199,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool Installable { get; init; } = true;
 
-    /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings both keep the menu of the areas.</summary>
+    /// <summary>The frame of the app's pages (decision 438): <see cref="AppFrame.Menu"/> (the side menu on a wide screen and the pill of places on a phone, SHELL-01) or <see cref="AppFrame.TopBar"/> (no menu: one bar at the top with the app, a slot of the page, the bell, a gear to the settings and the person; for an app that is one workspace, the Files app). Under the settings the menu frame swaps its side menu to the areas (decision 859).</summary>
     public Base.Ui.AppFrame Frame { get; init; } = Base.Ui.AppFrame.Menu;
 
-    /// <summary>The app lays its settings out as <c>SettingsLayout</c> (UI-12): every page under the settings, the app's and the base's, shows the list of areas beside the page and the side menu keeps the app's places. False: the menu swaps to the areas (decision 745).</summary>
+    /// <summary>
+    /// No effect since decision 859: the settings and the administration always swap the side menu to their areas. Kept only so an app that still sets it builds (apps are lifted to a new base without a person; finance builds with warnings as errors,
+    /// so there is no [Obsolete] either). Delete the line; it will be removed in a later version.
+    /// </summary>
     public bool SettingsBeside { get; init; }
 
     /// <summary>
@@ -210,6 +213,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// while rows are chosen. A phone is unchanged (the top bar holds them). A page does nothing: it keeps writing its <c>ActionBar</c>. On by default (owner, 20 Dec, decision 837); off: the actions stand at the top of the page, in the head row.
     /// </summary>
     public bool ActionsDock { get; init; } = true;
+
+    /// <summary>
+    /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
+    /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:
+    /// then links, back and forward change the page softly (GUIDE "A bar that stays"). Null (default): nothing is written and no file is linked.
+    /// </summary>
+    public Func<Base.Ui.IComponent>? FrameBar { get; init; }
 
     /// <summary>
     /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI

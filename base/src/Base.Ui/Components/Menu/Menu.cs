@@ -33,6 +33,9 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     public ButtonKind Kind { get; init; } = ButtonKind.Quiet;
     public bool AlignStart { get; init; }
 
+    /// <summary>The size or look of the button that opens the menu, as classes of the button (<c>tbl</c> in a row of a table, <c>dot chrome</c> on the desk); null: the normal size.</summary>
+    public string? KeyClasses { get; internal set; }
+
     /// <summary>The entries, for a frame that shows them in another place (a page's toolbar on a phone: they move into the top bar's one "⋮").</summary>
     internal MenuItem[] Entries => items;
 
@@ -41,7 +44,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         Begin(ref h, AlignStart);
-        h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: true, wide: false);
+        h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: true, wide: false); if (KeyClasses is not null) h.Class(KeyClasses);
         h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         Icon.Write(ref h, IconName);
         h.Close(Tag.Summary);
