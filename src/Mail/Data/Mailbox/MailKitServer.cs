@@ -115,7 +115,7 @@ public sealed class MailKitServer : IMailServer
             }
         }
         _folders = result;
-        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList());
+        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail);
         return result;
     }
 
@@ -132,8 +132,9 @@ public sealed class MailKitServer : IMailServer
     /// <summary>A folder a person can read: not a pure container (NoSelect) and not a name the server lists but does not have (NonExistent, Gmail does this for some labels); the server refuses to open such a folder.</summary>
     private static bool Selectable(FolderAttributes a) => (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
 
-    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.</summary>
-    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders)
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.
+    /// On Gmail (<paramref name="gmail"/>) the trash is only the folder with the Trash attribute, never a name: a label the person called "Trash" or "Bin" stays a label (deleting for good there would delete mail that is not in the trash).</summary>
+    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders, bool gmail = false)
     {
         var roles = new Dictionary<string, string>();
         var open = folders.Where(f => Selectable(f.Attributes) && !Container(f.FullName)).ToList();
