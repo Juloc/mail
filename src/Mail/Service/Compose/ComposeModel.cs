@@ -40,7 +40,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         catch (Exception e) when (e is not OperationCanceledException) { return Error.NotFound("mail.not_found", "The mail was not found."); }
 
         // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
-        var cached = (await c.Sql.QueryAsync("select gmail_id from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = $4", static r => r.GetString(0), c.Ct, c.UserId, from.Value.Id, c.In.FolderId!, (long)c.In.Uid)).FirstOrDefault();
+        var cached = await store.CachedGmailIdAsync(c.UserId, from.Value.Id, c.In.FolderId!, c.In.Uid, c.Ct);
         if (cached is { Length: > 0 } && cached != body.Header.GmailId) return Error.NotFound("mail.not_found", "The mail was not found.");
 
         var quote = Quote(body);
