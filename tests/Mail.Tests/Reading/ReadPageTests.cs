@@ -245,8 +245,8 @@ public sealed partial class ReadPageTests
         a.Server.Body(offer, null, "<table><tr><td>Offer</td></tr></table><script>alert(1)</script><meta http-equiv=refresh content=\"0;url=https://example.com/\"><img src=\"https://example.com/p.gif\">");
         await kit.SyncAsync(a);
         var at = ReadingKit.Address(a, offer.GmailId);
-        Assert.Contains("images=1", await kit.PageAsync(a, at));
-        Assert.Contains($"src=\"/mail/{a.Account:D}/{offer.GmailId}/html?images=1\"", await kit.PageAsync(a, at + "?images=1"));
+        Assert.Contains($"href=\"{at}?images={offer.GmailId}\"", await kit.PageAsync(a, at));
+        Assert.Contains($"src=\"/mail/{a.Account:D}/{offer.GmailId}/html?images=1\"", await kit.PageAsync(a, at + "?images=" + offer.GmailId));
 
         var plain = await kit.GetAsync(a, at + "/html");
         var policy = string.Join(";", plain.Headers.GetValues("Content-Security-Policy"));
@@ -257,6 +257,30 @@ public sealed partial class ReadPageTests
 
         kit.Kit.App.Services.GetRequiredService<HtmlStore>().Forget(a.Id, a.Account);
         Assert.Contains("Offer", await (await kit.GetAsync(a, at + "/html")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Pictures_from_outside_are_loaded_for_one_mail_only()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pictures");
+        var first = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day);
+        var second = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day.AddHours(1));
+        foreach (var m in new[] { first, second }) a.Server.Body(m, null, "<img src=\"https://example.com/p.gif\">");
+        await kit.SyncAsync(a);
+        var at = ReadingKit.Address(a, second.GmailId);
+        string Frame(MailHeader m) => $"src=\"/mail/{a.Account:D}/{m.GmailId}/html";
+
+        var blocked = await kit.PageAsync(a, at);
+        Assert.Contains($"href=\"{at}?images={first.GmailId}\"", blocked);
+        Assert.Contains($"href=\"{at}?images={second.GmailId}\"", blocked);
+        Assert.DoesNotContain("html?images=1", blocked);
+
+        var one = await kit.PageAsync(a, at + "?images=" + first.GmailId);
+        Assert.Contains(Frame(first) + "?images=1\"", one);
+        Assert.Contains(Frame(second) + "\"", one);
+        Assert.Contains($"href=\"{at}?images={second.GmailId}\"", one);
+        Assert.DoesNotContain($"href=\"{at}?images={first.GmailId}\"", one);
     }
 
     [Fact]

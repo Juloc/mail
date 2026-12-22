@@ -20,7 +20,8 @@ public sealed class MailPage(ReadConversation read) : Page
     private Error? _failed;
     private Guid _account;
     private string _id = "", _here = "/", _back = "/";
-    private bool _all, _images, _mayWrite;
+    private string? _images;          // the one mail whose pictures from outside the person asked for
+    private bool _all, _mayWrite;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -29,7 +30,7 @@ public sealed class MailPage(ReadConversation read) : Page
         _here = c.Here;
         _back = MailLink.Back(c.Query("from"));
         _all = c.Query("all") == "1";
-        _images = c.Query(LockedFrame.ImagesParam) == "1";
+        _images = c.Query(LockedFrame.ImagesParam);
         _mayWrite = c.Allows("mail.write");
         var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite));
         if (result.Ok) { _conversation = result.Value; return; }
@@ -87,7 +88,7 @@ public sealed class MailPage(ReadConversation read) : Page
         if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
         if (m.Framed)
         {
-            parts.Add(new LockedFrame(MailHtmlPage.Address(_account, m.Id)) { OutsideImages = _images, LoadImagesHref = m.OutsidePictures ? WithImages() : null });
+            parts.Add(new LockedFrame(MailHtmlPage.Address(_account, m.Id)) { OutsideImages = _images == m.Id, LoadImagesHref = m.OutsidePictures ? WithImages(m.Id) : null });
             return [.. parts];
         }
         if (m.Text.Length > 0) parts.Add(new MailText(m.Text));
@@ -96,11 +97,11 @@ public sealed class MailPage(ReadConversation read) : Page
         return [.. parts];
     }
 
-    /// <summary>This page again with the pictures from outside, for every mail on it.</summary>
-    private string WithImages()
+    /// <summary>This page again with the pictures from outside of this one mail; the others stay blocked and keep their own link.</summary>
+    private string WithImages(string mailId)
     {
-        var address = MailLink.To(_account, _id, _back) is var to && _all ? to + (to.Contains('?') ? "&all=1" : "?all=1") : MailLink.To(_account, _id, _back);
-        return address + (address.Contains('?') ? "&" : "?") + LockedFrame.ImagesParam + "=1";
+        var address = _all ? Older() : MailLink.To(_account, _id, _back);
+        return address + (address.Contains('?') ? "&" : "?") + LockedFrame.ImagesParam + "=" + Uri.EscapeDataString(mailId);
     }
 
     // the pictures the HTML shows are no files beside it
