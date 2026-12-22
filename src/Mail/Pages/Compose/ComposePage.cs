@@ -68,7 +68,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
             await stream.CopyToAsync(buffer, c.Request.HttpContext.RequestAborted);
             files.Add(new OutgoingFile(CleanName(f.FileName), string.IsNullOrWhiteSpace(f.ContentType) ? "application/octet-stream" : f.ContentType, buffer.ToArray()));
         }
-        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null);
+        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null) with { Key = Guid.TryParse(form.Get("key"), out var key) && key != Guid.Empty ? key : null };
         if (Guid.TryParse(c.Query("outbox"), out var row))
         {
             var keep = Enumerable.Range(0, ComposeChecks.MaxFiles).Where(i => form.Get("keep" + i.ToString(CultureInfo.InvariantCulture)) == "1").ToList();
@@ -122,6 +122,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
             : new El(Tag.Div);
         List<IComponent> fields =
         [
+            new HiddenField("key", Ids.New().ToString("D")),
             sender,
             new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
             more,

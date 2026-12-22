@@ -199,6 +199,7 @@ err.coupons.not_found = Diesen Gutschein gibt es nicht (mehr).
 
 # the outbox: a mail that did not leave (DECISIONS 38)
 err.mail.outbox_gone = Diese Mail wartet nicht mehr auf den Versand.
+err.mail.outbox_looking = Mail sieht gerade nach, ob diese Mail schon gesendet wurde. Versuche es in ein paar Minuten noch einmal.
 err.mail.sending = Diese Mail wird gerade gesendet.
 outbox.notice_title = Mail nicht gesendet
 outbox.failed_n = Nicht gesendet ({n})

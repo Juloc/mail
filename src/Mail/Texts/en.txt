@@ -199,6 +199,7 @@ err.coupons.not_found = This coupon is not there (anymore).
 
 # the outbox: a mail that did not leave (DECISIONS 38)
 err.mail.outbox_gone = This mail is not waiting to be sent any more.
+err.mail.outbox_looking = Mail is looking whether this mail was sent already. Try again in a few minutes.
 err.mail.sending = This mail is being sent right now.
 outbox.notice_title = Mail not sent
 outbox.failed_n = Not sent ({n})

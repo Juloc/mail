@@ -38,10 +38,9 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
     /// <summary>The gap after the n-th try.</summary>
     public static TimeSpan Gap(int attempts) => TimeSpan.FromMinutes(attempts switch { <= 1 => 1, 2 => 5, 3 => 15, 4 => 30, _ => 60 });
 
-    private sealed record Row(Guid Id, Guid Owner, Guid? Account, string Json, byte[][] Files, string MessageId, int Attempts, int Unsure, DateTimeOffset FirstTry, DateTimeOffset Started);
+    private sealed record Row(Guid Id, Guid Owner, Guid? Account, string Json, byte[][] Files, string MessageId, int Attempts, int Unsure, int Resent, DateTimeOffset FirstTry, DateTimeOffset Started);
 
     private readonly TimeProvider _time = clock;
-    private readonly DateTimeOffset _born = clock.GetUtcNow();
     private readonly ConcurrentDictionary<Guid, Guid> _busy = new();          // row -> account
 
     /// <summary>One round, waited for: how many mails are done (sent, or found in Sent).</summary>
@@ -57,11 +56,11 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
     {
         if (services.GetService<IMailServerFactory>() is not { } factory) return [];
         var now = _time.GetUtcNow();
-        // left in "sending": by a process that is gone (before this one started) or by a try that never came back. Whether the mail left is not known.
+        // left in "sending" by a process that is gone or by a try that never came back: whether the mail left is not known. Only the age says so, never "older than this process": during an update the old process may still be handing it over
         await data.Write.ExecAsync("""
             update mail_outbox set state = 'waiting', unsure = greatest(unsure, 1), reason = 'unsure', due_at = $1, started = null
-            where state = 'sending' and (started is null or started < $2 or started <= $3) and not (id = any($4))
-            """, ct, now, _born, now - StaleAfter, _busy.Keys.ToArray());
+            where state = 'sending' and (started is null or started <= $2) and not (id = any($3))
+            """, ct, now, now - StaleAfter, _busy.Keys.ToArray());
         var due = await data.Write.QueryAsync("""
             select id, account from (
               select id, coalesce(account_id, '00000000-0000-0000-0000-000000000000') as account, due_at,
@@ -81,7 +80,12 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
     private async Task<bool> ProcessAsync(IMailServerFactory factory, Guid id, CancellationToken stop)
     {
         try { return await TryAsync(factory, id, stop); }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }          // the row stays as it is; the next start looks first
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // the app stops in the middle of this row: written down as "not certain", so the next start asks Sent at once. A process that is killed cannot do this; then the age of the row says it (StaleAfter)
+            await data.Write.ExecAsync("update mail_outbox set state = 'waiting', unsure = 1, reason = 'unsure', due_at = $2, started = null where id = $1 and state = 'sending'", CancellationToken.None, id, _time.GetUtcNow());
+            return false;
+        }
         catch (Exception e)
         {
             log.LogWarning("Outbox row {Id}: the step failed ({Kind}).", id, e.GetType().Name);
@@ -96,9 +100,9 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
         var claimed = await data.Write.QueryAsync("""
             update mail_outbox set state = 'sending', attempts = attempts + 1, started = $2, first_try = coalesce(first_try, $2)
             where id = $1 and state = 'waiting' and due_at <= $2
-            returning id, owner_id, account_id, payload::text, files, message_id, attempts, unsure, first_try, started
-            """, static r => new Row(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetFieldValue<byte[][]>(4), r.GetString(5), r.GetInt32(6), r.GetInt16(7),
-                r.GetFieldValue<DateTimeOffset>(8), r.GetFieldValue<DateTimeOffset>(9)), stop, id, _time.GetUtcNow());
+            returning id, owner_id, account_id, payload::text, files, message_id, attempts, unsure, resent, first_try, started
+            """, static r => new Row(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetFieldValue<byte[][]>(4), r.GetString(5), r.GetInt32(6), r.GetInt16(7), r.GetInt16(8),
+                r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10)), stop, id, _time.GetUtcNow());
         if (claimed.Count == 0) return false;
         var row = claimed[0];
 
@@ -140,9 +144,10 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
                         CancellationToken.None, row.Id, row.Started, _time.GetUtcNow() + LookAgain);
                     return false;
                 }
-                if (Over(row)) { await FailAsync(row, SendReason.Unreachable); return false; }
+                // sent again once after such looks, and open again: Sent may not show it, so the person decides instead of more copies going out
+                if (Over(row) || row.Resent > 0) { await FailAsync(row, SendReason.Unsure); return false; }
                 // asked twice, not there: it goes again. Committed before the call, so a stop from here on is "not certain" again
-                if (await data.Write.ExecAsync("update mail_outbox set unsure = 0 where id = $1 and state = 'sending' and started = $2", stop, row.Id, row.Started) == 0) return false;
+                if (await data.Write.ExecAsync("update mail_outbox set unsure = 0, resent = resent + 1 where id = $1 and state = 'sending' and started = $2", stop, row.Id, row.Started) == 0) return false;
             }
             try
             {

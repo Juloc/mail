@@ -13,6 +13,7 @@ namespace Mail.Outbox;
 internal static class OutboxErrors
 {
     public static Error Gone => Error.NotFound("mail.outbox_gone", "This mail is not waiting any more.");
+    public static Error Looking => Error.Conflict("mail.outbox_looking", "Mail is looking whether this mail was sent already. Try again in a few minutes.");
     public static Error Sending => Error.Conflict("mail.sending", "This mail is being sent right now.");
 
     /// <summary>The files of the row the person kept, then the newly chosen ones; the rest of the mail is what was typed, and the reply header stays.</summary>
@@ -56,11 +57,12 @@ public sealed class RequeueSend(TimeProvider clock, IServiceProvider services) :
 
     protected override async ValueTask<Result<Guid>> Run(Call<OutboxEdit> c)
     {
-        var rows = await c.Tx.QueryAsync("select state, payload::text, files, account_id from mail_outbox where id = $1 and owner_id = $2 for update",
-            static r => (State: r.GetString(0), Json: r.GetString(1), Files: r.GetFieldValue<byte[][]>(2), Account: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)), c.Ct, c.In.Id, c.UserId);
+        var rows = await c.Tx.QueryAsync("select state, payload::text, files, account_id, unsure from mail_outbox where id = $1 and owner_id = $2 for update",
+            static r => (State: r.GetString(0), Json: r.GetString(1), Files: r.GetFieldValue<byte[][]>(2), Account: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3), Unsure: r.GetInt16(4)), c.Ct, c.In.Id, c.UserId);
         if (rows.Count == 0) return OutboxErrors.Gone;
         var row = rows[0];
         if (row.State == "sending") return OutboxErrors.Sending;
+        if (row.State == "waiting" && row.Unsure > 0) return OutboxErrors.Looking;          // it may have left: Mail is asking Sent, a new copy now could arrive twice
         var mail = OutboxErrors.Merge(c.In.Mail, c.In.Keep, row.Json, row.Files);
         if (ComposeChecks.Check(mail, requireTo: true).Error is { } wrong) return wrong;
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, mail.AccountId ?? row.Account, c.Ct);

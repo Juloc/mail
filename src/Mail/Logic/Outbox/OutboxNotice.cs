@@ -23,20 +23,29 @@ public sealed class OutboxNotice(DataSources data, Notifier notifier, SettingsSt
             returning id, owner_id, coalesce(reason, 'unsure')
             """, static r => (Id: r.GetGuid(0), Owner: r.GetGuid(1), Reason: r.GetString(2)), ct, clock.GetUtcNow(), only);
         var sent = 0;
-        foreach (var row in due)
+        var open = due.Select(d => d.Id).ToHashSet();
+        try
         {
-            try
+            foreach (var row in due)
             {
-                var set = await PersonTexts.ForAsync(texts, settings, row.Owner, ct);
-                await notifier.SendAsync(row.Owner, new NotificationDraft(Kind, PersonTexts.Plain(set, "outbox.notice_title"), PersonTexts.Plain(set, "outbox.reason." + row.Reason),
-                    "/compose?outbox=" + row.Id.ToString("D"), "danger", "outbox-" + row.Id.ToString("N")), ct);
-                sent++;
+                try
+                {
+                    var set = await PersonTexts.ForAsync(texts, settings, row.Owner, ct);
+                    await notifier.SendAsync(row.Owner, new NotificationDraft(Kind, PersonTexts.Plain(set, "outbox.notice_title"), PersonTexts.Plain(set, "outbox.reason." + row.Reason),
+                        "/compose?outbox=" + row.Id.ToString("D"), "danger", "outbox-" + row.Id.ToString("N")), ct);
+                    open.Remove(row.Id);
+                    sent++;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    log.LogWarning("The notice about outbox row {Id} could not be sent ({Kind}).", row.Id, e.GetType().Name);
+                }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                await data.Write.ExecAsync("update mail_outbox set told_at = null where id = $1", CancellationToken.None, row.Id);      // not told: tried again in the next round
-                log.LogWarning("The notice about outbox row {Id} could not be sent ({Kind}).", row.Id, e.GetType().Name);
-            }
+        }
+        finally
+        {
+            // not told (a fault, or the app stops): told in the next round
+            if (open.Count > 0) await data.Write.ExecAsync("update mail_outbox set told_at = null where id = any($1)", CancellationToken.None, open.ToArray());
         }
         return sent;
     }

@@ -133,7 +133,7 @@ public sealed class OutboxTests
         await using var k = await OutboxKit.StartAsync();
         var id = await k.QueueAsync();
         await StopDuringSendAsync(k, afterTheServerTookIt: true);
-        Assert.Equal("sending", (await k.RowAsync(id))!.State);
+        Assert.Equal(("waiting", 1), ((await k.RowAsync(id))!.State, (await k.RowAsync(id))!.Unsure));
         Assert.Equal(1, await k.RoundAsync());
         k.Advance(TimeSpan.FromHours(1));
         await k.RoundAsync();
@@ -141,6 +141,59 @@ public sealed class OutboxTests
         Assert.Single(k.Server.Tries);
         Assert.Equal(0, await k.RowsAsync());
         Assert.Empty(await k.NoticesAsync());
+    }
+
+    [Fact]
+    public async Task A_row_another_process_is_sending_is_left_alone_until_it_is_old_and_then_Sent_is_asked()
+    {
+        await using var k = await OutboxKit.StartAsync();
+        var id = await k.QueueAsync();
+        await k.Data.Write.ExecAsync("update mail_outbox set state = 'sending', attempts = 1, first_try = $2, started = $2 where id = $1", TestContext.Current.CancellationToken, id, k.Clock.Now);
+        k.Restart();                                                                    // the new version starts while the old one still hands the mail over
+        k.Advance(TimeSpan.FromMinutes(5));
+        await k.RoundAsync();
+        Assert.Equal("sending", (await k.RowAsync(id))!.State);
+        Assert.Empty(k.Server.Tries);
+        k.Advance(TimeSpan.FromMinutes(6));                                            // nobody came back: killed
+        await k.RoundAsync();
+        Assert.Equal(1, k.Server.Looks);
+        Assert.Empty(k.Server.Tries);
+    }
+
+    [Fact]
+    public async Task A_mail_that_stays_uncertain_goes_again_once_and_is_then_the_persons_decision()
+    {
+        await using var k = await OutboxKit.StartAsync();
+        var id = await k.QueueAsync();
+        k.Server.BeforeTaking = (_, _) => throw Fault(SendFault.Unsure, SendReason.Unsure);          // every try breaks, and Sent never shows the mail
+        for (var i = 0; i < 40 && (await k.RowAsync(id))!.State == "waiting"; i++)
+        {
+            await k.RoundAsync();
+            if ((await k.RowAsync(id))!.State == "waiting") k.Clock.Now = (await k.RowAsync(id))!.Due;
+        }
+        Assert.Equal(("failed", SendReason.Unsure), ((await k.RowAsync(id))!.State, (await k.RowAsync(id))!.Reason));
+        Assert.Equal(2, k.Server.Tries.Count);
+        Assert.Single(await k.NoticesAsync());
+    }
+
+    [Fact]
+    public async Task The_same_form_sent_twice_is_one_mail()
+    {
+        await using var k = await OutboxKit.StartAsync();
+        var letter = OutboxKit.Letter() with { Key = Guid.NewGuid() };
+        Assert.Equal(await k.QueueAsync(letter), await k.QueueAsync(letter));
+        Assert.Equal(1, await k.RowsAsync());
+    }
+
+    [Fact]
+    public async Task While_Mail_looks_into_Sent_the_person_cannot_send_a_second_copy()
+    {
+        await using var k = await OutboxKit.StartAsync();
+        var id = await k.QueueAsync();
+        await k.Data.Write.ExecAsync("update mail_outbox set unsure = 1, reason = 'unsure' where id = $1", TestContext.Current.CancellationToken, id);
+        var again = await k.RunAsync(k.Svc<RequeueSend>(), new OutboxEdit(id, OutboxKit.Letter(), []));
+        Assert.Equal("mail.outbox_looking", again.Error!.Code);
+        Assert.Equal(1, await k.RowsAsync());
     }
 
     [Fact]

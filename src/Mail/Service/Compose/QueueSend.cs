@@ -21,6 +21,6 @@ public sealed class QueueSend(TimeProvider clock, IServiceProvider services) : S
     {
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, c.In.AccountId, c.Ct);
         if (!from.Ok) return from.Error!;
-        return await OutboxStore.AddAsync(c.Tx, c.UserId, from.Value.Id, c.In.ToMail(), clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct);
+        return await OutboxStore.AddAsync(c.Tx, c.UserId, from.Value.Id, c.In.ToMail(), clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct, c.In.Key);
     }
 }
