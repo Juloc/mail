@@ -40,6 +40,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) { calls.Add("ReadThread"); return s.ReadThreadAsync(mails, ct); }
         public Task<MailFile?> FileAsync(ThreadRef mail, string part, CancellationToken ct) { calls.Add($"File:{part}"); return s.FileAsync(mail, part, ct); }
+        public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) { calls.Add("ThreadMembers"); return s.ThreadMembersAsync(threadId, ct); }
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) { calls.Add($"Body:{f}:{uid}:markSeen={markSeen}"); return s.BodyAsync(f, uid, markSeen, ct); }
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) { calls.Add($"Attachment:{f}:{uid}:{part}"); return s.AttachmentAsync(f, uid, part, ct); }
         public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) { calls.Add($"Move:{f}:{string.Join(',', uids)}:{target}"); return s.MoveAsync(f, uids, target, ct); }

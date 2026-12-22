@@ -60,7 +60,7 @@ public interface IMailServer : IAsyncDisposable
     /// </summary>
     Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
     /// <summary>The ids and arrival times of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>
-    Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Task.FromResult<IReadOnlyList<ThreadMember>>([]);
+    Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct);
     /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
     Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>

@@ -34,6 +34,7 @@ public sealed class PerPersonMailboxes : IMailServerFactory
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folder, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(folder, ids, ct);
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => s.ReadThreadAsync(mails, ct);
         public Task<MailFile?> FileAsync(ThreadRef mail, string part, CancellationToken ct) => s.FileAsync(mail, part, ct);
+        public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => s.ThreadMembersAsync(threadId, ct);
         public Task<MailBody> BodyAsync(string folder, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(folder, uid, markSeen, ct);
         public Task<Stream> AttachmentAsync(string folder, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(folder, uid, part, ct);
         public Task MoveAsync(string folder, IReadOnlyList<uint> uids, string target, CancellationToken ct) => s.MoveAsync(folder, uids, target, ct);
