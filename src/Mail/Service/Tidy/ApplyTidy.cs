@@ -46,8 +46,8 @@ public sealed class ApplyTidy(IMailServerFactory factory, TimeProvider clock) : 
                 var ready = new List<Open>();
                 foreach (var o in account)
                 {
-                    var header = await MailAccess.FindAsync(server, inbox, (uint)o.Uid, c.Ct);
-                    if (header is null || !folders.Contains(o.Target) || (o.GmailId.Length > 0 && header.GmailId.Length > 0 && o.GmailId != header.GmailId)) gone.Add(o.Id);
+                    var header = await MailAccess.FindSameAsync(server, inbox, (uint)o.Uid, o.GmailId, c.Ct);
+                    if (header is null || !folders.Contains(o.Target)) gone.Add(o.Id);
                     else ready.Add(o);
                 }
                 foreach (var target in ready.GroupBy(o => o.Target, StringComparer.Ordinal))

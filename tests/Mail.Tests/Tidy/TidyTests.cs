@@ -102,6 +102,35 @@ public sealed class TidyTests
     }
 
     [Fact]
+    public async Task Auto_moves_no_mail_whose_number_names_another_one_now()
+    {
+        await using var t = await TidyKit.StartAsync(Cleanup.Auto);
+        t.Ai.Choose = s => s == "Einladung" ? "Familie" : null;
+        t.Ai.WhileThinking = () => { t.Server.Renumber("INBOX"); return Task.CompletedTask; };      // the inbox gets new numbers after Mail copied it
+        await t.SwitchedOnThenArrive("Einladung", "Werbung");
+
+        var result = await t.Round.RunAsync(Ct);
+        Assert.Equal(0, result.Moved);
+        Assert.Empty(t.Server.Moves);
+        Assert.DoesNotContain(await t.RowsAsync(), r => r.State == "moved");
+    }
+
+    [Fact]
+    public async Task Verschieben_moves_no_mail_whose_number_names_another_one_now()
+    {
+        await using var t = await TidyKit.StartAsync(Cleanup.Review);
+        await t.SwitchedOnThenArrive("Einladung", "Rechnung");
+        await t.Round.RunAsync(Ct);
+        t.Server.Renumber("INBOX");
+
+        var view = await t.RunAsync(t.Svc<ReadTidy>(), new None());
+        var done = await t.RunAsync(t.Svc<ApplyTidy>(), new TidyPick(TidyPick.Move, [.. view.Value.Proposed.Select(r => r.Id)]));
+        Assert.True(done.Ok, done.Error?.Code);
+        Assert.Equal(new TidyDone(0, 2), done.Value);
+        Assert.Empty(t.Server.Moves);
+    }
+
+    [Fact]
     public async Task An_unknown_folder_or_a_broken_answer_moves_nothing()
     {
         await using var t = await TidyKit.StartAsync(Cleanup.Auto);

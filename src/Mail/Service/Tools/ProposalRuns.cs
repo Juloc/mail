@@ -72,7 +72,7 @@ public sealed class DraftProposal(IServiceProvider services) : Service<ProposalR
 }
 
 /// <summary>
-/// Moves the group of mails of a proposal made with <c>propose_move</c>: exactly the listed mails, each from its own folder, into the target. Before anything moves, every mail must still be in its folder
+/// Moves the group of mails of a proposal made with <c>propose_move</c>: exactly the listed mails, each from its own folder, into the target. Before anything moves, every mail must still be in its folder (the same mail, by its Gmail id)
 /// and the target must exist; otherwise nothing is moved and the proposal stays open.
 /// </summary>
 [Tool(Main = true)]
@@ -97,7 +97,7 @@ public sealed class MoveProposal(IServiceProvider services) : Service<ProposalRu
         {
             if (!(await server.FoldersAsync(c.Ct)).Any(f => f.Id == move.Target)) return Error.NotFound("proposal.folder_gone", "The target folder does not exist.");
             foreach (var m in move.Mails)
-                if (await MailAccess.FindAsync(server, m.Folder, m.Uid, c.Ct) is null) return Error.Conflict("proposal.mail_gone", "A mail of the group is not in its folder any more.");
+                if (await MailAccess.FindSameAsync(server, m.Folder, m.Uid, m.GmailId, c.Ct) is null) return Error.Conflict("proposal.mail_gone", "A mail of the group is not in its folder any more.");
             if (!await ProposalStore.MarkDoneAsync(c.Tx, c.UserId, c.In.Id, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
             foreach (var folder in move.Mails.GroupBy(m => m.Folder, StringComparer.Ordinal))
                 await server.MoveAsync(folder.Key, [.. folder.Select(m => m.Uid)], move.Target, c.Ct);

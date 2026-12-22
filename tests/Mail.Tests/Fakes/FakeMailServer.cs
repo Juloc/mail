@@ -42,6 +42,20 @@ public sealed class FakeMailServer : IMailServer
         return h;
     }
 
+    /// <summary>What a new UIDVALIDITY does: the same mails of the folder get other numbers (here the order turned round), so a remembered UID names another mail.</summary>
+    public void Renumber(string folder)
+    {
+        var all = Mails.Where(m => m.FolderId == folder).ToList();
+        var uids = all.Select(m => m.Uid).Reverse().ToList();
+        var bodies = all.Select(m => Bodies[(folder, m.Uid)]).ToList();
+        for (var i = 0; i < all.Count; i++)
+        {
+            var now = all[i] with { Uid = uids[i] };
+            Mails[Mails.IndexOf(all[i])] = now;
+            Bodies[(folder, now.Uid)] = bodies[i] with { Header = now };
+        }
+    }
+
     public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);
 
     private Task<IReadOnlyList<MailHeader>> Run(string folderId, Func<IReadOnlyList<MailHeader>> work) { FailIfTold(folderId); return Task.FromResult(work()); }
