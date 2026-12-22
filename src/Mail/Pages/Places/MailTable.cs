@@ -35,7 +35,7 @@ public static class MailTable
         if (on && !r.Seen) h.Close(Tag.Strong);
     }
 
-    // a phone row is two lines of base's table: the first column is its title, the others its second line (those with PhoneHide stay off it)
+    // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject on a line of its own, then the first words on one, then date, account and marks side by side
     private static Column<MailRow>[] Columns(bool chip, string here)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
@@ -55,16 +55,16 @@ public static class MailTable
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
-        });
-        var snippet = new Column<MailRow>("mail.col.snippet", static (ref Html h, MailRow r) => { if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(r.Snippet); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneHide = true };
-        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Medium };
-        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { Width = ColumnWidth.Medium };
+        }) { OwnLine = true, PhoneOrder = 1 };
+        var snippet = new Column<MailRow>("mail.col.snippet", static (ref Html h, MailRow r) => { if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(r.Snippet); h.Close(Tag.Span); } }) { From = ColumnFrom.L, OwnLine = true, PhoneOrder = 2 };
+        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Medium };
+        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 3, Width = ColumnWidth.Medium };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
         var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
         {
             if (r.HasAttachments) { Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); }
             if (r.Starred) { Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.starred"); h.Close(Tag.Span); }
-        }) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Narrow };
+        }) { From = ColumnFrom.M, PhoneOrder = 5, Width = ColumnWidth.Narrow };
         return chip ? [from, subject, snippet, account, date, marks] : [from, subject, snippet, date, marks];
     }
 
