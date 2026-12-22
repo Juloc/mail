@@ -8,6 +8,8 @@ namespace Base.Ui;
 /// </summary>
 public sealed class Form(string action, params IComponent[] children) : IComponent
 {
+    private static readonly Attr EnctypeAttr = Attr.Of("enctype");
+
     /// <summary>The layout class of the form: <c>stack</c> (a column) by default; the door's forms use <c>auth-form</c>; empty for none (a small form of one button).</summary>
     public string Layout { get; init; } = "stack";
 
@@ -26,6 +28,9 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>The names of the parts of the page this form swaps in place after it posts in the background (decision 731, <see cref="Swap"/>). Null: a plain form. Not for a form that only asks (<see cref="Get"/>).</summary>
     public IReadOnlyList<string>? SwapParts { get; init; }
 
+    /// <summary>The form posts as <c>multipart/form-data</c> (<c>enctype</c>): needed for a form with a file input, a <see cref="FileDrop"/> field or a <see cref="FilePick"/> field, else the browser sends only the names of the files. The session's token still comes first.</summary>
+    public bool Multipart { get; init; }
+
     /// <summary>A settings form that saves at once, without a save button (decision 877, <see cref="AutoSave"/>). Its page answers a post as ever (a redirect on success, the form again on a mistake).</summary>
     public bool Autosave { get; init; }
 
@@ -38,7 +43,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     public void Write(ref Html h)
     {
         var swap = !Get && Swap.Open(ref h, SwapParts);
-        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard);
+        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart);
         if (!Get && Confirms is { } purpose) WriteConfirms(ref h, purpose);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
@@ -84,11 +89,12 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     }
 
     /// <summary>Opens a form and writes its hidden token. For a component that writes its own markup (a button of a row): it closes the form itself.</summary>
-    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, string? autosave = null, bool guard = false)
+    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false)
     {
         h.Open(Tag.Form); if (layout.Length > 0) h.Class(layout);
         if (id is not null) h.Set(Attr.Id, id);
         h.Set(Attr.Method, get ? "get" : "post"); h.Set(Attr.Action, action);
+        if (multipart && !get) h.Set(EnctypeAttr, "multipart/form-data");
         if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         if (newTab) h.NewTab();
         // the attributes of the form itself, before the first field is written

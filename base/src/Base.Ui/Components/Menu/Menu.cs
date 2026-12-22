@@ -5,7 +5,7 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// <summary>
 /// One line of a <see cref="Menu"/>: a link, a button that posts (a small form), a line between groups, or a heading. Make them with <see cref="Link"/>, <see cref="Post"/>, <see cref="Separator"/> and <see cref="Heading"/>.
 /// </summary>
-public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false)
+public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false, string? Needs = null)
 {
     /// <summary>A link. <paramref name="current"/> marks the choice the page is on (a check mark and <c>aria-current</c>); <paramref name="text"/> is words from data and is used when no key is given.</summary>
     public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null, bool dialog = false) =>
@@ -87,6 +87,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var it = ref items[i];
+            if (it.Needs is { } needs && !FilePick.Offers(ref h, needs)) continue;      // a line the app has no use for here (the save in Files without a connection) is not written
             switch (it.Kind)
             {
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;

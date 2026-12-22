@@ -178,6 +178,17 @@ b-table { display: block; }
 .t-ghead > form { display: flex; align-items: center; }
 .t-explorer .t-more { display: inline-flex; }
 .t-explorer .t-more .icon { width: 18px; height: 18px; }
+/* the "⋯" that script puts into a row has its room and its dots from the first paint (decision 878), off the font's baseline; without script it stays empty and takes no room */
+.table.rich .t-more { display: inline-flex; }
+.table.rich .t-acts:has(> .t-more) { vertical-align: middle; }
+@media (scripting: enabled) {
+  .table.rich .t-more:empty { box-sizing: border-box; width: 28px; height: 28px; color: var(--text-2); background: radial-gradient(circle at 50% calc(50% - 5.25px), currentColor 0.8px, transparent 1.3px), radial-gradient(circle at 50% 50%, currentColor 0.8px, transparent 1.3px), radial-gradient(circle at 50% calc(50% + 5.25px), currentColor 0.8px, transparent 1.3px); }
+  @container t-table (max-width: 639px) { .table.rich .t-more:empty { width: 36px; height: var(--touch); } }
+  @media (pointer: coarse), (max-width: 899px) {
+    .table.rich .t-more:empty { height: var(--touch); }
+    @container t-table (max-width: 639px) { .table.rich .t-more:empty { width: var(--touch); } }
+  }
+}
 /* groups: a header row of the same columns as the rows (name and count over the first columns, the group's buttons in the buttons' column, its switch in the switch column), no box, no background; the rows below stand one step of 16 px in */
 .t-explorer .table.rich tr.t-group > td { height: var(--t-h); padding: 0 var(--s3); border: 0; background: none; font-weight: 650; }
 .t-explorer .table.rich tr.t-group > td.c-gname { padding-left: var(--s3); overflow: hidden; }

@@ -19,6 +19,7 @@ public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent
 {
     public void Write(ref Html h)
     {
+        h.Use("c/SplitView.css");
         h.Open(Tag.Div); h.Class("split-view"u8); if (list is not null) h.Class("two"u8);
         if (list is not null)
         {

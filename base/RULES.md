@@ -124,7 +124,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## OCR: reading text from pictures and PDFs
 
-- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`); one render at a time, cancelled after 20 seconds.
+- **OCR-01 (GUIDE)** The optional `Base.Ocr` reads text of a picture or PDF (`IOcr.ReadAsync`, or one page per call with `ReadPageAsync`); one render at a time, cancelled after 20 seconds.
 
 ## FORM: forms
 

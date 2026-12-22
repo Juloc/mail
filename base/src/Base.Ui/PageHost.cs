@@ -572,7 +572,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var floating = await FloatingAsync(ctx, scope, caller, body);
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
-        var uses = new PageUses();
+        var uses = new PageUses { FilePick = ctx.RequestServices.GetService<IFilePickView>() };
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
@@ -652,6 +652,14 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
+        // a page that has a field of the file pick or a save line may frame the Files app the app is connected to, and nothing else (SEC-02, decision 887): server code writes the origin, never a request
+        if (uses.FramesFiles && uses.FilePick is { } picking)
+        {
+            var frames = new List<string>(ctx.Items.TryGetValue(Base.Service.SecurityHeaders.FrameSrcKey, out var held) && held is IReadOnlyList<string> list ? list : []);
+            foreach (var origin in new[] { picking.PickOrigin, picking.SaveOrigin })
+                if (Base.Service.SecurityHeaders.FrameOrigin(origin) is { } ok && !frames.Contains(ok)) frames.Add(ok);
+            if (frames.Count > 0) { ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = frames; Base.Service.SecurityHeaders.Apply(ctx); }
+        }
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
             shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme);
         var t3 = Stopwatch.GetTimestamp();

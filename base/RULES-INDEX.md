@@ -125,7 +125,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 
 ## OCR: reading text from pictures and PDFs
 
-- OCR-01 (GUIDE) The optional Base.Ocr reads text of a picture or PDF (IOcr.ReadAsync); one render at a time, cancelled...
+- OCR-01 (GUIDE) The optional Base.Ocr reads text of a picture or PDF (IOcr.ReadAsync, or one page per call with...
 
 ## FORM: forms
 

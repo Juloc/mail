@@ -27,6 +27,7 @@ chart-bars
 chart-bars-horizontal
 chart-bars-horizontal-stacked
 chart-bars-stacked
+chart-close-to-its-values
 chart-data-selector
 chart-donut
 chart-lines
@@ -73,6 +74,8 @@ facts
 field--help-and-button-in-one-line
 file-drop
 file-lines
+file-pick
+file-pick-dialog
 file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
@@ -165,6 +168,7 @@ result-box
 result-card
 ring--meter-and-spark
 rows-with-meters--links-and-tags
+save-in-files-dialog
 search-results-and-sources
 secret-shown-once
 settings-group
@@ -205,6 +209,7 @@ table-with-card-rows
 table-with-detail
 table-with-details-under-the-row
 table-with-groups
+table-with-pinned-columns
 table-with-row-keys
 table-with-tinted-rows
 task-row-with-a-tick-ring

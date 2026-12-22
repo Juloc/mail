@@ -484,6 +484,7 @@ class BTable extends HTMLElement {
     // the kept widths, never wider than the room: a width chosen in a wide window would push the last columns out of a narrower one, so what is too much is taken from the widest kept column first
     const fit = () => {
       const kept = heads.filter((th, i) => { const w = saved[i] >= MIN_WIDTH; th.style.width = w ? saved[i] + 'px' : ''; return w; });
+      if (this.classList.contains('t-pinned')) return;     // a pinned table scrolls sideways, so a wide column takes nothing from the others (decision 941)
       const table = this.querySelector('table'), over = () => Math.ceil(table.offsetWidth - table.parentElement.clientWidth);
       kept.sort((a, b) => b.offsetWidth - a.offsetWidth);
       for (const th of kept) { const o = over(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }

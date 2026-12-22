@@ -367,6 +367,12 @@ public sealed class Table<TRow> : IComponent
     /// </summary>
     public bool Explorer { get; init; }
 
+    /// <summary>
+    /// For an explorer with many columns that must all stay (decision 941): on 640 px and wider the table scrolls sideways inside its card, the check box and the first column stay at the left and the row actions at the right. The app sets
+    /// the table's least width with the CSS property <c>--t-min</c> (default 100%). Not for a table that fits. The head cannot stick to the window here, since it stands inside a box that scrolls. Without <see cref="Explorer"/> it does nothing.
+    /// </summary>
+    public bool Pinned { get; init; }
+
     /// <summary>Sorting by the header (see <see cref="TableSort"/>): a column with a <see cref="Column{TRow}.SortKey"/> becomes a link. The page sorts the rows (its service asks for the key and the way); the table only draws.</summary>
     public TableSort? Sort { get; init; }
 
@@ -461,9 +467,11 @@ public sealed class Table<TRow> : IComponent
         var root = scripted ? Tag.BTable : Tag.Div;
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null && _under is null) h.Use("c/SidePanel.js");
+        if (Explorer && Pinned) h.Use("c/TablePinned.css");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
         if (Explorer) { h.Class("t-explorer"u8); }
+        if (Explorer && Pinned) h.Class("t-pinned"u8);
         if (rowLink) h.Class("rowlink"u8);
         if (Detail is not null) h.Class("has-folds"u8);
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);

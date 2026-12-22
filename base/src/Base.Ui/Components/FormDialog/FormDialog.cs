@@ -19,6 +19,9 @@ public sealed class FormDialog<T>(string titleKey, string action, string closeHr
 {
     public FormSize Size { get; init; }
 
+    /// <summary>The form posts as <c>multipart/form-data</c> (a file input, a <see cref="FilePick"/> field in it).</summary>
+    public bool Multipart { get; init; }
+
     /// <summary>The text key of the main button (default "Save").</summary>
     public string SubmitKey { get; init; } = "common.save";
 
@@ -59,7 +62,7 @@ public sealed class FormDialog<T>(string titleKey, string action, string closeHr
 
     public void Write(ref Html h) =>
         new DialogCard(titleKey, closeHref,
-            [new Form(action, Children()) { Id = FormId, Layout = "stack", Guard = true }],
+            [new Form(action, Children()) { Id = FormId, Layout = "stack", Guard = true, Multipart = Multipart }],
             Start,
             [new LinkButton(closeHref, "common.cancel", ButtonKind.Neutral) { IconName = Ic.X }, new Button(SubmitKey, ButtonKind.Primary) { FormId = FormId, IconName = SubmitIcon }],
             SizeCode) { Over = Over, TitleValues = TitleValues }.Write(ref h);

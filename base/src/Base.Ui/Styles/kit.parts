@@ -15,6 +15,7 @@ Components/DatePicker/DatePicker.css
 Components/Dropdown/Dropdown.css
 Components/FilterBar/FilterBar.css
 Components/FileDrop/FileDrop.css
+Components/FilePick/FilePick.css
 Components/FoldCard/FoldCard.css
 Components/LiveFeed/LiveFeed.css
 Components/LiveTerminal/LiveTerminal.css
@@ -88,4 +89,3 @@ Components/FileLines/FileLines.css
 Components/EmbeddedPage/EmbeddedPage.css
 Components/CalendarBar/CalendarBar.css
 Components/FloatWindow/FloatWindow.css
-Components/SplitView/SplitView.css

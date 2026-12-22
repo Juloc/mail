@@ -270,6 +270,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .choice:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+@media (scripting: none) { b-speak { display: none; } }     /* the server writes the button as it stays, so nothing moves after the first paint; without script it would do nothing */
 .speak.speaking { color: var(--accent-ink); }
 .speak-hint { font-size: var(--text-s); }
 
