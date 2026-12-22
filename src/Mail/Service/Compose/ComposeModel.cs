@@ -10,7 +10,7 @@ namespace Mail.Compose;
 
 /// <summary>
 /// What the compose page starts with (from the account of the mail answered, else the first by name; the accounts to choose from come along): nothing, or the answer to a mail, or its forward, filled from the mail read with <c>markSeen: false</c> (opening a compose page does not mark the mail as read). Reply: the sender, "Re: " and the quoted text;
-/// reply to all adds the other recipients as Cc and leaves the person's own address out; a Reply-To that is not the sender takes the sender's place, and the draft says so. A mail the person wrote (it lies in the sent folder) is answered to whom it went; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along.
+/// reply to all adds the other recipients as Cc and leaves the person's own address out; a Reply-To that is not the sender takes the sender's place, and the draft says so. A mail the person wrote (it lies in the sent folder) is answered to whom it went; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along; the draft counts them so the page can say so.
 /// </summary>
 [NoTool("the AI writes through proposals")]
 public sealed class ComposeModel(IServiceProvider services) : Service<ComposeRequest, ComposeDraft>
@@ -39,6 +39,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         if (server is null) return ComposeAccounts.NotConnected;
         MailBody body;
         var own = false;          // the person wrote it: it lies in the sent folder
+        int files;                // what a forward would leave behind: the files the reading page shows
         if (c.In.MailId is { Length: > 0 } mailId)
         {
             // by the lasting id, as the reading page names a mail: never by a remembered number (DECISIONS 36)
@@ -48,6 +49,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
             catch (MailServerException e) { return ReadConversation.Failed(e); }
             if (read.Count == 0) return NotFound;
             own = read[0].Sent || CachedMail.SentOf(cached.Copies).Contains(mailId);
+            files = MailShape.NeedsFrame(read[0].Text, read[0].Html) ? read[0].Files.Count(f => !f.Inline) : read[0].Files.Count;
             body = new MailBody(read[0].Header, read[0].To, read[0].Cc, MailShape.TextOf(read[0]).Text, null, [], read[0].ReplyTo);
         }
         else
@@ -58,11 +60,12 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
             // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
             var known = await store.CachedGmailIdAsync(c.UserId, from.Value.Id, c.In.FolderId!, c.In.Uid, c.Ct);
             if (known is { Length: > 0 } && known != body.Header.GmailId) return NotFound;
+            files = body.Attachments.Count;
         }
 
         var quote = Quote(body);
         var subject = body.Header.Subject;
-        if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
+        if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: files);
 
         // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
         var all = c.In.Mode == ComposeRequest.ReplyAll;

@@ -21,9 +21,10 @@ public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Gui
     public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
 }
 
-/// <summary>The fields a compose page starts with. <see cref="InsteadOf"/>: the answer goes to the mail's Reply-To, not to this sender; the page says so.</summary>
+/// <summary>The fields a compose page starts with. <see cref="InsteadOf"/>: the answer goes to the mail's Reply-To, not to this sender; the page says so.
+/// <see cref="LeftOut"/>: how many files the forwarded mail has that are not taken along.</summary>
 public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo, IReadOnlyList<FromChoice>? Accounts = null, Guid? AccountId = null,
-    string? InsteadOf = null);
+    string? InsteadOf = null, int LeftOut = 0);
 
 /// <summary>An account to write from: its id and the name it is shown with.</summary>
 public sealed record FromChoice(Guid Id, string Label);

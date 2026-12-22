@@ -116,6 +116,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         }
         if (_outbox is { Reason: { } reason })
             page.Add(new Notice("danger", _outbox.NextTry is { } next ? [new T("outbox.reason." + reason), new NextTryText(next)] : [new T("outbox.reason." + reason)]));
+        if (_draft.LeftOut > 0) page.Add(Notice.Warn(new LeftOutText(_draft.LeftOut)));
         var more = new FoldCard("compose.more",
             new FormControl("cc", "compose.cc", Form, start: string.Join(", ", _draft.Cc)),
             new FormControl("bcc", "compose.bcc", Form, start: string.Join(", ", _outbox?.Bcc ?? []))) { Open = _draft.Cc.Count > 0 || _outbox?.Bcc.Count > 0 };
@@ -162,6 +163,12 @@ internal sealed class NextTryText(DateTimeOffset next) : IComponent
     {
         h.Text(" "); h.T("outbox.next_try", "date", h.StampText(next));
     }
+}
+
+/// <summary>The files of a forwarded mail that do not go along.</summary>
+internal sealed class LeftOutText(int files) : IComponent
+{
+    public void Write(ref Html h) => h.Plural("compose.left_out", files);
 }
 
 /// <summary>"Verwerfen" of a mail of the outbox: one short question, then the row goes. Another person's is "not found".</summary>
