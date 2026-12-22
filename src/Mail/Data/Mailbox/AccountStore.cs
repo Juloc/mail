@@ -35,6 +35,9 @@ public sealed record SealedAccount(MailAccount Account, byte[] Secret);
 /// </summary>
 public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
 {
+    /// <summary>An account was added, changed or removed (its id): the inbox watcher looks again at once instead of at its next look.</summary>
+    public event Action<Guid>? Changed;
+
     /// <summary>The columns of a <see cref="MailAccount"/> and how to read them, for a service that reads through its own call's connection (the page budgets count a store's own connection).</summary>
     internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at, cleanup, coupon_folder, coupon_promos";
 
@@ -73,24 +76,33 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
             insert into mail_account (id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, secret, checked_at, cleanup, coupon_folder, coupon_promos)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             """, ct, id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, box.Encrypt(password, id), checkedAt, d.Cleanup, d.CouponFolder, d.CouponPromos);
+        Changed?.Invoke(id);
         return new MailAccount(id, ownerId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, Cleanup: d.Cleanup, CouponFolder: d.CouponFolder, CouponPromos: d.CouponPromos);
     }
 
     /// <summary>Changes the details of an account; a new <paramref name="password"/> is sealed again, null keeps the old one.</summary>
     /// <returns>False when the person has no such account.</returns>
-    public async Task<bool> UpdateAsync(Guid ownerId, Guid accountId, AccountDetails d, string? password, DateTimeOffset? checkedAt, CancellationToken ct) =>
-        await db.ExecAsync("""
+    public async Task<bool> UpdateAsync(Guid ownerId, Guid accountId, AccountDetails d, string? password, DateTimeOffset? checkedAt, CancellationToken ct)
+    {
+        var found = await db.ExecAsync("""
             update mail_account set name = $3, address = $4, imap_host = $5, imap_port = $6, smtp_host = $7, smtp_port = $8, checked_at = $9, secret = coalesce($10, secret), cleanup = $11, coupon_folder = $12, coupon_promos = $13
             where owner_id = $1 and id = $2
             """, ct, ownerId, accountId, d.Name, d.Address, d.ImapHost, d.ImapPort, d.SmtpHost, d.SmtpPort, checkedAt, password is null ? null : box.Encrypt(password, accountId), d.Cleanup, d.CouponFolder, d.CouponPromos) > 0;
+        if (found) Changed?.Invoke(accountId);
+        return found;
+    }
 
     public async Task<bool> RenameAsync(Guid ownerId, Guid accountId, string name, CancellationToken ct) =>
         await db.ExecAsync("update mail_account set name = $3 where owner_id = $1 and id = $2", ct, ownerId, accountId, name) > 0;
 
     /// <summary>Removes the account; its cache rows, waiting mail and proposals go with it (foreign keys).</summary>
     /// <returns>True when the person had this account (it is gone now).</returns>
-    public async Task<bool> DeleteAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
-        await db.ExecAsync("delete from mail_account where owner_id = $1 and id = $2", ct, ownerId, accountId) > 0;
+    public async Task<bool> DeleteAsync(Guid ownerId, Guid accountId, CancellationToken ct)
+    {
+        var found = await db.ExecAsync("delete from mail_account where owner_id = $1 and id = $2", ct, ownerId, accountId) > 0;
+        if (found) Changed?.Invoke(accountId);
+        return found;
+    }
 
     /// <summary>Every connected account with its owner (for the sync worker).</summary>
     public async Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) =>

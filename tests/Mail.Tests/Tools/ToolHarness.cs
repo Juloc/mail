@@ -34,14 +34,26 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
     private sealed class Recording(IMailServer s, List<string> calls) : IMailServer
     {
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) { calls.Add("Folders"); return s.FoldersAsync(ct); }
+        public Task<MailFolder?> InboxAsync(CancellationToken ct) { calls.Add("Inbox"); return s.InboxAsync(ct); }
+        public Task<bool> WaitForChangeAsync(string f, TimeSpan max, CancellationToken ct) { calls.Add($"Wait:{f}"); return s.WaitForChangeAsync(f, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
+        public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Arrivals:{f}"); return s.ArrivalsAsync(f, uids, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
-        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) { calls.Add($"Search:{q}"); return s.SearchAsync(q, max, ct); }
+        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
+        public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) { calls.Add("Roles"); return s.RolesAsync(ct); }
+        public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"HeadersOf:{f}"); return s.HeadersOfAsync(f, uids, ct); }
+        public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Labels:{f}"); return s.LabelsAsync(f, uids, ct); }
+        public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) { calls.Add($"AddLabels:{f}"); return s.AddLabelsAsync(f, uids, labels, ct); }
+        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct, SearchDays? days = null) { calls.Add($"Search:{q}"); return s.SearchAsync(q, max, ct, days); }
+        public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) { calls.Add("ReadThread"); return s.ReadThreadAsync(mails, ct); }
+        public Task<MailFile?> FileAsync(ThreadRef mail, string part, CancellationToken ct) { calls.Add($"File:{part}"); return s.FileAsync(mail, part, ct); }
+        public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) { calls.Add("ThreadMembers"); return s.ThreadMembersAsync(threadId, ct); }
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) { calls.Add($"Body:{f}:{uid}:markSeen={markSeen}"); return s.BodyAsync(f, uid, markSeen, ct); }
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) { calls.Add($"Attachment:{f}:{uid}:{part}"); return s.AttachmentAsync(f, uid, part, ct); }
         public Task MoveAsync(string f, IReadOnlyList<uint> uids, string target, CancellationToken ct) { calls.Add($"Move:{f}:{string.Join(',', uids)}:{target}"); return s.MoveAsync(f, uids, target, ct); }
         public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) { calls.Add($"SetFlags:{f}"); return s.SetFlagsAsync(f, uids, seen, starred, ct); }
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("SaveDraft"); return s.SaveDraftAsync(mail, ct); }
+        public Task DeleteAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Delete:{f}:{string.Join(',', uids)}"); return s.DeleteAsync(f, uids, ct); }
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("Send"); return s.SendAsync(mail, ct); }
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) { calls.Add("WasSent"); return s.WasSentAsync(messageId, ct); }
         public ValueTask DisposeAsync() => s.DisposeAsync();
@@ -71,12 +83,18 @@ internal sealed class ToolHarness : IAsyncDisposable
 
     public DataSources Data => Kit.App.Services.GetRequiredService<DataSources>();
 
-    public static async Task<ToolHarness> StartAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null)
+    /// <param name="deleteForever">The switch for deleting for good; null leaves the app's own (off).</param>
+    public static async Task<ToolHarness> StartAsync(Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null, bool background = true, bool? deleteForever = true)
     {
         var server = new FakeMailServer();
         var fake = new FakeMailServerFactory(server);
         var factory = new RecordingFactory(fake);
-        var kit = await AppKit.StartAsync(background: false, configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
+        var kit = await AppKit.StartAsync(background, configure: b =>
+        {
+            b.Services.AddSingleton<IMailServerFactory>(factory);
+            if (deleteForever is { } on) b.Services.AddSingleton(new Mail.Organize.OrganizeSwitches(on));
+            more?.Invoke(b);
+        });
         return new ToolHarness(kit, server, fake, factory);
     }
 

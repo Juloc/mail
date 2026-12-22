@@ -2,7 +2,7 @@
 
 Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
-## Where it stands (15 Dec)
+## Where it stands (22 Dec)
 
 - **On `dev`, green on GitHub (run 49374330585):** S0, A1, C, D, F1 (see `docs/history/` and DECISIONS) plus stage R of PLAN section 9:
   - **R1** base v2.0.1-dev.13 (now **dev.27**, branch `r4-look`); read tools `Transient`, `send_proposal` `NoUndo`, paperclip icon.
@@ -33,13 +33,16 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
 - **22 Dec (v0.1.0-dev.11, live):** the automatic clean-up and `move_proposal` check the Gmail id before they move, and the sync reads a folder again when the server gave it new numbers (DECISIONS 36).
 
-- **22 Dec (v0.1.0-dev.12, live):** a mail leaves exactly once or the person is told and keeps it (DECISIONS 38, migration 014). Hotfix: goes live before everything else; not merged into `dev`, no version yet.
+- **22 Dec (v0.1.0-dev.12, live):** a mail leaves exactly once or the person is told and keeps it (DECISIONS 38, migration 014).
+- **22 Dec (branch `next-idle-organize`, from `read-page`, not merged into `dev`):** everything after the reading page in one. The conversation page `/mail/{account}/{id}` (DECISIONS 39); the inbox watcher beside the slow round (37); organizing mail by Gmail id on the lists, the reading page and as AI tools (34 to 36, 40); deleting for good switched off (41); lists sort by arrival (42). Migrations 015 (organize), 016 (option undo), 017 (arrival); 013 and 014 are live and unchanged. Open: a forward takes no files along; a move out of All Mail or the trash, reading and storing Gmail's labels, IDLE and the search by mail id have not run against the real Gmail; not looked at in a browser.
+- **22 Dec (branch `wide-view`):** list beside the opened mail from 1280 px (DECISIONS 46). Not looked at in a browser.
+- **22 Dec (branch `inbox-table`, from `next-idle-organize`):** the lists use base's FilterBar and the approved columns (DECISIONS 44). Not looked at in a browser; the live part swaps the table, and base's FilterBar.js does not watch the new bar, so after new mail came the bar applies by its button until a reload (to base).
 
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
-2. C follow-ups: `drop_proposal` as `Undo` of the propose tools.
-3. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
+2. Look at the reading page's actions at 375 and 1440 px, then merge `next-idle-organize` into `dev` (the chief's call).
+3. The features of PLAN section 8. To base: a way to leave a `[Tool]` out (`HiddenTools`, DECISIONS 41).
 
 4. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
 
@@ -47,4 +50,4 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
 - Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
-- Open owner questions: none. Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.
+- Open owner question: does the first live version delete mail for good (DECISIONS 41)? Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.

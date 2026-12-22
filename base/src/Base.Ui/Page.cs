@@ -405,6 +405,15 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>This page's own bar at the bottom of the frame, in place of the app's (<c>BaseAppOptions.FrameBar</c>): the catalogue's demo of it. A soft page change keeps a bar only between pages that both write one.</summary>
+    public PageBody FrameBar(IComponent bar)
+    {
+        OwnBar = bar;
+        return this;
+    }
+
+    internal IComponent? OwnBar { get; private set; }
+
     internal bool FramedBySelf { get; private set; }
     internal string? Scheme { get; private set; }
 

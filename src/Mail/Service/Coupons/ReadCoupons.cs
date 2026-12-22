@@ -4,20 +4,20 @@ using Base.Service;
 namespace Mail.Coupons;
 
 /// <summary>The coupon page's data in one call: the person's open coupons (soonest expiry first, no date last) and, per shop, the newest points balance. Only the caller's rows (DATA-01, DATA-03).</summary>
-[NoTool("the person's own page of the coupons the AI found; the AI never reads it through a tool")]
+[Tool]
 public sealed class ReadCoupons : Service<None, CouponView>
 {
     public const int MaxOpen = 200, MaxPoints = 50;
 
-    public override ServiceInfo Info => new(Op.Read, "mail.read");
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
 
     protected override async ValueTask<Result<CouponView>> Run(Call<None> c)
     {
         var open = await c.Sql.QueryAsync($"""
-            select id, account_id, shop, code, value, expires, subject from mail_coupon
+            select id, account_id, shop, code, value, expires, subject, gmail_id from mail_coupon
             where owner_id = $1 and state = 'open' and kind = 'coupon'
             order by expires nulls last, found desc, id limit {MaxOpen}
-            """, static r => new CouponRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : DateOnly.FromDateTime(r.GetFieldValue<DateTime>(5)), r.GetString(6)), c.Ct, c.UserId);
+            """, static r => new CouponRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : DateOnly.FromDateTime(r.GetFieldValue<DateTime>(5)), r.GetString(6), r.GetString(7)), c.Ct, c.UserId);
         var points = await c.Sql.QueryAsync($"""
             select id, shop, balance, found from (
               select distinct on (lower(shop)) id, shop, balance, found from mail_coupon
@@ -28,15 +28,29 @@ public sealed class ReadCoupons : Service<None, CouponView>
     }
 }
 
-/// <summary>"Erledigt": the person has used the coupon, so it leaves the list. Only the caller's own open coupon counts; another person's id is "not found" (DATA-03). Never a tool: the person's own decision (TOOL-04).</summary>
-[NoTool("the person's own decision about a coupon")]
+/// <summary>"Erledigt": the coupon is used, so it leaves the list. Only the caller's own open coupon counts; another person's id is "not found" (DATA-03). A tool: it only hides a row, and <c>reopen_coupon</c> takes it back.</summary>
+[Tool]
 public sealed class FinishCoupon : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "mail.read") { Undo = typeof(ReopenCoupon) };
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        var changed = await c.Tx.ExecAsync("update mail_coupon set state = 'used' where owner_id = $1 and id = $2 and state = 'open'", c.Ct, c.UserId, c.In);
+        if (changed == 0) return Error.NotFound("coupons.not_found", "This coupon is not there (anymore).");
+        return new None();
+    }
+}
+
+/// <summary>The Undo of "Erledigt": a coupon marked used is open again. Only the caller's own used coupon counts; any other id (open already, another person's, gone) is "not found", so it never changes what <c>finish_coupon</c> left alone (DATA-03).</summary>
+[Tool]
+public sealed class ReopenCoupon : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.read");
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
-        var changed = await c.Tx.ExecAsync("update mail_coupon set state = 'used' where owner_id = $1 and id = $2 and state = 'open'", c.Ct, c.UserId, c.In);
+        var changed = await c.Tx.ExecAsync("update mail_coupon set state = 'open' where owner_id = $1 and id = $2 and state = 'used'", c.Ct, c.UserId, c.In);
         if (changed == 0) return Error.NotFound("coupons.not_found", "This coupon is not there (anymore).");
         return new None();
     }

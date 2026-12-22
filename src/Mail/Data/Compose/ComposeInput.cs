@@ -12,14 +12,19 @@ public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string
     public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
 }
 
-/// <summary>What the compose page opens with: empty, a reply, a reply to all or a forward of the mail at <see cref="FolderId"/> and <see cref="Uid"/> of the account <see cref="AccountId"/> (the first by name when left out).</summary>
-public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null)
+/// <summary>
+/// What the compose page opens with: empty, a reply, a reply to all or a forward of a mail of the account <see cref="AccountId"/> (the first by name when left out). The mail is named by its lasting id (<see cref="MailId"/>, what the
+/// reading page says), else by <see cref="FolderId"/> and <see cref="Uid"/>.
+/// </summary>
+public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null, string? MailId = null)
 {
     public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
 }
 
-/// <summary>The fields a compose page starts with.</summary>
-public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo, IReadOnlyList<FromChoice>? Accounts = null, Guid? AccountId = null);
+/// <summary>The fields a compose page starts with. <see cref="InsteadOf"/>: the answer goes to the mail's Reply-To, not to this sender; the page says so.
+/// <see cref="LeftOut"/>: how many files the forwarded mail has that are not taken along.</summary>
+public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo, IReadOnlyList<FromChoice>? Accounts = null, Guid? AccountId = null,
+    string? InsteadOf = null, int LeftOut = 0);
 
 /// <summary>An account to write from: its id and the name it is shown with.</summary>
 public sealed record FromChoice(Guid Id, string Label);

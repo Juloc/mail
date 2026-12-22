@@ -4,15 +4,39 @@ namespace Mail.Data.Mailbox;
 /// <see cref="Validity"/> is the folder's UIDVALIDITY: when it changes, every UID remembered before may name another mail (0: the server did not say).</summary>
 public sealed record MailFolder(string Id, string Name, string Role, int Unread, string Attributes = "", uint Validity = 0);
 
-/// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5).</summary>
+/// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5). <see cref="Date"/> is what the sender wrote; <see cref="Arrived"/> is when the server took the mail in
+/// (IMAP INTERNALDATE, null when not asked): lists and conversations sort by that.</summary>
 public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,
-    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size);
+    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size, DateTimeOffset? Arrived = null);
 
-/// <summary>A whole mail, read from the server for one request and never stored.</summary>
+/// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<MailAttachment> Attachments);
+    IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null);
 
 public sealed record MailAttachment(string PartId, string Name, string ContentType, long Size);
+
+/// <summary>The days a search is limited to, both inclusive, by the arrival at the server. The server may answer a little more (its days are in another time zone): the caller cuts exactly.</summary>
+public sealed record SearchDays(DateOnly? From, DateOnly? To);
+
+/// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
+public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
+
+/// <summary>A mail of a conversation: its id and when it arrived at the server (IMAP INTERNALDATE).</summary>
+public sealed record ThreadMember(string GmailId, DateTimeOffset Date);
+
+/// <summary>A file of a mail: its part, name, type and size (of the decoded file, about), and whether the HTML of the mail shows it as a picture (<c>cid:</c>).</summary>
+public sealed record ThreadFile(string PartId, string Name, string ContentType, long Size, bool Inline = false);
+
+/// <summary>A small picture the HTML of a mail names by <c>cid:</c>, with its bytes.</summary>
+public sealed record InlinePicture(string ContentId, string ContentType, byte[] Data);
+
+/// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
+/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
+public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null);
+
+/// <summary>One file read for a download.</summary>
+public sealed record MailFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
@@ -27,19 +51,57 @@ public interface IMailServer : IAsyncDisposable
 {
     Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct);
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
+    /// <summary>When the server took in each of these mails of a folder (IMAP INTERNALDATE), by UID, asking for nothing else of them; a UID that is not there is left out.</summary>
+    Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
-    /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
-    Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
+    /// <summary>
+    /// The current UID in this folder of each of these mail ids (<see cref="MailHeader.GmailId"/>: Gmail's message id, else IMAP's EMAILID). An id that is not in the folder is left out; a server with neither kind of id
+    /// finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
+    /// <summary>
+    /// Several mails of a conversation for the reading page, without downloading attachments: the structure first, then only the text and HTML parts and the pictures the HTML names by <c>cid:</c> (at most 30 and 2 MB a mail). A mail
+    /// of too many or too deeply nested parts is <see cref="ThreadMail.TooBig"/>. Read-only, so nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
+    /// </summary>
+    Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
+    /// <summary>The ids and arrival times of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>
+    Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct);
+    /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
+    Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
+    /// <summary>The role of every folder by its id (see <see cref="MailFolder.Role"/>), without asking for any counts: where All Mail and the trash are, and what a folder that Mail's copy does not keep is.</summary>
+    Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct);
+    /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
+    Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>
+    /// Gmail's labels (X-GM-LABELS) of each of these mails, by UID, with the label of this folder, which Gmail itself leaves out: <c>\Inbox</c>, <c>\Important</c> and other system labels, or the id of a label folder.
+    /// Empty on a server that is not Gmail.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>Puts these labels on the mails (the ones <see cref="LabelsAsync"/> gave); nothing is taken off.</summary>
+    Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct);
+    /// <summary>Gmail's own search (X-GM-RAW) over all mail, limited to the days when given.</summary>
+    Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
+    /// <summary>Removes mails for good: flags them deleted and expunges exactly these UIDs. The caller only does this in the trash folder (F2).</summary>
+    Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Sends the mail. A failure is a <see cref="MailSendException"/> that says whether it may be tried again.</summary>
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Whether the mailbox holds a sent mail with this Message-ID (Gmail: all mail; else the sent folder). Throws when it cannot be looked: "no" is only ever an answer of the server.</summary>
     Task<bool> WasSentAsync(string messageId, CancellationToken ct);
+
+    /// <summary>The inbox alone, as <see cref="FoldersAsync"/> lists it: what the round for the inbox asks, so that it does not count every folder of the mailbox each time.</summary>
+    Task<MailFolder?> InboxAsync(CancellationToken ct);
+    /// <summary>
+    /// Waits until the server tells of a change in this folder (new mail, mail removed, read or star changed), at most <paramref name="max"/>. True: something changed, also when it did since the folder was
+    /// last opened by this connection; false: the time is over (a server connection may end a wait earlier than <paramref name="max"/> so as not to be hung up on). A server that cannot do this throws
+    /// <c>mail.idle_unsupported</c>.
+    /// </summary>
+    Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct);
 }
 
 /// <summary>A connected account and its owner: what the sync walks through.</summary>

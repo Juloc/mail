@@ -9,7 +9,7 @@ public static class TidyState
 }
 
 /// <summary>One row of the tidy page: the head of the mail as it was in the inbox (sender, subject, date), the label it goes or went to, and when it was decided.</summary>
-public sealed record TidyRow(Guid Id, Guid AccountId, string AccountName, string From, string Subject, DateTimeOffset? Date, string TargetId, string TargetName, DateTimeOffset? Decided);
+public sealed record TidyRow(Guid Id, Guid AccountId, string AccountName, string From, string Subject, DateTimeOffset? Date, string TargetId, string TargetName, DateTimeOffset? Decided, string GmailId = "");
 
 /// <summary>What the tidy page shows: the open proposals, and the mails moved by themselves in the last seven days.</summary>
 public sealed record TidyView(IReadOnlyList<TidyRow> Proposed, IReadOnlyList<TidyRow> Moved);
@@ -30,5 +30,17 @@ public sealed record TidyPick(string Act, IReadOnlyList<Guid> Ids)
     }
 }
 
-/// <summary>How many mails a move or a dismissal changed, and how many proposals were dropped because the mail had left the inbox.</summary>
-public sealed record TidyDone(int Changed, int Gone);
+/// <summary>
+/// How many mails a move or a dismissal changed, and how many proposals were dropped because the mail had left the inbox. <see cref="Failed"/>: how many stay open because the mailbox failed after others were moved.
+/// <see cref="Already"/>: how many were in their label already, so nothing moved for them (a second try after a lost answer).
+/// </summary>
+public sealed record TidyDone(int Changed, int Gone, int Failed = 0, int Already = 0)
+{
+    /// <summary>The same in words, only when there is something beyond "done".</summary>
+    public string? Result => (Already, Failed) switch
+    {
+        (0, 0) => null,
+        (_, 0) => $"{Already} were in their label already, nothing was moved twice. Moved now: {Changed}.",
+        _ => $"{Changed + Already} mails are in their label ({Changed} moved now). {Failed} failed and stay open: try again.",
+    };
+}

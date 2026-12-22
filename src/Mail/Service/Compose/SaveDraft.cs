@@ -20,10 +20,6 @@ public sealed class SaveDraft(IServiceProvider services) : Service<ComposeInput,
     {
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, c.In.AccountId, c.Ct);
         if (!from.Ok) return from.Error!;
-        if (services.GetService<IMailServerFactory>() is not { } factory) return ComposeAccounts.NotConnected;
-        await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, c.Ct);
-        if (server is null) return ComposeAccounts.NotConnected;
-        try { return await server.SaveDraftAsync(c.In.ToMail(), c.Ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return Error.Conflict("mail.server_failed", "The mailbox did not answer."); }
+        return await Drafts.SaveAsync(services, c.UserId, from.Value.Id, c.In.ToMail(), c.Ct);
     }
 }

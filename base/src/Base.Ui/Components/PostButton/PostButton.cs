@@ -44,6 +44,26 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         h.Close(Tag.Form);
     }
 
+    /// <summary>The same as a line of a menu (<c>menu-item</c>): a menu holds lines, not buttons (the page's "..." menu).</summary>
+    internal void WriteAsMenuItem(ref Html h)
+    {
+        if (ConfirmHref is not null)
+        {
+            h.Open(Tag.A); ButtonLook.MenuClasses(ref h, Kind); h.Set(Attr.Href, ConfirmHref); if (NewTab) h.NewTab();
+            ButtonLook.MenuInside(ref h, labelKey, IconName, null);
+            h.Close(Tag.A);
+            return;
+        }
+        Form.Begin(ref h, action, "", newTab: NewTab);
+        if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
+        foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
+        h.Open(Tag.Button); ButtonLook.MenuClasses(ref h, Kind); h.Set(Attr.Type, "submit");
+        if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
+        ButtonLook.MenuInside(ref h, labelKey, IconName, null);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+    }
+
     /// <summary>Straight into the writer, for an item of a list: the form to <paramref name="action"/>, the hidden <paramref name="fields"/> and the button.</summary>
     public static void Write(ref Html h, string action, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
     {

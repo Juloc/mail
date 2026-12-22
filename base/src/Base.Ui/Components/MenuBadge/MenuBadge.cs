@@ -12,7 +12,7 @@ public interface IMenuBadges
 }
 
 /// <summary>
-/// A dot or a count on a place of the menu (<c>navBadge()</c> of 0.x): <see cref="Dot"/> is the accent dot (something new), a count is a red number (99 or more shows <c>99+</c>), <see cref="Mark"/> a red <c>!</c> (needs a look).
+/// A mark or a count on a place of the menu (<c>navBadge()</c> of 0.x): <see cref="Dot"/> (the name stays) is the small info icon in the accent (something new; it was a dot, which the owner forbids as a status), a count is a red number (99 or more shows <c>99+</c>), <see cref="Mark"/> a red <c>!</c> (needs a look).
 /// A page gives it from what it has already read (<c>PageBody.Badge</c>), so it costs no trip: the frame reads nothing of its own (SHELL-01), and a count that must be asked for is a deferred part or comes over a live channel (design 1.0, section 6).
 /// </summary>
 public readonly record struct MenuBadge
@@ -39,8 +39,10 @@ public readonly record struct MenuBadge
     internal void Write(ref Html h)
     {
         if (IsNone) return;
-        h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class(IsDot ? "dot"u8 : "count"u8);
-        if (!IsDot)
+        // something new is the small icon "info" in the size of the count's pill, never a dot (the owner forbids a dot as a status)
+        h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); if (IsDot) h.Class("glyph"u8);
+        if (IsDot) Icon.Write(ref h, Ic.Info);
+        else
         {
             h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true");
             if (IsMark) h.Text("!"); else if (_count > 99) h.Text("99+"); else h.Number(_count);

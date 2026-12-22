@@ -71,6 +71,10 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         Assert.Empty(await server.HeadersAsync(inbox, all[2].Uid, 100, Ct));
         var one = await server.HeadersAsync(inbox, 0, 1, Ct);
         Assert.Equal(["first"], one.Select(h => h.Subject));
+        // the arrival at the server comes with the head, and can be asked for alone (what the sync does for rows that have none yet)
+        Assert.All(all, h => Assert.True(h.Arrived > DateTimeOffset.UtcNow.AddHours(-1)));
+        var arrivals = await server.ArrivalsAsync(inbox, [.. all.Select(h => h.Uid), 999_999u], Ct);
+        Assert.Equal(all.Select(h => (h.Uid, h.Arrived!.Value)), arrivals.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
     }
 
     [Fact]
@@ -224,6 +228,11 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         Assert.Equal(["invoice for the garden", "weekly note"], found.Select(h => h.Subject).Order());
         Assert.Single(await server.SearchAsync("invoice", 1, Ct));
         Assert.Empty(await server.SearchAsync("nonexistentword", 10, Ct));
+        // the days are part of the server's search
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        Assert.Equal(2, (await server.SearchAsync("invoice", 10, Ct, new SearchDays(today.AddDays(-1), today.AddDays(1)))).Count);
+        Assert.Empty(await server.SearchAsync("invoice", 10, Ct, new SearchDays(null, new DateOnly(2000, 1, 1))));
+        Assert.Empty(await server.SearchAsync("invoice", 10, Ct, new SearchDays(today.AddDays(5), null)));
     }
 
     [Fact]

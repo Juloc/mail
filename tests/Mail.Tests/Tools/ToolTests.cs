@@ -6,6 +6,7 @@ using Base.Accounts;
 using Base.Data;
 using Mail.Data.Mailbox;
 using Mail.Logic;
+using Mail.Organize;
 using Mail.Tests.Fakes;
 using Mail.Tools;
 using static Mail.Tests.ToolHarness;
@@ -19,6 +20,7 @@ namespace Mail.Tests;
 public class ToolTests
 {
     private const string Trash = "[Gmail]/Trash";
+    private const string Label = "Projekte";         // a label the fake mailbox has (added by ProposeMoveAsync); a move proposal never goes into the trash (DECISIONS 35)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -35,9 +37,10 @@ public class ToolTests
         return made.Value;
     }
 
-    private static async Task<Proposal> ProposeMoveAsync(ToolHarness h, Person who, string target, params MailRef[] mails)
+    private static async Task<Proposal> ProposeMoveAsync(ToolHarness h, Person who, string target, params MailKey[] mails)
     {
-        await h.SeedFoldersAsync(who.Id, who.Account);          // propose_move takes only folders the sync cache knows
+        if (h.Server.Folders.All(f => f.Id != Label)) h.Server.Folders.Add(new MailFolder(Label, Label, "label", 0));
+        await h.SeedFoldersAsync(who.Id, who.Account, "INBOX", "Familie", Trash, "Old label", Label);          // propose_move takes only folders the sync cache knows
         var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove(mails, target));
         Assert.True(made.Ok, made.Error?.Code);
         return made.Value;
@@ -51,7 +54,7 @@ public class ToolTests
         h.Server.Add("INBOX", "anna@example.com", "Plan", "A text.");
         var send = await ProposeAsync(h, mia, Letter());
         var draft = await ProposeAsync(h, mia, Letter("Draft one", "Maybe later."), draft: true);
-        var move = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+        var move = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g1"));
 
         var seen = new Dictionary<string, JsonNode>();
         foreach (var (tool, proposal) in new[] { ("send_proposal", send), ("draft_proposal", draft), ("move_proposal", move) })
@@ -74,7 +77,7 @@ public class ToolTests
         Assert.Single(moved);
         Assert.Equal("anna@example.com", P(moved[0], "from")!.GetValue<string>());
         Assert.Equal("Plan", P(moved[0], "subject")!.GetValue<string>());
-        Assert.Equal(Trash, P(seen["move_proposal"], "target")!.GetValue<string>());
+        Assert.Equal(Label, P(seen["move_proposal"], "target")!.GetValue<string>());
     }
 
     [Fact]
@@ -174,14 +177,14 @@ public class ToolTests
         var off = await h.AddAsync("Olga", cleanup: Cleanup.Off);
         await h.SeedFoldersAsync(off.Id, off.Account);
         h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
-        var refused = await h.RunAsync(off, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], Trash));
+        var refused = await h.RunAsync(off, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], Trash));
         Assert.Equal("mail.cleanup_off", refused.Error!.Code);
         Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
 
         // a proposal made under review, the level then set to off: the run refuses, nothing moves, the proposal stays open
         var mia = await h.AddAsync("Mia");
         h.Server.Add("INBOX", "b@example.com", "Plan", "Text.");
-        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+        var made = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g1"));
         Assert.Equal("open", await h.StateAsync(made.Id));
         await h.SetCleanupAsync(mia.Id, mia.Account, Cleanup.Off);
         var run = await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash));
@@ -197,7 +200,7 @@ public class ToolTests
         await using var h = await ToolHarness.StartAsync();
         var mia = await h.AddAsync("Mia", cleanup: Cleanup.Review);
         h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
-        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1));
+        var made = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g1"));
         Assert.Equal("open", await h.StateAsync(made.Id));
         Assert.Empty(h.Server.Moves);
         Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Ok);
@@ -210,14 +213,13 @@ public class ToolTests
         await using var h = await ToolHarness.StartAsync();
         var mia = await h.AddAsync("Mia");
         for (var i = 1; i <= 4; i++) h.Server.Add("INBOX", $"s{i}@example.com", $"Subject {i}", "Text.");
-        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1), new MailRef("INBOX", 2));
+        var made = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g1"), new MailKey("INBOX", "g2"));
         h.Server.Renumber("INBOX");
 
         var card = await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(made.Id, made.Hash));
-        Assert.All(card.Value.Mails, m => Assert.False(m.Found));                       // the card never shows another mail as the one meant
-        Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Error!.Code);
-        Assert.Empty(h.Server.Moves);
-        Assert.Equal("open", await h.StateAsync(made.Id));
+        Assert.Equal(["Subject 1", "Subject 2"], card.Value.Mails.Select(m => m.Subject).Order());          // the card names the mails that were meant, not what has their numbers now
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Ok);
+        Assert.Equal(["Subject 3", "Subject 4"], h.Server.Mails.Where(m => m.FolderId == "INBOX").Select(m => m.Subject).Order());             // exactly the meant ones left
     }
 
     [Fact]
@@ -229,8 +231,8 @@ public class ToolTests
         await h.SeedFoldersAsync(mia.Id, mia.Account);
         await h.SeedFoldersAsync(zoe.Id, zoe.Account, "Zoes label");
         h.Server.Add("INBOX", "a@example.com", "Plan", "Text.");
-        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Invented"))).Error!.Code);
-        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Zoes label"))).Error!.Code);   // another person's label
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], "Invented"))).Error!.Code);
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], "Zoes label"))).Error!.Code);   // another person's label
         Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
     }
 
@@ -253,31 +255,31 @@ public class ToolTests
         for (var i = 1; i <= 5; i++) h.Server.Add("INBOX", $"s{i}@example.com", $"Subject {i}", "Text.");
         h.Server.Add("Familie", "oma@example.com", "Photos", "Text.");
 
-        var group = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 3), new MailRef("Familie", 1), new MailRef("INBOX", 1), new MailRef("INBOX", 3));
+        var group = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g3"), new MailKey("Familie", "g6"), new MailKey("INBOX", "g1"), new MailKey("INBOX", "g3"));
         Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(group.Id, group.Hash))).Ok);
 
-        Assert.Equal(new HashSet<(string, uint, string)> { ("INBOX", 1, Trash), ("INBOX", 3, Trash), ("Familie", 1, Trash) }, h.Server.Moves.ToHashSet());
+        Assert.Equal(new HashSet<(string, uint, string)> { ("INBOX", 1, Label), ("INBOX", 3, Label), ("Familie", 1, Label) }, h.Server.Moves.ToHashSet());
         Assert.Equal(3, h.Server.Moves.Count);                     // the mail named twice moved once
-        Assert.Equal(new HashSet<(string, uint)> { ("INBOX", 2), ("INBOX", 4), ("INBOX", 5) }, h.Server.Mails.Select(m => (m.FolderId, m.Uid)).ToHashSet());
+        Assert.Equal(new HashSet<uint> { 2, 4, 5 }, h.Server.Mails.Where(m => m.FolderId == "INBOX").Select(m => m.Uid).ToHashSet());
         Assert.Equal("done", await h.StateAsync(group.Id));
         Assert.Equal("proposal.not_open", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(group.Id, group.Hash))).Error!.Code);
         Assert.Equal(3, h.Server.Moves.Count);
 
         // one group has one hash, whatever the order the mails were named in
-        var a = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 2), new MailRef("INBOX", 4));
-        var b = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 4), new MailRef("INBOX", 2));
+        var a = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g2"), new MailKey("INBOX", "g4"));
+        var b = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g4"), new MailKey("INBOX", "g2"));
         Assert.Equal(a.Hash, b.Hash);
         Assert.NotEqual(a.Id, b.Id);
 
         // a mail that is gone, or a target that is gone: nothing moves and the proposal stays open
-        var gone = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 2), new MailRef("INBOX", 99));
+        var gone = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g2"), new MailKey("INBOX", "g99"));
         Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(gone.Id, gone.Hash))).Error!.Code);
-        var nowhere = await ProposeMoveAsync(h, mia, "Old label", new MailRef("INBOX", 4));          // in the cache, gone at the server
+        var nowhere = await ProposeMoveAsync(h, mia, "Old label", new MailKey("INBOX", "g4"));          // in the cache, gone at the server
         Assert.Equal("proposal.folder_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(nowhere.Id, nowhere.Hash))).Error!.Code);
         Assert.Equal(3, h.Server.Moves.Count);
         Assert.Equal("open", await h.StateAsync(gone.Id));
         Assert.Equal("open", await h.StateAsync(nowhere.Id));
-        Assert.Equal(3, h.Server.Mails.Count);
+        Assert.Equal(3, h.Server.Mails.Count(m => m.FolderId == "INBOX"));
     }
 
     [Fact]
@@ -294,7 +296,7 @@ public class ToolTests
 
         var (folderError, folders) = await h.CallAsync(mia, "list_folders");
         Assert.False(folderError);
-        Assert.Equal(6, P(folders, "folders")!.AsArray().Count);
+        Assert.Equal(5, P(folders, "folders")!.AsArray().Count);          // All Mail is offered as no list
 
         var (_, all) = await h.CallAsync(mia, "list_mail", new { folder = "INBOX" });
         Assert.Equal(3, P(all, "mails")!.AsArray().Count);
@@ -341,7 +343,7 @@ public class ToolTests
         await h.CallAsync(mia, "read_mail", new { folder = "INBOX", uid = 2 });
         var send = await ProposeAsync(h, mia, Letter());
         var draft = await ProposeAsync(h, mia, Letter("D", "Draft."), draft: true);
-        var move = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 3));
+        var move = await ProposeMoveAsync(h, mia, Label, new MailKey("INBOX", "g3"));
         await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(move.Id, move.Hash));
         Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
         Assert.True((await h.RunAsync(mia, h.Svc<DraftProposal>(), new ProposalRun(draft.Id, draft.Hash))).Ok);
@@ -350,8 +352,8 @@ public class ToolTests
         Assert.DoesNotContain(h.Factory.Calls, c => c.StartsWith("SetFlags"));
         Assert.DoesNotContain(h.Factory.Calls, c => c.Contains("markSeen=True"));
         Assert.Contains(h.Factory.Calls, c => c.StartsWith("Move:"));
-        var one = h.Server.Mails.Single(m => m.Uid == 1);
-        var two = h.Server.Mails.Single(m => m.Uid == 2);
+        var one = h.Server.Mails.Single(m => m.FolderId == "INBOX" && m.Uid == 1);
+        var two = h.Server.Mails.Single(m => m.FolderId == "INBOX" && m.Uid == 2);
         Assert.False(one.Seen);
         Assert.False(one.Starred);
         Assert.True(two.Seen);                                                                  // what the person set stays as it was
@@ -424,9 +426,9 @@ public class ToolTests
         }
 
         Assert.Equal("required", await MoveFieldAsync(new NewMove([], Trash)));
-        Assert.Equal("too_long", await MoveFieldAsync(new NewMove(Enumerable.Range(1, 41).Select(i => new MailRef("INBOX", (uint)i)).ToList(), Trash)));
-        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailRef("INBOX", 0)], Trash)));
-        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailRef(Trash, 1)], Trash)));                // already in the target
+        Assert.Equal("too_long", await MoveFieldAsync(new NewMove(Enumerable.Range(1, 41).Select(i => new MailKey("INBOX", "g" + i)).ToList(), Trash)));
+        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailKey("INBOX", new string('x', MailSelection.MaxId + 1))], Trash)));
+        Assert.Equal("invalid", await MoveFieldAsync(new NewMove([new MailKey(Trash, "g1")], Trash)));                // already in the target
         Assert.Equal(0, (await h.Data.Write.QueryAsync("select count(*) from mail_proposal", r => r.GetInt64(0), Ct)).Single());
 
         Assert.Equal("forbidden", (await h.RunAsync(viewer, h.Svc<ProposeSend>(), Letter())).Error!.Code);
@@ -448,12 +450,12 @@ public class ToolTests
         Assert.InRange(JsonSerializer.Serialize(mailPreview.Value, Plain).Length, 4000, 7999);
         Assert.Equal(new string('t', NewMail.MaxText), mailPreview.Value.Text);                 // the whole text, not a cut
 
-        var refs = new List<MailRef>();
+        var refs = new List<MailKey>();
         for (var i = 0; i < NewMove.MaxMails; i++)
         {
             var folder = new string('f', NewMove.MaxFolder - 2) + i.ToString("D2");
-            h.Server.Add(folder, new string('x', 100) + "@example.com", new string('y', 200), "Text.");
-            refs.Add(new MailRef(folder, 1));
+            var made = h.Server.Add(folder, new string('x', 100) + "@example.com", new string('y', 200), "Text.");
+            refs.Add(new MailKey(folder, made.GmailId));
         }
         var move = await ProposeMoveAsync(h, mia, Trash, [.. refs]);
         var movePreview = await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(move.Id, move.Hash));
@@ -488,7 +490,7 @@ public class ToolTests
         var (_, onlyWork) = await h.CallAsync(mia, "search_mail", new { query = "invoice", account = "MIA.WORK@example.com" });
         Assert.Equal("Work invoice", Assert.Single(P(onlyWork, "mails")!.AsArray())!["subject"]!.GetValue<string>());
         var (_, folders) = await h.CallAsync(mia, "list_folders");
-        Assert.Equal(12, P(folders, "folders")!.AsArray().Count);
+        Assert.Equal(10, P(folders, "folders")!.AsArray().Count);          // five of each account: All Mail is no list
 
         // Ben's own account holds only his mail: nothing of Mia's accounts shows, by address or by id
         var (_, benFound) = await h.CallAsync(ben, "search_mail", new { query = "invoice" });

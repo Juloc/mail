@@ -269,11 +269,11 @@ public sealed partial class MailboxTests
     }
 
     [Fact]
-    public async Task The_services_are_never_tools_and_the_saving_asks_for_the_press_of_its_button()
+    public async Task The_services_that_take_a_password_or_list_the_settings_are_never_tools_and_the_saving_asks_for_the_press_of_its_button()
     {
         var (kit, _) = await StartAsync();
         await using var __ = kit;
-        foreach (var type in new[] { typeof(SaveMailbox), typeof(CheckMailbox), typeof(ListMailboxes), typeof(ReadMailbox), typeof(RemoveMailbox) })
+        foreach (var type in new[] { typeof(SaveMailbox), typeof(CheckMailboxForm), typeof(ListMailboxes), typeof(ReadMailbox) })
         {
             Assert.NotNull(type.GetCustomAttribute<NoToolAttribute>(false));
             Assert.Null(type.GetCustomAttribute<ToolAttribute>(false));

@@ -11,23 +11,19 @@ namespace Mail.Places;
 /// LIST-01), a search text goes to the server's own search. The list stands in a live region: when the sync brings new mail the region asks <see cref="MailListPart"/> again, so new mail appears without a reload.
 /// Each place is its own class with its own address (PAGE-01). Without script the page is this state.
 /// </summary>
-public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Place place) : Page
+public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, Place place) : Page
 {
     private OutboxState _outbox = new(0, null, 0, null);
-    private MailListView _view = new(place, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
+    private MailListView _view = new(place, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
-    private Guid? _account;
 
     public override async ValueTask Load(PageContext c)
     {
-        var filter = MailQuery.Filters.Contains(c.Query("filter")) ? c.Query("filter")! : "all";
-        var search = (c.Query("q") ?? "").Trim();
-        if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
+        var choice = ListChoice.Read(c);
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;
-        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search, _account));
+        var result = await c.Run(list, choice.Query(place.Role, _after));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = new MailListView(place, filter, search, result.Value, _account);
+        _view = new MailListView(place, choice, result.Value, switches.DeleteForever);
         var waiting = await c.Run(outbox, default);
         if (waiting.Ok) _outbox = waiting.Value;
     }
@@ -37,40 +33,38 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Place
         page.Title(place.Key + ".title");
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));
-        page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after, _view.Account), "/api/live/mail", MailTable.Build(_view, _after)));
+        page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Choice, _after), "/api/live/mail", MailTable.Build(_view, _after)));
         // "New mail": the button in the head on a wide screen, the round button on a phone (the first primary link of a pill bar that opted in, base's ActionBar)
         List<IComponent> actions = [new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
         // mails that wait after a failed try: Mail goes on by itself, so this is only a hint behind the dots
         if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
-        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true });
+        // F2: ticked rows turn the pill into "N chosen" with the actions of the place (base's selection in the pill)
+        var sel = MailTable.Selection(place, MailTable.Address(_view.Place, _view.Choice, _after), _view.DeleteForever);
+        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() });
     }
 }
 
-[Page("/", "mail.read")] public sealed class InboxPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Inbox);
-[Page("/drafts", "mail.read")] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Drafts);
-[Page("/sent", "mail.read")] public sealed class SentPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Sent);
-[Page("/starred", "mail.read")] public sealed class StarredPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Starred);
-[Page("/trash", "mail.read")] public sealed class TrashPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Trash);
+[Page("/", "mail.read")] public sealed class InboxPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Inbox);
+[Page("/drafts", "mail.read")] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Drafts);
+[Page("/sent", "mail.read")] public sealed class SentPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Sent);
+[Page("/starred", "mail.read")] public sealed class StarredPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Starred);
+[Page("/trash", "mail.read")] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Trash);
 
-/// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, filter, search and cursor are in its address.</summary>
+/// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, search, filters and cursor are in its address.</summary>
 [Part("/mail/list", "mail.read")]
-public sealed class MailListPart(ListMail list) : Part
+public sealed class MailListPart(ListMail list, Mail.Organize.OrganizeSwitches switches) : Part
 {
-    private MailListView _view = new(Place.Inbox, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
+    private MailListView _view = new(Place.Inbox, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
-    private Guid? _account;
 
     public override async ValueTask Load(PageContext c)
     {
         var place = Place.Of(c.Query("place"));
-        var filter = MailQuery.Filters.Contains(c.Query("filter")) ? c.Query("filter")! : "all";
-        var search = (c.Query("q") ?? "").Trim();
-        if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
+        var choice = ListChoice.Read(c);
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;
-        var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search, _account));
+        var result = await c.Run(list, choice.Query(place.Role, _after));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = new MailListView(place, filter, search, result.Value, _account);
+        _view = new MailListView(place, choice, result.Value, switches.DeleteForever);
     }
 
     public override IComponent Define() => MailTable.Build(_view, _after);

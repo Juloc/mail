@@ -10,10 +10,13 @@ namespace Mail.Tidy;
 /// Below, the mails the AI moved by itself in the last seven days, each with "Rückgängig". Plain forms with the token and the origin (SEC-04), so it works without script. One service call to show it (PERF-01), one to act.
 /// </summary>
 [Page("/tidy", "mail.write", MaxBody = 16384)]
-public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Page
+public sealed class TidyPage(ReadTidy read, ApplyTidyPicks apply, UndoTidy undo) : Page
 {
     private const string FormId = "tidy-form";
     private TidyView _view = new([], []);
+
+    // the subject opens the mail (base's Table writes the link; a mail without a lasting id gets none)
+    private static void Open(ref Html h, TidyRow r) { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, "/tidy")); }
 
     private static readonly Column<TidyRow>[] ProposedColumns =
     [
@@ -25,14 +28,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
             h.Open(Tag.Span); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
         new("tidy.col.date", static (ref Html h, TidyRow r) => { if (r.Date is { } d) h.Stamp(d); }) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
     ];
 
     private static readonly Column<TidyRow>[] MovedColumns =
     [
         new("tidy.col.from", static (ref Html h, TidyRow r) => h.Text(SenderName.Of(r.From))),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
         new("tidy.col.target", static (ref Html h, TidyRow r) => h.Text(r.TargetName)) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
     ];
 
@@ -52,15 +55,17 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
         if (Guid.TryParse(form.Get("undo"), out var undoId))
         {
             var back = await c.Run(undo, undoId);
-            return back.Ok ? PageResult.Redirect("/tidy", "tidy.did_undone") : PageResult.Again(back.Error!);
+            return back.Ok ? PageResult.Redirect("/tidy", back.Value.Retry ? "tidy.did_undone_retry" : "tidy.did_undone") : PageResult.Again(back.Error!);
         }
         var ids = form.GetAll("pick").Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
         var act = form.Get("act");
         var done = await c.Run(apply, new TidyPick(act, ids));
         if (!done.Ok) return PageResult.Again(done.Error!);
-        return act == TidyPick.Move
-            ? PageResult.Redirect("/tidy", done.Value.Gone > 0 ? "tidy.did_moved_gone" : "tidy.did_moved", [("count", done.Value.Changed), ("gone", done.Value.Gone)])
-            : PageResult.Redirect("/tidy", "tidy.did_dismissed", [("count", done.Value.Changed)]);
+        if (act != TidyPick.Move) return PageResult.Redirect("/tidy", "tidy.did_dismissed", [("count", done.Value.Changed)]);
+        // never plain success when some failed or had been moved before (DECISIONS 36)
+        var hint = done.Value.Failed > 0 ? "tidy.did_moved_partly" : done.Value.Already > 0 ? "tidy.did_moved_already" : done.Value.Gone > 0 ? "tidy.did_moved_gone" : "tidy.did_moved";
+        var there = done.Value.Changed + done.Value.Already;
+        return PageResult.Redirect("/tidy", hint, [("count", done.Value.Failed > 0 ? there : done.Value.Changed), ("gone", done.Value.Gone), ("failed", done.Value.Failed), ("already", done.Value.Already)]);
     }
 
     public override void Define(PageBody page)

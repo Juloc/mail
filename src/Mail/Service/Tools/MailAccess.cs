@@ -42,6 +42,9 @@ internal static partial class MailAccess
     /// <summary>The person turned the AI's cleaning up off for this mailbox (Cleanup.Off): nothing is proposed and nothing is moved.</summary>
     public static Error CleanupOff => Error.Conflict("mail.cleanup_off", "The person has switched off the AI's cleaning up for this mailbox. Do not propose moves here.");
 
+    /// <summary>A move into the trash deletes data (Gmail empties it after 30 days): it is never a routine move of a proposal; the dangerous tool for it is <c>trash_mail</c>.</summary>
+    public static Error UseTrashMail => Error.Conflict("proposal.use_trash_mail", "Moving mail into the trash deletes data and is not done with a move proposal. Use trash_mail for it.");
+
     public static Error NoSuchFolder => Error.NotFound("mail.no_such_folder", "No such folder in this account. Use a folder id from list_folders; never invent one.");
 
     /// <summary>The account is not one of this person's: not found and not yours look the same.</summary>
@@ -102,13 +105,6 @@ internal static partial class MailAccess
         var found = await server.HeadersAsync(folderId, uid - 1, 1, ct);
         return found.FirstOrDefault(h => h.Uid == uid && h.FolderId == folderId);
     }
-
-    /// <summary>
-    /// The header of a mail that is about to be moved, only when it is still the SAME mail: the server's Gmail id for that UID must be the one that was meant. A server may give a folder new numbers (UIDVALIDITY), and then a
-    /// remembered UID names another mail. No known id, no mail or another id: null, and the caller moves nothing (DECISIONS 36).
-    /// </summary>
-    public static async Task<MailHeader?> FindSameAsync(IMailServer server, string folderId, uint uid, string gmailId, CancellationToken ct) =>
-        gmailId.Length > 0 && await FindAsync(server, folderId, uid, ct) is { } h && h.GmailId == gmailId ? h : null;
 
     /// <summary>The text of a mail for a model: the plain part, else the HTML part with its tags taken out. Never longer than <see cref="MaxText"/>.</summary>
     public static (string Text, bool Cut) PlainText(MailBody body)

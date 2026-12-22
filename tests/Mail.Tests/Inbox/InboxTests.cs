@@ -200,7 +200,7 @@ public sealed partial class InboxTests
     }
 
     [Fact]
-    public async Task Two_accounts_are_listed_together_with_a_chip_and_a_filter_and_deleting_one_removes_its_cache()
+    public async Task Two_accounts_are_listed_together_with_a_badge_and_a_filter_and_deleting_one_removes_its_cache()
     {
         var (kit, boxes) = await StartAsync();
         await using var _k = kit;
@@ -216,7 +216,8 @@ public sealed partial class InboxTests
         var all = await PageAsync(kit, "/", a.Token);
         Assert.Contains("Home mail", all);
         Assert.Contains("Work mail", all);
-        Assert.Contains("class=\"badge no\"", all);                                         // the chip of the account
+        Assert.Contains("class=\"badge no\"", all);                                         // the badge of the account
+        Assert.Contains("name=\"account\"", all);                                            // and the filter of the accounts, only with several
         var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
         Assert.Contains("Work mail", onlyWork);
         Assert.DoesNotContain("Home mail", onlyWork);

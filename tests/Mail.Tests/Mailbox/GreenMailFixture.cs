@@ -34,7 +34,7 @@ public sealed class GreenMailFixture : IAsyncLifetime
 
     public void RequireDocker() => Assert.SkipUnless(Available, "GreenMail is not available: " + Why);
 
-    private static (int Code, string Out) Docker(int seconds, params string[] args)
+    internal static (int Code, string Out) Docker(int seconds, params string[] args)
     {
         var info = new ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) info.ArgumentList.Add(a);

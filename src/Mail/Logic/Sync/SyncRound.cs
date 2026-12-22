@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
@@ -7,17 +8,22 @@ using Microsoft.Extensions.Logging;
 namespace Mail.Sync;
 
 /// <summary>What one round did, for the log and the tests: only numbers, never a subject, a sender or a text.</summary>
-public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0, int Skipped = 0)
+/// <param name="Inbox">The id of the inbox, when the round went through it.</param>
+/// <param name="Backfilling">True when a folder of the round still has older mail to fetch.</param>
+public sealed record SyncResult(int Folders, int Added, int Refreshed, int Removed, int Failed = 0, int Skipped = 0, string? Inbox = null, bool Backfilling = false)
 {
     public bool Changed => Added > 0 || Refreshed > 0 || Removed > 0;
 }
+
+/// <summary>Which folders a round goes through: all of them, only the inbox (the watcher), or all but the inbox (the slow round while the account's watcher reads it).</summary>
+public enum SyncFolders { All, Inbox, AllButInbox }
 
 /// <summary>
 /// One sync round for one account of a person (slice D, R2): the folder list, then per folder (inbox first): a fresh folder takes its NEWEST <see cref="MaxNew"/> headers; later rounds take the new ones above the
 /// highest UID fetched, then one backfill batch of <see cref="MaxNew"/> older headers below the lowest UID cached until the oldest mail is cached (the folder is then complete). A folder that fails is logged (step, code,
 /// role; never a name, address, subject or the server's words) and the round goes on; only an unreadable folder list fails the round. The round also takes the flags of the newest
 /// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
-/// The folder "all mail" is not synced: it holds every mail a second time.
+/// The folder "all mail" is not synced: it holds every mail a second time. The watcher and the slow round may run for one account at once; each folder is written by one of them at a time.
 /// </summary>
 public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log)
 {
@@ -26,14 +32,57 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
     /// <summary>The live topic of a person's mail lists; the stream of <c>MailHost</c> subscribes to it.</summary>
     public static string Topic(Guid owner) => "mail:" + owner;
 
+    private readonly ConcurrentDictionary<(Guid Account, string Folder), SemaphoreSlim> _folderLocks = new();
+
+    private async Task<IDisposable> LockAsync(Guid account, string folder, CancellationToken ct)
+    {
+        var gate = _folderLocks.GetOrAdd((account, folder), static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Release(gate);
+    }
+
+    private sealed class Release(SemaphoreSlim gate) : IDisposable { public void Dispose() => gate.Release(); }
+
+    /// <summary>
+    /// One writer per folder: the round takes a folder for itself while it copies it, and whoever changes mails (the person, the AI's tools, the clean-up, opening a mail) takes the folders whose copy the step touches,
+    /// for as long as it changes the mailbox and the copy. So a round never writes back what it read before the step. All folders of a step are taken at once, in one order (two steps cannot block each other),
+    /// and before the step writes anything in its transaction (a round that waits for those rows then never waits for a step that waits for the round).
+    /// </summary>
+    public async Task<IDisposable> HoldAsync(Guid account, IEnumerable<string> folders, CancellationToken ct)
+    {
+        var held = new Holding();
+        try
+        {
+            foreach (var folder in folders.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+                held.Add(await LockAsync(account, folder, ct));
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
+        return held;
+    }
+
+    private sealed class Holding : IDisposable
+    {
+        private readonly List<IDisposable> _locks = [];
+        public void Add(IDisposable one) => _locks.Add(one);
+        public void Dispose()
+        {
+            foreach (var one in _locks) one.Dispose();
+            _locks.Clear();
+        }
+    }
+
     /// <summary>
     /// Runs the round. <paramref name="reopen"/> opens a fresh connection (the worker passes the factory); when a folder fails with an error that leaves the connection dead, the round reconnects through it once before the
     /// next folder, and ends for this account (the existing warning, step "reconnect") when that fails too. Without it a dead connection is not repaired. A connection the round opened itself is closed by the round.
     /// </summary>
-    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen = null)
+    public async Task<SyncResult> RunAsync(Guid owner, Guid account, IMailServer server, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen = null, SyncFolders which = SyncFolders.All)
     {
         var held = new Held(server);
-        try { return await RunCoreAsync(owner, account, held, ct, reopen); }
+        try { return await RunCoreAsync(owner, account, held, ct, reopen, which); }
         finally { await held.CloseOwnedAsync(); }
     }
 
@@ -48,17 +97,19 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         public async Task CloseOwnedAsync() { if (_owned) { _owned = false; await Server.DisposeAsync(); } }
     }
 
-    private async Task<SyncResult> RunCoreAsync(Guid owner, Guid account, Held held, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen)
+    private async Task<SyncResult> RunCoreAsync(Guid owner, Guid account, Held held, CancellationToken ct, Func<CancellationToken, Task<IMailServer?>>? reopen, SyncFolders which)
     {
         var server = held.Server;
         IReadOnlyList<MailFolder> all;
-        try { all = await server.FoldersAsync(ct); }
+        try { all = which != SyncFolders.Inbox ? await server.FoldersAsync(ct) : await server.InboxAsync(ct) is { } only ? [only] : []; }
         catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { throw new SyncFailure("folders", e); }
-        var folders = all.Where(f => f.Role != "all").OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
+        var folders = all.Where(f => f.Role != "all" && (which != SyncFolders.AllButInbox || f.Role != "inbox")).OrderBy(f => f.Role == "inbox" ? 0 : 1).ToList();
         int added = 0, refreshed = 0, removed = 0, failed = 0, skipped = 0;
+        var backfilling = false;
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
+            using var mine = await LockAsync(account, folder.Id, ct);
             var step = "state";
             try
             {
@@ -128,6 +179,13 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
                 step = "state";
                 await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4, refused_at = null, refusals = 0 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
+                backfilling |= !complete;
+
+                // 3. the arrival time of the rows that have none yet (cached before Mail kept it), a batch a round, newest first; the time alone is asked for, nothing of the mail
+                step = "arrivals";
+                var (filled, more) = await FillArrivalsAsync(owner, account, folder.Id, server, ct);
+                refreshed += filled;
+                backfilling |= more;
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
@@ -157,14 +215,29 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
             }
         }
 
-        var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped);
+        var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped, folders.FirstOrDefault(f => f.Role == "inbox")?.Id, backfilling);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
 
+    /// <summary>Gives up to <see cref="MaxNew"/> cached mails of a folder their arrival time; answers how many and whether there is more to do. A mail the server does not name a time for keeps its Date header as that time, so it is not asked for again.</summary>
+    private async Task<(int Filled, bool More)> FillArrivalsAsync(Guid owner, Guid account, string folder, IMailServer server, CancellationToken ct)
+    {
+        var uids = await db.QueryAsync("select uid from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and arrived is null order by uid desc limit $4",
+            static r => r.GetInt64(0), ct, owner, account, folder, MaxNew);
+        if (uids.Count == 0) return (0, false);
+        var at = await server.ArrivalsAsync(folder, [.. uids.Select(u => (uint)u)], ct);
+        var filled = await db.ExecAsync("""
+            update mail_header h set arrived = coalesce(n.at, h.date)
+            from unnest($4::bigint[], $5::timestamptz[]) as n(uid, at)
+            where h.owner_id = $1 and h.account_id = $2 and h.folder_id = $3 and h.uid = n.uid and h.arrived is null
+            """, ct, owner, account, folder, uids.ToArray(), uids.Select(u => at.TryGetValue((uint)u, out var time) ? time.ToUniversalTime() : (DateTimeOffset?)null).ToArray());
+        return (filled, uids.Count == MaxNew);
+    }
+
     /// <summary>
     /// Compares the folder's UIDVALIDITY with the one written down. When it changed, everything that remembers a UID of this folder goes, in one statement: the cached headers and the state (the folder fills again newest first),
-    /// for the inbox the tidy proposals and answers (a move stays for its Undo, which finds the mail by its Gmail id, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
+    /// the Undo of a read or star change in this folder (a move's Undo stays: it finds its mails by their Gmail id), for the inbox the tidy proposals and answers (their mails are never judged again; a moved one stays for its Undo, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
     /// old mail is never sorted. True when the folder was forgotten.
     /// </summary>
     private async Task<bool> ForgetRenumberedAsync(Guid owner, Guid account, MailFolder folder, CancellationToken ct)
@@ -178,7 +251,12 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         }
         await db.ExecAsync("""
             with headers as (delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3),
+            kept as (
+                insert into mail_tidy_leave (owner_id, account_id, gmail_id)
+                select owner_id, account_id, gmail_id from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone') and gmail_id <> ''
+                on conflict do nothing),
             answers as (delete from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone')),
+            flags as (delete from mail_undo where owner_id = $1 and account_id = $2 and folder_id = $3 and kind = 'flag'),
             moves as (
                 update mail_tidy t set uid = n.uid
                 from (select id, least((select min(uid) from mail_tidy where account_id = $2), 0) - row_number() over (order by uid) as uid
@@ -198,15 +276,24 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         db.ExecAsync("update mail_sync set refused_at = $4, refusals = refusals + 1 where owner_id = $1 and account_id = $3 and folder_id = $2", ct, owner, folder, account, clock.GetUtcNow());
 
     private Task Upsert(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>
-        db.ExecAsync("""
-            insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
-            select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
-            on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
-              date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
-            """, ct, owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
-            headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
-            headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
-            headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account);
+        db.ExecAsync(UpsertSql, ct, UpsertArgs(owner, account, folder, headers));
+
+    /// <summary>The one way heads of mails are written to the cache: the sync, and an Undo that moved mails back (F2) inside its own transaction.</summary>
+    internal const string UpsertSql = """
+        insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size, arrived)
+        select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[], $15::timestamptz[])
+        on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
+          date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size,
+          arrived = coalesce(excluded.arrived, mail_header.arrived)
+        """;
+
+    internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
+    [
+        owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
+        headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
+        headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
+        headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account, headers.Select(h => h.Arrived?.ToUniversalTime()).ToArray(),
+    ];
 
     /// <summary>Writes the flags of the cached mails that the server still has; returns how many changed.</summary>
     private Task<int> Update(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>

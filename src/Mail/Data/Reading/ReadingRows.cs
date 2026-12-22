@@ -1,0 +1,41 @@
+using Mail.Data.Mailbox;
+
+namespace Mail.Reading;
+
+/// <summary>
+/// The conversation the reading page asks for: the person's account and the lasting id of the mail opened. <paramref name="All"/>: also the older mails. <paramref name="MarkRead"/>: mark the unread ones that are shown as read
+/// (the page says so only for a person who may change mail).
+/// </summary>
+public sealed record ConversationQuery(Guid Account, string Id, bool All = false, bool MarkRead = false)
+{
+    /// <summary>How many mails of a conversation a page shows at first, and at most with "all".</summary>
+    public const int Newest = 10, MaxAll = 100;
+
+    /// <summary>A mail id is short and has no control character; anything else is "not found".</summary>
+    public static bool IsId(string? id) => id is { Length: > 0 and <= 200 } && !id.Any(char.IsControl);
+}
+
+/// <summary>One mail as the page shows it. <see cref="Framed"/>: it is an HTML mail that plain text does not show well (it goes into the locked frame once there is one). <see cref="Cut"/>: the text was cut.</summary>
+public sealed record ShownMail(string Id, string From, bool Own, IReadOnlyList<string> To, IReadOnlyList<string> Cc, DateTimeOffset Date,
+    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long);
+
+/// <summary>The HTML of one mail, for its locked frame.</summary>
+public sealed record MailHtmlQuery(Guid Account, string Id);
+
+/// <summary>Where mails of the conversation lie: the role of the folder and its name.</summary>
+public sealed record FolderTag(string Role, string Name);
+
+/// <summary>
+/// A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown. <see cref="Starred"/>: a shown mail is starred. <see cref="InInbox"/>: a shown mail lies in the inbox. <see cref="InTrash"/>: the opened mail lies in the trash.
+/// </summary>
+public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older,
+    bool Starred = false, bool InInbox = false, bool InTrash = false);
+
+/// <summary>One file of one mail, for a download.</summary>
+public sealed record MailFileQuery(Guid Account, string Id, string Part);
+
+/// <summary>How long the reading page waits for Gmail: for the mails, for marking them read, for a file. Registered once; a test sets short ones.</summary>
+public sealed record ReadLimits(TimeSpan Read, TimeSpan Mark, TimeSpan File)
+{
+    public static readonly ReadLimits Default = new(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60));
+}

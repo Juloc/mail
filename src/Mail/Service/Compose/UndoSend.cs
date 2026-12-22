@@ -3,8 +3,8 @@ using Base.Service;
 
 namespace Mail.Compose;
 
-/// <summary>The "Rückgängig" of the sending toast: deletes the person's own waiting mail. Once the delay is over (or the mail has been tried, or it is another person's) the answer is 404 and nothing changes.</summary>
-[NoTool("the person's own Undo")]
+/// <summary>The "Rückgängig" of the sending toast: deletes the person's own waiting mail. Once the delay is over (or the mail has been tried, or it is another person's) the answer is 404 and nothing changes. A tool too: it takes back any mail of the caller that still waits for its first try, whoever put it into the outbox.</summary>
+[Tool]
 public sealed class UndoSend(TimeProvider clock) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");

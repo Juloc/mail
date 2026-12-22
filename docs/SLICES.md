@@ -4,6 +4,8 @@ The chief (Opus) plans each slice here before a Sonnet builder starts it (the ow
 
 Base: v2.0.0 (960cb71). Data: PostgreSQL through `c.Tx` / `c.Sql` inside services, numbered SQL files in `src/Mail/Migrations/`. Tests: xUnit v3 with the template's `AppKit`.
 
+- **22 Dec (branch `wide-view`):** on a wide screen (1280 px) the reading page is base's `SplitView`: the list from `from` at the left (`Pages/Reading/BesideList.cs`, live part `/mail/beside`, `Logic/Inbox/SearchStore.cs`), the mail at the right; archive is a key of the pill, move, unread, star and trash are behind the dots; marks column `Small`, the subject's phone line by base's `OneLine` (DECISIONS 46). Not looked at in a browser.
+
 ## Shared contract (on `dev` since 13 December)
 
 - `src/Mail/Data/Mailbox/IMailServer.cs`: the records `MailFolder`, `MailHeader`, `MailBody`, `MailAttachment`, `OutgoingMail`, `OutgoingFile`, the interface `IMailServer` (folders, headers since a UID, Gmail search, body with `markSeen`, attachment, move, flags, draft, send) and `IMailServerFactory.OpenAsync(ownerId)` (null without a connected mailbox).
@@ -35,7 +37,7 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 
 ## D · Sync and inbox list (S2) — branch `s2-inbox`, effort medium
 
-- Files: `src/Mail/Migrations/004_cache.sql` (tables `mail_header`: `owner_id`, `folder_id`, `uid`, `gmail_id`, `thread_id`, `from_text`, `subject`, `date`, `snippet`, `seen`, `starred`, `has_attachments`, `size`, primary key `(owner_id, folder_id, uid)`; `mail_sync`: `owner_id`, `folder_id`, `last_uid`, `synced_at`), `src/Mail/Logic/Sync/SyncRound.cs` (one round for one person: folders, new headers since `last_uid`, at most 500 a round, and the flags of the newest 200 refreshed; removed mails dropped), `src/Mail/Logic/Sync/SyncWorker.cs` (a `BackgroundService`: every 60 s, `ConnectedOwnersAsync`, one person after another, low priority, errors logged without mail content), `src/Mail/Service/Inbox/ListMail.cs` (`Op.Read`, `mail.read`: folder role or folder id, filter all/unread/starred/attachments, 50 per page (LIST-01); with a search text it asks `SearchAsync`, Gmail's search, not the cache), `src/Mail/Service/Inbox/ListFolders.cs`, the pages: one list page class for the five places by role, and the folders page; look from `docs/mockups/inbox.html` and the `mb-*` rules of `docs/mockups/mail.css`, moved into `src/Mail/Assets/app.css`, with `--accent-color: #0078d4` there (the owner's colour).
+- Files: `src/Mail/Migrations/004_cache.sql` (tables `mail_header`: `owner_id`, `folder_id`, `uid`, `gmail_id`, `thread_id`, `from_text`, `subject`, `date`, `snippet`, `seen`, `starred`, `has_attachments`, `size`, primary key `(owner_id, folder_id, uid)`; `mail_sync`: `owner_id`, `folder_id`, `last_uid`, `synced_at`), `src/Mail/Logic/Sync/SyncRound.cs` (one round for one person: folders, new headers since `last_uid`, at most 500 a round, and the flags of the newest 200 refreshed; removed mails dropped), `src/Mail/Logic/Sync/SyncWorker.cs` (a `BackgroundService`: every 60 s, `ConnectedOwnersAsync`, one person after another, low priority, errors logged without mail content), `src/Mail/Service/Inbox/ListMail.cs` (`Op.Read`, `mail.read`: folder role or folder id, filters: states unread/starred/attachments (all ticked ones apply), accounts and days of arrival (decision 44), 50 per page (LIST-01); with a search text it asks `SearchAsync`, Gmail's search, not the cache), `src/Mail/Service/Inbox/ListFolders.cs`, the pages: one list page class for the five places by role, and the folders page; look from `docs/mockups/inbox.html` and the `mb-*` rules of `docs/mockups/mail.css`, moved into `src/Mail/Assets/app.css`, with `--accent-color: #0078d4` there (the owner's colour).
 - Only reads in this slice; star, archive, move, trash come with F.
 - Keep logic, data and look apart (the owner's rule): pages call services, services call the cache and the factory, CSS only in `app.css`.
 - New mail without reload: use base's live update if base has one (grep base's GUIDE-CONTENTS for live/stream); if base has none, the list page reloads on focus and the missing part goes to the chief (no own stopgap).
@@ -48,7 +50,7 @@ Base owns the locked frame for outside HTML and the plain-text view (PLAN §6). 
 - Address checks without a new package: no CR or LF in any header field, one `@`, at most 100 recipients.
 - Tests (FakeMailServer): Undo within 10 s sends nothing; after the delay exactly one mail is sent and the row is gone; nobody can undo or see another person's outbox; a header with CR/LF is refused; reply fills recipient, `Re:` subject and the quote; a draft goes to `SaveDraftAsync`.
 
-F2 (star, read, archive, move, trash with Undo on the list and thread pages) starts after D is merged, because it changes D's list page and cache.
+F2 (star, read, archive, move, trash, restore, delete for good, with Undo) **built** on the list pages and on the reading page (branch `next-idle-organize`, not merged into `dev`): services `ArchiveMail`, `MoveMail`, `TrashMail`, `RestoreMail`, `DeleteForever`, `SetRead`, `SetStar`, `UndoOrganize`, `ResolveRows` and `ResolveMails` in `src/Mail/Service/Organize/`, migration 015 (`mail_undo` and the list row's `row_id`), the selection in the page pill and the row menu on `MailTable`, the actions on `MailPage`, the posts `/mail/act` and `/mail/undo`. `Logic/Organize/Organizer.cs` is the one way anything moves, flags or deletes mail, by its Gmail id (DECISIONS 36, 40). Deleting for good is switched off (DECISIONS 41). **Not built:** a "Leeren" button for the trash.
 
 ## Mail in base's search (base/docs/PLAN-SEARCH.md; Mail comes last there)
 
@@ -58,7 +60,7 @@ F2 (star, read, archive, move, trash with Undo on the list and thread pages) sta
 
 ## Later slices (the owner looks at the design when he has time; building goes on)
 
-- E · Thread page (S3 page) with the frame endpoint from B.
+- E · Thread page (S3 page): built (`/mail/{account}/{id}`), with base's locked frame for HTML mail.
 - G · Store entry, README, release (S6).
 - After G, the features of PLAN section 8, in this order: signature and address suggestions; unsubscribe; send later; important mark and push; documents to Paper (needs Paper's `paper.documents` write) and attachments to Files; invitations; the AI's follow-up and plain-word search (tools for the AI app).
 

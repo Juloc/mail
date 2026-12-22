@@ -6,8 +6,8 @@ namespace Mail.Tools;
 
 // S5: one compact picture for the AI's morning overview (DECISIONS 29). It answers only from Mail's own copy (the sync updates it every minute): the mailbox is never opened, no body is read.
 
-/// <summary>One new inbox mail as the digest lists it: enough to call read_mail on it (folder + uid + account), no text beyond the short snippet.</summary>
-public sealed record DigestMail(string Folder, uint Uid, string From, string Subject, string Snippet, DateTimeOffset Date, bool Seen, bool Starred);
+/// <summary>One new inbox mail as the digest lists it: enough to call read_mail on it (folder + uid + account) or to act on it (<paramref name="Id"/>), no text beyond the short snippet.</summary>
+public sealed record DigestMail(string Folder, uint Uid, string Id, string From, string Subject, string Snippet, DateTimeOffset Date, bool Seen, bool Starred);
 
 /// <param name="NewCount">Inbox mails with a date at or after "since".</param>
 /// <param name="Unread">Unread mails of the inbox, all dates.</param>
@@ -51,13 +51,13 @@ public sealed class Digest(IServiceProvider services) : Service<DigestInput, Dig
 
     // All $1 owner. The new mails and their count of the inbox role per account ($2 since); the newest 15 per account only travel, the count covers all of them.
     private static readonly string NewSql = $"""
-        select account_id, folder_id, uid, from_text, from_snippet, subject, date, seen, starred, total from (
-          select h.account_id, h.folder_id, h.uid, h.from_text, left(h.snippet, {DigestInput.SnippetLength}) as from_snippet, h.subject, h.date, h.seen, h.starred,
+        select account_id, folder_id, uid, from_text, from_snippet, subject, date, seen, starred, total, gmail_id from (
+          select h.account_id, h.folder_id, h.uid, h.gmail_id, h.from_text, left(h.snippet, {DigestInput.SnippetLength}) as from_snippet, h.subject, h.date, h.seen, h.starred, coalesce(h.arrived, h.date) as at,
                  count(*) over (partition by h.account_id) as total,
-                 row_number() over (partition by h.account_id order by h.date desc, h.uid desc) as n
+                 row_number() over (partition by h.account_id order by coalesce(h.arrived, h.date) desc, h.uid desc) as n
           from mail_header h join mail_sync s on s.owner_id = h.owner_id and s.account_id = h.account_id and s.folder_id = h.folder_id and s.role = 'inbox'
-          where h.owner_id = $1 and h.date >= $2) x
-        where n <= {DigestInput.MaxMails} order by account_id, date desc, uid desc
+          where h.owner_id = $1 and coalesce(h.arrived, h.date) >= $2) x
+        where n <= {DigestInput.MaxMails} order by account_id, at desc, uid desc
         """;
 
     private const string SyncSql = "select account_id, coalesce(sum(unread) filter (where role = 'inbox'), 0)::int, max(synced_at) from mail_sync where owner_id = $1 group by account_id";
@@ -78,7 +78,7 @@ public sealed class Digest(IServiceProvider services) : Service<DigestInput, Dig
         if (since < oldest) since = oldest;                    // clamped, not refused: a morning overview of "the last month" is still a useful answer
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var batch = c.Sql.Batch();
-        var fresh = batch.Add(NewSql, static r => (Account: r.GetGuid(0), Mail: new DigestMail(r.GetString(1), (uint)r.GetInt64(2), r.GetString(3), r.GetString(5), r.GetString(4), r.GetFieldValue<DateTimeOffset>(6), r.GetBoolean(7), r.GetBoolean(8)), Total: (int)r.GetInt64(9)), c.UserId, since);
+        var fresh = batch.Add(NewSql, static r => (Account: r.GetGuid(0), Mail: new DigestMail(r.GetString(1), (uint)r.GetInt64(2), r.GetString(10), r.GetString(3), r.GetString(5), r.GetString(4), r.GetFieldValue<DateTimeOffset>(6), r.GetBoolean(7), r.GetBoolean(8)), Total: (int)r.GetInt64(9)), c.UserId, since);
         var sync = batch.Add(SyncSql, static r => (Account: r.GetGuid(0), Unread: r.GetInt32(1), Synced: r.IsDBNull(2) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(2)), c.UserId);
         var tidy = batch.Add(TidySql, static r => (Account: r.GetGuid(0), Count: r.GetInt32(1)), c.UserId);
         var coupons = batch.Add(CouponSql, static r => new DigestCoupon(r.GetString(0), r.GetString(1), DateOnly.FromDateTime(r.GetFieldValue<DateTime>(2)), r.GetBoolean(3)), c.UserId, today, today.AddDays(DigestInput.CouponDays));

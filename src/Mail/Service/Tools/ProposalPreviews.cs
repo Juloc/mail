@@ -13,7 +13,7 @@ namespace Mail.Tools;
 public sealed record MailPreview(string Action, string From, IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc, string Subject, string Text, string? InReplyTo);
 
 /// <summary>One mail of a group to move: where it is, who sent it and what it is about. <paramref name="Found"/> is false when the mail is not in that folder any more (the run would then refuse).</summary>
-public sealed record MovePreviewMail(string Folder, uint Uid, string From, string Subject, bool Found);
+public sealed record MovePreviewMail(string Folder, string From, string Subject, bool Found);
 
 /// <summary>Every mail of the group and the folder they go to.</summary>
 public sealed record MovePreview(string Action, string Account, string Target, string TargetName, IReadOnlyList<MovePreviewMail> Mails);
@@ -61,25 +61,34 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
 
     protected override async ValueTask<Result<MovePreview>> Run(Call<ProposalRun> c)
     {
-        var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
+        var stored = await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct);
+        var proposal = ProposalStore.Verify<MovePayload>(stored, ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
-        return await MailAccess.LiveAsync(ct => Preview(c, move, ct), c.Ct);
+        // after a half done run the card names what is still to move
+        var done = ProposalStore.ReadMoved(stored!)?.Undo ?? [];
+        var pending = move.Mails.Where(m => !done.Any(d => d.Folder == m.Folder && d.GmailId == m.GmailId)).ToList();
+        return await MailAccess.LiveAsync(ct => Preview(c, move, pending, ct), c.Ct);
     }
 
-    private async ValueTask<Result<MovePreview>> Preview(Call<ProposalRun> c, MovePayload move, CancellationToken ct)
+    private async ValueTask<Result<MovePreview>> Preview(Call<ProposalRun> c, MovePayload move, IReadOnlyList<MoveItem> pending, CancellationToken ct)
     {
         var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
             var name = (await server.FoldersAsync(ct)).FirstOrDefault(f => f.Id == move.Target)?.Name ?? move.Target;
-            var mails = new List<MovePreviewMail>();
-            foreach (var m in move.Mails)
+            // each mail is looked up by its Gmail id, as the run does: another mail under the same number is never shown as the one meant
+            var heads = new Dictionary<(string, string), MailHeader>();
+            foreach (var folder in pending.GroupBy(m => m.Folder, StringComparer.Ordinal))
             {
-                var h = await MailAccess.FindSameAsync(server, m.Folder, m.Uid, m.GmailId, ct);          // another mail under the same number is "not found", never shown as the one meant
-                mails.Add(h is null ? new MovePreviewMail(m.Folder, m.Uid, "", "", false) : new MovePreviewMail(m.Folder, m.Uid, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true));
+                var found = await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId).Where(i => i.Length > 0)], ct);
+                if (found.Count == 0) continue;
+                foreach (var h in await server.HeadersOfAsync(folder.Key, [.. found.Values.Order()], ct)) heads[(folder.Key, h.GmailId)] = h;
             }
+            var mails = pending.Select(m => heads.TryGetValue((m.Folder, m.GmailId), out var h)
+                ? new MovePreviewMail(m.Folder, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true)
+                : new MovePreviewMail(m.Folder, "", "", false)).ToList();
             return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
         }
     }

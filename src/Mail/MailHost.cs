@@ -78,6 +78,9 @@ public static class MailHost
         // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
         builder.Services.AddSingleton<Mail.Sync.SyncRound>();
         builder.Services.AddHostedService<Mail.Sync.SyncWorker>();
+        // and new mail at once: per account one connection that waits on the inbox (DECISIONS 37)
+        builder.Services.AddSingleton<Mail.Sync.InboxWatcher>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Sync.InboxWatcher>());
         // slice A: the connection to the mailbox (certificates are always checked: the factory gets no options here).
         // TryAdd: a test that put its own factory (the fake) in through `configure` above keeps it.
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.AccountStore>();
@@ -86,6 +89,15 @@ public static class MailHost
         // R3: "Prüfen" and the check before saving open the fixed Gmail servers; a test puts its own probe in through `configure`
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailboxProbe>(_ => new Mail.Data.Mailbox.MailKitProbe());
         builder.Services.TryAddSingleton<Mail.Mailboxes.MailboxChecker>();
+        // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
+        builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
+        builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        // the last search answer of a person, for the list beside an opened mail (in memory only)
+        builder.Services.TryAddSingleton(sp => new Mail.Inbox.SearchStore(sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<Base.Accounts.IPersonChanged, Mail.Inbox.ForgetOnPersonChange>();
+        builder.Services.TryAddSingleton<Mail.Reading.FrameMailboxes>();
+        // F2: deleting for good is behind one switch (Data/Organize/OrganizeSwitches.cs), off until the owner decides
+        builder.Services.TryAddSingleton(new Mail.Organize.OrganizeSwitches());
         // S2: the AI sorts new inbox mail into the person's labels, once an hour; the AI only through the base's HubAi (AI-01), a test puts its own ITidyAi in
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
@@ -98,6 +110,7 @@ public static class MailHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        if (!app.Services.GetRequiredService<Mail.Organize.OrganizeSwitches>().DeleteForever) Mail.Organize.HiddenTools.Hide(app.Services, "delete_forever");
         app.MapLiveStream("/api/live/mail", "mail.read", caller => Mail.Sync.SyncRound.Topic(caller.UserId));     // slice D: the lists follow new mail
         return app;
     }
