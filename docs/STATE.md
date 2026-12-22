@@ -33,11 +33,13 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
 - **22 Dec (v0.1.0-dev.11, live):** the automatic clean-up and `move_proposal` check the Gmail id before they move, and the sync reads a folder again when the server gave it new numbers (DECISIONS 36).
 
+- **22 Dec (branch `read-page`, not merged):** a tap on a mail in any list opens its conversation (`/mail/{account}/{id}`): every mail open, newest first, files as downloads, reply/forward by the mail's id, mails shown are marked read. HTML mails show as text with "Nur als Text" until base's `LockedFrame` is in the base copy (one place: `MailPage.Body`; the HTML already waits in `HtmlStore`, DECISIONS 39). Not looked at in a browser; the search by mail id has not run against a real server with ids (Gmail or Stalwart). Mails only in "All mail" (archived, no label) are not part of a conversation yet.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
 2. C follow-ups: `drop_proposal` as `Undo` of the propose tools; `send_proposal` through the outbox instead of inside the transaction.
-3. S3 thread page and the locked frame (in base first, C-14); F2 star/read/archive/move/trash; then the features of PLAN section 8.
+3. The locked frame on the reading page (base's part, C-14); archive, move, trash and star on the reading page (F2); then the features of PLAN section 8.
 
 4. **The activity ring in base** (the owner's wish, 15 Dec: avatar top right with a progress ring in every app). The base chief wants Mail's chat to build it in base on its own branch from base's dev (C-14), after base dev.25/26 land: `Activity.Report(person, key, label, done?, total?)` / `Clear`, in memory, dropped after 2 min, pushed over `/api/live`; the avatar gets the ring (determinate or spinning), a tap opens the person menu with "Running now"; decision 470 holds (the ⋮ stays); labels are text keys plus numbers. The base chief shows the owner a picture before merging. Then Mail's sync reports to it.
 

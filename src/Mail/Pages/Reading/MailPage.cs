@@ -1,0 +1,159 @@
+using Base.Core;
+using Base.Ui;
+using Mail.Components;
+using Mail.Compose;
+using Mail.Places;
+
+namespace Mail.Reading;
+
+/// <summary>
+/// Reading a mail: the whole conversation, every mail open, the newest on top, each with its sender, recipients, date, text and files; Antworten, Allen antworten and Weiterleiten in the page's actions. The address names the mail by its
+/// lasting id, never by folder and number. The newest ten mails; "Frühere Mails zeigen" shows all (<c>?all=1</c>, a whole page). Opening it marks the unread mails shown as read (for a person who may change mail). Everything a mail
+/// says is written as text (SEC-05). Without script the page is this state.
+/// </summary>
+// The budget is declared because the conversation is read by an Execute service (it opens the mailbox): it asks Mail's copy, the store of accounts and, after marking, the copy again with its own connections (PERF-02), and the text of ten mails can be 200 kB.
+[Page("/mail/{account:guid}/{id}", "mail.read"), Budget(Trips = 5, Kb = 400)]
+public sealed class MailPage(ReadConversation read) : Page
+{
+    private Conversation? _conversation;
+    private Error? _failed;
+    private Guid _account;
+    private string _id = "", _here = "/", _back = "/";
+    private bool _all, _mayWrite;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _account = c.RouteGuid("account") ?? Guid.Empty;
+        _id = c.Route("id") ?? "";
+        _here = c.Here;
+        _back = MailLink.Back(c.Query("from"));
+        _all = c.Query("all") == "1";
+        _mayWrite = c.Allows("mail.write");
+        var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite));
+        if (result.Ok) { _conversation = result.Value; return; }
+        if (result.Error!.Kind == ErrorKind.NotFound) { c.Fail(result.Error); return; }
+        _failed = result.Error;          // the mailbox did not answer: the page says so and offers the same address again, never an empty mail
+        c.Respond(_failed.Status);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Back(_back).Place(MailLink.PlaceOf(_back)).Layout("narrow stack");
+        if (_conversation is not { } v)
+        {
+            page.Title("mail.title");
+            page.Add(new Card(null, new EmptyState(Ic.Alert, "mail.failed", ProblemKey(_failed!), _here, "mail.retry", Ic.Refresh)));
+            return;
+        }
+        if (v.Subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(Shown.Of(v.Subject));
+        page.Add(new Tags(v));
+        foreach (var mail in v.Mails) page.Add(new Card(null, [Head(mail, v.Address), .. Body(mail), .. Files(mail)]));
+        if (v.Older > 0) page.Add(new MoreLink(Older(), "mail.older", Ic.Down));
+        if (_mayWrite && v.Mails.Count > 0) page.Add(Actions(v.Mails[0].Id));
+    }
+
+    private static string ProblemKey(Error error) => error.Code switch
+    {
+        "mail.slow" => "err.mail.slow",
+        "mail.not_connected" => "err.mail.not_connected",
+        "mail.auth_failed" => "err.mailbox.auth_failed",
+        "mail.imap_disabled" => "err.mailbox.imap_disabled",
+        "mail.tls_failed" => "err.mailbox.tls_failed",
+        "mail.secret_unreadable" => "err.mailbox.secret_unreadable",
+        _ => "err.mail.server_failed",
+    };
+
+    private string Older()
+    {
+        var address = MailLink.To(_account, _id, _back);
+        return address + (address.Contains('?') ? "&all=1" : "?all=1");
+    }
+
+    private static IComponent Head(ShownMail m, string own)
+    {
+        var name = Shown.Of(SenderName.Of(m.From));
+        var address = Shown.Of(ComposeChecks.AddressOf(m.From));
+        // one colour per sender, the same on every visit
+        var colour = (int)(address.ToLowerInvariant().Aggregate(2166136261u, (x, ch) => (x ^ ch) * 16777619u) % 10);
+        return new RowList(new ListRow(new Avatar(name) { Cat = colour }, new Sender(name, address, m.Own), new Sent(m, own)));
+    }
+
+    /// <summary>The text of one mail. THE ONE PLACE where the locked frame goes in: for a framed mail base's <c>LockedFrame</c> (base v2.0.1-dev.69) replaces the note and the text, its address a page that answers
+    /// <c>LockedHtml</c> from <see cref="HtmlStore"/> (and reads the mail again when the store has it no more); the pictures its HTML shows (<see cref="ThreadFile.Inline"/>) then leave the files.</summary>
+    private static IComponent[] Body(ShownMail m)
+    {
+        List<IComponent> parts = [];
+        if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
+        if (m.Framed) parts.Add(Notice.Info("mail.textonly"));
+        if (m.Text.Length > 0) parts.Add(new MailText(m.Text));
+        else if (!m.TooBig) parts.Add(new Muted("mail.notext"));
+        if (m.Cut) parts.Add(Notice.Info("mail.cut"));
+        return [.. parts];
+    }
+
+    private IComponent[] Files(ShownMail m) =>
+        m.Files.Count == 0 ? [] : [new MailFiles("/mail/" + _account.ToString("D") + "/" + Uri.EscapeDataString(m.Id) + "/file/", m.Files)];
+
+    /// <summary>What can be done with the conversation: the newest mail is answered or passed on. Archive, move, trash and star belong here too; they come with their own branch.</summary>
+    private ActionBar Actions(string newest)
+    {
+        var compose = "/compose?account=" + _account.ToString("D") + "&mail=" + Uri.EscapeDataString(newest) + "&mode=";
+        return new ActionBar(null, null,
+            new LinkButton(compose + ComposeRequest.Reply, "mail.reply", ButtonKind.Primary) { IconName = Ic.Reply },
+            new LinkButton(compose + ComposeRequest.ReplyAll, "mail.reply_all", ButtonKind.Quiet) { IconName = Ic.ReplyAll },
+            new LinkButton(compose + ComposeRequest.Forward, "mail.forward", ButtonKind.Quiet) { IconName = Ic.Forward })
+        { Pill = true };
+    }
+
+    /// <summary>The line under the title: the account, where the mails lie, and how many there are.</summary>
+    private sealed class Tags(Conversation v) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Div); h.Class("cluster"u8);
+            Badge.OfCategory(Shown.Of(v.AccountName), 6).Write(ref h);
+            foreach (var f in v.Folders)
+            {
+                if (f.Role == "label") Badge.OfCategory(Shown.Of(f.Name), 9).Write(ref h);
+                else Badge.Neutral("nav." + f.Role).Write(ref h);
+            }
+            h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Plural("mail.count", v.Mails.Count + v.Older); h.Close(Tag.Span);
+            h.Close(Tag.Div);
+        }
+    }
+
+    private sealed class Sender(string name, string address, bool own) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Text(name.Length > 0 ? name : address);
+            if (own) { h.Gap(); h.T("mail.you"); }
+            if (name.Length > 0 && !string.Equals(name, address, StringComparison.OrdinalIgnoreCase))
+            {
+                h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Class("small"u8); h.Text("<"); h.Text(address); h.Text(">"); h.Close(Tag.Span);
+            }
+        }
+    }
+
+    private sealed class Sent(ShownMail m, string own) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (m.To.Count > 0) { h.T("mail.to"); h.Gap(); Names(ref h, m.To); h.Text(" · "); }
+            if (m.Cc.Count > 0) { h.T("mail.cc"); h.Gap(); Names(ref h, m.Cc); h.Text(" · "); }
+            h.Stamp(m.Date);
+        }
+
+        private void Names(ref Html h, IReadOnlyList<string> recipients)
+        {
+            const int Most = 20;
+            for (var i = 0; i < recipients.Count && i < Most; i++)
+            {
+                if (i > 0) h.Text(", ");
+                if (string.Equals(ComposeChecks.AddressOf(recipients[i]), own, StringComparison.OrdinalIgnoreCase)) h.T("mail.me");
+                else h.Text(Shown.Of(recipients[i]));
+            }
+            if (recipients.Count > Most) { h.Text(" +"); h.Number(recipients.Count - Most); }
+        }
+    }
+}
