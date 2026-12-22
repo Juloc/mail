@@ -178,7 +178,7 @@ public sealed class StalwartFixture : IAsyncLifetime
     {
         await f.OpenAsync(FolderAccess.ReadOnly);
         var list = f.Count == 0 ? [] : (await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags)))
-            .Select(s => new OnServer(f.FullName, s.UniqueId.Id, s.EmailId!, s.Envelope.Subject ?? "", (s.Flags ?? MessageFlags.None) & ~MessageFlags.Recent)).OrderBy(m => m.Uid).ToList();
+            .Select(s => new OnServer(f.FullName, s.UniqueId.Id, s.EmailId!, s.Envelope?.Subject ?? "", (s.Flags ?? MessageFlags.None) & ~MessageFlags.Recent)).OrderBy(m => m.Uid).ToList();
         await f.CloseAsync(false);
         return list;
     }
