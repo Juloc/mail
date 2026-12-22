@@ -230,7 +230,7 @@ public sealed partial class ReadPageTests
         Assert.Contains("data:image/png;base64,AQI=", store.Get(a.Id, a.Account, rich.GmailId));
         Assert.Null(store.Get(a.Id, a.Account, simple.GmailId));
 
-        var removed = await kit.RunAsync<Guid, Base.Service.None>(a, s => ActivatorUtilities.CreateInstance<RemoveMailbox>(s), a.Account);
+        var removed = await kit.RunAsync<MailboxPick, Base.Service.None>(a, s => ActivatorUtilities.CreateInstance<RemoveMailbox>(s), new MailboxPick(a.Account.ToString("D")));
         Assert.True(removed.Ok);
         Assert.Null(store.Get(a.Id, a.Account, rich.GmailId));
         Assert.Equal(0, store.Count);
