@@ -148,7 +148,7 @@ public sealed class MailKitServer : IMailServer
             if (role is not null) roles[f.FullName] = role;
         }
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName)))
-            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role)) roles[f.FullName] = role;
+            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role) && !(gmail && role == "trash")) roles[f.FullName] = role;
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
         return roles;
     }
@@ -167,6 +167,12 @@ public sealed class MailKitServer : IMailServer
             list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread, f.Attributes.ToString(), f.UidValidity));
         }
         return list;
+    });
+
+    public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Guard<IReadOnlyDictionary<string, string>>(async () =>
+    {
+        await AllFoldersAsync(ct);
+        return new Dictionary<string, string>(_roles!);
     });
 
     private async Task<IMailFolder> FolderAsync(string folderId, CancellationToken ct) => await _imap.GetFolderAsync(folderId, ct);
@@ -267,6 +273,39 @@ public sealed class MailKitServer : IMailServer
         foreach (var s in summaries)
             if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
         return found;
+    });
+
+    public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    {
+        if (uids.Count == 0) return [];
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        return await FetchHeadersAsync(f, uids.Select(u => new UniqueId(u)).ToList(), ct);
+    });
+
+    // ---- Gmail's labels ----
+
+    public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyDictionary<uint, IReadOnlyList<string>>>(async () =>
+    {
+        var found = new Dictionary<uint, IReadOnlyList<string>>();
+        if (!_gmail || uids.Count == 0) return found;
+        await AllFoldersAsync(ct);
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var own = _roles!.GetValueOrDefault(f.FullName) switch { "inbox" => "\\Inbox", "important" => "\\Important", "label" => f.FullName, _ => null };
+        var summaries = await f.FetchAsync(uids.Select(u => new UniqueId(u)).ToList(), new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailLabels), ct);
+        foreach (var s in summaries)
+        {
+            var labels = new List<string>(s.GMailLabels ?? []);
+            if (own is not null && !labels.Contains(own)) labels.Add(own);
+            found[s.UniqueId.Id] = labels;
+        }
+        return found;
+    });
+
+    public Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => Guard(async () =>
+    {
+        if (!_gmail || uids.Count == 0 || labels.Count == 0) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        await f.StoreAsync(uids.Select(u => new UniqueId(u)).ToList(), new StoreLabelsRequest(StoreAction.Add, labels) { Silent = true }, ct);
     });
 
     // ---- search ----

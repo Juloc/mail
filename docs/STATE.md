@@ -34,6 +34,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 
 - **22 Dec (branch `join-organize-tools`, not merged into `dev`):** the hotfix `fix/move-right-mail`, F2 (`f2-organize`) and the missing AI tools (`tool-gaps`) in one. Lists: archive, move, trash, restore, delete for good, read and star with Undo (DECISIONS 34). Every action of a person except typing the app password is an AI tool (DECISIONS 35). Every move, flag and delete names the mail by its Gmail id, half a success is told as one (DECISIONS 36). Migrations 013 to 015. Not looked at in a browser, not run against a real server with a UIDVALIDITY change; the hotfix is meant to ship on its own first.
+- **22 Dec (branch `organize-safe`, from `join-organize-tools`, not merged):** a review's faults in organizing mail are closed (DECISIONS 34, 36): archive finds All Mail on the server, the clean-up never moves back what the person brought into the inbox, the list tools and `propose_move` take mail ids instead of UIDs, a lost answer is found again with its Undo, Gmail's labels come back with an Undo, gone rows are counted, Gmail's trash is only the `\Trash` folder. Migration 014 changed (not live). Not run against real Gmail: the label calls and moves into All Mail; not looked at in a browser.
 
 ## Next steps, in this order
 

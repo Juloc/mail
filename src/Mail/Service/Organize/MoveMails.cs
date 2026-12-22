@@ -7,7 +7,7 @@ namespace Mail.Organize;
 // They answer the id of that Undo. Archive, move and restore are routine and name the Undo; trash deletes data and is dangerous (TOOL-03: only a routine tool names an Undo, so trash_mail
 // is always asked for, and its answer still carries the id for undo_organize and the toast).
 
-/// <summary>Archives mails: out of the inbox, into All Mail. Only from the inbox: from a label folder the same move would take the label off.</summary>
+/// <summary>Archives mails: out of the inbox, into All Mail. Only for mail of the inbox (from a label folder the same move would take the label off); a mail that search_mail found in All Mail is archived from the inbox too.</summary>
 [Tool(Main = true)]
 public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
@@ -17,12 +17,16 @@ public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) :
 
     protected override async ValueTask<Result<Organized>> Run(Call<MailSelection> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        if (p.Value.Role != "inbox") return Organizer.NotHere;
-        var target = await Organizer.FolderOfRoleAsync(c.Tx, c.UserId, p.Value.Account.Id, "all", c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        if (p.Role is not ("inbox" or "all")) return Organizer.NotHere;
+        // All Mail is in no copy of Mail's: the mailbox says where it is
+        string? target;
+        try { target = await p.ServerAsync(c.Ct) is { } server ? await Organizer.FolderOfRoleAsync(server, "all", c.Ct) : null; }
+        catch (Data.Mailbox.MailServerException) { return Organizer.ServerFailed; }
         if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
-        var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target, clock, c.Ct);
+        var done = await Organizer.MoveAsync(services, c.Tx, p, p.Role == "all" ? Organizer.Inbox : p.Folder, target, "all", clock, c.Ct);
         if (done.Ok) c.Changed("archive", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }
@@ -38,17 +42,18 @@ public sealed class MoveMail(IServiceProvider services, TimeProvider clock) : Se
 
     protected override async ValueTask<Result<Organized>> Run(Call<MoveSelection> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        var target = await Organizer.TargetAsync(c.Tx, c.UserId, p.Value, c.In.Target, c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        var target = await Organizer.TargetAsync(c.Tx, c.UserId, p, c.In.Target, c.Ct);
         if (!target.Ok) return target.Error!;
-        var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target.Value, clock, c.Ct);
+        var done = await Organizer.MoveAsync(services, c.Tx, p, p.Folder, target.Value.Folder, target.Value.Role, clock, c.Ct);
         if (done.Ok) c.Changed("move", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }
 }
 
-/// <summary>Puts mails into the trash. Gmail keeps them there for 30 days; "restore_mail" or "undo_organize" brings them back.</summary>
+/// <summary>Puts mails into the trash. Gmail keeps them there for 30 days and takes their labels off; "undo_organize" brings them back with their labels for one day, "restore_mail" later into the inbox only.</summary>
 [Tool(Main = true)]
 public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
@@ -58,18 +63,21 @@ public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : S
 
     protected override async ValueTask<Result<Organized>> Run(Call<MailSelection> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        if (p.Value.Role == "trash") return Organizer.InTrash;
-        var target = await Organizer.FolderOfRoleAsync(c.Tx, c.UserId, p.Value.Account.Id, "trash", c.Ct);
-        if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
-        var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target, clock, c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        if (p.Role == "trash") return Organizer.InTrash;
+        string? target;
+        try { target = await p.ServerAsync(c.Ct) is { } server ? await Organizer.FolderOfRoleAsync(server, "trash", c.Ct) : null; }
+        catch (Data.Mailbox.MailServerException) { return Organizer.ServerFailed; }
+        if (target is null) return Organizer.NoTrash;
+        var done = await Organizer.MoveAsync(services, c.Tx, p, p.Folder, target, "trash", clock, c.Ct);
         if (done.Ok) c.Changed("trash", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }
 }
 
-/// <summary>Takes mails out of the trash, back into the inbox.</summary>
+/// <summary>Takes mails out of the trash, back into the inbox. Labels they had before the trash do not come back with it.</summary>
 [Tool]
 public sealed class RestoreMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
@@ -79,12 +87,11 @@ public sealed class RestoreMail(IServiceProvider services, TimeProvider clock) :
 
     protected override async ValueTask<Result<Organized>> Run(Call<MailSelection> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        if (p.Value.Role != "trash") return Organizer.NotInTrash;
-        var target = await Organizer.FolderOfRoleAsync(c.Tx, c.UserId, p.Value.Account.Id, "inbox", c.Ct);
-        if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
-        var done = await Organizer.MoveAsync(services, c.Tx, c.UserId, p.Value, target, clock, c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        if (p.Role != "trash") return Organizer.NotInTrash;
+        var done = await Organizer.MoveAsync(services, c.Tx, p, p.Folder, Organizer.Inbox, "inbox", clock, c.Ct);
         if (done.Ok) c.Changed("restore", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }

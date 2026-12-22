@@ -143,13 +143,13 @@ public class ByMailIdTests
         var (h, mia) = await StartAsync();
         h.Server.PlaceMoves = true;
         h.Server.Folders.Add(new MailFolder(Projects, Projects, "label", 0));
-        await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, $3, $3, 'label')", Ct, mia.Id, mia.Account, Projects);
+        await SeedRolesAsync(h, mia.Id, mia.Account);
         return (h, mia);
     }
 
     private static async Task<Proposal> ProposeAsync(ToolHarness h, Person who, params MailHeader[] mails)
     {
-        var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove([.. mails.Select(m => new MailRef(m.FolderId, m.Uid))], Projects));
+        var made = await h.RunAsync(who, h.Svc<ProposeMove>(), new NewMove([.. mails.Select(m => new MailKey(m.FolderId, m.GmailId))], Projects));
         Assert.True(made.Ok, made.Error?.Code);
         return made.Value;
     }
@@ -300,13 +300,12 @@ public class ByMailIdTests
         await using var _ = h;
         h.Server.NoIds = true;
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "No id");
-        var made = await ProposeAsync(h, mia, m);
-        Assert.Equal("organize.no_id", (await MoveAsync(h, mia, made)).Error!.Code);
-        Assert.Equal("organize.no_id", (await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.Uid], true))).Error!.Code);
-        Assert.Equal("organize.no_id", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], Label))).Error!.Code);
+        var proposed = await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey(Inbox, m.GmailId)], Projects));
+        Assert.Equal("organize.no_id", proposed.Error!.Code);
+        Assert.Equal("organize.no_id", (await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.GmailId], true))).Error!.Code);
+        Assert.Equal("organize.no_id", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], Label))).Error!.Code);
         Assert.Empty(h.Server.Moves);
         Assert.Empty(h.Server.FlagChanges);
-        Assert.Equal("open", await h.StateAsync(made.Id));
     }
 
     // ---- new numbers of a folder, and the rows of a list ----
@@ -317,8 +316,8 @@ public class ByMailIdTests
         await h.Kit.App.Services.GetRequiredService<Mail.Sync.SyncRound>().RunAsync(who.Id, who.Account, server, Ct);
     }
 
-    private static async Task<(uint Uid, Guid Row)> RowAsync(ToolHarness h, Person who, string subject) =>
-        (await h.Data.Write.QueryAsync("select uid, row_id from mail_header where owner_id = $1 and folder_id = 'INBOX' and subject = $2", r => ((uint)r.GetInt64(0), r.GetGuid(1)), Ct, who.Id, subject)).Single();
+    private static async Task<(uint Uid, Guid Row, string Id)> RowAsync(ToolHarness h, Person who, string subject) =>
+        (await h.Data.Write.QueryAsync("select uid, row_id, gmail_id from mail_header where owner_id = $1 and folder_id = 'INBOX' and subject = $2", r => ((uint)r.GetInt64(0), r.GetGuid(1), r.GetString(2)), Ct, who.Id, subject)).Single();
 
     [Fact]
     public async Task New_numbers_of_a_folder_drop_the_flag_Undo_keep_the_move_Undo_and_the_row_id_stays_the_mails()
@@ -330,8 +329,8 @@ public class ByMailIdTests
         h.Server.Add(Inbox, "b@example.com", "B", "Text.");
         h.Server.Add(Inbox, "c@example.com", "C", "Text.");
         await SyncAsync(h, mia);
-        var star = await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [(await RowAsync(h, mia, "A")).Uid], true));
-        var move = await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [(await RowAsync(h, mia, "B")).Uid], Label));
+        var star = await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [(await RowAsync(h, mia, "A")).Id], true));
+        var move = await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [(await RowAsync(h, mia, "B")).Id], Label));
         var before = await RowAsync(h, mia, "A");
 
         h.Server.Renumber(Inbox);

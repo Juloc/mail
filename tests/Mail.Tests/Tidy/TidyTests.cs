@@ -114,7 +114,7 @@ public sealed class TidyTests
         Assert.Equal(1, result.Moved);
         var moved = Assert.Single(t.Server.Moves);
         Assert.NotEqual(3u, moved.Uid);                                                             // 3 was its number in Mail's copy
-        Assert.DoesNotContain(t.Server.Mails, m => m.GmailId == judged);
+        Assert.DoesNotContain(t.Server.Mails, m => m.FolderId == "INBOX" && m.GmailId == judged);
         Assert.Contains(t.Server.Mails, m => m.Subject == "Werbung");
     }
 

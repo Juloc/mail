@@ -9,7 +9,7 @@ namespace Mail.Tools;
 public sealed record ReadThreadInput(string Thread, string? Account = null);
 
 /// <summary>One mail of a conversation: who wrote it when, and its text as plain text (cut when the whole conversation would be longer than <see cref="ReadThread.MaxText"/>, newest mails first).</summary>
-public sealed record ThreadMail(string Folder, uint Uid, string From, DateTimeOffset Date, string Subject, IReadOnlyList<string> To, string Text, bool TextCut);
+public sealed record ThreadMail(string Folder, uint Uid, string Id, string From, DateTimeOffset Date, string Subject, IReadOnlyList<string> To, string Text, bool TextCut);
 
 /// <param name="Mails">The conversation, oldest first, at most <see cref="ReadThread.MaxMails"/> (the newest ones when there are more).</param>
 /// <param name="Older">How many older mails of the conversation are left out because of the limit.</param>
@@ -73,7 +73,7 @@ public sealed class ReadThread(IServiceProvider services) : Service<ReadThreadIn
                 var (text, _) = MailAccess.PlainText(body);
                 var take = Math.Min(text.Length, left);
                 left -= take;
-                mails.Add(new ThreadMail(folder, uid, body.Header.From, body.Header.Date, body.Header.Subject, body.To, text[..take], take < text.Length));
+                mails.Add(new ThreadMail(folder, uid, body.Header.GmailId, body.Header.From, body.Header.Date, body.Header.Subject, body.To, text[..take], take < text.Length));
             }
         return new ThreadContent(account.Address, thread, [.. mails.OrderBy(m => m.Date).ThenBy(m => m.Uid)], older, gone);
     }

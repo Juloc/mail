@@ -7,10 +7,10 @@ namespace Mail.Tools;
 // Slice C: the AI's free reads (DECISIONS 2, 8). They only look: the mailbox is opened through the factory, a body is always read with markSeen: false,
 // and no answer carries the bytes of an attachment, only its name, type and size.
 
-/// <summary>One mail as a list shows it: no text beyond the short snippet. A mail is identified by <paramref name="Account"/> (its address) + <paramref name="Folder"/> + <paramref name="Uid"/>.</summary>
-public sealed record MailSummary(string Account, string Folder, uint Uid, string Thread, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments)
+/// <summary>One mail as a list shows it: no text beyond the short snippet. <paramref name="Id"/> is the mail's lasting id: the tools that change mail take it with the account and the folder. <paramref name="Uid"/> is its number in the folder for now (read_mail takes it).</summary>
+public sealed record MailSummary(string Account, string Folder, uint Uid, string Id, string Thread, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments)
 {
-    public static MailSummary Of(MailAccount account, MailHeader h) => new(account.Address, h.FolderId, h.Uid, h.ThreadId, h.From, h.Subject, h.Date, h.Snippet, h.Seen, h.Starred, h.HasAttachments);
+    public static MailSummary Of(MailAccount account, MailHeader h) => new(account.Address, h.FolderId, h.Uid, h.GmailId, h.ThreadId, h.From, h.Subject, h.Date, h.Snippet, h.Seen, h.Starred, h.HasAttachments);
 }
 
 /// <param name="Next">The highest UID of this answer (or the UID asked for when it is empty): pass it as <c>since</c> to get only newer mail. 0 when the answer mixes several accounts (a UID belongs to one account).</param>
@@ -67,7 +67,7 @@ public sealed class ListFolders(IServiceProvider services) : Service<ListFolders
             {
                 var server = await MailAccess.OpenAsync(services, c.UserId, account.Id, ct);
                 if (server is null) continue;
-                await using (server) found.AddRange((await server.FoldersAsync(ct)).Select(f => new AccountFolder(account.Address, f.Id, f.Name, f.Role, f.Unread)));
+                await using (server) found.AddRange((await server.FoldersAsync(ct)).Where(f => f.Role != "all").Select(f => new AccountFolder(account.Address, f.Id, f.Name, f.Role, f.Unread)));          // All Mail is no list of its own
             }
             return found;
         }, c.Ct);
@@ -104,19 +104,19 @@ public sealed class ListMail(IServiceProvider services) : Service<ListMailInput,
     private const string KnownSql = "select count(*)::int from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3";
 
     private const string NewestSql = """
-        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments
+        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id
         from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3
         order by date desc, uid desc limit $4
         """;
 
     private const string AfterSql = """
-        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments
+        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id
         from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid > $4
         order by uid limit $5
         """;
 
     private static MailHeader Header(System.Data.Common.DbDataReader r) =>
-        new(r.GetString(0), (uint)r.GetInt64(1), "", r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetBoolean(7), r.GetBoolean(8), r.GetBoolean(9), 0);
+        new(r.GetString(0), (uint)r.GetInt64(1), r.GetString(10), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetBoolean(7), r.GetBoolean(8), r.GetBoolean(9), 0);
 
     /// <summary>The headers of the folder from Mail's copy, or null when the folder is not in it (All Mail, a label the sync does not keep).</summary>
     private async ValueTask<IReadOnlyList<MailHeader>?> CachedAsync(Call<ListMailInput> c, Guid account, string folder)

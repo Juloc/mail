@@ -164,7 +164,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
     /// <summary>
     /// Compares the folder's UIDVALIDITY with the one written down. When it changed, everything that remembers a UID of this folder goes, in one statement: the cached headers and the state (the folder fills again newest first),
-    /// the Undo of a read or star change in this folder (a move's Undo stays: it finds its mails by their Gmail id), for the inbox the tidy proposals and answers (a moved one stays for its Undo, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
+    /// the Undo of a read or star change in this folder (a move's Undo stays: it finds its mails by their Gmail id), for the inbox the tidy proposals and answers (their mails are never judged again; a moved one stays for its Undo, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
     /// old mail is never sorted. True when the folder was forgotten.
     /// </summary>
     private async Task<bool> ForgetRenumberedAsync(Guid owner, Guid account, MailFolder folder, CancellationToken ct)
@@ -178,6 +178,10 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         }
         await db.ExecAsync("""
             with headers as (delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3),
+            kept as (
+                insert into mail_tidy_leave (owner_id, account_id, gmail_id)
+                select owner_id, account_id, gmail_id from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone') and gmail_id <> ''
+                on conflict do nothing),
             answers as (delete from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone')),
             flags as (delete from mail_undo where owner_id = $1 and account_id = $2 and folder_id = $3 and kind = 'flag'),
             moves as (

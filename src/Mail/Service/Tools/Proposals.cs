@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Mail.Logic;
+using Mail.Organize;
 
 namespace Mail.Tools;
 
@@ -95,11 +96,16 @@ public sealed class ProposeDraft(IServiceProvider services) : Service<NewMail, P
 /// <param name="Uid">The UID of the mail in that folder.</param>
 public sealed record MailRef(string Folder, uint Uid);
 
+/// <summary>A mail of a group to move, named by its lasting id.</summary>
+/// <param name="Folder">The folder id the mail is in, as list_mail or search_mail gave it.</param>
+/// <param name="Id">The id of the mail, as list_mail, search_mail, read_mail, read_thread or digest gave it.</param>
+public sealed record MailKey(string Folder, string Id);
+
 /// <summary>A group of mails and the folder they should go into (DECISIONS 9).</summary>
 /// <param name="Mails">The mails to move, at most 40.</param>
 /// <param name="Target">The id of the target folder.</param>
 /// <param name="Account">The account's address or id the mails are in. Needed when the person has several accounts.</param>
-public sealed record NewMove(IReadOnlyList<MailRef> Mails, string Target, string? Account = null)
+public sealed record NewMove(IReadOnlyList<MailKey> Mails, string Target, string? Account = null)
 {
     public const int MaxMails = 40, MaxFolder = 60;
 
@@ -109,17 +115,17 @@ public sealed record NewMove(IReadOnlyList<MailRef> Mails, string Target, string
         var v = new Validator();
         var target = v.Text("target", Target, MaxFolder);
         v.OptionalText("account", Account, 200);
-        var mails = new HashSet<(string Folder, uint Uid)>();
+        var mails = new HashSet<(string Folder, string Id)>();
         if (Mails is null || Mails.Count == 0) v.Fail("mails", Validator.Required);
         else if (Mails.Count > MaxMails) v.Fail("mails", Validator.TooLong);
         else
             foreach (var m in Mails)
             {
                 var folder = (m?.Folder ?? "").Trim();
-                if (m is null || m.Uid == 0 || folder.Length is 0 or > MaxFolder || folder.Any(char.IsControl) || folder == target) v.Fail("mails", Validator.NotValid);
-                else mails.Add((folder, m.Uid));
+                if (m?.Id is not { Length: <= MailSelection.MaxId } id || id.Any(char.IsControl) || folder.Length is 0 or > MaxFolder || folder.Any(char.IsControl) || folder == target) v.Fail("mails", Validator.NotValid);
+                else mails.Add((folder, id));
             }
-        return v.Ok ? (new MovePayload(target, [.. mails.OrderBy(m => m.Folder, StringComparer.Ordinal).ThenBy(m => m.Uid).Select(m => new MoveItem(m.Folder, m.Uid))]), null) : (null, v.Error);
+        return v.Ok ? (new MovePayload(target, [.. mails.OrderBy(m => m.Folder, StringComparer.Ordinal).ThenBy(m => m.Id, StringComparer.Ordinal).Select(m => new MoveItem(m.Folder, 0, m.Id))]), null) : (null, v.Error);
     }
 }
 
@@ -140,34 +146,10 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
         var known = await c.Tx.QueryAsync("select role from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetString(0), c.Ct, c.UserId, sender.Value.Id, c.In.Check().Payload!.Target);
         if (known.Count == 0) return MailAccess.NoSuchFolder;
         if (known[0] == "trash") return MailAccess.UseTrashMail;
-        var named = await NameAsync(c, sender.Value.Id, c.In.Check().Payload!.Mails);
-        if (!named.Ok) return named.Error!;
-        var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id, Mails = named.Value }, c.Ct);
+        if (c.In.Check().Payload!.Mails.Any(m => m.GmailId.Length == 0)) return Organizer.NoIdentity;
+        var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);
         return new Proposal(made.Id, made.Hash);
-    }
-
-    // Writes down WHICH mail each number means (the Gmail id): from Mail's copy, which list_mail showed the AI, else from the mailbox. The preview and the run compare it, so a folder that got new numbers never
-    // moves another mail (DECISIONS 36). A mail neither knows keeps an empty id, and the run refuses the group.
-    private async ValueTask<Result<MoveItem[]>> NameAsync(Call<NewMove> c, Guid account, IReadOnlyList<MoveItem> mails)
-    {
-        var known = new Dictionary<(string, uint), string>();
-        foreach (var folder in mails.GroupBy(m => m.Folder, StringComparer.Ordinal))
-            foreach (var row in await c.Tx.QueryAsync("select uid, gmail_id from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = any($4) and gmail_id <> ''",
-                static r => (Uid: (uint)r.GetInt64(0), GmailId: r.GetString(1)), c.Ct, c.UserId, account, folder.Key, folder.Select(m => (long)m.Uid).ToArray()))
-                known[(folder.Key, row.Uid)] = row.GmailId;
-        if (mails.All(m => known.ContainsKey((m.Folder, m.Uid)))) return Named();
-        return await MailAccess.LiveAsync<MoveItem[]>(async ct =>
-        {
-            var server = await MailAccess.OpenAsync(services, c.UserId, account, ct);
-            if (server is null) return MailAccess.NotConnected;
-            await using (server)
-                foreach (var m in mails.Where(m => !known.ContainsKey((m.Folder, m.Uid))))
-                    if (await MailAccess.FindAsync(server, m.Folder, m.Uid, ct) is { } h) known[(m.Folder, m.Uid)] = h.GmailId;
-            return Named();
-        }, c.Ct);
-
-        MoveItem[] Named() => [.. mails.Select(m => m with { GmailId = known.GetValueOrDefault((m.Folder, m.Uid), "") })];
     }
 }
 

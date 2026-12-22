@@ -2,6 +2,7 @@ using Base.Data;
 using Mail.Data.Mailbox;
 using Mail.Organize;
 using Mail.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests;
 
@@ -14,11 +15,11 @@ public class OrganizeTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>The cache's folders with their roles (what the sync would have written) for an account.</summary>
+    /// <summary>The account's folders in the cache as the app writes them: one real sync round (so All Mail has no row, and no test acts as if it had).</summary>
     internal static async Task SeedRolesAsync(ToolHarness h, Guid owner, Guid account)
     {
-        foreach (var (id, role) in new[] { (Inbox, "inbox"), (Trash, "trash"), (All, "all"), (Label, "label") })
-            await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, $3, $3, $4) on conflict do nothing", Ct, owner, account, id, role);
+        await using var server = (await h.Fake.OpenAsync(owner, account, Ct))!;
+        await h.Kit.App.Services.GetRequiredService<Mail.Sync.SyncRound>().RunAsync(owner, account, server, Ct);
     }
 
     /// <summary>A mail on the fake server and the same head in the cache.</summary>
@@ -58,22 +59,22 @@ public class OrganizeTests
         var b = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "B");
         var c = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "C");
 
-        Assert.True((await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [a.Uid]))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [a.GmailId]))).Ok);
         Assert.Contains((Inbox, a.Uid, All), h.Server.Moves);
-        Assert.True((await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [b.Uid], Label))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [b.GmailId], Label))).Ok);
         Assert.Contains((Inbox, b.Uid, Label), h.Server.Moves);
-        Assert.True((await h.RunAsync(mia, h.Svc<TrashMail>(), new MailSelection(mia.Account, Inbox, [c.Uid]))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<TrashMail>(), new MailSelection(mia.Account, Inbox, [c.GmailId]))).Ok);
         Assert.Contains((Inbox, c.Uid, Trash), h.Server.Moves);
         Assert.Equal(0, await CountAsync(h, mia.Id, mia.Account, Inbox));            // gone from the cache's inbox (the sync brings them in their new folder)
 
         // restore: needs mail that is in the trash
         var inTrash = await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "T");
-        Assert.True((await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Trash, [inTrash.Uid]))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Trash, [inTrash.GmailId]))).Ok);
         Assert.Contains((Trash, inTrash.Uid, Inbox), h.Server.Moves);
         Assert.Equal(0, await CountAsync(h, mia.Id, mia.Account, Trash));
         var d = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "D");
-        Assert.Equal("organize.not_in_trash", (await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Inbox, [d.Uid]))).Error!.Code);
-        Assert.Equal("organize.not_here", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Trash, [(await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "E")).Uid]))).Error!.Code);
+        Assert.Equal("organize.not_in_trash", (await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Inbox, [d.GmailId]))).Error!.Code);
+        Assert.Equal("organize.not_here", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Trash, [(await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "E")).GmailId]))).Error!.Code);
     }
 
     [Fact]
@@ -83,13 +84,13 @@ public class OrganizeTests
         await using var _ = h;
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox);
 
-        Assert.True((await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.Uid], true))).Ok);
-        Assert.True((await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.Uid], true))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.GmailId], true))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.GmailId], true))).Ok);
         Assert.Equal((true, true), await FlagsAsync(h, mia.Id, mia.Account, Inbox, m.Uid));
         Assert.True(h.Server.Mails.Single().Seen && h.Server.Mails.Single().Starred);
 
-        Assert.True((await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.Uid], false))).Ok);
-        Assert.True((await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.Uid], false))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.GmailId], false))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.GmailId], false))).Ok);
         Assert.Equal((false, false), await FlagsAsync(h, mia.Id, mia.Account, Inbox, m.Uid));
         Assert.False(h.Server.Mails.Single().Seen || h.Server.Mails.Single().Starred);
     }
@@ -105,15 +106,15 @@ public class OrganizeTests
 
         var results = new[]
         {
-            await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.Uid])),
-            await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], Label)),
-            await h.RunAsync(mia, h.Svc<TrashMail>(), new MailSelection(mia.Account, Inbox, [m.Uid])),
-            await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.Uid], true)),
-            await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.Uid], true)),
-            await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Trash, [t.Uid])),
+            await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.GmailId])),
+            await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], Label)),
+            await h.RunAsync(mia, h.Svc<TrashMail>(), new MailSelection(mia.Account, Inbox, [m.GmailId])),
+            await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.GmailId], true)),
+            await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.GmailId], true)),
+            await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Trash, [t.GmailId])),
         };
         Assert.All(results, r => Assert.Equal("mail.server_failed", r.Error!.Code));
-        Assert.Equal("mail.server_failed", (await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [t.Uid]))).Error!.Code);
+        Assert.Equal("mail.server_failed", (await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [t.GmailId]))).Error!.Code);
 
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Inbox));
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Trash));
@@ -130,20 +131,20 @@ public class OrganizeTests
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "Moved");
         var s = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "Flagged", seen: true);
 
-        var archived = await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.Uid]));
+        var archived = await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.GmailId]));
         Assert.Single(h.Server.Mails, x => x.FolderId == All);
         Assert.True((await h.RunAsync(mia, h.Svc<UndoOrganize>(), archived.Value.Id)).Ok);
         Assert.Equal("Moved", Assert.Single(h.Server.Mails, x => x.FolderId == Inbox && x.Subject == "Moved").Subject);        // back in the inbox on the server
         Assert.DoesNotContain(h.Server.Mails, x => x.FolderId == All);
         Assert.Equal("organize.undo_none", (await h.RunAsync(mia, h.Svc<UndoOrganize>(), archived.Value.Id)).Error!.Code);            // used up
 
-        var unread = await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [s.Uid], false));
+        var unread = await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [s.GmailId], false));
         Assert.Equal((false, false), await FlagsAsync(h, mia.Id, mia.Account, Inbox, s.Uid));
         Assert.True((await h.RunAsync(mia, h.Svc<UndoOrganize>(), unread.Value.Id)).Ok);
         Assert.Equal((true, false), await FlagsAsync(h, mia.Id, mia.Account, Inbox, s.Uid));                                        // read again, as it was
         Assert.True(h.Server.Mails.Single(x => x.Subject == "Flagged").Seen);
 
-        var starred = await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [s.Uid], true));
+        var starred = await h.RunAsync(mia, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [s.GmailId], true));
         Assert.True((await h.RunAsync(mia, h.Svc<UndoOrganize>(), starred.Value.Id)).Ok);
         Assert.Equal((true, false), await FlagsAsync(h, mia.Id, mia.Account, Inbox, s.Uid));
         Assert.Equal(0, await UndosAsync(h));
@@ -158,24 +159,24 @@ public class OrganizeTests
         var gone = await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "Old");
 
         // not in the trash: refused, nothing deleted
-        Assert.Equal("organize.not_in_trash", (await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Inbox, [inbox.Uid]))).Error!.Code);
+        Assert.Equal("organize.not_in_trash", (await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Inbox, [inbox.GmailId]))).Error!.Code);
         Assert.Empty(h.Server.Deleted);
 
         // through the tool door without the hub's statement: asks first, nothing happens
-        var (isError, body) = await h.CallAsync(mia, "delete_forever", new { account = mia.Account, folder = Trash, uids = new[] { gone.Uid } });
+        var (isError, body) = await h.CallAsync(mia, "delete_forever", new { account = mia.Account, folder = Trash, ids = new[] { gone.GmailId } });
         Assert.True(isError);
         Assert.Equal("approval_needed", ToolHarness.P(body, "error")!.GetValue<string>());
         Assert.Empty(h.Server.Deleted);
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Trash));
 
         // what the door runs once the person approved exactly these arguments
-        Assert.True((await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [gone.Uid]))).Ok);
+        Assert.True((await h.RunAsync(mia, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [gone.GmailId]))).Ok);
         Assert.Equal([(Trash, gone.Uid)], h.Server.Deleted);
         Assert.Equal(0, await CountAsync(h, mia.Id, mia.Account, Trash));
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Inbox));
 
         // trash_mail is dangerous too: the door asks even for it
-        var (trashError, asked) = await h.CallAsync(mia, "trash_mail", new { account = mia.Account, folder = Inbox, uids = new[] { inbox.Uid } });
+        var (trashError, asked) = await h.CallAsync(mia, "trash_mail", new { account = mia.Account, folder = Inbox, ids = new[] { inbox.GmailId } });
         Assert.True(trashError);
         Assert.Equal("approval_needed", ToolHarness.P(asked, "error")!.GetValue<string>());
         Assert.Empty(h.Server.Moves);
@@ -187,19 +188,20 @@ public class OrganizeTests
         var (h, mia) = await StartAsync();
         await using var _ = h;
         var bo = await h.AddAsync("Bo");
+        h.Fake.Connect(bo.Id, bo.Account, new FakeMailServer());          // a mailbox of his own
         await SeedRolesAsync(h, bo.Id, bo.Account);
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox);
         var t = await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "T");
-        var step = await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.Uid], true));
+        var step = await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, [m.GmailId], true));
         h.Server.Moves.Clear();
 
         // Bo names Mia's account: not found, whatever the action
-        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.Uid]))).Error!.Code);
-        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.Uid], true))).Error!.Code);
-        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [t.Uid]))).Error!.Code);
-        // Bo names his own account but Mia's mail: it is not his
-        Assert.Equal("mail.not_found", (await h.RunAsync(bo, h.Svc<TrashMail>(), new MailSelection(bo.Account, Inbox, [m.Uid]))).Error!.Code);
-        Assert.Equal("mail.not_found", (await h.RunAsync(bo, h.Svc<DeleteForever>(), new MailSelection(bo.Account, Trash, [t.Uid]))).Error!.Code);
+        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, [m.GmailId]))).Error!.Code);
+        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<SetStar>(), new StarChange(mia.Account, Inbox, [m.GmailId], true))).Error!.Code);
+        Assert.Equal("mail.account_not_found", (await h.RunAsync(bo, h.Svc<DeleteForever>(), new MailSelection(mia.Account, Trash, [t.GmailId]))).Error!.Code);
+        // Bo names his own account but Mia's mail: it is not in his mailbox
+        Assert.Equal("organize.moved_on", (await h.RunAsync(bo, h.Svc<TrashMail>(), new MailSelection(bo.Account, Inbox, [m.GmailId]))).Error!.Code);
+        Assert.Equal("organize.gone_from_trash", (await h.RunAsync(bo, h.Svc<DeleteForever>(), new MailSelection(bo.Account, Trash, [t.GmailId]))).Error!.Code);
         // Bo cannot take back Mia's step, and cannot find her rows by their ids
         Assert.Equal("organize.undo_none", (await h.RunAsync(bo, h.Svc<UndoOrganize>(), step.Value.Id)).Error!.Code);
         var rowId = (await h.Data.Write.QueryAsync("select row_id from mail_header where owner_id = $1 and uid = $2 and folder_id = $3", r => r.GetGuid(0), Ct, mia.Id, (long)m.Uid, Inbox)).Single();
@@ -218,15 +220,15 @@ public class OrganizeTests
         var (h, mia) = await StartAsync();
         await using var _ = h;
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox);
-        var many = Enumerable.Range(1, 101).Select(i => (uint)i).ToArray();
+        var many = Enumerable.Range(1, 101).Select(i => "x" + i).ToArray();
 
         Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, many))).Error!.Code);
         Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<SetRead>(), new ReadChange(mia.Account, Inbox, many, true))).Error!.Code);
         Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, []))).Error!.Code);
-        Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(Guid.Empty, Inbox, [m.Uid]))).Error!.Code);
-        Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], ""))).Error!.Code);
-        // exactly a hundred passes validation (the mails are not there, so it is "not found", not "invalid")
-        Assert.Equal("mail.not_found", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, many[..100]))).Error!.Code);
+        Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(Guid.Empty, Inbox, [m.GmailId]))).Error!.Code);
+        Assert.Equal("invalid", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], ""))).Error!.Code);
+        // exactly a hundred passes validation (the mails are not there, so it is "not there", not "invalid")
+        Assert.Equal("organize.moved_on", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Inbox, many[..100]))).Error!.Code);
         Assert.Empty(h.Server.Moves);
     }
 
@@ -236,12 +238,13 @@ public class OrganizeTests
         var (h, mia) = await StartAsync();
         await using var _ = h;
         var (work, workServer) = await h.AddAccountAsync(mia, "mia.work@example.com");
-        await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, 'Only at work', 'Only at work', 'label')", Ct, mia.Id, work);
+        workServer.Folders.Add(new MailFolder("Only at work", "Only at work", "label", 0));
+        await SeedRolesAsync(h, mia.Id, work);
         var m = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox);
 
-        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], "Only at work"))).Error!.Code);
-        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], "Invented"))).Error!.Code);
-        Assert.Equal("organize.same_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.Uid], Inbox))).Error!.Code);
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], "Only at work"))).Error!.Code);
+        Assert.Equal("mail.no_such_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], "Invented"))).Error!.Code);
+        Assert.Equal("organize.same_folder", (await h.RunAsync(mia, h.Svc<MoveMail>(), new MoveSelection(mia.Account, Inbox, [m.GmailId], Inbox))).Error!.Code);
         Assert.Empty(h.Server.Moves);
         Assert.Empty(workServer.Moves);
         Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Inbox));

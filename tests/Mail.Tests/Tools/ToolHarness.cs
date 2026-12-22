@@ -37,6 +37,10 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
+        public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) { calls.Add("Roles"); return s.RolesAsync(ct); }
+        public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"HeadersOf:{f}"); return s.HeadersOfAsync(f, uids, ct); }
+        public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Labels:{f}"); return s.LabelsAsync(f, uids, ct); }
+        public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) { calls.Add($"AddLabels:{f}"); return s.AddLabelsAsync(f, uids, labels, ct); }
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) { calls.Add($"Search:{q}"); return s.SearchAsync(q, max, ct); }
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) { calls.Add($"Body:{f}:{uid}:markSeen={markSeen}"); return s.BodyAsync(f, uid, markSeen, ct); }
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) { calls.Add($"Attachment:{f}:{uid}:{part}"); return s.AttachmentAsync(f, uid, part, ct); }

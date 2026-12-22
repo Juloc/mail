@@ -15,15 +15,16 @@ public sealed record MailPayload(IReadOnlyList<string> To, IReadOnlyList<string>
     public OutgoingMail ToOutgoing() => new(To, Cc, Bcc, Subject, Text, InReplyTo, []);
 }
 
+/// <summary>One mail of a proposal to move: the folder it is in and its Gmail id. <paramref name="Uid"/> is 0; a proposal made before mails were named by their id still carries the number it had.</summary>
 public sealed record MoveItem(string Folder, uint Uid, string GmailId = "");
 
-/// <summary>A mail a run of a move proposal moved: where it was and its Gmail id, so the undo can find it in the target (its UID there is new).</summary>
-public sealed record MovedItem(string Folder, uint Uid, string GmailId);
+/// <summary>A mail a run of a move proposal moved: where it was, its Gmail id, so the undo can find it in the target (its UID there is new), and the labels it had, which the undo gives back.</summary>
+public sealed record MovedItem(string Folder, uint Uid, string GmailId, IReadOnlyList<string>? Labels = null);
 
 /// <summary>What a run of a move proposal remembers for its undo, written next to its payload (not part of the hash, which covers the payload's own members).</summary>
 public sealed record MovedPayload(string Target, IReadOnlyList<MovedItem>? Undo, Guid AccountId = default);
 
-/// <summary>What a proposal to move holds: the group of mails (folder and UID each) and the folder they go to (DECISIONS 9).</summary>
+/// <summary>What a proposal to move holds: the group of mails (folder and Gmail id each) and the folder they go to (DECISIONS 9).</summary>
 public sealed record MovePayload(string Target, IReadOnlyList<MoveItem> Mails, Guid AccountId = default);
 
 /// <summary>A row of <c>mail_proposal</c> as read; the payload is the text of the jsonb.</summary>

@@ -52,7 +52,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidyPicks apply, UndoTidy undo)
         if (Guid.TryParse(form.Get("undo"), out var undoId))
         {
             var back = await c.Run(undo, undoId);
-            return back.Ok ? PageResult.Redirect("/tidy", "tidy.did_undone") : PageResult.Again(back.Error!);
+            return back.Ok ? PageResult.Redirect("/tidy", back.Value.Retry ? "tidy.did_undone_retry" : "tidy.did_undone") : PageResult.Again(back.Error!);
         }
         var ids = form.GetAll("pick").Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
         var act = form.Get("act");

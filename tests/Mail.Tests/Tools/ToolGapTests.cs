@@ -286,10 +286,10 @@ public class ToolGapTests
         Assert.Equal(Danger.Routine, h.Svc<MoveProposal>().Info.Danger);
 
         // the trash is not a target of a move proposal, when it is proposed ...
-        var toTrash = await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "[Gmail]/Trash"));
+        var toTrash = await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], "[Gmail]/Trash"));
         Assert.Equal("proposal.use_trash_mail", toTrash.Error!.Code);
         // ... and when an old proposal of it is run (the target's role is read from the server)
-        var row = (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Familie"))).Value;
+        var row = (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], "Familie"))).Value;
         var json = ProposalStore.Canonical(new MovePayload("[Gmail]/Trash", [new MoveItem("INBOX", 1)], mia.Account));
         var oldHash = ProposalStore.HashOf(json);
         await h.Data.Write.ExecAsync("update mail_proposal set payload = $2::text::jsonb, hash = $3 where id = $1", Ct, row.Id, json, oldHash);
@@ -298,7 +298,7 @@ public class ToolGapTests
         Assert.Equal("open", await h.StateAsync(row.Id));
 
         // to a label: it runs, and the undo puts the mail back where it was
-        var made = (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailRef("INBOX", 1)], "Familie"))).Value;
+        var made = (await h.RunAsync(mia, h.Svc<ProposeMove>(), new NewMove([new MailKey("INBOX", "g1")], "Familie"))).Value;
         Assert.Equal("proposal.nothing_to_undo", (await h.RunAsync(mia, h.Svc<UndoMoveProposal>(), made.Id)).Error!.Code);      // not run yet
         Assert.True((await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Ok);
         Assert.Contains(h.Server.Mails, m => m.FolderId == "Familie");

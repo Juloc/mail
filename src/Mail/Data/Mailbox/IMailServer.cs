@@ -34,6 +34,17 @@ public interface IMailServer : IAsyncDisposable
     /// finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
     /// </summary>
     Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
+    /// <summary>The role of every folder by its id (see <see cref="MailFolder.Role"/>), without asking for any counts: where All Mail and the trash are, and what a folder that Mail's copy does not keep is.</summary>
+    Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct);
+    /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
+    Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>
+    /// Gmail's labels (X-GM-LABELS) of each of these mails, by UID, with the label of this folder, which Gmail itself leaves out: <c>\Inbox</c>, <c>\Important</c> and other system labels, or the id of a label folder.
+    /// Empty on a server that is not Gmail.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>Puts these labels on the mails (the ones <see cref="LabelsAsync"/> gave); nothing is taken off.</summary>
+    Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);

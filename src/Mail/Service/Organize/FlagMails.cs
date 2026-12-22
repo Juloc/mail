@@ -15,9 +15,10 @@ public sealed class SetRead(IServiceProvider services, TimeProvider clock) : Ser
 
     protected override async ValueTask<Result<Organized>> Run(Call<ReadChange> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        var done = await Organizer.FlagAsync(services, c.Tx, c.UserId, p.Value, "seen", c.In.Read, clock, c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        var done = await Organizer.FlagAsync(services, c.Tx, p, "seen", c.In.Read, clock, c.Ct);
         if (done.Ok) c.Changed(c.In.Read ? "read" : "unread", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }
@@ -33,9 +34,10 @@ public sealed class SetStar(IServiceProvider services, TimeProvider clock) : Ser
 
     protected override async ValueTask<Result<Organized>> Run(Call<StarChange> c)
     {
-        var p = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
-        if (!p.Ok) return p.Error!;
-        var done = await Organizer.FlagAsync(services, c.Tx, c.UserId, p.Value, "starred", c.In.Starred, clock, c.Ct);
+        var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
+        if (!prepared.Ok) return prepared.Error!;
+        await using var p = prepared.Value;
+        var done = await Organizer.FlagAsync(services, c.Tx, p, "starred", c.In.Starred, clock, c.Ct);
         if (done.Ok) c.Changed(c.In.Starred ? "star" : "unstar", "mail", done.Value.Id.ToString("D"), null, null);
         return done;
     }
