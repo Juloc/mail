@@ -20,13 +20,15 @@ internal sealed class ReadingKit : IAsyncDisposable
     public required AppKit Kit { get; init; }
     public required PerPersonMailboxes Boxes { get; init; }
 
-    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null)
+    /// <param name="deleteForever">Switches deleting for good on; else the app's own switch (off).</param>
+    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false)
     {
         var boxes = new PerPersonMailboxes();
         var kit = await AppKit.StartAsync(background: false, services: s =>
         {
             s.AddSingleton<IMailServerFactory>(boxes);
             if (limits is not null) s.AddSingleton(limits);
+            if (deleteForever) s.AddSingleton(new Mail.Organize.OrganizeSwitches(true));
         });
         return new ReadingKit { Kit = kit, Boxes = boxes };
     }
@@ -53,6 +55,18 @@ internal sealed class ReadingKit : IAsyncDisposable
         var response = await GetAsync(who, url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>What the browser does with a button of a page: takes the form token from a page, then posts the fields; a redirect is not followed.</summary>
+    public async Task<HttpResponseMessage> PostAsync(Reader who, string url, IEnumerable<KeyValuePair<string, string>> fields)
+    {
+        var page = await (await GetAsync(who, "/")).Content.ReadAsStringAsync();
+        var token = System.Text.RegularExpressions.Regex.Match(page, "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(token);
+        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields.Append(new("_token", token))) };
+        post.Headers.Add("Cookie", Kit.Get("/", who.Token).Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        return await Kit.Client.SendAsync(post);
     }
 
     public static string Address(Reader who, string id) => "/mail/" + who.Account.ToString("D") + "/" + id;

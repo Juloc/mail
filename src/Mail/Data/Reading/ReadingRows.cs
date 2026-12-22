@@ -25,8 +25,11 @@ public sealed record MailHtmlQuery(Guid Account, string Id);
 /// <summary>Where mails of the conversation lie: the role of the folder and its name.</summary>
 public sealed record FolderTag(string Role, string Name);
 
-/// <summary>A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown.</summary>
-public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older);
+/// <summary>
+/// A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown. <see cref="Starred"/>: a shown mail is starred. <see cref="InInbox"/>: a shown mail lies in the inbox. <see cref="InTrash"/>: the opened mail lies in the trash.
+/// </summary>
+public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older,
+    bool Starred = false, bool InInbox = false, bool InTrash = false);
 
 /// <summary>One file of one mail, for a download.</summary>
 public sealed record MailFileQuery(Guid Account, string Id, string Part);

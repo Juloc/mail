@@ -73,7 +73,8 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
             }
             shown.Reverse();
-            var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
+            var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
+                mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
 
             // last: a fault anywhere before leaves every mail unread
             if (q.MarkRead) await MarkReadAsync(server, c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);
