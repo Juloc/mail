@@ -248,4 +248,34 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         var down = await Assert.ThrowsAsync<MailServerException>(() => MailKitServer.ConnectAsync(nowhere, GreenMailFixture.Password, GreenMailFixture.Options, Ct));
         Assert.Equal("mail.unreachable", down.Code);
     }
+
+    // ---- sending (DECISIONS 38) ----
+
+    [Fact]
+    public async Task A_sent_mail_is_found_by_its_Message_ID()
+    {
+        var (account, server) = await PersonAsync("Sent");
+        await using var _ = server;
+        var id = Guid.NewGuid().ToString("N") + "@outbox.invalid";
+        await server.SendAsync(new OutgoingMail([account.Address], [], [], "to myself", "text", null, [], id), Ct);
+        await using (var before = await gm.OpenAsync(account)) Assert.False(await before.WasSentAsync(id, Ct));
+        // GreenMail is no Gmail and files nothing by itself: the mail is moved to Sent as a server with that habit would have it
+        var inbox = (await RoleAsync(server, "inbox")).Id;
+        var mail = Assert.Single(await server.HeadersAsync(inbox, 0, 10, Ct));
+        await server.MoveAsync(inbox, [mail.Uid], "Sent", Ct);
+        await using var after = await gm.OpenAsync(account);
+        Assert.True(await after.WasSentAsync(id, Ct));
+        Assert.False(await after.WasSentAsync("never-" + id, Ct));
+    }
+
+    [Fact]
+    public async Task A_recipient_the_server_refuses_is_a_final_fault()
+    {
+        var (_, server) = await PersonAsync();
+        await using var _s = server;
+        // GreenMail takes every address but reads one with ">" in it as an unknown parameter and answers 555 at RCPT: a real refusal
+        var refused = await Assert.ThrowsAsync<MailSendException>(() => server.SendAsync(new OutgoingMail(["\"a>b\"@example.com"], [], [], "s", "t", null, []), Ct));
+        Assert.Equal((SendFault.Final, SendReason.Address), (refused.Fault, refused.Reason));
+    }
+
 }

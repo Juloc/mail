@@ -1,11 +1,10 @@
-using System.Text;
-using System.Text.Json;
 using Base.Accounts;
 using Base.Data;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Notifications;
 using Base.Web.Settings;
+using Mail.Logic;
 using Mail.Sync;
 using Npgsql;
 
@@ -49,7 +48,7 @@ public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZ
             order by expires, id
             """, static r => (Id: r.GetGuid(0), Shop: r.GetString(1), Expires: DateOnly.FromDateTime(r.GetFieldValue<DateTime>(2))), ct, owner, today, today.AddDays(RemindDays));
         if (due.Count == 0) return 0;
-        var set = texts.For(await LanguageAsync(owner, ct));
+        var set = await PersonTexts.ForAsync(texts, settings, owner, ct);
         var sent = 0;
         foreach (var c in due)
         {
@@ -58,7 +57,7 @@ public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZ
             try
             {
                 var date = DateOnlyText(set, c.Expires);
-                await notifier.SendAsync(owner, new NotificationDraft(Kind, Fill(set, "coupons.remind_title", ("shop", c.Shop)), Fill(set, "coupons.remind_body", ("date", date)), "/coupons", "warn", "coupon-" + c.Id.ToString("N")), ct);
+                await notifier.SendAsync(owner, new NotificationDraft(Kind, PersonTexts.Plain(set, "coupons.remind_title", ("shop", c.Shop)), PersonTexts.Plain(set, "coupons.remind_body", ("date", date)), "/coupons", "warn", "coupon-" + c.Id.ToString("N")), ct);
                 sent++;
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))
@@ -68,22 +67,6 @@ public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZ
             }
         }
         return sent;
-    }
-
-    /// <summary>The person's language setting (<c>lang</c>), else German; "system" and anything unknown read as the default.</summary>
-    private async Task<string?> LanguageAsync(Guid owner, CancellationToken ct)
-    {
-        var all = await settings.GetAllAsync(owner, ct);
-        if (!all.TryGetValue("lang", out var json)) return null;
-        try { using var doc = JsonDocument.Parse(json); return doc.RootElement.ValueKind == JsonValueKind.String ? doc.RootElement.GetString() : null; }
-        catch (JsonException) { return null; }
-    }
-
-    private static string Fill(TextSet set, string key, params (string Name, string Value)[] words)
-    {
-        var text = System.Net.WebUtility.HtmlDecode(Encoding.UTF8.GetString(set.Get(key)));
-        foreach (var (name, value) in words) text = text.Replace("{" + name + "}", value, StringComparison.Ordinal);
-        return text;
     }
 
     private static string DateOnlyText(TextSet set, DateOnly day)

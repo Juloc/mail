@@ -123,6 +123,7 @@ public class ToolTests
 
         // the owner's own run goes through, once
         Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
+        Assert.Equal(1, await h.SendDueAsync());
         Assert.Single(h.Server.Sent);
     }
 
@@ -134,7 +135,10 @@ public class ToolTests
         var send = await ProposeAsync(h, mia, Letter());
         var draft = await ProposeAsync(h, mia, Letter("Later", "A draft."), draft: true);
 
-        Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash))).Ok);
+        var queued = await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(send.Id, send.Hash));
+        Assert.Equal("queued", queued.Value.State);
+        Assert.Empty(h.Server.Sent);                               // queued, not sent: it leaves through the outbox
+        Assert.Equal(1, await h.SendDueAsync());
         var sent = Assert.Single(h.Server.Sent);
         Assert.Equal(new[] { "max@example.com" }, sent.To);
         Assert.Equal(new[] { "cc@example.com" }, sent.Cc);
@@ -152,13 +156,15 @@ public class ToolTests
         Assert.Single(h.Server.Sent);                              // a draft is not a send
         Assert.Equal("proposal.not_open", (await h.RunAsync(mia, h.Svc<DraftProposal>(), new ProposalRun(draft.Id, draft.Hash))).Error!.Code);
 
-        // a person without a connected mailbox: refused, and the proposal stays open
+        // a person without an account cannot even propose; an account row whose mailbox is gone takes the mail into the outbox, and the person is told there
+        Assert.Equal(0, await h.SendDueAsync());
         var zoe = await h.AddAsync("Zoe", connected: false);
         Assert.Equal("mail.not_connected", (await h.RunAsync(zoe, h.Svc<ProposeSend>(), Letter())).Error!.Code);        // no account at all: nothing to propose through
         await h.Kit.AddAccountAsync(zoe.Id, "zoe@example.com");                                                         // an account row without a mailbox behind it
         var zoes = await ProposeAsync(h, zoe, Letter());
-        Assert.Equal("mail.not_connected", (await h.RunAsync(zoe, h.Svc<SendProposal>(), new ProposalRun(zoes.Id, zoes.Hash))).Error!.Code);
-        Assert.Equal("open", await h.StateAsync(zoes.Id));
+        Assert.True((await h.RunAsync(zoe, h.Svc<SendProposal>(), new ProposalRun(zoes.Id, zoes.Hash))).Ok);
+        Assert.Equal(0, await h.SendDueAsync());
+        Assert.Equal("failed:no_mailbox", (await h.Data.Write.QueryAsync("select state || ':' || reason from mail_outbox where owner_id = $1", r => r.GetString(0), Ct, zoe.Id)).Single());
     }
 
     [Fact]
@@ -538,6 +544,7 @@ public class ToolTests
         var preview = await h.RunAsync(mia, h.Svc<PreviewSendProposal>(), new ProposalRun(viaWork.Value.Id, viaWork.Value.Hash));
         Assert.Equal("mia.work@example.com", preview.Value.From);
         Assert.True((await h.RunAsync(mia, h.Svc<SendProposal>(), new ProposalRun(viaWork.Value.Id, viaWork.Value.Hash))).Ok);
+        Assert.Equal(1, await h.SendDueAsync());
         Assert.Single(h.Fake.Accounts.Values.Single(a => a.Server != h.Server).Server.Sent);       // it left through the work account's server
         Assert.Empty(h.Server.Sent);
     }

@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Mail.Logic;
+using Mail.Outbox;
 
 namespace Mail.Tools;
 
@@ -22,28 +23,27 @@ public sealed record ProposalRun(Guid Id, string Hash)
     }
 }
 
-/// <summary>Sends the mail of a proposal made with <c>propose_send</c>.</summary>
+/// <summary>What <c>send_proposal</c> answers: the mail is <c>queued</c>, not sent. It leaves from the outbox a few seconds later; when it cannot, the person is told.</summary>
+public sealed record QueuedMail(string State);
+
+/// <summary>Sends the mail of a proposal made with <c>propose_send</c>: it goes into the person's outbox, like "Senden" (DECISIONS 38), in the same transaction that marks the proposal done, so it is never sent twice.</summary>
 [Tool(Main = true)]
-public sealed class SendProposal(IServiceProvider services) : Service<ProposalRun, None>
+public sealed class SendProposal(TimeProvider clock) : Service<ProposalRun, QueuedMail>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
-    protected override async ValueTask<Result<None>> Run(Call<ProposalRun> c)
+    protected override async ValueTask<Result<QueuedMail>> Run(Call<ProposalRun> c)
     {
         var proposal = ProposalStore.Verify<MailPayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Send, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
-        var server = await MailAccess.OpenAsync(services, c.UserId, proposal.Value.AccountId, c.Ct);
-        if (server is null) return MailAccess.NotConnected;
-        await using (server)
-        {
-            // marked first: a failure of the server throws or returns an error, and the transaction then rolls the mark back, so the proposal stays open
-            if (!await ProposalStore.MarkDoneAsync(c.Tx, c.UserId, c.In.Id, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
-            await server.SendAsync(proposal.Value.ToOutgoing(), c.Ct);
-        }
+        var account = proposal.Value.AccountId;
+        if ((await c.Tx.QueryAsync("select 1 from mail_account where owner_id = $1 and id = $2", static r => r.GetInt32(0), c.Ct, c.UserId, account)).Count == 0) return MailAccess.NotConnected;
+        if (!await ProposalStore.MarkDoneAsync(c.Tx, c.UserId, c.In.Id, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
+        await OutboxStore.AddAsync(c.Tx, c.UserId, account, proposal.Value.ToOutgoing(), clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct);
         c.Changed("send", "proposal", c.In.Id.ToString("D"), null, null);
-        return new None();
+        return new QueuedMail("queued");
     }
 }
 
