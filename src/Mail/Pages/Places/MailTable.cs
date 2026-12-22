@@ -31,6 +31,13 @@ public static class MailTable
         if (on && !r.Seen) h.Open(Tag.Strong);
     }
 
+    // the time for a mail of today, the short day for an older one, so the column is narrow and the subject keeps the room; the full time is the short day's title
+    private static void When(ref Html h, DateTimeOffset at)
+    {
+        var zone = h.Context.Zone;
+        if (TimeZoneInfo.ConvertTime(at, zone).Date == TimeZoneInfo.ConvertTime(h.Context.Now, zone).Date) h.Clock(at); else h.ShortDate(at);
+    }
+
     private static void EndUnread(ref Html h, MailRow r, bool on)
     {
         if (on && !r.Seen) h.Close(Tag.Strong);
@@ -60,8 +67,8 @@ public static class MailTable
             if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }) { OwnLine = true, PhoneOrder = 1 };
-        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneOrder = 3, Width = ColumnWidth.Narrow };
-        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 2, Width = ColumnWidth.Medium };
+        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneOrder = 3, Width = ColumnWidth.Narrow };
+        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 2, Width = ColumnWidth.Narrow };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
         var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
         {
