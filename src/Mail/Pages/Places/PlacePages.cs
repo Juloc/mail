@@ -35,11 +35,12 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Place
     public override void Define(PageBody page)
     {
         page.Title(place.Key + ".title");
+        // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
+        if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));
         page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after, _view.Account), "/api/live/mail", MailTable.Build(_view, _after)));
         // "New mail": the button in the head on a wide screen, the round button on a phone (the first primary link of a pill bar that opted in, base's ActionBar)
         List<IComponent> actions = [new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
-        // only while there is something to say (DECISIONS 38): the oldest of them opens
-        if (_outbox.FirstFailed is { } failed) actions.Add(new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed));
+        // mails that wait after a failed try: Mail goes on by itself, so this is only a hint behind the dots
         if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true });
     }

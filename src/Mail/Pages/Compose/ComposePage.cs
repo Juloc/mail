@@ -71,7 +71,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null) with { Key = Guid.TryParse(form.Get("key"), out var key) && key != Guid.Empty ? key : null };
         if (Guid.TryParse(c.Query("outbox"), out var row))
         {
-            var keep = Enumerable.Range(0, ComposeChecks.MaxFiles).Where(i => form.Get("keep" + i.ToString(CultureInfo.InvariantCulture)) == "1").ToList();
+            var keep = form.GetAll("keep").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).Where(i => i >= 0).Distinct().ToList();
             var edit = new OutboxEdit(row, input, keep);
             if (form.Get("act") == "send")
             {
@@ -132,8 +132,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         // the files that stay with the row of the outbox; unticked they are left out
         if (_outbox is { Files.Count: > 0 })
         {
-            fields.Add(new Muted("compose.kept_files"));
-            fields.AddRange(_outbox.Files.Select((name, i) => new FormCheck("keep" + i.ToString(CultureInfo.InvariantCulture), "compose.kept_files", Form, start: true) { PlainLabel = name }));
+            fields.Add(new CheckList("keep", "compose.kept_files", Form, [.. _outbox.Files.Select((name, i) => new CheckRow(i.ToString(CultureInfo.InvariantCulture), null, On: true, Text: name))]));
             fields.Add(new Muted("compose.kept_hint"));
         }
         fields.Add(new AttachField());

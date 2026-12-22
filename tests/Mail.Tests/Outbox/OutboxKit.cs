@@ -102,7 +102,7 @@ internal sealed partial class OutboxKit : IAsyncDisposable
     }
 
     /// <summary>What the browser does: the token from a page of the person, then the post of the form.</summary>
-    public async Task<HttpResponseMessage> PostAsync(string url, Dictionary<string, string> fields, string? session = null)
+    public async Task<HttpResponseMessage> PostAsync(string url, IEnumerable<KeyValuePair<string, string>> fields, string? session = null)
     {
         var (_, page) = await GetAsync("/compose", session);
         var all = new Dictionary<string, string>(fields) { ["_token"] = TokenPattern().Match(page).Groups[1].Value };

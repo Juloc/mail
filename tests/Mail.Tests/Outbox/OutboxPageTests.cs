@@ -25,10 +25,10 @@ public sealed class OutboxPageTests
         return id;
     }
 
-    private static Dictionary<string, string> Form(string act, string subject = "Einladung", bool keepSecond = true)
+    private static List<KeyValuePair<string, string>> Form(string act, string subject = "Einladung", bool keepSecond = true)
     {
-        var f = new Dictionary<string, string> { ["act"] = act, ["to"] = "bert@example.com", ["cc"] = "carl@example.com", ["bcc"] = "dora@example.com", ["subject"] = subject, ["text"] = "Kommt alle am Samstag.", ["keep0"] = "1" };
-        if (keepSecond) f["keep1"] = "1";
+        List<KeyValuePair<string, string>> f = [new("act", act), new("to", "bert@example.com"), new("cc", "carl@example.com"), new("bcc", "dora@example.com"), new("subject", subject), new("text", "Kommt alle am Samstag."), new("keep", "0")];
+        if (keepSecond) f.Add(new("keep", "1"));
         return f;
     }
 
@@ -42,7 +42,7 @@ public sealed class OutboxPageTests
         var id = await FailedAsync(k);
         var (status, html) = await k.GetAsync("/compose?outbox=" + id);
         Assert.Equal(HttpStatusCode.OK, status);
-        foreach (var part in new[] { "Der Mailserver hat eine Empfängeradresse abgelehnt.", "bert@example.com", "carl@example.com", "dora@example.com", "Einladung", "Kommt alle am Samstag.", "notiz.txt", "plan.pdf", "name=\"keep1\"", $"/compose/{id}/discard" })
+        foreach (var part in new[] { "Der Mailserver hat eine Empfängeradresse abgelehnt.", "bert@example.com", "carl@example.com", "dora@example.com", "Einladung", "Kommt alle am Samstag.", "notiz.txt", "plan.pdf", "name=\"keep\" value=\"1\"", $"/compose/{id}/discard" })
             Assert.Contains(part, html);
         Assert.DoesNotContain("Nächster Versuch", html);
     }
