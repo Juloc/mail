@@ -257,7 +257,8 @@ public sealed partial class CouponTests
         Assert.True(html.IndexOf("SOON", StringComparison.Ordinal) < html.IndexOf("LATE", StringComparison.Ordinal) && html.IndexOf("LATE", StringComparison.Ordinal) < html.IndexOf("NODATE", StringComparison.Ordinal));
         Assert.Contains("250 Punkte", html);
         Assert.DoesNotContain("100 Punkte", html);
-        Assert.Contains("href=\"/?q=", html);           // the shop opens the mail (the row's link)
+        Assert.Contains($"href=\"/mail/{t.Account:D}/g-", html);           // the shop opens the mail (the row's link), and the way back is this list
+        Assert.Contains("?from=%2Fcoupons\"", html);
         Assert.Contains("Erledigt", html);               // the row's tick
     }
 
