@@ -15,6 +15,9 @@ public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IRead
 
 public sealed record MailAttachment(string PartId, string Name, string ContentType, long Size);
 
+/// <summary>The days a search is limited to, both inclusive, by the arrival at the server. The server may answer a little more (its days are in another time zone): the caller cuts exactly.</summary>
+public sealed record SearchDays(DateOnly? From, DateOnly? To);
+
 /// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
 public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
 
@@ -77,8 +80,8 @@ public interface IMailServer : IAsyncDisposable
     Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>Puts these labels on the mails (the ones <see cref="LabelsAsync"/> gave); nothing is taken off.</summary>
     Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct);
-    /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
-    Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
+    /// <summary>Gmail's own search (X-GM-RAW) over all mail, limited to the days when given.</summary>
+    Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);

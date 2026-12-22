@@ -384,7 +384,7 @@ public sealed partial class MailKitServer : IMailServer
     // ---- search ----
 
     /// <summary>Gmail's search (X-GM-RAW) over all mail when the server has it; else a plain IMAP search of subject, sender, recipient and text in every folder but the trash. Newest first.</summary>
-    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null) => Guard<IReadOnlyList<MailHeader>>(async () =>
     {
         if (max <= 0 || string.IsNullOrWhiteSpace(query)) return [];
         var all = await AllFoldersAsync(ct);
@@ -392,13 +392,21 @@ public sealed partial class MailKitServer : IMailServer
         if (_gmail)
         {
             var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all") ?? all.First(f => _roles!.GetValueOrDefault(f.FullName) == "inbox");
-            return await SearchFolderAsync(home, SearchQuery.GMailRawSearch(query), max, ct);
+            return await SearchFolderAsync(home, Within(SearchQuery.GMailRawSearch(query), days), max, ct);
         }
-        var plain = SearchQuery.SubjectContains(query).Or(SearchQuery.FromContains(query)).Or(SearchQuery.ToContains(query)).Or(SearchQuery.BodyContains(query));
+        var plain = Within(SearchQuery.SubjectContains(query).Or(SearchQuery.FromContains(query)).Or(SearchQuery.ToContains(query)).Or(SearchQuery.BodyContains(query)), days);
         foreach (var f in all.Where(f => _roles!.GetValueOrDefault(f.FullName) is { } role && role is not ("trash" or "all")))
             results.AddRange(await SearchFolderAsync(f, plain, max, ct));
         return results.OrderByDescending(h => h.Arrived ?? h.Date).Take(max).ToList();
     });
+
+    // SINCE and BEFORE compare the server's own day of the arrival, so a day is added at each end: the caller cuts exactly
+    private static SearchQuery Within(SearchQuery query, SearchDays? days)
+    {
+        if (days?.From is { } from) query = query.And(SearchQuery.DeliveredAfter(from.AddDays(-1).ToDateTime(TimeOnly.MinValue)));
+        if (days?.To is { } to) query = query.And(SearchQuery.DeliveredBefore(to.AddDays(2).ToDateTime(TimeOnly.MinValue)));
+        return query;
+    }
 
     private async Task<List<MailHeader>> SearchFolderAsync(IMailFolder f, SearchQuery query, int max, CancellationToken ct)
     {

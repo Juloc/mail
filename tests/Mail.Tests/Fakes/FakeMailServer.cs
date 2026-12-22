@@ -295,9 +295,13 @@ public sealed class FakeMailServer : IMailServer
         return new MailFile(file.Name, file.ContentType, FileData.GetValueOrDefault((h.GmailId, partId)) ?? [1, 2, 3]);
     }
 
-    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct)
+    /// <summary>The days every search was limited to, in order (null: none).</summary>
+    public List<SearchDays?> SearchedDays { get; } = [];
+
+    public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null)
     {
         Searches.Add(query);
+        SearchedDays.Add(days);
         if (query.StartsWith("category:promotions", StringComparison.Ordinal)) return Task.FromResult<IReadOnlyList<MailHeader>>(Promotions.Take(max).ToList());
         // Gmail searches All Mail: a hit names that folder and its number there
         var all = Folders.FirstOrDefault(f => f.Role == "all") is { } a ? In(a.Id) : Mails;
@@ -460,7 +464,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> m, CancellationToken ct) => s.ReadThreadAsync(m, ct);
         public Task<MailFile?> FileAsync(ThreadRef m, string part, CancellationToken ct) => s.FileAsync(m, part, ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string t, CancellationToken ct) => s.ThreadMembersAsync(t, ct);
-        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => s.SearchAsync(q, max, ct);
+        public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct, SearchDays? days = null) => s.SearchAsync(q, max, ct, days);
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);

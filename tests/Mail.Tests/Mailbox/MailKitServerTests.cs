@@ -228,6 +228,11 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         Assert.Equal(["invoice for the garden", "weekly note"], found.Select(h => h.Subject).Order());
         Assert.Single(await server.SearchAsync("invoice", 1, Ct));
         Assert.Empty(await server.SearchAsync("nonexistentword", 10, Ct));
+        // the days are part of the server's search
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        Assert.Equal(2, (await server.SearchAsync("invoice", 10, Ct, new SearchDays(today.AddDays(-1), today.AddDays(1)))).Count);
+        Assert.Empty(await server.SearchAsync("invoice", 10, Ct, new SearchDays(null, new DateOnly(2000, 1, 1))));
+        Assert.Empty(await server.SearchAsync("invoice", 10, Ct, new SearchDays(today.AddDays(5), null)));
     }
 
     [Fact]
