@@ -42,7 +42,9 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Place
         List<IComponent> actions = [new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
         // mails that wait after a failed try: Mail goes on by itself, so this is only a hint behind the dots
         if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
-        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true });
+        // F2: ticked rows turn the pill into "N chosen" with the actions of the place (base's selection in the pill)
+        var sel = MailTable.Selection(place, MailTable.Address(_view.Place, _view.Filter, _view.Search, _after, _view.Account));
+        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() });
     }
 }
 

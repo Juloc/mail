@@ -116,7 +116,7 @@ public sealed partial class MailKitServer : IMailServer
             }
         }
         _folders = result;
-        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList());
+        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail);
         return result;
     }
 
@@ -133,8 +133,9 @@ public sealed partial class MailKitServer : IMailServer
     /// <summary>A folder a person can read: not a pure container (NoSelect) and not a name the server lists but does not have (NonExistent, Gmail does this for some labels); the server refuses to open such a folder.</summary>
     private static bool Selectable(FolderAttributes a) => (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
 
-    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.</summary>
-    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders)
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.
+    /// On Gmail (<paramref name="gmail"/>) the trash is only the folder with the Trash attribute, never a name: a label the person called "Trash" or "Bin" stays a label (deleting for good there would delete mail that is not in the trash).</summary>
+    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders, bool gmail = false)
     {
         var roles = new Dictionary<string, string>();
         var open = folders.Where(f => Selectable(f.Attributes) && !Container(f.FullName)).ToList();
@@ -148,7 +149,7 @@ public sealed partial class MailKitServer : IMailServer
             if (role is not null) roles[f.FullName] = role;
         }
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName)))
-            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role)) roles[f.FullName] = role;
+            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role) && !(gmail && role == "trash")) roles[f.FullName] = role;
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
         return roles;
     }
@@ -167,6 +168,12 @@ public sealed partial class MailKitServer : IMailServer
             list.Add(new MailFolder(f.FullName, f.Name, _roles![f.FullName], f.Unread, f.Attributes.ToString(), f.UidValidity));
         }
         return list;
+    });
+
+    public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Guard<IReadOnlyDictionary<string, string>>(async () =>
+    {
+        await AllFoldersAsync(ct);
+        return new Dictionary<string, string>(_roles!);
     });
 
     private async Task<IMailFolder> FolderAsync(string folderId, CancellationToken ct) => await _imap.GetFolderAsync(folderId, ct);
@@ -269,6 +276,39 @@ public sealed partial class MailKitServer : IMailServer
         return found;
     });
 
+    public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
+    {
+        if (uids.Count == 0) return [];
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        return await FetchHeadersAsync(f, uids.Select(u => new UniqueId(u)).ToList(), ct);
+    });
+
+    // ---- Gmail's labels ----
+
+    public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyDictionary<uint, IReadOnlyList<string>>>(async () =>
+    {
+        var found = new Dictionary<uint, IReadOnlyList<string>>();
+        if (!_gmail || uids.Count == 0) return found;
+        await AllFoldersAsync(ct);
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var own = _roles!.GetValueOrDefault(f.FullName) switch { "inbox" => "\\Inbox", "important" => "\\Important", "label" => f.FullName, _ => null };
+        var summaries = await f.FetchAsync(uids.Select(u => new UniqueId(u)).ToList(), new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailLabels), ct);
+        foreach (var s in summaries)
+        {
+            var labels = new List<string>(s.GMailLabels ?? []);
+            if (own is not null && !labels.Contains(own)) labels.Add(own);
+            found[s.UniqueId.Id] = labels;
+        }
+        return found;
+    });
+
+    public Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => Guard(async () =>
+    {
+        if (!_gmail || uids.Count == 0 || labels.Count == 0) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        await f.StoreAsync(uids.Select(u => new UniqueId(u)).ToList(), new StoreLabelsRequest(StoreAction.Add, labels) { Silent = true }, ct);
+    });
+
     // ---- search ----
 
     /// <summary>Gmail's search (X-GM-RAW) over all mail when the server has it; else a plain IMAP search of subject, sender, recipient and text in every folder but the trash. Newest first.</summary>
@@ -350,6 +390,15 @@ public sealed partial class MailKitServer : IMailServer
         var ids = uids.Select(u => new UniqueId(u)).ToList();
         if (seen is { } s) await f.StoreAsync(ids, new StoreFlagsRequest(s ? StoreAction.Add : StoreAction.Remove, MessageFlags.Seen) { Silent = true }, ct);
         if (starred is { } st) await f.StoreAsync(ids, new StoreFlagsRequest(st ? StoreAction.Add : StoreAction.Remove, MessageFlags.Flagged) { Silent = true }, ct);
+    });
+
+    public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard(async () =>
+    {
+        if (uids.Count == 0) return;
+        var f = await OpenAsync(folderId, FolderAccess.ReadWrite, ct);
+        var ids = uids.Select(u => new UniqueId(u)).ToList();
+        await f.StoreAsync(ids, new StoreFlagsRequest(StoreAction.Add, MessageFlags.Deleted) { Silent = true }, ct);
+        await f.ExpungeAsync(ids, ct);
     });
 
     private static MailboxAddress Parse(string address)

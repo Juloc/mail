@@ -12,8 +12,8 @@ public sealed record MailQuery(string Place, string? After = null, int Limit = P
     public const int MaxSearch = 200;
 }
 
-/// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link); the account's name is for the small chip.</summary>
-public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "");
+/// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link), the row id is what a selection or a row's menu names it with (a row without one cannot be chosen); the account's name is for the small chip.</summary>
+public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default);
 
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);

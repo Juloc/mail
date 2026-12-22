@@ -164,7 +164,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
     /// <summary>
     /// Compares the folder's UIDVALIDITY with the one written down. When it changed, everything that remembers a UID of this folder goes, in one statement: the cached headers and the state (the folder fills again newest first),
-    /// for the inbox the tidy proposals and answers (a move stays for its Undo, which finds the mail by its Gmail id, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
+    /// the Undo of a read or star change in this folder (a move's Undo stays: it finds its mails by their Gmail id), for the inbox the tidy proposals and answers (their mails are never judged again; a moved one stays for its Undo, under a number no mail has), and the marks "from here on" of the clean-up and the coupons, which are set anew, so
     /// old mail is never sorted. True when the folder was forgotten.
     /// </summary>
     private async Task<bool> ForgetRenumberedAsync(Guid owner, Guid account, MailFolder folder, CancellationToken ct)
@@ -178,7 +178,12 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         }
         await db.ExecAsync("""
             with headers as (delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3),
+            kept as (
+                insert into mail_tidy_leave (owner_id, account_id, gmail_id)
+                select owner_id, account_id, gmail_id from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone') and gmail_id <> ''
+                on conflict do nothing),
             answers as (delete from mail_tidy where $5 and owner_id = $1 and account_id = $2 and state not in ('moved', 'undone')),
+            flags as (delete from mail_undo where owner_id = $1 and account_id = $2 and folder_id = $3 and kind = 'flag'),
             moves as (
                 update mail_tidy t set uid = n.uid
                 from (select id, least((select min(uid) from mail_tidy where account_id = $2), 0) - row_number() over (order by uid) as uid
@@ -198,15 +203,23 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         db.ExecAsync("update mail_sync set refused_at = $4, refusals = refusals + 1 where owner_id = $1 and account_id = $3 and folder_id = $2", ct, owner, folder, account, clock.GetUtcNow());
 
     private Task Upsert(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>
-        db.ExecAsync("""
-            insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
-            select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
-            on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
-              date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
-            """, ct, owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
-            headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
-            headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
-            headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account);
+        db.ExecAsync(UpsertSql, ct, UpsertArgs(owner, account, folder, headers));
+
+    /// <summary>The one way heads of mails are written to the cache: the sync, and an Undo that moved mails back (F2) inside its own transaction.</summary>
+    internal const string UpsertSql = """
+        insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
+        select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
+        on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
+          date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
+        """;
+
+    internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
+    [
+        owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
+        headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
+        headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
+        headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account,
+    ];
 
     /// <summary>Writes the flags of the cached mails that the server still has; returns how many changed.</summary>
     private Task<int> Update(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers, CancellationToken ct) =>

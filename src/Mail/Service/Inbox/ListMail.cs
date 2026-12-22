@@ -15,7 +15,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
 
     // $1 owner, $2 limit + 1, $3 filter, $4 place, $5 first page, $6..$9 the cursor (date, account, folder, uid), $10 the account filter (null: all). The order is the index's: date, account, folder, uid, all newest first.
     private const string ListSql = """
-        select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id
+        select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id, h.row_id
         from mail_header h
           join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
           join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id
@@ -54,13 +54,31 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
 
         var first = !TryAfter(c.In.After, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
         var batch = c.Sql.Batch();
-        var rows = batch.Add(ListSql, static r => new MailRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8), r.GetGuid(9), r.GetString(10), r.GetString(11)),
+        var rows = batch.Add(ListSql, static r => new MailRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8), r.GetGuid(9), r.GetString(10), r.GetString(11), r.GetGuid(12)),
             c.UserId, limit + 1, filter, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid, c.In.Account);
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, c.In.Account);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         return new MailList(Page<MailRow>.From(rows.Items, limit, CursorOf), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
+    }
+
+    // the row of the cache that stands for a hit, by its Gmail id, so it can be chosen (F2): the copy in the place shown, else the one in the inbox, else any. A hit the cache does not hold has no row and cannot be chosen.
+    // $1 owner, $2 account, $3 ids, $4 place
+    private const string RowIdsSql = """
+        select distinct on (h.gmail_id) h.gmail_id, h.row_id
+        from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
+        where h.owner_id = $1 and h.account_id = $2 and h.gmail_id = any($3)
+        order by h.gmail_id, (s.role = $4 or h.folder_id = $4) desc, (s.role = 'inbox') desc, h.folder_id
+        """;
+
+    private static async ValueTask<Dictionary<string, Guid>> RowIdsAsync(Call<MailQuery> c, Guid account, IReadOnlyList<MailHeader> hits)
+    {
+        var wanted = hits.Select(h => h.GmailId).Where(i => i.Length > 0).Distinct().ToArray();
+        if (wanted.Length == 0) return [];
+        var place = string.IsNullOrWhiteSpace(c.In.Place) ? "inbox" : c.In.Place.Trim();
+        var found = await c.Sql.QueryAsync(RowIdsSql, static r => (GmailId: r.GetString(0), Row: r.GetGuid(1)), c.Ct, c.UserId, account, wanted, place);
+        return found.ToDictionary(x => x.GmailId, x => x.Row, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -79,8 +97,10 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         {
             await using var server = await factory.OpenAsync(c.UserId, account.Id, c.Ct);
             if (server is null) continue;
-            foreach (var h in await server.SearchAsync(text, limit, c.Ct))
-                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId));
+            var hits = await server.SearchAsync(text, limit, c.Ct);
+            var ids = await RowIdsAsync(c, account.Id, hits);
+            foreach (var h in hits)
+                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, ids.GetValueOrDefault(h.GmailId)));
         }
         var found = rows
             .Where(r => filter switch { "unread" => !r.Seen, "starred" => r.Starred, "attachments" => r.HasAttachments, _ => true })

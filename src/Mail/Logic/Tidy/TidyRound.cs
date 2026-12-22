@@ -2,8 +2,8 @@ using Base.Core;
 using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
+using Mail.Organize;
 using Mail.Sync;
-using Mail.Tools;
 using Npgsql;
 
 namespace Mail.Tidy;
@@ -18,7 +18,7 @@ public sealed record TidyResult(int Calls, int Moved, int Proposed, int Kept)
 /// <summary>
 /// S2, the AI sorts new inbox mail into the person's EXISTING labels (DECISIONS 26). One round, for everybody:
 /// the watermark of an account that is not off is set once to the newest inbox UID of the cache (the old history is never sorted), and cleared when the level is off again;
-/// per person with such an account: at most <see cref="MaxMails"/> inbox mails above the watermark that have no <c>mail_tidy</c> row, ONE call of <see cref="ITidyAi"/> with the labels of the account and per mail only its head (sender, subject, snippet),
+/// per person with such an account: at most <see cref="MaxMails"/> inbox mails above the watermark that were never decided about (no <c>mail_tidy</c> row for their Gmail id, in any state) and that nobody brought into the inbox (<c>mail_tidy_leave</c>), ONE call of <see cref="ITidyAi"/> with the labels of the account and per mail only its head (sender, subject, snippet),
 /// at most <see cref="DailyCalls"/> calls a day (counted in <c>mail_tidy_call</c>). Level <c>off</c> asks and moves nothing; <c>review</c> stores proposals; <c>auto</c> moves at once, after the level was read AGAIN. A folder that is not one of the
 /// account's labels is never used. Logs only codes, counts and roles (never an address, a subject, a snippet or the AI's words). Every statement names its owner (DATA-01, DATA-03).
 /// </summary>
@@ -67,8 +67,9 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
             var rows = await db.QueryAsync("""
                 select h.uid, h.gmail_id, h.from_text, h.subject, h.snippet, h.date
                 from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id and s.role = 'inbox'
-                where h.owner_id = $1 and h.account_id = $2 and h.uid > $3
-                  and not exists (select 1 from mail_tidy t where t.account_id = h.account_id and (t.uid = h.uid or (t.state = 'undone' and t.gmail_id <> '' and t.gmail_id = h.gmail_id)))
+                where h.owner_id = $1 and h.account_id = $2 and h.uid > $3 and h.gmail_id <> ''          -- a mail without an id is never moved (DECISIONS 36), so it is not asked about
+                  and not exists (select 1 from mail_tidy t where t.account_id = h.account_id and (t.uid = h.uid or (t.gmail_id <> '' and t.gmail_id = h.gmail_id)))          -- decided once, whatever its number is now
+                  and not exists (select 1 from mail_tidy_leave l where l.account_id = h.account_id and l.gmail_id = h.gmail_id)          -- brought into the inbox by the person (or with their press)
                 order by h.uid limit $4
                 """, static r => (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5)), ct, owner, account.Item1, account.Item2, MaxMails - mails.Count);
             if (rows.Count == 0) continue;
@@ -110,15 +111,32 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
                     if (inbox is null) continue;
                     server ??= await factory.OpenAsync(owner, byAccount.Key, ct);
                     if (server is null) { log.LogDebug("Tidy: the mailbox is not connected."); break; }
-                    try
+                    // nobody looks at this move before it happens: the mail the AI judged is moved by its id, never by its number (DECISIONS 36)
+                    var route = new Organizer.Route(db, owner, byAccount.Key, inbox, a.Choice.Folder);
+                    Organizer.Moving done;
+                    try { done = await Organizer.MoveMailsAsync(server, route, [c.GmailId], static _ => Organizer.CleanUpStep, ct); }
+                    catch (Exception e) when (!SyncFailure.IsStop(e, ct))
                     {
-                        // nobody looks at this move before it happens, so the server is asked first whether the UID still names the mail the AI judged (DECISIONS 36)
-                        if (await MailAccess.FindSameAsync(server, inbox, (uint)c.Uid, c.GmailId, ct) is null) { log.LogWarning("A tidy move was left out: the mail is not in the inbox under its number any more."); continue; }
-                        await server.MoveAsync(inbox, [(uint)c.Uid], a.Choice.Folder, ct);
+                        log.LogWarning("A tidy move failed: {Cause}.", SyncFailure.Cause(e));
+                        // the server may have done it all the same: a new connection looks, and what is in the label is written down with its Undo
+                        await server.DisposeAsync();
+                        server = null;
+                        if (await LookAfterAsync(route, c.GmailId, ct) is not { } found) continue;
+                        done = found;
                     }
-                    catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { log.LogWarning("A tidy move failed: {Cause}.", SyncFailure.Cause(e)); continue; }
-                    await StoreAsync(owner, c, a.Choice.Folder, TidyState.Moved, ct);
-                    moved++;
+                    if (done.Ours.TryGetValue(c.GmailId, out var labels))
+                    {
+                        await StoreAsync(owner, c, a.Choice.Folder, TidyState.Moved, ct, labels);
+                        await db.ExecAsync(Organizer.ForgetSql, ct, owner, byAccount.Key, inbox, new[] { c.GmailId });
+                        await db.ExecAsync("delete from mail_move_try where owner_id = $1 and account_id = $2 and step = $3 and gmail_id = $4", ct, owner, byAccount.Key, Organizer.CleanUpStep, c.GmailId);
+                        moved++;
+                    }
+                    else if (done.Already.Count + done.Gone.Count > 0)
+                    {
+                        // somebody filed or removed it meanwhile: decided, and never judged again
+                        log.LogWarning("A tidy move was left out: the mail is not in the inbox any more.");
+                        await StoreAsync(owner, c, "", TidyState.Kept, ct);
+                    }
                 }
             }
             finally { if (server is not null) await server.DisposeAsync(); }
@@ -132,10 +150,28 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
     private Task RecordCallAsync(Guid owner, CancellationToken ct) =>
         db.ExecAsync("insert into mail_tidy_call (owner_id, made) values ($1, $2)", ct, owner, clock.GetUtcNow());
 
-    private Task<int> StoreAsync(Guid owner, Candidate c, string target, string state, CancellationToken ct) =>
+    /// <summary>After a move that failed: whether this round moved the mail all the same (it is not in the inbox and is in the label). Null when it did not, or the mailbox does not answer.</summary>
+    private async Task<Organizer.Moving?> LookAfterAsync(Organizer.Route route, string gmailId, CancellationToken ct)
+    {
+        try
+        {
+            await using var server = await factory.OpenAsync(route.Owner, route.Account, ct);
+            if (server is null || (await server.FindAsync(route.From, [gmailId], ct)).Count > 0) return null;
+            var found = new Organizer.Moving();
+            await Organizer.LookAsync(found, server, route, [gmailId], static _ => Organizer.CleanUpStep, ct);
+            return found.Earlier.Count > 0 ? found : null;
+        }
+        catch (Exception e) when (!SyncFailure.IsStop(e, ct))
+        {
+            log.LogWarning("A failed tidy move could not be checked: {Cause}.", SyncFailure.Cause(e));
+            return null;
+        }
+    }
+
+    private Task<int> StoreAsync(Guid owner, Candidate c, string target, string state, CancellationToken ct, string[]? labels = null) =>
         db.ExecAsync("""
-            insert into mail_tidy (id, owner_id, account_id, uid, gmail_id, target_id, from_text, subject, mail_date, state, made, decided)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            insert into mail_tidy (id, owner_id, account_id, uid, gmail_id, target_id, from_text, subject, mail_date, state, made, decided, labels)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             on conflict (account_id, uid) do nothing
-            """, ct, Ids.New(), owner, c.Account, c.Uid, c.GmailId, target, c.From, c.Subject, c.Date, state, clock.GetUtcNow(), state == TidyState.Proposed ? null : (DateTimeOffset?)clock.GetUtcNow());
+            """, ct, Ids.New(), owner, c.Account, c.Uid, c.GmailId, target, c.From, c.Subject, c.Date, state, clock.GetUtcNow(), state == TidyState.Proposed ? null : (DateTimeOffset?)clock.GetUtcNow(), labels ?? []);
 }

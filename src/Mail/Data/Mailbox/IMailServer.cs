@@ -63,12 +63,25 @@ public interface IMailServer : IAsyncDisposable
     Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct);
     /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
     Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
+    /// <summary>The role of every folder by its id (see <see cref="MailFolder.Role"/>), without asking for any counts: where All Mail and the trash are, and what a folder that Mail's copy does not keep is.</summary>
+    Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct);
+    /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
+    Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>
+    /// Gmail's labels (X-GM-LABELS) of each of these mails, by UID, with the label of this folder, which Gmail itself leaves out: <c>\Inbox</c>, <c>\Important</c> and other system labels, or the id of a label folder.
+    /// Empty on a server that is not Gmail.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
+    /// <summary>Puts these labels on the mails (the ones <see cref="LabelsAsync"/> gave); nothing is taken off.</summary>
+    Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
+    /// <summary>Removes mails for good: flags them deleted and expunges exactly these UIDs. The caller only does this in the trash folder (F2).</summary>
+    Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Sends the mail. A failure is a <see cref="MailSendException"/> that says whether it may be tried again.</summary>
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
