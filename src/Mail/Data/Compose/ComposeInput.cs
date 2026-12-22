@@ -9,8 +9,11 @@ public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string
     public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
 }
 
-/// <summary>What the compose page opens with: empty, a reply, a reply to all or a forward of the mail at <see cref="FolderId"/> and <see cref="Uid"/> of the account <see cref="AccountId"/> (the first by name when left out).</summary>
-public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null)
+/// <summary>
+/// What the compose page opens with: empty, a reply, a reply to all or a forward of a mail of the account <see cref="AccountId"/> (the first by name when left out). The mail is named by its lasting id (<see cref="MailId"/>, what the
+/// reading page says), else by <see cref="FolderId"/> and <see cref="Uid"/>.
+/// </summary>
+public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null, string? MailId = null)
 {
     public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
 }

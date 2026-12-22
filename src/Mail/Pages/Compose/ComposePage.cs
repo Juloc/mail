@@ -6,7 +6,7 @@ using Mail.Data.Mailbox;
 namespace Mail.Compose;
 
 /// <summary>
-/// Write, answer or forward a mail (slice F). <c>/compose</c> is empty; <c>?reply=UID&amp;folder=ID</c> answers, with <c>&amp;all=1</c> it answers all; <c>?forward=UID&amp;folder=ID</c> forwards. "Senden" queues the mail
+/// Write, answer or forward a mail (slice F). <c>/compose</c> is empty; <c>?reply=UID&amp;folder=ID</c> answers, with <c>&amp;all=1</c> it answers all; <c>?forward=UID&amp;folder=ID</c> forwards; <c>?mail=ID&amp;mode=reply|all|forward</c> names the mail by its lasting id (the reading page). "Senden" queues the mail
 /// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
 /// to multipart, see ComposePage.js); the page takes up to <see cref="ComposeChecks.MaxFileBytes"/> of them and checks size, name and type itself (SEC-04).
 /// </summary>
@@ -19,10 +19,13 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     private string _mode = ComposeRequest.New, _action = "/compose";
     private Guid? _account;
 
-    private static string ModeOf(PageContext c, out string? folder, out uint uid)
+    private static string ModeOf(PageContext c, out string? folder, out uint uid, out string? mail)
     {
         folder = c.Query("folder") is { Length: > 0 and <= 200 } f ? f : "INBOX";
         uid = 0;
+        // from the reading page: the mail by its lasting id, ?mail=ID&mode=reply|all|forward
+        mail = c.Query("mail") is { Length: > 0 and <= 200 } id ? id : null;
+        if (mail is not null) return c.Query("mode") is ComposeRequest.ReplyAll or ComposeRequest.Forward ? c.Query("mode")! : ComposeRequest.Reply;
         if (uint.TryParse(c.Query("forward"), out uid)) return ComposeRequest.Forward;
         if (uint.TryParse(c.Query("reply"), out uid)) return c.Query("all") == "1" ? ComposeRequest.ReplyAll : ComposeRequest.Reply;
         return ComposeRequest.New;
@@ -31,9 +34,9 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     public override async ValueTask Load(PageContext c)
     {
         _action = c.Here;
-        _mode = ModeOf(c, out var folder, out var uid);
+        _mode = ModeOf(c, out var folder, out var uid, out var mail);
         _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;       // the account of the mail answered; none: the first by name
-        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid, _account));
+        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid, _account, mail));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _draft = result.Value;
     }
@@ -41,7 +44,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         _action = c.Here;
-        _mode = ModeOf(c, out _, out _);
+        _mode = ModeOf(c, out _, out _, out _);
         var files = new List<OutgoingFile>();
         long total = 0;
         foreach (var f in c.Request.Form.Files)

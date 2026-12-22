@@ -2,7 +2,9 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
+using Mail.Reading;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Mail.Compose;
 
@@ -21,7 +23,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
     {
         var v = new Validator();
         v.OneOf("mode", input.Mode, [ComposeRequest.New, ComposeRequest.Reply, ComposeRequest.ReplyAll, ComposeRequest.Forward]);
-        if (input.Mode != ComposeRequest.New && string.IsNullOrEmpty(input.FolderId)) v.Fail("folder", Validator.Required);
+        if (input.Mode != ComposeRequest.New && string.IsNullOrEmpty(input.FolderId) && string.IsNullOrEmpty(input.MailId)) v.Fail("folder", Validator.Required);
         return v.Error;
     }
 
@@ -36,24 +38,47 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, c.Ct);
         if (server is null) return ComposeAccounts.NotConnected;
         MailBody body;
-        try { body = await server.BodyAsync(c.In.FolderId!, c.In.Uid, markSeen: false, c.Ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return Error.NotFound("mail.not_found", "The mail was not found."); }
+        if (c.In.MailId is { Length: > 0 } mailId)
+        {
+            // by the lasting id, as the reading page names a mail: never by a remembered number (DECISIONS 36)
+            if (!ConversationQuery.IsId(mailId) || services.GetService<NpgsqlDataSource>() is not { } db || await CachedMail.OfAsync(db, c.UserId, from.Value.Id, mailId, c.Ct) is not { } cached) return NotFound;
+            IReadOnlyList<ThreadMail> read;
+            try { read = await server.ReadThreadAsync([CachedMail.RefOf(cached.Copies, mailId)], c.Ct); }
+            catch (MailServerException e) { return ReadConversation.Failed(e); }
+            if (read.Count == 0) return NotFound;
+            body = new MailBody(read[0].Header, read[0].To, read[0].Cc, MailShape.TextOf(read[0]).Text, null, []);
+        }
+        else
+        {
+            try { body = await server.BodyAsync(c.In.FolderId!, c.In.Uid, markSeen: false, c.Ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { return NotFound; }
 
-        // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
-        var cached = await store.CachedGmailIdAsync(c.UserId, from.Value.Id, c.In.FolderId!, c.In.Uid, c.Ct);
-        if (cached is { Length: > 0 } && cached != body.Header.GmailId) return Error.NotFound("mail.not_found", "The mail was not found.");
+            // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
+            var known = await store.CachedGmailIdAsync(c.UserId, from.Value.Id, c.In.FolderId!, c.In.Uid, c.Ct);
+            if (known is { Length: > 0 } && known != body.Header.GmailId) return NotFound;
+        }
 
         var quote = Quote(body);
         var subject = body.Header.Subject;
         if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
 
         var sender = ComposeChecks.AddressOf(body.Header.From);
+        // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
+        var own = from.Value.Address;
+        if (c.In.MailId is { Length: > 0 } && string.Equals(sender, own, StringComparison.OrdinalIgnoreCase))
+        {
+            List<string> Others(IReadOnlyList<string> list) => [.. list.Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, own, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
+            if (Others(body.To) is { Count: > 0 } to)
+                return new ComposeDraft(to, c.In.Mode == ComposeRequest.ReplyAll ? Others(body.Cc) : [], Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
+        }
         List<string> cc = [];
         if (c.In.Mode == ComposeRequest.ReplyAll)
             cc = [.. body.To.Concat(body.Cc).Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
         // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
         return new ComposeDraft([sender], cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
     }
+
+    private static Error NotFound => Error.NotFound("mail.not_found", "The mail was not found.");
 
     private static string Prefix(string prefix, string subject) => subject.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? subject : prefix + subject;
 
