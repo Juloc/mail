@@ -4,6 +4,7 @@ using Mail.Data.Mailbox;
 using Mail.Sync;
 using Mail.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -311,18 +312,22 @@ public sealed class InboxWatcherTests
     }
 
     [Fact]
-    public async Task The_app_stops_cleanly_with_a_waiting_watcher()
+    public async Task The_app_hosts_the_watcher_and_stops_cleanly_while_it_waits()
     {
-        await using var rig = await Rig.StartAsync();
-        var (_, account, box) = await rig.AccountAsync();
-        await rig.Watcher.StartAsync(Ct);
+        var boxes = new WatchedMailboxes(new FakeClock());
+        await using var kit = await AppKit.StartAsync(background: false, services: s => s.AddSingleton<IMailServerFactory>(boxes), watcher: true);
+        var watcher = Assert.Single(kit.App.Services.GetServices<IHostedService>().OfType<InboxWatcher>());
+        var (owner, _) = await kit.AddPersonAsync("Anna Test", "member");
+        var account = await kit.AddAccountAsync(owner);
+        var box = boxes.Add(owner, account.Id);
+        watcher.Changed(account.Id);
         await UntilAsync(() => box.Server.Waiting == 1, "the first wait");
 
-        await rig.Watcher.StopAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await kit.App.StopAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
-        Assert.True(rig.Watcher.ExecuteTask!.IsCompletedSuccessfully);
+        Assert.True(watcher.ExecuteTask!.IsCompletedSuccessfully);
         Assert.Equal(0, box.Open);
         Assert.Equal(0, box.Server.Waiting);
-        Assert.False(rig.Watcher.IsWell(account));
+        Assert.False(watcher.IsWell(account.Id));
     }
 }

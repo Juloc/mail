@@ -28,7 +28,10 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [typeof(Mail.Sync.SyncWorker), typeof(Mail.Sync.InboxWatcher), typeof(Mail.Workers.TidyWorker), typeof(Mail.Workers.CouponWorker)];     // slice D: tests run a round by hand, never by the clock
+    private static readonly Type[] BackgroundWork = [typeof(Mail.Sync.SyncWorker), typeof(Mail.Workers.TidyWorker), typeof(Mail.Workers.CouponWorker)];     // slice D: tests run a round by hand, never by the clock
+
+    /// <summary>The inbox watcher acts at once on every account a test adds (the store tells it), so it would write the cache under the test's feet: no app of a test hosts it unless the test asks.</summary>
+    private static readonly Type[] Watcher = [typeof(Mail.Sync.InboxWatcher)];
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
@@ -40,7 +43,8 @@ internal sealed class AppKit : IAsyncDisposable
 
     /// <param name="configure">Changes the host before it is built: a test registers its own <c>IMailServerFactory</c> (the fake) here.</param>
     /// <param name="services">Lets a test put its own services into the container (slice D: a fake mailbox factory).</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null)
+    /// <param name="watcher">Hosts the inbox watcher, as the app does.</param>
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null, bool watcher = false)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -57,7 +61,8 @@ internal sealed class AppKit : IAsyncDisposable
             services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
-            if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
+            Type[] off = [.. background ? [] : BackgroundWork, .. watcher ? [] : Watcher];
+            if (off.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
         });
         await MailHost.StartAsync(kit.App);
         kit.Client = kit.App.GetTestClient();
