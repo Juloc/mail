@@ -35,6 +35,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **22 Dec (v0.1.0-dev.12, live):** a mail leaves exactly once or the person is told and keeps it (DECISIONS 38, migration 014).
 - **22 Dec (branch `next-idle-organize`, from `read-page`, not merged into `dev`):** everything after the reading page in one. The conversation page `/mail/{account}/{id}` (DECISIONS 39); the inbox watcher beside the slow round (37); organizing mail by Gmail id on the lists, the reading page and as AI tools (34 to 36, 40); deleting for good switched off (41); lists sort by arrival (42). Migrations 015 (organize), 016 (option undo), 017 (arrival); 013 and 014 are live and unchanged. Open: a forward takes no files along; a move out of All Mail or the trash, reading and storing Gmail's labels, IDLE and the search by mail id have not run against the real Gmail; not looked at in a browser.
+- **22 Dec (branch `inbox-table`, from `next-idle-organize`):** the lists use base's FilterBar and the approved columns (DECISIONS 44). Not looked at in a browser; the live part swaps the table, and base's FilterBar.js does not watch the new bar, so after new mail came the bar applies by its button until a reload (to base).
 
 ## Next steps, in this order
 

@@ -3,8 +3,8 @@ using Mail.Inbox;
 
 namespace Mail.Places;
 
-/// <summary>What a list of mail needs to be drawn: the place, what the person chose (filter, search), the answer, and whether deleting for good is switched on. The page and its live part draw the same markup from it.</summary>
-public sealed record MailListView(Place Place, string Filter, string Search, MailList List, Guid? Account = null, bool DeleteForever = false);
+/// <summary>What a list of mail needs to be drawn: the place, what the person chose (search and filters), the answer, and whether deleting for good is switched on. The page and its live part draw the same markup from it.</summary>
+public sealed record MailListView(Place Place, ListChoice Choice, MailList List, bool DeleteForever = false);
 
 /// <summary>A place of the menu that lists mail: its role (the key of the place for <see cref="ListMail"/>), its address, its text key and its mark.</summary>
 public sealed record Place(string Role, string Path, string Key, string Icon)
@@ -19,8 +19,9 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
 }
 
 /// <summary>
-/// The list of mail as the reworked mockup shows it (<c>docs/mockups/inbox.html</c>): base's explorer table with a search and the filter chips in its bar. On a wide screen one line per mail (unread dot, sender, subject with the
-/// clip and the snippet, date, star); on a phone two lines (sender and date, then subject). Subjects, senders and snippets come from outside and are always written as text (SEC-05). Slice D.
+/// The list of mail: base's explorer table with base's <see cref="FilterBar"/> in its bar (the search, the states, the accounts when there are several, the days). On a wide screen one line per mail (sender, subject with the
+/// first words cut with dots, account, date, the clip and the star); on a phone the sender, then subject and first words on one line, then date, account and marks. Subjects, senders and snippets come from outside and are
+/// always written as text (SEC-05). Slice D.
 /// </summary>
 public static class MailTable
 {
@@ -35,8 +36,8 @@ public static class MailTable
         if (on && !r.Seen) h.Close(Tag.Strong);
     }
 
-    // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject on a line of its own, then the first words on one, then date, account and marks side by side
-    private static Column<MailRow>[] Columns(bool chip, string here)
+    // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The one line that is cut with dots is base's "act-name".
+    private static Column<MailRow>[] Columns(bool several, string here)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
@@ -52,42 +53,54 @@ public static class MailTable
         };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
+            h.Open(Tag.Span); h.Class("act-name");
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
+            if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
+            h.Close(Tag.Span);
         }) { OwnLine = true, PhoneOrder = 1 };
-        var snippet = new Column<MailRow>("mail.col.snippet", static (ref Html h, MailRow r) => { if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(r.Snippet); h.Close(Tag.Span); } }) { From = ColumnFrom.L, OwnLine = true, PhoneOrder = 2 };
-        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Medium };
-        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 3, Width = ColumnWidth.Medium };
+        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.M, PhoneOrder = 3, Width = ColumnWidth.Narrow };
+        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); h.Stamp(r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 2, Width = ColumnWidth.Medium };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
         var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
         {
             if (r.HasAttachments) { Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); }
             if (r.Starred) { Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.starred"); h.Close(Tag.Span); }
-        }) { From = ColumnFrom.M, PhoneOrder = 5, Width = ColumnWidth.Narrow };
-        return chip ? [from, subject, snippet, account, date, marks] : [from, subject, snippet, date, marks];
+        }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Narrow };
+        return several ? [from, subject, account, date, marks] : [from, subject, date, marks];
     }
 
-    /// <summary>The address of the list with the filter, the search and a cursor kept; an empty value is left out.</summary>
-    public static string Address(Place place, string filter, string search, string? after = null, Guid? account = null)
+    private static string Join(List<string> parts, ListChoice choice, string? after)
     {
-        var parts = new List<string>(3);
-        if (filter != "all") parts.Add("filter=" + filter);
-        if (search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(search));
-        if (account is { } a) parts.Add("account=" + a.ToString("D"));
+        if (choice.Search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(choice.Search));
+        foreach (var (name, value) in choice.Pairs()) parts.Add(name + "=" + Uri.EscapeDataString(value));
         if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
-        return place.Path + (parts.Count == 0 ? "" : "?" + string.Join('&', parts));
+        return parts.Count == 0 ? "" : "?" + string.Join('&', parts);
     }
 
-    /// <summary>The address of the live part for this view (what the region asks again when new mail came); the same place, filter, search and cursor.</summary>
-    public static string PartAddress(Place place, string filter, string search, string? after, Guid? account = null)
+    /// <summary>The address of the list with the search, the filters and a cursor kept; an empty value is left out.</summary>
+    public static string Address(Place place, ListChoice choice, string? after = null) => place.Path + Join([], choice, after);
+
+    /// <summary>The address of the live part for this view (what the region asks again when new mail came); the same place, search, filters and cursor.</summary>
+    public static string PartAddress(Place place, ListChoice choice, string? after) => "/mail/list" + Join(["place=" + place.Role], choice, after);
+
+    // the bar of the table: base's filter bar. The account filter only when the person has more than one; accounts an address names are kept all the same
+    private static FilterBar Filters(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts)
     {
-        var parts = new List<string> { "place=" + place.Role };
-        if (filter != "all") parts.Add("filter=" + filter);
-        if (search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(search));
-        if (account is { } a) parts.Add("account=" + a.ToString("D"));
-        if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
-        return "/mail/list?" + string.Join('&', parts);
+        var filters = new List<FilterItem>(3)
+        {
+            FilterItem.Multi("state", "mail.state", [.. MailQuery.AllStates.Select(s => new CheckRow(s, "mail.filter." + s, choice.States.Contains(s)))]),
+        };
+        var several = accounts.Count > 1;
+        if (several) filters.Add(FilterItem.Multi("account", "mail.col.account", [.. accounts.Select(a => new CheckRow(a.Id.ToString("D"), null, choice.Accounts.Contains(a.Id), a.Label))]));
+        filters.Add(FilterItem.Range("from", "to", "mail.col.date", ListChoice.Day(choice.From), ListChoice.Day(choice.To)));
+        return new FilterBar("mail.filter", place.Path, [.. filters])
+        {
+            SearchValue = choice.Search,
+            SearchPlaceholderKey = "mail.search",
+            Keep = several ? [] : [.. choice.Accounts.Select(a => ("account", a.ToString("D")))],
+        };
     }
 
     /// <summary>The address the actions of the list post to (F2): the same list again afterwards, so the toast and its Undo stand on the page the person was on.</summary>
@@ -127,34 +140,25 @@ public static class MailTable
 
     public static IComponent Build(MailListView v, string? after)
     {
-        var (place, filter, search, list, account, deleteForever) = v;
+        var (place, choice, list, deleteForever) = v;
         var accounts = list.Accounts ?? [];
         var several = accounts.Count > 1;
-        var filtered = filter != "all" || search.Length > 0;
+        var filtered = choice.Filtered;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text")
             : list.Synced ? new EmptyState(place.Icon, place.Key + ".empty", "mail.empty.text") : new EmptyState(place.Icon, place.Key + ".empty", place.Key + ".empty.text");
-        List<(string, string)> keep = filter == "all" ? [] : [("filter", filter)];
-        if (account is { } chosen) keep.Add(("account", chosen.ToString("D")));
-        List<IComponent> head =
-        [
-            new Toolbar("mail.search", place.Path) { SearchValue = search, SearchPlaceholderKey = "mail.search", Keep = keep },
-            new Chips("mail.filter", [.. MailQuery.Filters.Select(f => new Chip(Address(place, f, search, null, account), "mail.filter." + f, On: f == filter))]),
-        ];
-        // the chips of the accounts only when the person has more than one: "all" first, then each by its name
-        if (several) head.Add(new Chips("mail.accounts", [new Chip(Address(place, filter, search), "mail.account.all", On: account is null), .. accounts.Select(a => new Chip(Address(place, filter, search, null, a.Id), null, On: account == a.Id, Text: a.Label))]));
-        var bar = new El(Tag.Div, [.. head]).Class("table-bar-head");
-        var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, filter, search, next, account) : null)).Class("table-foot-row");
-        return new Table<MailRow>(list.Items.Items, Columns(several, Address(place, filter, search, after, account)), place.Key + ".empty")
+        var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
+        var here = Address(place, choice, after);
+        return new Table<MailRow>(list.Items.Items, Columns(several, here), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,
             Key = "mail",
-            Head = bar,
+            Head = Filters(place, choice, accounts),
             KeepHeadWhenEmpty = filtered,
             Foot = foot,
             Empty = empty,
-            Selection = Selection(place, Address(place, filter, search, after, account), deleteForever),
+            Selection = Selection(place, here, deleteForever),
             RowMenu = RowMenu(place, deleteForever),
         };
     }

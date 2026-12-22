@@ -218,8 +218,11 @@ public sealed class MailUndoPage(UndoOrganize undo) : Page
     {
         var steps = "/mail/undo?u=" + string.Join(',', ids.Select(i => i.ToString("D"))) + "&next=";
         var address = steps + Uri.EscapeDataString(next);
-        // base's toast keeps its link in a cookie of 400 characters: a long way back (a search, a filter) is left out, the list itself is kept
-        return address.Length <= 300 ? address : steps + Uri.EscapeDataString(next.Split('?')[0]);
+        // base's toast keeps its link in a cookie of 400 characters: a long way back loses its page first, then the search and the filters; the list itself is kept
+        if (address.Length <= 300) return address;
+        var cursor = next.IndexOf("after=", StringComparison.Ordinal);
+        var firstPage = cursor > 0 ? steps + Uri.EscapeDataString(next[..(cursor - 1)]) : address;          // the cursor is the last part of a list's address
+        return firstPage.Length <= 300 ? firstPage : steps + Uri.EscapeDataString(next.Split('?')[0]);
     }
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;

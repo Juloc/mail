@@ -61,7 +61,8 @@ public sealed partial class ReadPageTests
         Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}\"", inbox);
         Assert.Single(Regex.Matches(inbox, $"href=\"/mail/{a.Account:D}/"));          // a mail without a lasting id has no link
         var filtered = await kit.PageAsync(a, "/?filter=unread");
-        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}?from=%2F%3Ffilter%3Dunread\"", filtered);
+        // the old address of the chip still works; the rows lead back by the filter's address of today
+        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}?from=%2F%3Fstate%3Dunread\"", filtered);
 
         var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId) + "?from=%2F%3Ffilter%3Dunread");
         Assert.Contains("href=\"/?filter=unread\"", page);
