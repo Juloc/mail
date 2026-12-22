@@ -202,14 +202,14 @@ public sealed partial class MailKitServer : IMailServer
     /// <summary>The id of a mail that stays when its UID changes: Gmail's message id, else IMAP's EMAILID, else empty.</summary>
     private static string IdOf(IMessageSummary s) => s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
 
-    private static MailHeader ToHeader(string folderId, IMessageSummary s)
+    private static MailHeader ToHeader(string folderId, IMessageSummary s, bool? attachments = null)
     {
         var env = s.Envelope;
         var flags = s.Flags ?? MessageFlags.None;
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
         return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
-            s.Attachments?.Any() == true, s.Size ?? 0);
+            attachments ?? s.Attachments?.Any() == true, s.Size ?? 0);
     }
 
     private async Task<List<MailHeader>> FetchHeadersAsync(IMailFolder f, IList<UniqueId> uids, CancellationToken ct)

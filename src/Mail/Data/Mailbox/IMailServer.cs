@@ -54,8 +54,8 @@ public interface IMailServer : IAsyncDisposable
     /// </summary>
     Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
     /// <summary>
-    /// Several mails of a conversation for the reading page, without downloading attachments: the structure first, then only the text and HTML parts and the pictures the HTML names by <c>cid:</c> (at most 2 MB a mail). Read-only, so
-    /// nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
+    /// Several mails of a conversation for the reading page, without downloading attachments: the structure first, then only the text and HTML parts and the pictures the HTML names by <c>cid:</c> (at most 30 and 2 MB a mail). A mail
+    /// of too many or too deeply nested parts is <see cref="ThreadMail.TooBig"/>. Read-only, so nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
     /// </summary>
     Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
     /// <summary>The ids and dates of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>

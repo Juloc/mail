@@ -72,4 +72,79 @@ public sealed class ReadThreadTests(GreenMailFixture gm)
         Assert.Empty(await server.ReadThreadAsync([new ThreadRef("INBOX", uid, "12345")], Ct));
         Assert.Null(await server.FileAsync(new ThreadRef("INBOX", uid, "12345"), files[0].PartId, Ct));
     }
+
+    /// <summary>Sends the message to the account and reads it back by its number; the protocol of the read is returned with it.</summary>
+    private async Task<(ThreadMail Mail, string Asked)> ReadBackAsync(MimeMessage message)
+    {
+        var account = gm.NextAccount();
+        message.From.Add(new MailboxAddress("Sender Name", "sender@example.com"));
+        message.To.Add(MailboxAddress.Parse(account.Address));
+        using (var smtp = new SmtpClient { ServerCertificateValidationCallback = GreenMailFixture.AcceptAll })
+        {
+            await smtp.ConnectAsync("127.0.0.1", gm.SmtpPort, SecureSocketOptions.SslOnConnect, Ct);
+            await smtp.SendAsync(new SendRequest(message), Ct);
+            await smtp.DisconnectAsync(true, Ct);
+        }
+        using var log = new MemoryStream();
+        var options = GreenMailFixture.Options with { Protocol = new ProtocolLogger(log, leaveOpen: true) };
+        await using var server = await MailKitServer.ConnectAsync(account, GreenMailFixture.Password, options, Ct);
+        var uid = (await server.HeadersAsync("INBOX", 0, 10, Ct)).Single().Uid;
+        log.SetLength(0);
+        var mail = await server.ReadAtAsync("INBOX", uid, Ct);
+        Assert.NotNull(mail);
+        return (mail, Encoding.ASCII.GetString(log.ToArray()));
+    }
+
+    private static MimeMessage WithInlinePictures(int count, string? text)
+    {
+        var builder = new BodyBuilder { TextBody = text };
+        var html = new StringBuilder("<p>pictures</p>");
+        for (var i = 0; i < count; i++)
+        {
+            var picture = builder.LinkedResources.Add($"p{i}.png", [137, 80, (byte)(i % 256)], new ContentType("image", "png"));
+            picture.ContentId = $"p{i}@example.com";
+            html.Append($"<img src=\"cid:p{i}@example.com\">");
+        }
+        builder.HtmlBody = html.ToString();
+        return new MimeMessage { Subject = "Pictures", Body = builder.ToMessageBody() };
+    }
+
+    /// <summary>The related multipart lies inside an alternative (with a text part) or is the mail itself (without).</summary>
+    [Theory]
+    [InlineData("see the pictures")]
+    [InlineData(null)]
+    public async Task At_most_thirty_pictures_are_read_and_those_that_lie_together_in_one_command(string? text)
+    {
+        gm.RequireDocker();
+        var (mail, asked) = await ReadBackAsync(WithInlinePictures(40, text));
+
+        Assert.False(mail.TooBig);
+        Assert.Equal(30, mail.Pictures.Count);
+        Assert.All(mail.Pictures.Select((p, i) => (p, i)), x =>
+        {
+            Assert.Equal($"p{x.i}@example.com", x.p.ContentId);
+            Assert.Equal([137, 80, (byte)x.i], x.p.Data);
+        });
+        // the text, the HTML and once for all the pictures
+        var commands = asked.Split('\n').Count(l => l.StartsWith("C: ", StringComparison.Ordinal) && l.Contains("BODY.PEEK[", StringComparison.Ordinal));
+        Assert.InRange(commands, 1, text is null ? 2 : 3);
+    }
+
+    [Fact]
+    public async Task A_mail_of_a_thousand_parts_or_nested_too_deeply_counts_as_too_big()
+    {
+        gm.RequireDocker();
+        var (many, asked) = await ReadBackAsync(WithInlinePictures(1000, "text"));
+        Assert.True(many.TooBig);
+        Assert.Empty(many.Pictures);
+        Assert.Empty(many.Files);
+        Assert.Null(many.Html);
+        Assert.DoesNotContain("BODY.PEEK[", asked);
+
+        MimeEntity inner = new TextPart("plain") { Text = "deep inside" };
+        for (var i = 0; i < 40; i++) inner = new Multipart("mixed") { inner };
+        var (deep, _) = await ReadBackAsync(new MimeMessage { Subject = "Deep", Body = inner });
+        Assert.True(deep.TooBig);
+        Assert.Null(deep.Text);
+    }
 }
