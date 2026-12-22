@@ -258,7 +258,7 @@ public sealed class MailKitServer : IMailServer
             var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
             var hits = new List<UniqueId>();
             foreach (var group in numbers.Chunk(20))
-                hits.AddRange(await f.SearchAsync(group.Select(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
+                hits.AddRange(await f.SearchAsync(group.Select<ulong, SearchQuery>(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
             if (hits.Count == 0) return found;
             summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
         }

@@ -248,7 +248,10 @@ public class OrganizeTests
     }
 
     /// <summary>What the browser does: opens a page for the token of its form, then posts the form.</summary>
-    internal static async Task<HttpResponseMessage> PostAsync(ToolHarness h, Person who, string url, IEnumerable<KeyValuePair<string, string>> fields)
+    private static Task<HttpResponseMessage> PostAsync(ToolHarness h, Person who, string url, Dictionary<string, string> fields) => PostFieldsAsync(h, who, url, fields);
+
+    /// <summary>The same with a list of fields, where a name stands more than once (several chosen rows).</summary>
+    internal static async Task<HttpResponseMessage> PostFieldsAsync(ToolHarness h, Person who, string url, IEnumerable<KeyValuePair<string, string>> fields)
     {
         var page = await h.Kit.Client.SendAsync(h.Kit.Get("/", who.Session), Ct);
         var token = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(Ct), "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;

@@ -12,6 +12,9 @@ namespace Mail.Tests;
 /// <summary>F2: never the wrong mail (a renumbered folder, a lost answer), an Undo that is honest and seen at once, and approval cards that name the mails.</summary>
 public class OrganizeSafetyTests
 {
+    // own names: inside Mail.Tests the word "Inbox" alone is the namespace of the inbox tests
+    private const string Inbox = OrganizeTests.Inbox, Trash = OrganizeTests.Trash, All = OrganizeTests.All, Label = OrganizeTests.Label;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The server renumbers a folder: two mails swap their UIDs, so each cached UID now names the other mail.</summary>
@@ -209,7 +212,7 @@ public class OrganizeSafetyTests
 
     private static async Task<string> HintAsync(ToolHarness h, Person who, IEnumerable<KeyValuePair<string, string>> fields)
     {
-        var answer = await PostAsync(h, who, "/mail/act", fields);
+        var answer = await PostFieldsAsync(h, who, "/mail/act", fields);
         Assert.Equal(System.Net.HttpStatusCode.SeeOther, answer.StatusCode);
         return Uri.UnescapeDataString(string.Join('\n', answer.Headers.GetValues("Set-Cookie")));
     }
