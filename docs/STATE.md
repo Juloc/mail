@@ -32,6 +32,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
 
+- **22 Dec (branch `f2-organize`, F2, not merged):** archive, move, trash, restore, delete for good, read and star from the lists (pill selection and row ⋮) with the toast's Undo, and the same as tools (`archive_mail`, `move_mail`, `trash_mail`, `restore_mail`, `delete_forever`, `set_read`, `set_star`, `undo_organize`; DECISIONS 34). Not looked at in a browser yet; the thread page's actions wait for the base part.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
