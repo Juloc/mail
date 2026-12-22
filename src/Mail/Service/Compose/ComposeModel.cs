@@ -10,7 +10,7 @@ namespace Mail.Compose;
 
 /// <summary>
 /// What the compose page starts with (from the account of the mail answered, else the first by name; the accounts to choose from come along): nothing, or the answer to a mail, or its forward, filled from the mail read with <c>markSeen: false</c> (opening a compose page does not mark the mail as read). Reply: the sender, "Re: " and the quoted text;
-/// reply to all adds the other recipients as Cc; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along.
+/// reply to all adds the other recipients as Cc and leaves the person's own address out; a Reply-To that is not the sender takes the sender's place, and the draft says so. A mail the person wrote (it lies in the sent folder) is answered to whom it went; forward: "Fwd: " and the quoted text. The attachments of a forwarded mail are not taken along.
 /// </summary>
 [NoTool("the AI writes through proposals")]
 public sealed class ComposeModel(IServiceProvider services) : Service<ComposeRequest, ComposeDraft>
@@ -48,7 +48,7 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
             catch (MailServerException e) { return ReadConversation.Failed(e); }
             if (read.Count == 0) return NotFound;
             own = read[0].Sent || CachedMail.SentOf(cached.Copies).Contains(mailId);
-            body = new MailBody(read[0].Header, read[0].To, read[0].Cc, MailShape.TextOf(read[0]).Text, null, []);
+            body = new MailBody(read[0].Header, read[0].To, read[0].Cc, MailShape.TextOf(read[0]).Text, null, [], read[0].ReplyTo);
         }
         else
         {
@@ -64,20 +64,42 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         var subject = body.Header.Subject;
         if (c.In.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
 
-        var sender = ComposeChecks.AddressOf(body.Header.From);
-        // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
+        // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
+        var all = c.In.Mode == ComposeRequest.ReplyAll;
         var mine = from.Value.Address;
+        var (to, cc, instead) = Recipients(body, own, all, mine);
+        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id, instead);
+    }
+
+    /// <summary>Whom a reply goes to, and the sender it does not go to when the mail's Reply-To names someone else.</summary>
+    private static (List<string> To, List<string> Cc, string? InsteadOf) Recipients(MailBody body, bool own, bool all, string mine)
+    {
+        bool Mine(string a) => string.Equals(a, mine, StringComparison.OrdinalIgnoreCase);
+
+        // only what is one address: a crafted line must not fall apart into several in the form
+        static List<string> Addresses(IEnumerable<string> lines) =>
+            [.. lines.Select(ComposeChecks.AddressOf).Where(ComposeChecks.IsAddress).Distinct(StringComparer.OrdinalIgnoreCase).Take(ComposeChecks.MaxRecipients)];
+
+        // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
         if (own)
         {
-            List<string> Others(IReadOnlyList<string> list) => [.. list.Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, mine, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
-            if (Others(body.To) is { Count: > 0 } to)
-                return new ComposeDraft(to, c.In.Mode == ComposeRequest.ReplyAll ? Others(body.Cc) : [], Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
+            var went = Addresses(body.To).Where(a => !Mine(a)).ToList();
+            var copy = all ? Addresses(body.Cc).Where(a => !Mine(a) && !went.Contains(a, StringComparer.OrdinalIgnoreCase)).ToList() : [];
+            if (went.Count > 0) return (went, copy, null);
+            if (copy.Count > 0) return (copy, [], null);
         }
-        List<string> cc = [];
-        if (c.In.Mode == ComposeRequest.ReplyAll)
-            cc = [.. body.To.Concat(body.Cc).Select(ComposeChecks.AddressOf).Where(a => !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)];
-        // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
-        return new ComposeDraft([sender], cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id);
+
+        var sender = ComposeChecks.AddressOf(body.Header.From);
+        var asked = Addresses(body.ReplyTo ?? []);
+        var elsewhere = !own && asked.Count > 0 && !(asked.Count == 1 && string.Equals(asked[0], sender, StringComparison.OrdinalIgnoreCase));
+        var to = elsewhere ? asked : Addresses([body.Header.From]);
+        var instead = elsewhere ? sender : null;
+        if (!all) return (to, [], instead);
+
+        var others = Addresses(body.To.Concat(body.Cc)).Where(a => !Mine(a) && !to.Contains(a, StringComparer.OrdinalIgnoreCase) && !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).ToList();
+        var first = to.Where(a => !Mine(a)).ToList();
+        if (first.Count > 0) return (first, others, instead);
+        return others.Count > 0 ? (others, [], instead) : (to, [], instead);          // a note to oneself alone still has somewhere to go
     }
 
     private static Error NotFound => Error.NotFound("mail.not_found", "The mail was not found.");

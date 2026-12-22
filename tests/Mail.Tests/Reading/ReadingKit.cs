@@ -84,6 +84,6 @@ internal static class ThreadMails
         return header;
     }
 
-    public static void Body(this FakeMailServer server, MailHeader mail, string? text, string? html, IReadOnlyList<string>? to = null, IReadOnlyList<string>? cc = null) =>
-        server.Bodies[(mail.FolderId, mail.Uid)] = server.Bodies[(mail.FolderId, mail.Uid)] with { Text = text, Html = html, To = to ?? ["me@example.com"], Cc = cc ?? [] };
+    public static void Body(this FakeMailServer server, MailHeader mail, string? text, string? html, IReadOnlyList<string>? to = null, IReadOnlyList<string>? cc = null, IReadOnlyList<string>? replyTo = null) =>
+        server.Bodies[(mail.FolderId, mail.Uid)] = server.Bodies[(mail.FolderId, mail.Uid)] with { Text = text, Html = html, To = to ?? ["me@example.com"], Cc = cc ?? [], ReplyTo = replyTo };
 }

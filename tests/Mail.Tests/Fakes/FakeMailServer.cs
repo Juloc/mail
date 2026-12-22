@@ -130,7 +130,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId)));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo));
         }
         return result;
     }

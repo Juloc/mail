@@ -56,6 +56,7 @@ compose.title.forward = Weiterleiten
 compose.to = An
 compose.from = Von
 compose.to_hint = Mehrere Adressen mit Komma trennen.
+compose.reply_to = Antwort geht an {to} statt an {from}.
 compose.cc = Cc
 compose.bcc = Bcc
 compose.more = Mehr: Cc, Bcc

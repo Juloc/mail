@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Mail.Components;
 using Mail.Data.Mailbox;
 using Mail.Outbox;
 
@@ -123,11 +124,16 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         IComponent sender = choices.Count > 1
             ? new FormSelect("account", "compose.from", Form, [.. choices.Select(a => new Choice(a.Id.ToString("D"), "compose.from", Text: a.Label))], _draft.AccountId?.ToString("D") ?? "")
             : new El(Tag.Div);
+        // a reply that goes elsewhere than to the sender says so under "An"
+        IComponent elsewhere = _draft.InsteadOf is { } from
+            ? new Muted(new Say("compose.reply_to", ("to", Shown.Of(string.Join(", ", _draft.To))), ("from", Shown.Of(from))))
+            : new El(Tag.Div);
         List<IComponent> fields =
         [
             new HiddenField("key", Ids.New().ToString("D")),
             sender,
             new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
+            elsewhere,
             more,
             new FormControl("subject", "compose.subject", Form, maxLength: 300, start: _draft.Subject),
             new FormControl("text", "compose.text", Form, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: _draft.Text),

@@ -315,7 +315,7 @@ public sealed partial class MailKitServer : IMailServer
             header = header with { Seen = true };
         }
         var attachments = (summary.Attachments ?? []).Select(p => new MailAttachment(p.PartSpecifier, PartName(p), p.ContentType.MimeType, p.Octets)).ToList();
-        return new MailBody(header, message.To.Mailboxes.Select(Address).ToList(), message.Cc.Mailboxes.Select(Address).ToList(), message.TextBody, message.HtmlBody, attachments);
+        return new MailBody(header, message.To.Mailboxes.Select(Address).ToList(), message.Cc.Mailboxes.Select(Address).ToList(), message.TextBody, message.HtmlBody, attachments, message.ReplyTo.Mailboxes.Select(Address).ToList());
     });
 
     public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Guard(async () =>

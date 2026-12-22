@@ -396,6 +396,43 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
+    public async Task Reply_all_leaves_the_persons_own_address_out()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna All");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Round", "to all");
+        a.Server.Body(mail, "to all", null, to: ["Anna <ME@example.com>", "cleo@example.com"], cc: ["me@example.com", "dora@example.com"]);
+        await kit.SyncAsync(a);
+
+        var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={mail.GmailId}&mode=all");
+        Assert.Contains("value=\"ben@example.com\"", page);
+        Assert.Contains("value=\"cleo@example.com, dora@example.com\"", page);
+        Assert.DoesNotContain("me@example.com", page, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_Reply_To_that_is_not_the_sender_gets_the_reply_and_is_named()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Elsewhere");
+        var other = a.Server.InThread("th", "INBOX", Ben, "Invoice", "answer please");
+        a.Server.Body(other, "answer please", null, replyTo: ["Office <office@example.net>"]);
+        var same = a.Server.InThread("x", "INBOX", Ben, "Plain", "nothing special");
+        a.Server.Body(same, "nothing special", null, replyTo: ["Ben <BEN@example.com>"]);
+        await kit.SyncAsync(a);
+
+        foreach (var mode in new[] { "reply", "all" })
+        {
+            var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={other.GmailId}&mode={mode}");
+            Assert.Contains("value=\"office@example.net\"", page);
+            Assert.Contains("Antwort geht an office@example.net statt an ben@example.com.", page);
+        }
+        var plain = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={same.GmailId}&mode=reply");
+        Assert.Contains("value=\"ben@example.com\"", plain);
+        Assert.DoesNotContain("Antwort geht an", plain);
+    }
+
+    [Fact]
     public async Task A_reply_from_the_page_names_the_mail_by_its_id()
     {
         await using var kit = await ReadingKit.StartAsync();
