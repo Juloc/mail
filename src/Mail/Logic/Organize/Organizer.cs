@@ -54,6 +54,39 @@ public static class Organizer
 
     public static bool IsInbox(string folder) => string.Equals(folder, Inbox, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The one way a read or star mark is set at the server: the numbers are asked by the mails' ids right before. Answers the ids that were found (and so changed) with their numbers.
+    /// <paramref name="before"/> sees them before anything is changed (the values an Undo puts back).
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, uint>> SetFlagsByIdAsync(IMailServer server, string folder, IReadOnlyList<string> ids, bool? seen, bool? starred, CancellationToken ct,
+        Func<IReadOnlyDictionary<string, uint>, Task>? before = null)
+    {
+        var found = await server.FindAsync(folder, ids, ct);
+        if (found.Count == 0) return found;
+        if (before is not null) await before(found);
+        await server.SetFlagsAsync(folder, [.. found.Values.Order()], seen, starred, ct);
+        return found;
+    }
+
+    /// <summary>The one way a read mark goes into the copy, with the unread numbers of the folders: a flag is the mail's own on Gmail, whatever folder it is seen in. $1 owner, $2 account, $3 ids, $4 read.</summary>
+    public const string SeenSql = """
+        with changed as (update mail_header set seen = $4 where owner_id = $1 and account_id = $2 and gmail_id = any($3) and seen <> $4 returning folder_id)
+        update mail_sync s set unread = greatest(s.unread + case when $4 then -c.n else c.n end, 0) from (select folder_id, count(*)::int as n from changed group by folder_id) c
+        where s.owner_id = $1 and s.account_id = $2 and s.folder_id = c.folder_id
+        """;
+
+    private const string StarredSql = "update mail_header set starred = $4 where owner_id = $1 and account_id = $2 and gmail_id = any($3)";
+
+    /// <summary>Takes, for one writer each, every folder whose copy a step on these mails can touch: the ones <paramref name="also"/> names and the ones Mail's copy holds the mails in (<see cref="SyncRound.HoldAsync"/>).</summary>
+    public static async Task<IDisposable> HoldAsync(SyncRound round, NpgsqlDataSource db, Guid owner, Guid account, IReadOnlyList<string> ids, IEnumerable<string> also, CancellationToken ct)
+    {
+        var holding = await db.QueryAsync("select distinct folder_id from mail_header where owner_id = $1 and account_id = $2 and gmail_id = any($3)", static r => r.GetString(0), ct, owner, account, ids.ToArray());
+        return await round.HoldAsync(account, holding.Concat(also), ct);
+    }
+
+    private static Task<IDisposable> HoldAsync(IServiceProvider services, Guid owner, Guid account, IReadOnlyList<string> ids, IEnumerable<string> also, CancellationToken ct) =>
+        HoldAsync(services.GetRequiredService<SyncRound>(), services.GetRequiredService<DataSources>().Write, owner, account, ids, also, ct);
+
     /// <summary>One move: whose mailbox, from where to where. <paramref name="FromAll"/>: the source is All Mail, which holds every mail outside trash and spam, so a mail found there may have been in the target all along.</summary>
     public sealed record Route(NpgsqlDataSource Db, Guid Owner, Guid Account, string From, string To, bool FromAll = false);
 
@@ -299,6 +332,7 @@ public static class Organizer
     {
         var db = services.GetRequiredService<DataSources>().Write;
         var route = new Route(db, p.Owner, p.Account.Id, from, to, from == p.Folder && p.Role == "all");
+        using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [from, to], ct);
         Moving? moving = null;
         var failed = await OnServerAsync(p, async s => moving = await MoveMailsAsync(s, route, p.Ids, static _ => ListStep, ct), ct);
         if (failed is not null) return failed;
@@ -326,18 +360,20 @@ public static class Organizer
     {
         var seen = flag == "seen" ? value : (bool?)null;
         var starred = flag == "starred" ? value : (bool?)null;
+        using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [p.Folder], ct);
         var cached = (await tx.QueryAsync("select gmail_id, seen, starred from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = any($4)",
             static r => (Id: r.GetString(0), Seen: r.GetBoolean(1), Starred: r.GetBoolean(2)), ct, p.Owner, p.Account.Id, p.Folder, p.Ids)).ToDictionary(x => x.Id, x => flag == "seen" ? x.Seen : x.Starred, StringComparer.Ordinal);
         Dictionary<string, bool> before = new(StringComparer.Ordinal);
         var failed = await OnServerAsync(p, async s =>
         {
-            var found = await s.FindAsync(p.Folder, p.Ids, ct);
-            if (found.Count == 0) return;
-            var unknown = found.Where(f => !cached.ContainsKey(f.Key)).ToDictionary(f => f.Value, f => f.Key);
-            if (unknown.Count > 0)
-                foreach (var h in await s.HeadersOfAsync(p.Folder, [.. unknown.Keys.Order()], ct)) cached[unknown[h.Uid]] = flag == "seen" ? h.Seen : h.Starred;
-            await s.SetFlagsAsync(p.Folder, [.. found.Values.Order()], seen, starred, ct);
-            before = found.Keys.ToDictionary(k => k, k => cached.GetValueOrDefault(k), StringComparer.Ordinal);
+            var set = await SetFlagsByIdAsync(s, p.Folder, p.Ids, seen, starred, ct, async found =>
+            {
+                // the values the Undo puts back: from the copy, else from the server, before anything changes
+                var unknown = found.Where(f => !cached.ContainsKey(f.Key)).ToDictionary(f => f.Value, f => f.Key);
+                if (unknown.Count > 0)
+                    foreach (var h in await s.HeadersOfAsync(p.Folder, [.. unknown.Keys.Order()], ct)) cached[unknown[h.Uid]] = flag == "seen" ? h.Seen : h.Starred;
+            });
+            before = set.Keys.ToDictionary(k => k, k => cached.GetValueOrDefault(k), StringComparer.Ordinal);
         }, ct);
         if (failed is not null) return failed;
         string[] gone = [.. p.Ids.Where(i => !before.ContainsKey(i))];
@@ -352,6 +388,7 @@ public static class Organizer
     /// <summary>Deletes the mails of the trash for good, on the server and then in the cache. No Undo. Mails that are not in the trash any more are counted as gone.</summary>
     public static async ValueTask<Result<DeletedMails>> DeleteAsync(IServiceProvider services, SqlTx tx, Prepared p, CancellationToken ct)
     {
+        using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [p.Folder], ct);
         string[] there = [];
         var isTrash = true;
         var failed = await OnServerAsync(p, async s =>
@@ -393,6 +430,7 @@ public static class Organizer
         var db = services.GetRequiredService<DataSources>().Write;
         var labels = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string[]>>(u.Labels) ?? [];
         var total = u.GmailIds.Length;
+        using var held = await HoldAsync(services, owner, u.Account, u.GmailIds, [u.Target!, u.Folder, Inbox], ct);
         var back = 0;
         var retry = false;
         var failed = await WithServerAsync(services, owner, u.Account, async s =>
@@ -412,15 +450,16 @@ public static class Organizer
     {
         var before = u.GmailIds.Select((id, i) => (Id: id, Value: u.Before[i])).ToDictionary(x => x.Id, x => x.Value, StringComparer.Ordinal);
         string[] done = [];
+        using var held = await HoldAsync(services, owner, u.Account, u.GmailIds, [u.Folder], ct);
         var failed = await WithServerAsync(services, owner, u.Account, async s =>
         {
-            var found = await s.FindAsync(u.Folder, IdsOf(u.GmailIds), ct);
+            var found = new List<string>();
             foreach (var value in new[] { true, false })
             {
-                uint[] group = [.. found.Where(f => before[f.Key] == value).Select(f => f.Value).Order()];
-                if (group.Length > 0) await s.SetFlagsAsync(u.Folder, group, u.Flag == "seen" ? value : null, u.Flag == "starred" ? value : null, ct);
+                string[] group = [.. IdsOf(u.GmailIds).Where(id => before[id] == value)];
+                if (group.Length > 0) found.AddRange((await SetFlagsByIdAsync(s, u.Folder, group, u.Flag == "seen" ? value : null, u.Flag == "starred" ? value : null, ct)).Keys);
             }
-            done = [.. found.Keys];
+            done = [.. found];
         }, ct);
         if (failed is not null) return failed;
         if (done.Length == 0) return UndoGone;
@@ -437,9 +476,8 @@ public static class Organizer
 
     public static string[] IdsOf(IEnumerable<string> ids) => [.. ids.Where(i => i.Length > 0).Distinct(StringComparer.Ordinal)];
 
-    // a flag is the mail's own on Gmail, whatever folder it is seen in
     private static async Task SetInCacheAsync(SqlTx tx, Guid owner, Guid account, string flag, bool value, string[] ids, CancellationToken ct) =>
-        await tx.ExecAsync((flag == "seen" ? "update mail_header set seen = $4" : "update mail_header set starred = $4") + " where owner_id = $1 and account_id = $2 and gmail_id = any($3)", ct, owner, account, ids, value);
+        await tx.ExecAsync(flag == "seen" ? SeenSql : StarredSql, ct, owner, account, ids, value);
 
     private static async Task RememberAsync(SqlTx tx, TimeProvider clock, Guid id, Prepared p, string kind, string folder, string? target, string? flag, string[] ids, bool[] before, IReadOnlyDictionary<string, string[]>? labels, CancellationToken ct)
     {

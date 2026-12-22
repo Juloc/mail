@@ -22,7 +22,7 @@ public sealed record TidyResult(int Calls, int Moved, int Proposed, int Kept)
 /// at most <see cref="DailyCalls"/> calls a day (counted in <c>mail_tidy_call</c>). Level <c>off</c> asks and moves nothing; <c>review</c> stores proposals; <c>auto</c> moves at once, after the level was read AGAIN. A folder that is not one of the
 /// account's labels is never used. Logs only codes, counts and roles (never an address, a subject, a snippet or the AI's words). Every statement names its owner (DATA-01, DATA-03).
 /// </summary>
-public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, ITidyAi ai, TimeProvider clock, ILogger<TidyRound> log)
+public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, SyncRound round, ITidyAi ai, TimeProvider clock, ILogger<TidyRound> log)
 {
     public const int MaxMails = 40, DailyCalls = 8, MaxTokens = 1500;
 
@@ -113,6 +113,7 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
                     if (server is null) { log.LogDebug("Tidy: the mailbox is not connected."); break; }
                     // nobody looks at this move before it happens: the mail the AI judged is moved by its id, never by its number (DECISIONS 36)
                     var route = new Organizer.Route(db, owner, byAccount.Key, inbox, a.Choice.Folder);
+                    using var held = await Organizer.HoldAsync(round, db, owner, byAccount.Key, [c.GmailId], [inbox, a.Choice.Folder], ct);
                     Organizer.Moving done;
                     try { done = await Organizer.MoveMailsAsync(server, route, [c.GmailId], static _ => Organizer.CleanUpStep, ct); }
                     catch (Exception e) when (!SyncFailure.IsStop(e, ct))

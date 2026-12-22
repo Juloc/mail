@@ -44,6 +44,38 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
     private sealed class Release(SemaphoreSlim gate) : IDisposable { public void Dispose() => gate.Release(); }
 
     /// <summary>
+    /// One writer per folder: the round takes a folder for itself while it copies it, and whoever changes mails (the person, the AI's tools, the clean-up, opening a mail) takes the folders whose copy the step touches,
+    /// for as long as it changes the mailbox and the copy. So a round never writes back what it read before the step. All folders of a step are taken at once, in one order (two steps cannot block each other),
+    /// and before the step writes anything in its transaction (a round that waits for those rows then never waits for a step that waits for the round).
+    /// </summary>
+    public async Task<IDisposable> HoldAsync(Guid account, IEnumerable<string> folders, CancellationToken ct)
+    {
+        var held = new Holding();
+        try
+        {
+            foreach (var folder in folders.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+                held.Add(await LockAsync(account, folder, ct));
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
+        return held;
+    }
+
+    private sealed class Holding : IDisposable
+    {
+        private readonly List<IDisposable> _locks = [];
+        public void Add(IDisposable one) => _locks.Add(one);
+        public void Dispose()
+        {
+            foreach (var one in _locks) one.Dispose();
+            _locks.Clear();
+        }
+    }
+
+    /// <summary>
     /// Runs the round. <paramref name="reopen"/> opens a fresh connection (the worker passes the factory); when a folder fails with an error that leaves the connection dead, the round reconnects through it once before the
     /// next folder, and ends for this account (the existing warning, step "reconnect") when that fails too. Without it a dead connection is not repaired. A connection the round opened itself is closed by the round.
     /// </summary>

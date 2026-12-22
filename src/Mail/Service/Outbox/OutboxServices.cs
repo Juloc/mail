@@ -90,21 +90,10 @@ public sealed class SaveOutboxDraft(NpgsqlDataSource db, TimeProvider clock, ISe
         if (ComposeChecks.Check(mail, requireTo: false).Error is { } wrong) return wrong;
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, mail.AccountId ?? rows[0].Account, c.Ct);
         if (!from.Ok) return from.Error!;
-        if (services.GetService<IMailServerFactory>() is not { } factory) return ComposeAccounts.NotConnected;
-        uint uid;
-        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct))
-        {
-            limit.CancelAfter(Limit);
-            try
-            {
-                await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, limit.Token);
-                if (server is null) return ComposeAccounts.NotConnected;
-                uid = await server.SaveDraftAsync(mail.ToMail(), limit.Token);
-            }
-            catch (Exception) when (!c.Ct.IsCancellationRequested) { return Error.Conflict("mail.server_failed", "The mailbox did not answer."); }
-        }
+        var saved = await Drafts.SaveAsync(services, c.UserId, from.Value.Id, mail.ToMail(), c.Ct, Limit);
+        if (!saved.Ok) return saved.Error!;
         await db.ExecAsync("delete from mail_outbox where id = $1 and owner_id = $2 and state <> 'sending'", CancellationToken.None, c.In.Id, c.UserId);
-        return uid;
+        return saved.Value;
     }
 }
 

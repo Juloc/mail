@@ -3,6 +3,7 @@ using Base.Data;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Mail.Organize;
+using Mail.Sync;
 using Mail.Tools;
 
 namespace Mail.Tidy;
@@ -14,7 +15,7 @@ namespace Mail.Tidy;
 /// Also the Undo of <c>apply_tidy</c> with "dismiss": a dropped proposal is open again (nothing moves). Any other row is "not found", so the undo never changes what the call left alone.
 /// </summary>
 [Tool]
-public sealed class UndoTidy(DataSources data, IMailServerFactory factory, TimeProvider clock) : Service<Guid, Undone>
+public sealed class UndoTidy(DataSources data, SyncRound round, IMailServerFactory factory, TimeProvider clock) : Service<Guid, Undone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
@@ -38,6 +39,7 @@ public sealed class UndoTidy(DataSources data, IMailServerFactory factory, TimeP
             if (server is null || inbox is null) return MailAccess.NotConnected;
             await using (server)
             {
+                using var held = await Organizer.HoldAsync(round, data.Write, c.UserId, row.Account, [row.GmailId], [row.Target, inbox], c.Ct);
                 var step = await Organizer.MoveOrFindAsync(data.Write, c.UserId, row.Account, server, row.Target, inbox, [row.GmailId], c.Ct);
                 if (step.There.Length == 0) return Error.Conflict("tidy.undo_gone", "The mail is not in that label any more.");
                 movedNow = step.Moved.Count > 0;

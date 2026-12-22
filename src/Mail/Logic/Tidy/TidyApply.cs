@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Data;
 using Mail.Data.Mailbox;
 using Mail.Organize;
+using Mail.Sync;
 using Mail.Tools;
 using Npgsql;
 
@@ -18,7 +19,7 @@ internal static class TidyApply
 {
     private sealed record Open(Guid Id, Guid Account, string GmailId, string Target, string Level);
 
-    public static async ValueTask<Result<TidyDone>> RunAsync(SqlTx tx, NpgsqlDataSource db, IMailServerFactory factory, DateTimeOffset now, Guid owner, string act, IReadOnlyCollection<Guid> wanted, CancellationToken ct)
+    public static async ValueTask<Result<TidyDone>> RunAsync(SqlTx tx, NpgsqlDataSource db, SyncRound round, IMailServerFactory factory, DateTimeOffset now, Guid owner, string act, IReadOnlyCollection<Guid> wanted, CancellationToken ct)
     {
         var ids = wanted.Distinct().ToArray();
         if (act == TidyPick.Dismiss)
@@ -47,6 +48,8 @@ internal static class TidyApply
                 if (server is null || inbox is null) { failed ??= MailAccess.NotConnected; continue; }
                 await using (server)
                 {
+                    // every folder of this mailbox's mails at once, before anything is written for it (SyncRound.HoldAsync)
+                    using var held = await Organizer.HoldAsync(round, db, owner, account.Key, [.. account.Select(o => o.GmailId)], [inbox, .. account.Select(o => o.Target)], ct);
                     var folders = (await server.FoldersAsync(ct)).Where(f => f.Role == "label").Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
                     foreach (var target in account.GroupBy(o => o.Target, StringComparer.Ordinal))
                     {

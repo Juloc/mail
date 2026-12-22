@@ -2,6 +2,8 @@ using Base.Core;
 using Base.Data;
 using Base.Service;
 using Mail.Data.Mailbox;
+using Mail.Organize;
+using Mail.Sync;
 using Mail.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,19 +17,12 @@ namespace Mail.Reading;
 /// server and in the copy, asked for by their ids right before (DECISIONS 36); when that fails the page is shown all the same. A mailbox that does not answer is an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
-public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, ReadLimits limits, ILogger<ReadConversation> log)
+public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, SyncRound round, HtmlStore frames, ReadLimits limits, ILogger<ReadConversation> log)
     : Service<ConversationQuery, Conversation>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
 
     public static Error NotThere => Error.NotFound("mail.not_found", "The mail was not found.");
-
-    // $1 owner, $2 account, $3 the ids marked: the copy's flags, and the unread numbers of their folders
-    private const string MarkSql = """
-        with changed as (update mail_header set seen = true where owner_id = $1 and account_id = $2 and gmail_id = any($3) and not seen returning folder_id)
-        update mail_sync s set unread = greatest(s.unread - c.n, 0) from (select folder_id, count(*)::int as n from changed group by folder_id) c
-        where s.owner_id = $1 and s.account_id = $2 and s.folder_id = c.folder_id
-        """;
 
     protected override async ValueTask<Result<Conversation>> Run(Call<ConversationQuery> c)
     {
@@ -81,7 +76,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
 
             // last: a fault anywhere before leaves every mail unread
-            if (q.MarkRead) await MarkReadAsync(server, c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], c.Ct);
+            if (q.MarkRead) await MarkReadAsync(server, c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);
             return conversation;
         }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return MailAccess.Slow; }
@@ -109,26 +104,25 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
     /// <summary>A mail server's fault as the error of a page: its stable code, never its words.</summary>
     internal static Error Failed(MailServerException e) => e.Code == "mail.not_connected" ? MailAccess.NotConnected : new Error(ErrorKind.BadGateway, e.Code, "The mailbox did not answer.");
 
-    private async Task MarkReadAsync(IMailServer server, Guid owner, Guid account, IReadOnlyList<ThreadMail> unread, CancellationToken ct)
+    // the same way every read mark takes (Organizer): the numbers are asked by the ids right before, never a remembered UID alone, and no sync round writes over it
+    private async Task MarkReadAsync(IMailServer server, Guid owner, Guid account, IReadOnlyList<ThreadMail> unread, IReadOnlyList<MailCopy> copies, CancellationToken ct)
     {
         if (unread.Count == 0) return;
+        var ids = unread.Select(m => m.Header.GmailId).ToHashSet(StringComparer.Ordinal);
         var marked = new List<string>();
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(limits.Mark);
-            foreach (var folder in unread.GroupBy(m => m.Header.FolderId))
+            using var held = await round.HoldAsync(account, unread.Select(m => m.Header.FolderId).Concat(copies.Where(x => ids.Contains(x.GmailId)).Select(x => x.FolderId)), limit.Token);
+            try
             {
-                // the number is asked again by the id right before the change: never a remembered UID alone
-                var now = await server.FindAsync(folder.Key, [.. folder.Select(m => m.Header.GmailId)], limit.Token);
-                if (now.Count == 0) continue;
-                await server.SetFlagsAsync(folder.Key, [.. now.Values], true, null, limit.Token);
-                marked.AddRange(now.Keys);
+                foreach (var folder in unread.GroupBy(m => m.Header.FolderId))
+                    marked.AddRange((await Organizer.SetFlagsByIdAsync(server, folder.Key, [.. folder.Select(m => m.Header.GmailId)], true, null, limit.Token)).Keys);
             }
+            catch (Exception e) when (!ct.IsCancellationRequested) { Note(account, e); }
+            if (marked.Count > 0) await db.ExecAsync(Organizer.SeenSql, ct, owner, account, marked.ToArray(), true);
         }
-        catch (Exception e) when (!ct.IsCancellationRequested) { Note(account, e); }
-        if (marked.Count == 0) return;
-        try { await db.ExecAsync(MarkSql, ct, owner, account, marked.ToArray()); }
         catch (Exception e) when (!ct.IsCancellationRequested) { Note(account, e); }
     }
 

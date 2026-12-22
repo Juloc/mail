@@ -16,3 +16,20 @@ public static class ComposeAccounts
         return (await store.ListAsync(owner, ct)).FirstOrDefault() is { } first ? first : NotConnected;
     }
 }
+
+/// <summary>"Entwurf", from the compose page and from a mail of the outbox: the mail goes into the drafts of the account. The mailbox not answering is one stable code, never its words.</summary>
+internal static class Drafts
+{
+    public static async ValueTask<Result<uint>> SaveAsync(IServiceProvider services, Guid owner, Guid account, OutgoingMail mail, CancellationToken ct, TimeSpan? limit = null)
+    {
+        if (services.GetService(typeof(IMailServerFactory)) is not IMailServerFactory factory) return ComposeAccounts.NotConnected;
+        using var within = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (limit is { } time) within.CancelAfter(time);
+        try
+        {
+            await using var server = await factory.OpenAsync(owner, account, within.Token);
+            return server is null ? ComposeAccounts.NotConnected : await server.SaveDraftAsync(mail, within.Token);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return Error.Conflict("mail.server_failed", "The mailbox did not answer."); }
+    }
+}

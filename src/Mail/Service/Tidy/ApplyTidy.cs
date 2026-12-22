@@ -2,12 +2,13 @@ using Base.Core;
 using Base.Data;
 using Base.Service;
 using Mail.Data.Mailbox;
+using Mail.Sync;
 
 namespace Mail.Tidy;
 
 /// <summary>The two buttons of the tidy page for the ticked proposals ("Verschieben", "Verwerfen"); the rules are <see cref="TidyApply"/>. The page's own service: the AI uses <see cref="ApplyTidy"/>, one proposal at a time.</summary>
 [NoTool("the tidy page's own service for many ticked rows; the AI's tool is apply_tidy")]
-public sealed class ApplyTidyPicks(DataSources data, IMailServerFactory factory, TimeProvider clock) : Service<TidyPick, TidyDone>
+public sealed class ApplyTidyPicks(DataSources data, SyncRound round, IMailServerFactory factory, TimeProvider clock) : Service<TidyPick, TidyDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
@@ -15,7 +16,7 @@ public sealed class ApplyTidyPicks(DataSources data, IMailServerFactory factory,
 
     protected override async ValueTask<Result<TidyDone>> Run(Call<TidyPick> c)
     {
-        var done = await TidyApply.RunAsync(c.Tx, data.Write, factory, clock.GetUtcNow(), c.UserId, c.In.Act, c.In.Ids, c.Ct);
+        var done = await TidyApply.RunAsync(c.Tx, data.Write, round, factory, clock.GetUtcNow(), c.UserId, c.In.Act, c.In.Ids, c.Ct);
         if (done.Ok && c.In.Act == TidyPick.Move) c.Changed("move", "tidy", "", null, null);
         return done;
     }
@@ -40,7 +41,7 @@ public sealed record TidyDecision(Guid Id, string Act = TidyPick.Move)
 /// Routine: the target is always an existing label, and <c>undo_tidy</c> takes the step back (a moved mail returns to the inbox, a dropped proposal is open again).
 /// </summary>
 [Tool]
-public sealed class ApplyTidy(DataSources data, IMailServerFactory factory, TimeProvider clock) : Service<TidyDecision, TidyDone>
+public sealed class ApplyTidy(DataSources data, SyncRound round, IMailServerFactory factory, TimeProvider clock) : Service<TidyDecision, TidyDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoTidy) };
 
@@ -48,7 +49,7 @@ public sealed class ApplyTidy(DataSources data, IMailServerFactory factory, Time
 
     protected override async ValueTask<Result<TidyDone>> Run(Call<TidyDecision> c)
     {
-        var done = await TidyApply.RunAsync(c.Tx, data.Write, factory, clock.GetUtcNow(), c.UserId, c.In.Act, [c.In.Id], c.Ct);
+        var done = await TidyApply.RunAsync(c.Tx, data.Write, round, factory, clock.GetUtcNow(), c.UserId, c.In.Act, [c.In.Id], c.Ct);
         if (!done.Ok) return done;
         // a dismissal of something that is not open (or not there, or not theirs) changes nothing: said as an error, never "ok" (so the undo can never flip a row the call left alone)
         if (done.Value is { Changed: 0, Gone: 0, Already: 0 }) return Error.NotFound("tidy.not_found", "This proposal is not open (anymore).");

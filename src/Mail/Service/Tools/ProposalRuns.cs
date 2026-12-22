@@ -5,6 +5,7 @@ using Mail.Data.Mailbox;
 using Mail.Logic;
 using Mail.Organize;
 using Mail.Outbox;
+using Mail.Sync;
 
 namespace Mail.Tools;
 
@@ -92,7 +93,7 @@ public sealed record MoveDone(int Moved, int Already, int Failed)
 /// When a later folder fails after mails were moved, the answer says how many moved and how many failed: the moved ones are written down (with their undo), the proposal stays open and the next run moves only the rest.
 /// </summary>
 [Tool(Main = true)]
-public sealed class MoveProposal(IServiceProvider services, DataSources data) : Service<ProposalRun, MoveDone>
+public sealed class MoveProposal(IServiceProvider services, DataSources data, SyncRound round) : Service<ProposalRun, MoveDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewMoveProposal), Undo = typeof(UndoMoveProposal) };
 
@@ -131,6 +132,7 @@ public sealed class MoveProposal(IServiceProvider services, DataSources data) : 
                     string[] missing = [.. folder.Where(m => !here.ContainsKey(m.GmailId)).Select(m => m.GmailId)];
                     if (missing.Length > 0 && (await server.FindAsync(move.Target, missing, c.Ct)).Count < missing.Length) return MailGone;
                 }
+                using var held = await Organizer.HoldAsync(round, data.Write, c.UserId, move.AccountId, [.. pending.Select(m => m.GmailId)], [move.Target, .. pending.Select(m => m.Folder)], c.Ct);
                 foreach (var folder in pending.GroupBy(m => m.Folder, StringComparer.Ordinal))
                 {
                     var route = new Organizer.Route(data.Write, c.UserId, move.AccountId, folder.Key, move.Target, roles.GetValueOrDefault(folder.Key) == "all");
@@ -167,7 +169,7 @@ public sealed class MoveProposal(IServiceProvider services, DataSources data) : 
 /// Only the caller's own move proposal counts, else "not found" (DATA-03).
 /// </summary>
 [Tool]
-public sealed class UndoMoveProposal(IServiceProvider services, DataSources data) : Service<Guid, Undone>
+public sealed class UndoMoveProposal(IServiceProvider services, DataSources data, SyncRound round) : Service<Guid, Undone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
@@ -185,6 +187,8 @@ public sealed class UndoMoveProposal(IServiceProvider services, DataSources data
             var server = await MailAccess.OpenAsync(services, c.UserId, moved.AccountId, c.Ct);
             if (server is null) return MailAccess.NotConnected;
             await using (server)
+            {
+                using var held = await Organizer.HoldAsync(round, data.Write, c.UserId, moved.AccountId, [.. moved.Undo!.Select(m => m.GmailId)], [moved.Target, Organizer.Inbox, .. moved.Undo!.Select(m => m.Folder)], c.Ct);
                 foreach (var folder in moved.Undo!.GroupBy(m => m.Folder, StringComparer.Ordinal))
                 {
                     var step = await Organizer.MoveOrFindAsync(data.Write, c.UserId, moved.AccountId, server, moved.Target, folder.Key, [.. folder.Select(m => m.GmailId)], c.Ct);
@@ -208,6 +212,7 @@ public sealed class UndoMoveProposal(IServiceProvider services, DataSources data
                     if (given is not null && given.Contains("\\Inbox") && !Organizer.IsInbox(folder.Key))
                         await Organizer.CacheBackAsync(server, c.Tx, c.UserId, moved.AccountId, Organizer.Inbox, Organizer.Inbox, step.There, c.Ct);
                 }
+            }
         }
         catch (MailServerException)
         {

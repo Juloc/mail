@@ -161,8 +161,15 @@ public sealed class FakeMailServer : IMailServer
         if (RefusedFolders.Contains(folderId)) throw new MailServerException("mail.imap_command", "The mail server refused a command.", new InvalidOperationException("NO secret words of the server"));
         if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.", new InvalidOperationException("secret words of the server")); }
 
-    public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) =>
-        Run(folderId, () => In(folderId).Where(m => m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+    /// <summary>Called when the heads above a UID have been taken and before they are handed out (the folder and how many were asked for): a test holds a sync round here, with what it has read already old.</summary>
+    public Func<string, int, Task>? AfterHeads { get; set; }
+
+    public async Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct)
+    {
+        var heads = await Run(folderId, () => In(folderId).Where(m => m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+        if (AfterHeads is { } hold) await hold(folderId, max);
+        return heads;
+    }
 
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => In(folderId).Where(m => m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
