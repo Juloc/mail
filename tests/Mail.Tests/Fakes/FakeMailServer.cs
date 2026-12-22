@@ -32,10 +32,13 @@ public sealed class FakeMailServer : IMailServer
     public int Reconnects { get; private set; }
     public void Reconnect() { Dead = false; Reconnects++; }
 
+    private int _added;
+
     public MailHeader Add(string folder, string from, string subject, string text, bool seen = false, bool starred = false, DateTimeOffset? date = null)
     {
         var uid = (uint)(Mails.Count(m => m.FolderId == folder) + 1);
-        var h = new MailHeader(folder, uid, $"g{Mails.Count + 1}", $"t{Mails.Count + 1}", from, subject, date ?? DateTimeOffset.UnixEpoch.AddDays(20000 + Mails.Count),
+        var n = ++_added;                                                   // a mail id is never given twice, also after mails left
+        var h = new MailHeader(folder, uid, $"g{n}", $"t{n}", from, subject, date ?? DateTimeOffset.UnixEpoch.AddDays(20000 + Mails.Count),
             text.Length > 200 ? text[..200] : text, seen, starred, false, text.Length);
         Mails.Add(h);
         Bodies[(folder, uid)] = new MailBody(h, ["max@example.com"], [], text, null, []);
@@ -60,6 +63,9 @@ public sealed class FakeMailServer : IMailServer
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => Mails.Where(m => m.FolderId == folderId && m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
 
+    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, uint>>(Mails.Where(m => m.FolderId == folderId && gmailIds.Contains(m.GmailId)).ToDictionary(m => m.GmailId, m => m.Uid));
+
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct)
     {
         Searches.Add(query);
@@ -78,7 +84,7 @@ public sealed class FakeMailServer : IMailServer
 
     public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
-        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        FailWrite(folderId);
         foreach (var uid in uids)
         {
             Moves.Add((folderId, uid, targetFolderId));
@@ -86,24 +92,40 @@ public sealed class FakeMailServer : IMailServer
             Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid);
             if (PlaceMoves && moved is not null) Mails.Add(moved with { FolderId = targetFolderId, Uid = Mails.Where(m => m.FolderId == targetFolderId).Select(m => m.Uid).DefaultIfEmpty(0u).Max() + 1 });
         }
+        LoseAnswer();
         return Task.CompletedTask;
     }
 
     /// <summary>When set, every move, flag change and delete fails with a server fault (the cache must then stay as it was).</summary>
     public bool FailWrites { get; set; }
+    /// <summary>Folders whose writes fail like with <see cref="FailWrites"/>, so one folder of a call can fail and another not.</summary>
+    public HashSet<string> FailingWrites { get; } = [];
+    /// <summary>When set, a move or delete does its work and then fails: the server did it, but its answer was lost.</summary>
+    public bool LoseAnswers { get; set; }
+
+    private void FailWrite(string folder)
+    {
+        if (FailWrites || FailingWrites.Contains(folder)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+    }
+
+    private void LoseAnswer()
+    {
+        if (LoseAnswers) throw new MailServerException("mail.unreachable", "The mail server could not be reached.");
+    }
     public List<(string Folder, uint Uid)> Deleted { get; } = [];
     public List<(string Folder, uint Uid, bool? Seen, bool? Starred)> FlagChanges { get; } = [];
 
     public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct)
     {
-        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        FailWrite(folderId);
         foreach (var uid in uids) { Deleted.Add((folderId, uid)); Mails.RemoveAll(m => m.FolderId == folderId && m.Uid == uid); }
+        LoseAnswer();
         return Task.CompletedTask;
     }
 
     public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct)
     {
-        if (FailWrites) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        FailWrite(folderId);
         foreach (var uid in uids) FlagChanges.Add((folderId, uid, seen, starred));
         foreach (var uid in uids) Replace(folderId, uid, h => h with { Seen = seen ?? h.Seen, Starred = starred ?? h.Starred });
         return Task.CompletedTask;
@@ -141,6 +163,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => s.FoldersAsync(ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
+        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => s.SearchAsync(q, max, ct);
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) => s.BodyAsync(f, uid, markSeen, ct);
         public Task<Stream> AttachmentAsync(string f, uint uid, string part, CancellationToken ct) => s.AttachmentAsync(f, uid, part, ct);
