@@ -20,7 +20,7 @@ internal sealed class MailText(string text) : IComponent
         foreach (var run in runs)
         {
             var folded = run.Quote && !onlyQuote;
-            if (folded) { h.Open(Tag.Details); h.Open(Tag.Summary); h.T("mail.quote"); h.Close(Tag.Summary); }
+            if (folded) { h.Open(Tag.Details); h.Class("muted"u8); h.Open(Tag.Summary); h.T("mail.quote"); h.Close(Tag.Summary); }
             new PlainTextBody(Shown.Of(run.Text)).Write(ref h);
             if (folded) h.Close(Tag.Details);
         }
