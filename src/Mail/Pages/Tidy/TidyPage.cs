@@ -15,6 +15,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
     private const string FormId = "tidy-form";
     private TidyView _view = new([], []);
 
+    // the subject opens the mail (base's Table writes the link; a mail without a lasting id gets none)
+    private static void Open(ref Html h, TidyRow r) { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, "/tidy")); }
+
     private static readonly Column<TidyRow>[] ProposedColumns =
     [
         // the box is inside the sender's label, so the first column (the title of a phone row) is both: a tap on the sender ticks or unticks the mail
@@ -25,14 +28,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Pa
             h.Open(Tag.Span); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
         new("tidy.col.date", static (ref Html h, TidyRow r) => { if (r.Date is { } d) h.Stamp(d); }) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
     ];
 
     private static readonly Column<TidyRow>[] MovedColumns =
     [
         new("tidy.col.from", static (ref Html h, TidyRow r) => h.Text(SenderName.Of(r.From))),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)),
+        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
         new("tidy.col.target", static (ref Html h, TidyRow r) => h.Text(r.TargetName)) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
     ];
 

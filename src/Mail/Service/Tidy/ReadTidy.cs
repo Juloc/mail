@@ -14,7 +14,7 @@ public sealed class ReadTidy(TimeProvider clock) : Service<None, TidyView>
     public override ServiceInfo Info => new(Op.Read, "mail.write");
 
     private const string Sql = """
-        select t.id, t.account_id, coalesce(nullif(a.name, ''), a.address), t.from_text, t.subject, t.mail_date, t.target_id, coalesce(s.name, t.target_id), t.decided
+        select t.id, t.account_id, coalesce(nullif(a.name, ''), a.address), t.from_text, t.subject, t.mail_date, t.target_id, coalesce(s.name, t.target_id), t.decided, t.gmail_id
         from mail_tidy t
         join mail_account a on a.id = t.account_id and a.owner_id = t.owner_id
         left join mail_sync s on s.owner_id = t.owner_id and s.account_id = t.account_id and s.folder_id = t.target_id
@@ -22,7 +22,7 @@ public sealed class ReadTidy(TimeProvider clock) : Service<None, TidyView>
         """;
 
     private static TidyRow Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
+        new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetString(9));
 
     protected override async ValueTask<Result<TidyView>> Run(Call<None> c)
     {

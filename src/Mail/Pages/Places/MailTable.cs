@@ -36,7 +36,7 @@ public static class MailTable
     }
 
     // a phone row is two lines of base's table: the first column is its title, the others its second line (those with PhoneHide stay off it)
-    private static Column<MailRow>[] Columns(bool chip)
+    private static Column<MailRow>[] Columns(bool chip, string here)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
@@ -44,7 +44,12 @@ public static class MailTable
             if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Set(Attr.Title, r.From); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
             EndUnread(ref h, r, true);
-        }) { Width = ColumnWidth.Medium };
+        })
+        {
+            Width = ColumnWidth.Medium,
+            // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
+            Link = (ref Html h, MailRow r) => { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, here)); },
+        };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
             Unread(ref h, r, true);
@@ -105,7 +110,7 @@ public static class MailTable
         if (several) head.Add(new Chips("mail.accounts", [new Chip(Address(place, filter, search), "mail.account.all", On: account is null), .. accounts.Select(a => new Chip(Address(place, filter, search, null, a.Id), null, On: account == a.Id, Text: a.Label))]));
         var bar = new El(Tag.Div, [.. head]).Class("table-bar-head");
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, filter, search, next, account) : null)).Class("table-foot-row");
-        return new Table<MailRow>(list.Items.Items, Columns(several), place.Key + ".empty")
+        return new Table<MailRow>(list.Items.Items, Columns(several, Address(place, filter, search, after, account)), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,

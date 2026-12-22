@@ -9,7 +9,7 @@ public static class TidyState
 }
 
 /// <summary>One row of the tidy page: the head of the mail as it was in the inbox (sender, subject, date), the label it goes or went to, and when it was decided.</summary>
-public sealed record TidyRow(Guid Id, Guid AccountId, string AccountName, string From, string Subject, DateTimeOffset? Date, string TargetId, string TargetName, DateTimeOffset? Decided);
+public sealed record TidyRow(Guid Id, Guid AccountId, string AccountName, string From, string Subject, DateTimeOffset? Date, string TargetId, string TargetName, DateTimeOffset? Decided, string GmailId = "");
 
 /// <summary>What the tidy page shows: the open proposals, and the mails moved by themselves in the last seven days.</summary>
 public sealed record TidyView(IReadOnlyList<TidyRow> Proposed, IReadOnlyList<TidyRow> Moved);

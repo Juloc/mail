@@ -14,10 +14,10 @@ public sealed class ReadCoupons : Service<None, CouponView>
     protected override async ValueTask<Result<CouponView>> Run(Call<None> c)
     {
         var open = await c.Sql.QueryAsync($"""
-            select id, account_id, shop, code, value, expires, subject from mail_coupon
+            select id, account_id, shop, code, value, expires, subject, gmail_id from mail_coupon
             where owner_id = $1 and state = 'open' and kind = 'coupon'
             order by expires nulls last, found desc, id limit {MaxOpen}
-            """, static r => new CouponRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : DateOnly.FromDateTime(r.GetFieldValue<DateTime>(5)), r.GetString(6)), c.Ct, c.UserId);
+            """, static r => new CouponRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : DateOnly.FromDateTime(r.GetFieldValue<DateTime>(5)), r.GetString(6), r.GetString(7)), c.Ct, c.UserId);
         var points = await c.Sql.QueryAsync($"""
             select id, shop, balance, found from (
               select distinct on (lower(shop)) id, shop, balance, found from mail_coupon
