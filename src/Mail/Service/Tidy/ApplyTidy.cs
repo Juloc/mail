@@ -50,7 +50,7 @@ public sealed class ApplyTidy(IMailServerFactory factory, TimeProvider clock) : 
         var done = await TidyApply.RunAsync(c.Tx, factory, clock.GetUtcNow(), c.UserId, c.In.Act, [c.In.Id], c.Ct);
         if (!done.Ok) return done;
         // a dismissal of something that is not open (or not there, or not theirs) changes nothing: said as an error, never "ok" (so the undo can never flip a row the call left alone)
-        if (done.Value is { Changed: 0, Gone: 0 }) return Error.NotFound("tidy.not_found", "This proposal is not open (anymore).");
+        if (done.Value is { Changed: 0, Gone: 0, Already: 0 }) return Error.NotFound("tidy.not_found", "This proposal is not open (anymore).");
         c.Changed(c.In.Act, "tidy", c.In.Id.ToString("D"), null, null);
         return done;
     }
