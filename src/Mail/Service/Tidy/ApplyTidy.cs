@@ -1,65 +1,57 @@
 using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
-using Mail.Tools;
 
 namespace Mail.Tidy;
 
-/// <summary>
-/// The two buttons of the tidy page for the ticked proposals. <see cref="TidyPick.Dismiss"/> marks them 'dismissed' and nothing else. <see cref="TidyPick.Move"/> moves them into their label: first the level of each mailbox is read again (off refuses
-/// everything and nothing moves, <c>mail.cleanup_off</c>), then every mail must still be in the inbox with the same Gmail id and the label must still exist; a mail that is gone is marked 'dismissed' and counted as gone.
-/// Only the caller's own open proposals count; another person's id is simply not found (DATA-03). Never a tool: the person's own decision (TOOL-04).
-/// </summary>
-[NoTool("the person's own decision about the AI's proposals")]
-public sealed class ApplyTidy(IMailServerFactory factory, TimeProvider clock) : Service<TidyPick, TidyDone>
+/// <summary>The two buttons of the tidy page for the ticked proposals ("Verschieben", "Verwerfen"); the rules are <see cref="TidyApply"/>. The page's own service: the AI uses <see cref="ApplyTidy"/>, one proposal at a time.</summary>
+[NoTool("the tidy page's own service for many ticked rows; the AI's tool is apply_tidy")]
+public sealed class ApplyTidyPicks(IMailServerFactory factory, TimeProvider clock) : Service<TidyPick, TidyDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
     protected override Error? Validate(TidyPick input) => input.Check();
 
-    private sealed record Open(Guid Id, Guid Account, long Uid, string GmailId, string Target, string Level);
-
     protected override async ValueTask<Result<TidyDone>> Run(Call<TidyPick> c)
     {
-        var now = clock.GetUtcNow();
-        var ids = c.In.Ids.Distinct().ToArray();
-        if (c.In.Act == TidyPick.Dismiss)
-            return new TidyDone(await c.Tx.ExecAsync("update mail_tidy set state = 'dismissed', decided = $3 where owner_id = $1 and state = 'proposed' and id = any($2)", c.Ct, c.UserId, ids, now), 0);
+        var done = await TidyApply.RunAsync(c.Tx, factory, clock.GetUtcNow(), c.UserId, c.In.Act, c.In.Ids, c.Ct);
+        if (done.Ok && c.In.Act == TidyPick.Move) c.Changed("move", "tidy", "", null, null);
+        return done;
+    }
+}
 
-        var open = await c.Tx.QueryAsync("""
-            select t.id, t.account_id, t.uid, t.gmail_id, t.target_id, a.cleanup
-            from mail_tidy t join mail_account a on a.id = t.account_id and a.owner_id = t.owner_id
-            where t.owner_id = $1 and t.state = 'proposed' and t.id = any($2) order by t.account_id, t.uid
-            """, static r => new Open(r.GetGuid(0), r.GetGuid(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5)), c.Ct, c.UserId, ids);
-        if (open.Count == 0) return Error.Conflict("tidy.not_open", "These proposals are not open any more.");
-        if (open.Any(o => o.Level == Cleanup.Off)) return MailAccess.CleanupOff;
+/// <summary>What the AI sends for one proposal of <c>read_tidy</c>: its id and what to do with it.</summary>
+/// <param name="Id">The id of the proposal, as read_tidy gives it.</param>
+/// <param name="Act">"move" moves the mail into the label the AI chose earlier (the default); "dismiss" drops the proposal and moves nothing.</param>
+public sealed record TidyDecision(Guid Id, string Act = TidyPick.Move)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Id == Guid.Empty) v.Fail("id", Validator.Required);
+        v.OneOf("act", Act, [TidyPick.Move, TidyPick.Dismiss]);
+        return v.Error;
+    }
+}
 
-        List<Guid> moved = [], gone = [];
-        foreach (var account in open.GroupBy(o => o.Account))
-        {
-            var inbox = (await c.Tx.QueryAsync("select folder_id from mail_sync where owner_id = $1 and account_id = $2 and role = 'inbox'", static r => r.GetString(0), c.Ct, c.UserId, account.Key)).FirstOrDefault();
-            var server = await factory.OpenAsync(c.UserId, account.Key, c.Ct);
-            if (server is null || inbox is null) return MailAccess.NotConnected;
-            await using (server)
-            {
-                var folders = (await server.FoldersAsync(c.Ct)).Where(f => f.Role == "label").Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-                var ready = new List<Open>();
-                foreach (var o in account)
-                {
-                    var header = await MailAccess.FindAsync(server, inbox, (uint)o.Uid, c.Ct);
-                    if (header is null || !folders.Contains(o.Target) || (o.GmailId.Length > 0 && header.GmailId.Length > 0 && o.GmailId != header.GmailId)) gone.Add(o.Id);
-                    else ready.Add(o);
-                }
-                foreach (var target in ready.GroupBy(o => o.Target, StringComparer.Ordinal))
-                {
-                    await server.MoveAsync(inbox, [.. target.Select(o => (uint)o.Uid)], target.Key, c.Ct);
-                    moved.AddRange(target.Select(o => o.Id));
-                    await c.Tx.ExecAsync("update mail_tidy set state = 'moved', decided = $3 where owner_id = $1 and id = any($2)", c.Ct, c.UserId, target.Select(o => o.Id).ToArray(), now);
-                }
-            }
-        }
-        if (gone.Count > 0) await c.Tx.ExecAsync("update mail_tidy set state = 'dismissed', decided = $3 where owner_id = $1 and id = any($2)", c.Ct, c.UserId, gone.ToArray(), now);
-        c.Changed("move", "tidy", "", null, null);
-        return new TidyDone(moved.Count, gone.Count);
+/// <summary>
+/// Accepts or drops one open tidy proposal of the person (its mail goes into the label, or the proposal is dropped). Same rules as the buttons of the tidy page (<see cref="TidyApply"/>): the level of the mailbox is read again, the mail must still be in the inbox.
+/// Routine: the target is always an existing label, and <c>undo_tidy</c> takes the step back (a moved mail returns to the inbox, a dropped proposal is open again).
+/// </summary>
+[Tool]
+public sealed class ApplyTidy(IMailServerFactory factory, TimeProvider clock) : Service<TidyDecision, TidyDone>
+{
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoTidy) };
+
+    protected override Error? Validate(TidyDecision input) => input.Check();
+
+    protected override async ValueTask<Result<TidyDone>> Run(Call<TidyDecision> c)
+    {
+        var done = await TidyApply.RunAsync(c.Tx, factory, clock.GetUtcNow(), c.UserId, c.In.Act, [c.In.Id], c.Ct);
+        if (!done.Ok) return done;
+        // a dismissal of something that is not open (or not there, or not theirs) changes nothing: said as an error, never "ok" (so the undo can never flip a row the call left alone)
+        if (done.Value is { Changed: 0, Gone: 0 }) return Error.NotFound("tidy.not_found", "This proposal is not open (anymore).");
+        c.Changed(c.In.Act, "tidy", c.In.Id.ToString("D"), null, null);
+        return done;
     }
 }

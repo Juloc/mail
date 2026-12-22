@@ -52,3 +52,18 @@ move_proposal.hash = The hash propose_move returned.
 # S5: the morning overview
 digest = One compact picture of the person's mail for a daily overview (for example a morning summary; you write the summary, this only hands over the facts). It is Mail's own copy, updated every minute, so it is fast and never asks Gmail; use list_mail or search_mail when you need more than that. Per mailbox: newCount (inbox mails since the time asked), unread (unread in the inbox), newest (up to 15 of the new ones, newest first, with folder, uid and a short snippet: pass folder, uid and account to read_mail to read one), lastSynced, cleanup (the person's level) and tidyOpen (moves proposed that the person has not decided). Once for the person: couponsSoon, the open coupons that run out within 7 days (shop, value, expires, hasCode; never the code). It never marks anything as read.
 digest.since = An ISO time, for example 2026-12-19T06:00:00Z. 24 hours ago when left out. Never more than 7 days back: an older time is cut to 7 days (the answer's since shows the time used).
+
+# the actions of a person that were missing as tools
+read_tidy = Lists the tidy proposals of the AI that the person has not decided (mails of the inbox it would move into one of the person's labels, with the label) and the mails it moved by itself in the last 7 days. Each entry has an id that apply_tidy and undo_tidy take. From Mail's own copy; no Gmail call.
+apply_tidy = Accepts or drops one open tidy proposal: "move" puts the mail into its label (refused when the person switched the AI's cleaning up off for that mailbox, and the proposal is dropped when the mail has left the inbox), "dismiss" only drops the proposal. undo_tidy takes either step back. Needs the person's approval unless the person freed this tool.
+apply_tidy.id = The id of the proposal, as read_tidy gives it.
+apply_tidy.act = "move" (the default) or "dismiss".
+undo_tidy = Takes back a tidy step: a mail that was moved goes back to the inbox (and is not sorted again), a dropped proposal is open again. The id is the one read_tidy or apply_tidy gave. Refused when there is nothing to take back.
+undo_tidy.id = The id of the tidy entry.
+read_coupons = Lists the person's open coupons (shop, value, code if the mail had one, expiry date, the id finish_coupon takes), soonest expiry first, and the newest points balance per shop. From Mail's own copy; no Gmail call. Use it only for what the person asked.
+finish_coupon = Marks a coupon as used so it leaves the list. reopen_coupon takes it back. Needs the person's approval unless the person freed this tool.
+finish_coupon.id = The id of the coupon, as read_coupons gives it.
+reopen_coupon = Puts a coupon that was marked used back into the list. Refused when the coupon is not marked used.
+reopen_coupon.id = The id of the coupon.
+undo_send = Stops a mail of the person that is still in its 10 seconds of waiting before it leaves, so it is never sent. Refused when the mail has already left or is not the person's.
+undo_send.id = The id of the waiting mail.
