@@ -139,8 +139,33 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
         // the AI never invents labels: the target is a folder of this account in the sync cache (DATA-01: owner and account); the source is refused by Check()
         var known = await c.Tx.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetInt32(0), c.Ct, c.UserId, sender.Value.Id, c.In.Check().Payload!.Target);
         if (known.Count == 0) return MailAccess.NoSuchFolder;
-        var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id }, c.Ct);
+        var named = await NameAsync(c, sender.Value.Id, c.In.Check().Payload!.Mails);
+        if (!named.Ok) return named.Error!;
+        var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id, Mails = named.Value }, c.Ct);
         c.Changed("create", "proposal", made.Id.ToString("D"), null, null);
         return new Proposal(made.Id, made.Hash);
+    }
+
+    // Writes down WHICH mail each number means (the Gmail id): from Mail's copy, which list_mail showed the AI, else from the mailbox. The preview and the run compare it, so a folder that got new numbers never
+    // moves another mail (DECISIONS 36). A mail neither knows keeps an empty id, and the run refuses the group.
+    private async ValueTask<Result<MoveItem[]>> NameAsync(Call<NewMove> c, Guid account, IReadOnlyList<MoveItem> mails)
+    {
+        var known = new Dictionary<(string, uint), string>();
+        foreach (var folder in mails.GroupBy(m => m.Folder, StringComparer.Ordinal))
+            foreach (var row in await c.Tx.QueryAsync("select uid, gmail_id from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = any($4) and gmail_id <> ''",
+                static r => (Uid: (uint)r.GetInt64(0), GmailId: r.GetString(1)), c.Ct, c.UserId, account, folder.Key, folder.Select(m => (long)m.Uid).ToArray()))
+                known[(folder.Key, row.Uid)] = row.GmailId;
+        if (mails.All(m => known.ContainsKey((m.Folder, m.Uid)))) return Named();
+        return await MailAccess.LiveAsync<MoveItem[]>(async ct =>
+        {
+            var server = await MailAccess.OpenAsync(services, c.UserId, account, ct);
+            if (server is null) return MailAccess.NotConnected;
+            await using (server)
+                foreach (var m in mails.Where(m => !known.ContainsKey((m.Folder, m.Uid))))
+                    if (await MailAccess.FindAsync(server, m.Folder, m.Uid, ct) is { } h) known[(m.Folder, m.Uid)] = h.GmailId;
+            return Named();
+        }, c.Ct);
+
+        MoveItem[] Named() => [.. mails.Select(m => m with { GmailId = known.GetValueOrDefault((m.Folder, m.Uid), "") })];
     }
 }

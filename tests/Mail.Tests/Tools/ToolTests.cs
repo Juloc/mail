@@ -199,6 +199,22 @@ public class ToolTests
     }
 
     [Fact]
+    public async Task A_proposed_move_never_moves_another_mail_that_got_the_number()
+    {
+        await using var h = await ToolHarness.StartAsync();
+        var mia = await h.AddAsync("Mia");
+        for (var i = 1; i <= 4; i++) h.Server.Add("INBOX", $"s{i}@example.com", $"Subject {i}", "Text.");
+        var made = await ProposeMoveAsync(h, mia, Trash, new MailRef("INBOX", 1), new MailRef("INBOX", 2));
+        h.Server.Renumber("INBOX");
+
+        var card = await h.RunAsync(mia, h.Svc<PreviewMoveProposal>(), new ProposalRun(made.Id, made.Hash));
+        Assert.All(card.Value.Mails, m => Assert.False(m.Found));                       // the card never shows another mail as the one meant
+        Assert.Equal("proposal.mail_gone", (await h.RunAsync(mia, h.Svc<MoveProposal>(), new ProposalRun(made.Id, made.Hash))).Error!.Code);
+        Assert.Empty(h.Server.Moves);
+        Assert.Equal("open", await h.StateAsync(made.Id));
+    }
+
+    [Fact]
     public async Task A_target_that_is_not_a_folder_of_the_account_is_refused_and_nothing_is_stored()
     {
         await using var h = await ToolHarness.StartAsync();
