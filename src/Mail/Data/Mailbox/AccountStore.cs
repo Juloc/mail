@@ -14,7 +14,7 @@ public static class Cleanup
 
 /// <summary>One connected Gmail account of a person. <see cref="SyncedAt"/> is the newest sync of any of its folders (only the list reads it; else null), <see cref="CheckedAt"/> only the last manual check. <see cref="Name"/> is the shown name ("Privat"). Never holds the app password: it stays sealed in the row and is opened only by <see cref="MailServerFactory"/>.</summary>
 public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, DateTimeOffset? CheckedAt, DateTimeOffset? SyncedAt = null, string Cleanup = Cleanup.Off,
-    string CouponFolder = "", bool CouponPromos = false, IReadOnlyList<MailLabel>? Labels = null)
+    string CouponFolder = "", bool CouponPromos = false, IReadOnlyList<MailLabel>? Labels = null, int Unsent = 0)
 {
     /// <summary>What a chip or a list shows: the name, else the address.</summary>
     public string Label => Name.Length > 0 ? Name : Address;

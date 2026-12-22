@@ -43,6 +43,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) { calls.Add($"SetFlags:{f}"); return s.SetFlagsAsync(f, uids, seen, starred, ct); }
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("SaveDraft"); return s.SaveDraftAsync(mail, ct); }
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("Send"); return s.SendAsync(mail, ct); }
+        public Task<bool> WasSentAsync(string messageId, CancellationToken ct) { calls.Add("WasSent"); return s.WasSentAsync(messageId, ct); }
         public ValueTask DisposeAsync() => s.DisposeAsync();
     }
 }
@@ -75,7 +76,7 @@ internal sealed class ToolHarness : IAsyncDisposable
         var server = new FakeMailServer();
         var fake = new FakeMailServerFactory(server);
         var factory = new RecordingFactory(fake);
-        var kit = await AppKit.StartAsync(configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
+        var kit = await AppKit.StartAsync(background: false, configure: b => { b.Services.AddSingleton<IMailServerFactory>(factory); more?.Invoke(b); });
         return new ToolHarness(kit, server, fake, factory);
     }
 
@@ -112,6 +113,11 @@ internal sealed class ToolHarness : IAsyncDisposable
     }
 
     public T Svc<T>() where T : class => Kit.App.Services.GetRequiredService<T>();
+
+    /// <summary>What the outbox worker does a minute later: sends what an approved proposal queued.</summary>
+    public Task<int> SendDueAsync() =>
+        new Mail.Outbox.OutboxWorker(Data, Kit.App.Services, Svc<Mail.Outbox.OutboxNotice>(), new Mail.Tests.Compose.TestClock(DateTimeOffset.UtcNow.AddMinutes(1)),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Mail.Outbox.OutboxWorker>.Instance).RunOnceAsync(Ct);
 
     /// <summary>Runs a service as the person, the way a page runs it (their session, their permission, one transaction for a write). No gate of the tool door stands in front: this is what the door runs once a call is approved.</summary>
     public async Task<Base.Core.Result<TOut>> RunAsync<TIn, TOut>(Person person, Service<TIn, TOut> service, TIn input)

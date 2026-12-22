@@ -3,14 +3,14 @@ using Base.Service;
 
 namespace Mail.Compose;
 
-/// <summary>The "Rückgängig" of the sending toast: deletes the person's own waiting mail. Once the delay is over (or the mail has left, or it is another person's) the answer is 404 and nothing changes.</summary>
+/// <summary>The "Rückgängig" of the sending toast: deletes the person's own waiting mail. Once the delay is over (or the mail has been tried, or it is another person's) the answer is 404 and nothing changes.</summary>
 [NoTool("the person's own Undo")]
 public sealed class UndoSend(TimeProvider clock) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
-        await c.Tx.ExecAsync("delete from mail_outbox where id = $1 and owner_id = $2 and state = 'waiting' and due_at > $3", c.Ct, c.In, c.UserId, clock.GetUtcNow()) == 1
+        await c.Tx.ExecAsync("delete from mail_outbox where id = $1 and owner_id = $2 and state = 'waiting' and attempts = 0 and due_at > $3", c.Ct, c.In, c.UserId, clock.GetUtcNow()) == 1
             ? new None()
             : Error.NotFound("mail.undo_gone", "The mail has already left or is not yours.");
 }

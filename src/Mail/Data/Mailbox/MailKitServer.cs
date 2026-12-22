@@ -339,7 +339,7 @@ public sealed class MailKitServer : IMailServer
         foreach (var a in mail.Bcc) message.Bcc.Add(Parse(a));
         message.Subject = mail.Subject;
         message.Date = DateTimeOffset.Now;
-        message.MessageId = MimeUtils.GenerateMessageId();
+        message.MessageId = mail.MessageId ?? MimeUtils.GenerateMessageId();
         if (!string.IsNullOrWhiteSpace(mail.InReplyTo))
         {
             message.InReplyTo = mail.InReplyTo;
@@ -373,18 +373,42 @@ public sealed class MailKitServer : IMailServer
         return found.Count > 0 ? found.Max(u => u.Id) : throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
     });
 
-    /// <summary>Sends by SMTP over TLS with the same address and app password as the IMAP login.</summary>
-    public Task SendAsync(OutgoingMail mail, CancellationToken ct) => Guard(async () =>
+    /// <summary>
+    /// Sends by SMTP over TLS with the same address and app password as the IMAP login. A failure is a <see cref="MailSendException"/> (which side of the hand-over it happened on matters); once the server has taken the mail
+    /// nothing after it, not even a failed goodbye, is a failure.
+    /// </summary>
+    public async Task SendAsync(OutgoingMail mail, CancellationToken ct)
     {
-        var message = Build(mail);
-        if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0) throw new MailServerException("mail.address_invalid", "The mail has no recipient.");
+        MimeMessage message;
+        try { message = Build(mail); }
+        catch (MailServerException e) { throw new MailSendException(SendFault.Final, SendReason.Address, e); }
+        catch (Exception e) when (e is not OperationCanceledException) { throw new MailSendException(SendFault.Final, SendReason.Broken, e); }
+        if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0) throw new MailSendException(SendFault.Final, SendReason.Address);
         using var smtp = new SmtpClient { Timeout = Timeout };
         if (_options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
-        var stream = await Outbound.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _options?.Outbound ?? new OutboundRules(), ct);
-        await smtp.ConnectAsync(stream, _account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
-        await smtp.AuthenticateAsync(_account.Address, _password, ct);
-        await smtp.SendAsync(new SendRequest(message), ct);
-        await smtp.DisconnectAsync(true, ct);
+        try
+        {
+            var stream = await Outbound.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _options?.Outbound ?? new OutboundRules(), ct);
+            await smtp.ConnectAsync(stream, _account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
+            await smtp.AuthenticateAsync(_account.Address, _password, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { throw MailSendException.BeforeHandOver(e); }
+        try { await smtp.SendAsync(new SendRequest(message), ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { throw MailSendException.DuringHandOver(e); }
+        try { await smtp.DisconnectAsync(true, ct); }
+        catch (Exception) { /* the server has the mail */ }
+    }
+
+    /// <summary>Gmail files every mail it took under all mail, so it is asked there by the Message-ID; another server is asked for the header in its sent folder.</summary>
+    public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => Guard(async () =>
+    {
+        var all = await AllFoldersAsync(ct);
+        var role = _gmail ? "all" : "sent";
+        var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == role)
+            ?? throw new MailServerException("mail.folder_missing", "The folder of the sent mail does not exist on the mail server.");
+        await home.OpenAsync(FolderAccess.ReadOnly, ct);
+        var found = await home.SearchAsync(_gmail ? SearchQuery.GMailRawSearch("rfc822msgid:" + messageId) : SearchQuery.HeaderContains("Message-Id", messageId), ct);
+        return found.Count > 0;
     });
 
     public async ValueTask DisposeAsync()

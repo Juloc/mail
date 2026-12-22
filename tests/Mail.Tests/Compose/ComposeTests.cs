@@ -34,12 +34,12 @@ public sealed class ComposeTests
         kit.App.Services.GetRequiredService<DataSources>().Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", CancellationToken.None, owner);
 
     private static OutboxWorker Worker(AppKit kit, FakeMailServerFactory factory, TimeProvider clock) =>
-        new(kit.App.Services.GetRequiredService<DataSources>(), new ServiceCollection().AddSingleton<IMailServerFactory>(factory).BuildServiceProvider(), clock, NullLogger<OutboxWorker>.Instance);
+        new(kit.App.Services.GetRequiredService<DataSources>(), new ServiceCollection().AddSingleton<IMailServerFactory>(factory).BuildServiceProvider(), kit.App.Services.GetRequiredService<OutboxNotice>(), clock, NullLogger<OutboxWorker>.Instance);
 
     [Fact]
     public async Task Undo_within_ten_seconds_sends_nothing()
     {
-        await using var kit = await AppKit.StartAsync();
+        await using var kit = await AppKit.StartAsync(background: false);
         var (id, token) = await kit.AddPersonAsync("anna-undo", "member");
         var account = await kit.AddAccountAsync(id);
         var clock = new TestClock(DateTimeOffset.UtcNow);
@@ -59,7 +59,7 @@ public sealed class ComposeTests
     [Fact]
     public async Task After_the_delay_exactly_one_mail_is_sent_and_the_row_is_gone()
     {
-        await using var kit = await AppKit.StartAsync();
+        await using var kit = await AppKit.StartAsync(background: false);
         var (id, token) = await kit.AddPersonAsync("anna-send", "member");
         var account = await kit.AddAccountAsync(id);
         var clock = new TestClock(DateTimeOffset.UtcNow);

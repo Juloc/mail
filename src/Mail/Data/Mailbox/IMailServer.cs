@@ -17,7 +17,7 @@ public sealed record MailAttachment(string PartId, string Name, string ContentTy
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
-    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files);
+    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null);
 
 /// <summary>
 /// The one door to a person's mailbox (IMAP and SMTP). One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.
@@ -36,7 +36,10 @@ public interface IMailServer : IAsyncDisposable
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);
     Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct);
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
+    /// <summary>Sends the mail. A failure is a <see cref="MailSendException"/> that says whether it may be tried again.</summary>
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
+    /// <summary>Whether the mailbox holds a sent mail with this Message-ID (Gmail: all mail; else the sent folder). Throws when it cannot be looked: "no" is only ever an answer of the server.</summary>
+    Task<bool> WasSentAsync(string messageId, CancellationToken ct);
 }
 
 /// <summary>A connected account and its owner: what the sync walks through.</summary>

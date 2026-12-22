@@ -112,7 +112,30 @@ public sealed class FakeMailServer : IMailServer
 
     public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) { Drafts.Add(mail); return Task.FromResult((uint)Drafts.Count); }
 
-    public Task SendAsync(OutgoingMail mail, CancellationToken ct) { Sent.Add(mail); return Task.CompletedTask; }
+    /// <summary>Every mail handed to <see cref="SendAsync"/>, also one that then failed.</summary>
+    public List<OutgoingMail> Tries { get; } = [];
+    /// <summary>What happens before the server takes a mail: a throw means it never got it.</summary>
+    public Func<OutgoingMail, CancellationToken, Task>? BeforeTaking { get; set; }
+    /// <summary>What happens after the server took the mail (it is in <see cref="Sent"/>): a throw is a connection that broke, or an app that stopped, before the answer was seen.</summary>
+    public Func<OutgoingMail, CancellationToken, Task>? AfterTaking { get; set; }
+    /// <summary>When set, asking Sent fails with it.</summary>
+    public Exception? LookFault { get; set; }
+    public int Looks { get; private set; }
+
+    public async Task SendAsync(OutgoingMail mail, CancellationToken ct)
+    {
+        lock (Tries) Tries.Add(mail);
+        if (BeforeTaking is { } before) await before(mail, ct);
+        lock (Sent) Sent.Add(mail);
+        if (AfterTaking is { } after) await after(mail, ct);
+    }
+
+    public Task<bool> WasSentAsync(string messageId, CancellationToken ct)
+    {
+        Looks++;
+        if (LookFault is { } fault) throw fault;
+        lock (Sent) return Task.FromResult(Sent.Any(m => m.MessageId == messageId));
+    }
 
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
 
@@ -130,8 +153,17 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
 
     public void Connect(Guid owner, Guid account, FakeMailServer? own = null) => Accounts[account] = (owner, own ?? server);
 
-    public Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
-        Task.FromResult<IMailServer?>(Accounts.TryGetValue(accountId, out var a) && a.Owner == ownerId ? new Shared(a.Server) : null);
+    /// <summary>Accounts whose mailbox does not open: the fault it fails with.</summary>
+    public Dictionary<Guid, Exception> Closed { get; } = [];
+    /// <summary>Accounts whose mailbox never answers and does not watch the token.</summary>
+    public Dictionary<Guid, TaskCompletionSource> Hanging { get; } = [];
+
+    public async Task<IMailServer?> OpenAsync(Guid ownerId, Guid accountId, CancellationToken ct)
+    {
+        if (Closed.TryGetValue(accountId, out var fault)) throw fault;
+        if (Hanging.TryGetValue(accountId, out var until)) await until.Task;
+        return Accounts.TryGetValue(accountId, out var a) && a.Owner == ownerId ? new Shared(a.Server) : null;
+    }
 
     public Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<AccountRef>>([.. Accounts.Select(a => new AccountRef(a.Value.Owner, a.Key))]);
@@ -149,6 +181,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task SetFlagsAsync(string f, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => s.SetFlagsAsync(f, uids, seen, starred, ct);
         public Task<uint> SaveDraftAsync(OutgoingMail m, CancellationToken ct) => s.SaveDraftAsync(m, ct);
         public Task SendAsync(OutgoingMail m, CancellationToken ct) => s.SendAsync(m, ct);
+        public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => s.WasSentAsync(messageId, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

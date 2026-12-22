@@ -50,7 +50,9 @@ public sealed class ReadMailbox : Service<Guid, MailAccount>
 
     protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c)
     {
-        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns} from mail_account where owner_id = $1 and id = $2", AccountStore.Read, c.Ct, c.UserId, c.In);
+        // with the mails of the outbox that would go with the mailbox (the question before "Entfernen" names them)
+        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns}, (select count(*)::int from mail_outbox o where o.owner_id = mail_account.owner_id and o.account_id = mail_account.id) from mail_account where owner_id = $1 and id = $2",
+            static r => AccountStore.Read(r) with { Unsent = r.GetInt32(12) }, c.Ct, c.UserId, c.In);
         if (rows.Count != 1) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         // the labels the coupon source may be (S3): the account's label folders of the cache, only this person's (DATA-01)
         var labels = await c.Sql.QueryAsync("select folder_id, name from mail_sync where owner_id = $1 and account_id = $2 and role = 'label' order by lower(name), folder_id", static r => new MailLabel(r.GetString(0), r.GetString(1)), c.Ct, c.UserId, c.In);
