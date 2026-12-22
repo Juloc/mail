@@ -92,6 +92,9 @@ public static class MailHost
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        // the last search answer of a person, for the list beside an opened mail (in memory only)
+        builder.Services.TryAddSingleton(sp => new Mail.Inbox.SearchStore(sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<Base.Accounts.IPersonChanged, Mail.Inbox.ForgetOnPersonChange>();
         builder.Services.TryAddSingleton<Mail.Reading.FrameMailboxes>();
         // F2: deleting for good is behind one switch (Data/Organize/OrganizeSwitches.cs), off until the owner decides
         builder.Services.TryAddSingleton(new Mail.Organize.OrganizeSwitches());

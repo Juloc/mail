@@ -1,6 +1,8 @@
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Ui;
+using Base.Web.Files;
 using Mail.Data.Mailbox;
 using Mail.Organize;
 using Mail.Sync;
@@ -17,7 +19,7 @@ namespace Mail.Reading;
 /// server and in the copy, asked for by their ids right before (DECISIONS 36); when that fails the page is shown all the same. A mailbox that does not answer is an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
-public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, SyncRound round, HtmlStore frames, ReadLimits limits, ILogger<ReadConversation> log)
+public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, SyncRound round, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, ILogger<ReadConversation> log)
     : Service<ConversationQuery, Conversation>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
@@ -70,7 +72,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                 var framed = MailShape.NeedsFrame(m.Text, m.Html);
                 if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
                 var (text, cut) = MailShape.TextOf(m);
-                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
+                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!), framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long));
             }
             shown.Reverse();
             var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
@@ -122,7 +124,11 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                     marked.AddRange((await Organizer.SetFlagsByIdAsync(server, folder.Key, [.. folder.Select(m => m.Header.GmailId)], true, null, limit.Token)).Keys);
             }
             catch (Exception e) when (!ct.IsCancellationRequested) { Note(account, e); }
-            if (marked.Count > 0) await db.ExecAsync(Organizer.SeenSql, ct, owner, account, marked.ToArray(), true);
+            if (marked.Count > 0)
+            {
+                await db.ExecAsync(Organizer.SeenSql, ct, owner, account, marked.ToArray(), true);
+                searches.MarkSeen(owner, account, marked);
+            }
         }
         catch (Exception e) when (!ct.IsCancellationRequested) { Note(account, e); }
     }

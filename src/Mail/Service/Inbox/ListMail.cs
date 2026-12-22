@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
+using Microsoft.Extensions.Logging;
 
 namespace Mail.Inbox;
 
@@ -73,7 +74,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var place = string.IsNullOrWhiteSpace(c.In.Place) ? "inbox" : c.In.Place.Trim();
         var search = (c.In.Search ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
-        if (search.Length > 0) return await Search(c, search, chosen, limit);
+        if (search.Length > 0) return await Searched(c, search, chosen, limit, place);
 
         var first = !TryAfter(c.In.After, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
         var batch = c.Sql.Batch();
@@ -105,22 +106,44 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         return found.ToDictionary(x => x.GmailId, x => x.Row, StringComparer.Ordinal);
     }
 
+    // the search as it is asked, or (Remembered) the person's last answer to the very same question; a list beside a mail is told of a failure instead of breaking
+    private async ValueTask<Result<MailList>> Searched(Call<MailQuery> c, string text, Choice chosen, int limit, string place)
+    {
+        var store = services.GetService(typeof(SearchStore)) as SearchStore;
+        var key = string.Join('\u001f', place, text, limit, chosen.Unread, chosen.Starred, chosen.Attachments, string.Join(',', chosen.Accounts ?? []), chosen.Since, chosen.Before);
+        if (c.In.Remembered && store?.Get(c.UserId, c.Caller.SessionId, key) is { } kept) return kept;
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
+        if (c.In.Remembered) limited.CancelAfter((services.GetService(typeof(Mail.Reading.ReadLimits)) as Mail.Reading.ReadLimits ?? Mail.Reading.ReadLimits.Default).Read);
+        try
+        {
+            var found = await Search(c, text, chosen, limit, limited.Token);
+            store?.Put(c.UserId, c.Caller.SessionId, key, found);
+            return found;
+        }
+        catch (Exception e) when (c.In.Remembered && !c.Ct.IsCancellationRequested)
+        {
+            // the code only, never the words of a mail server
+            (services.GetService(typeof(ILogger<ListMail>)) as ILogger<ListMail>)?.LogWarning("The search for the list beside a mail failed: {Code}", e is MailServerException m ? m.Code : e.GetType().Name);
+            return new Error(ErrorKind.BadGateway, "mail.server_failed", "The mailbox did not answer.");
+        }
+    }
+
     /// <summary>
     /// The server's search over all mail of every account of the person (or those chosen): each account's Gmail search is asked, within the days chosen, the hits are merged by date; the states are applied to what they found.
     /// A person without an account finds nothing. Only the caller's accounts are opened (the store names the owner).
     /// </summary>
-    private async ValueTask<Result<MailList>> Search(Call<MailQuery> c, string text, Choice chosen, int limit)
+    private async ValueTask<MailList> Search(Call<MailQuery> c, string text, Choice chosen, int limit, CancellationToken ct)
     {
         var empty = new MailList(new Page<MailRow>([], null), false, null);
         if (services.GetService(typeof(IMailServerFactory)) is not IMailServerFactory factory || services.GetService(typeof(AccountStore)) is not AccountStore store) return empty;
-        var all = await store.ListAsync(c.UserId, c.Ct);
+        var all = await store.ListAsync(c.UserId, ct);
         if (all.Count == 0) return empty;
         var rows = new List<MailRow>();
         foreach (var account in all.Where(a => chosen.Accounts is null || chosen.Accounts.Contains(a.Id)))
         {
-            await using var server = await factory.OpenAsync(c.UserId, account.Id, c.Ct);
+            await using var server = await factory.OpenAsync(c.UserId, account.Id, ct);
             if (server is null) continue;
-            var hits = await server.SearchAsync(text, limit, c.Ct, chosen.Days);
+            var hits = await server.SearchAsync(text, limit, ct, chosen.Days);
             var ids = await RowIdsAsync(c, account.Id, hits);
             foreach (var h in hits)
                 rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, ids.GetValueOrDefault(h.GmailId), h.Arrived));

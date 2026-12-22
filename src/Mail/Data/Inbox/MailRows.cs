@@ -6,9 +6,10 @@ namespace Mail.Inbox;
 /// What a list of mail asks for. <paramref name="Place"/> is a role (<c>inbox</c>, <c>drafts</c>, <c>sent</c>, <c>trash</c>, <c>starred</c>) or the id of a folder. <paramref name="States"/> are of
 /// <see cref="States"/>: every one named narrows the list (unread AND starred). <paramref name="Accounts"/> limits the list to these of the person's accounts (several widen it; all when null or empty; an id that is not
 /// the person's finds nothing). <paramref name="From"/> and <paramref name="To"/> are days of the person's time zone, both inclusive, by the arrival at the server. <paramref name="Search"/> is Gmail's search over all
-/// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page.
+/// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page. <paramref name="Remembered"/>: a search may be answered by the person's last answer in memory and, when
+/// it must be asked again, fails as an error after the reading time limit (the list beside an opened mail).
 /// </summary>
-public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null)
+public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false)
 {
     public const string Unread = "unread", Starred = "starred", Attachments = "attachments";
     public static readonly string[] AllStates = [Unread, Starred, Attachments];

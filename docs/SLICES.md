@@ -4,6 +4,8 @@ The chief (Opus) plans each slice here before a Sonnet builder starts it (the ow
 
 Base: v2.0.0 (960cb71). Data: PostgreSQL through `c.Tx` / `c.Sql` inside services, numbered SQL files in `src/Mail/Migrations/`. Tests: xUnit v3 with the template's `AppKit`.
 
+- **22 Dec (branch `wide-view`):** on a wide screen (1280 px) the reading page is base's `SplitView`: the list from `from` at the left (`Pages/Reading/BesideList.cs`, live part `/mail/beside`, `Logic/Inbox/SearchStore.cs`), the mail at the right; archive is a key of the pill, move, unread, star and trash are behind the dots; marks column `Small`, the subject's phone line by base's `OneLine` (DECISIONS 46). Not looked at in a browser.
+
 ## Shared contract (on `dev` since 13 December)
 
 - `src/Mail/Data/Mailbox/IMailServer.cs`: the records `MailFolder`, `MailHeader`, `MailBody`, `MailAttachment`, `OutgoingMail`, `OutgoingFile`, the interface `IMailServer` (folders, headers since a UID, Gmail search, body with `markSeen`, attachment, move, flags, draft, send) and `IMailServerFactory.OpenAsync(ownerId)` (null without a connected mailbox).

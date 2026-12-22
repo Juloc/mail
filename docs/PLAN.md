@@ -64,6 +64,7 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 - Each mail's arrival at the server (`INTERNALDATE`) is kept beside its Date line and sorts the lists and conversations (DECISIONS 42). Rows cached before are filled 500 a round per folder, asking for that time alone.
 - First sync: the newest 500 headers of each folder first, then 500 more a round until the oldest mail (DECISIONS 20).
 - Writes (the person's, the AI's, the clean-up's, opening a mail) go one way (`Organizer`): to IMAP at once, each mail found by its id right before, and into the cache only after the server said yes; on an error the answer says why. A round and a write never work on the same folder at the same time (DECISIONS 40).
+- The list beside an opened mail follows the same live stream as the lists (part `/mail/beside`); it reads the copy, a search from memory (DECISIONS 46).
 - Connections are limited (Gmail allows 15 per account): at most two stay open per account (the watcher, the slow round); an action of the person and the hourly AI rounds open their own for a short time.
 
 ## 5 · What is kept where (said plainly)
@@ -73,7 +74,7 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 - the proposals the AI wrote (whole text) until they are sent or dropped, at most 30 days;
 - the connection: address, server, the encrypted app password.
 
-**Not kept by Mail:** the full text of a mail and its attachments. They are read from Gmail when a mail is opened and kept only in memory for that request; the one exception is the HTML of a mail that goes into the locked frame, which stays in memory for at most five minutes (DECISIONS 39). Nothing of it is written to disk or to a log. A search in the text goes to Gmail.
+**Not kept by Mail:** the full text of a mail and its attachments. They are read from Gmail when a mail is opened and kept only in memory for that request; the one exception is the HTML of a mail that goes into the locked frame, which stays in memory for at most five minutes (DECISIONS 39), and the rows of a person's last search (never a text), at most ten minutes (DECISIONS 46). Nothing of it is written to disk or to a log. A search in the text goes to Gmail.
 
 **Kept by the AI app (agreed with the AI chief, 12 December):** no mail text. Answers of Mail's read tools go to the AI provider for that one run and are not written into the chat; the arguments of such a call are dropped too. The chat keeps only the tool's name, its state and a line such as "3 Mails gelesen"; a later turn reads the mail again. This is a flag on the tool answer set by the source app (`Transient`, asked of base; health will need it too); until base has it, the AI treats every tool of the app "mail" as transient, as a stopgap naming base. The AI keeps its own words: the morning overview (it names senders and subjects) for 7 days, deletable at once; and the cards with his answers (ids, no text).
 

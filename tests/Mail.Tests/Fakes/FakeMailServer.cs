@@ -297,11 +297,14 @@ public sealed class FakeMailServer : IMailServer
 
     /// <summary>The days every search was limited to, in order (null: none).</summary>
     public List<SearchDays?> SearchedDays { get; } = [];
+    /// <summary>Every search fails as a mail server fault; reading goes on.</summary>
+    public bool FailSearches { get; set; }
 
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null)
     {
         Searches.Add(query);
         SearchedDays.Add(days);
+        if (FailSearches) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         if (query.StartsWith("category:promotions", StringComparison.Ordinal)) return Task.FromResult<IReadOnlyList<MailHeader>>(Promotions.Take(max).ToList());
         // Gmail searches All Mail: a hit names that folder and its number there
         var all = Folders.FirstOrDefault(f => f.Role == "all") is { } a ? In(a.Id) : Mails;

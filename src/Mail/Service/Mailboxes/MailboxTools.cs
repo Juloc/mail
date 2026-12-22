@@ -175,7 +175,7 @@ public sealed class PreviewRemoveMailbox(IServiceProvider services) : Service<Ma
 /// Dangerous and never undone: the password cannot come back, and the AI cannot type a new one (it needs the person), so the tool door runs it only with the person's approval of exactly this mailbox.
 /// </summary>
 [Tool]
-public sealed class RemoveMailbox(AccountStore store, IServiceProvider services, Mail.Reading.HtmlStore opened) : Service<MailboxPick, None>
+public sealed class RemoveMailbox(AccountStore store, IServiceProvider services, Mail.Reading.HtmlStore opened, Mail.Inbox.SearchStore searches) : Service<MailboxPick, None>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewRemoveMailbox) };
 
@@ -187,6 +187,7 @@ public sealed class RemoveMailbox(AccountStore store, IServiceProvider services,
         if (!found.Ok) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         if (!await store.DeleteAsync(c.UserId, found.Value[0].Id, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         opened.Forget(c.UserId, found.Value[0].Id);          // nothing of its opened mails stays in memory
+        searches.Forget(c.UserId);
         MailboxMenus.Set(c.UserId, await store.ListAsync(c.UserId, c.Ct));
         c.Changed("delete", "mailbox", found.Value[0].Id.ToString("D"), null, null);
         return new None();

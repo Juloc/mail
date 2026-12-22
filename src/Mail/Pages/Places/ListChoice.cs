@@ -17,13 +17,16 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
 
     public bool Filtered => Search.Length > 0 || States.Count > 0 || Accounts.Count > 0 || From is not null || To is not null;
 
-    public static ListChoice Read(PageContext c)
+    public static ListChoice Read(PageContext c) => Read(c.Query, c.QueryAll);
+
+    /// <summary>The same from the parts of any address, such as the list a mail was opened from.</summary>
+    public static ListChoice Read(Func<string, string?> one, Func<string, IEnumerable<string>> all)
     {
-        var search = (c.Query("q") ?? "").Trim();
+        var search = (one("q") ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
-        string[] asked = [.. c.QueryAll("state"), .. c.QueryAll("filter")];
-        var accounts = c.QueryAll("account").Select(a => Guid.TryParse(a, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailQuery.MaxAccounts).ToArray();
-        return new ListChoice(search, [.. MailQuery.AllStates.Where(asked.Contains)], accounts, ReadDay(c.Query("from")), ReadDay(c.Query("to")));
+        string[] asked = [.. all("state"), .. all("filter")];
+        var accounts = all("account").Select(a => Guid.TryParse(a, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailQuery.MaxAccounts).ToArray();
+        return new ListChoice(search, [.. MailQuery.AllStates.Where(asked.Contains)], accounts, ReadDay(one("from")), ReadDay(one("to")));
     }
 
     // a day of this time only: a year far away would not survive the step to the day after or into another time zone

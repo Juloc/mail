@@ -1,0 +1,178 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Mail.Data.Mailbox;
+
+namespace Mail.Tests.Reading;
+
+/// <summary>The list beside an opened mail: the same rows as the list page for the same <c>from</c>, only the caller's mail, a search asked once, a failing search, the open mail's row and the live part.</summary>
+public sealed partial class BesideTests
+{
+    private const string Ben = "Ben Muster <ben@example.com>";
+    private static readonly DateTimeOffset Day = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+
+    [GeneratedRegex(@"calls=(\d+), trips=(\d+), statements=(\d+), bytes=(\d+)")]
+    private static partial Regex Counts();
+
+    [GeneratedRegex(@"calls=(\d+), trips=(\d+), kb=(\d+)")]
+    private static partial Regex Budget();
+
+    private static async Task<List<MailHeader>> MailsAsync(ReadingKit kit, Reader who, int count, string folder = "INBOX", string subject = "Plan")
+    {
+        var added = Enumerable.Range(0, count).Select(i => who.Server.InThread($"th-{folder}-{subject}-{i}", folder, Ben, $"{subject} {i:00}", "the words", seen: i % 3 != 0, date: Day.AddMinutes(i))).ToList();
+        await kit.SyncAsync(who);
+        return added;
+    }
+
+    /// <summary>The part of the page that is the list beside the mail; empty when there is none.</summary>
+    private static string Side(string page)
+    {
+        var from = page.IndexOf("split-side", StringComparison.Ordinal);
+        return from < 0 ? "" : page[from..page.IndexOf("split-entry", from, StringComparison.Ordinal)];
+    }
+
+    private static List<string> Ids(string html, Reader who) =>
+        [.. Regex.Matches(html, $"href=\"/mail/{who.Account:D}/([^\"?#]+)[^\"]*\"").Select(m => m.Groups[1].Value).Distinct()];
+
+    private static string Open(Reader who, string id, string from) => ReadingKit.Address(who, id) + "?from=" + Uri.EscapeDataString(from);
+
+    [Fact]
+    public async Task The_list_beside_a_mail_is_the_list_it_was_opened_from()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Side");
+        var inbox = await MailsAsync(kit, a, 55);
+        var sent = await MailsAsync(kit, a, 3, "[Gmail]/Sent Mail", "Answer");
+
+        var next = Regex.Match(await kit.PageAsync(a, "/"), "href=\"(/\\?after=[^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(next);
+        foreach (var from in new[] { "/", "/?state=unread", "/sent", next })
+        {
+            var list = Ids(await kit.PageAsync(a, from), a);
+            Assert.NotEmpty(list);
+            var open = from == "/sent" ? sent[0] : inbox[^1];
+            var side = Side(await kit.PageAsync(a, Open(a, open.GmailId, from)));
+            Assert.Equal(list, Ids(side, a).Where(list.Contains).ToList());
+            if (from != "/?state=unread") Assert.Equal(list, Ids(side, a).Take(list.Count).ToList());         // the open mail is read by now, so the unread list has lost it
+            Assert.Contains($"action=\"{from.Split('?')[0]}\"", side);
+            if (from != "/") Assert.Contains("?from=" + Uri.EscapeDataString(from) + "#row-", side);       // every row keeps the list
+        }
+        // "more": the next page of the list beside the same mail
+        Assert.Contains($"href=\"/mail/{a.Account:D}/{inbox[^1].GmailId}?from={Uri.EscapeDataString(next)}\"", Side(await kit.PageAsync(a, ReadingKit.Address(a, inbox[^1].GmailId))));
+    }
+
+    [Fact]
+    public async Task The_open_mail_is_marked_in_the_list_and_shown_as_read()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Mark");
+        var mails = await MailsAsync(kit, a, 4);          // 0 and 3 are unread
+
+        var side = Side(await kit.PageAsync(a, ReadingKit.Address(a, mails[3].GmailId)));
+
+        var row = Regex.Match(side, "<a [^>]*aria-current[^>]*>.*?</a>", RegexOptions.Singleline).Value;
+        Assert.Contains($"/{mails[3].GmailId}#row-", row);
+        Assert.DoesNotContain("unread", row);
+        Assert.Contains("split-who unread", side);                     // mail 0 still is
+        Assert.Single(Regex.Matches(side, "aria-current"));
+    }
+
+    [Fact]
+    public async Task A_foreign_account_shows_nothing_and_an_address_that_is_no_list_is_the_inbox()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Own");
+        var b = await kit.PersonAsync("Ben Own", address: "ben@example.com");
+        var own = await MailsAsync(kit, a, 3);
+        await MailsAsync(kit, b, 3, subject: "Secret");
+
+        var foreign = await kit.PageAsync(a, Open(a, own[0].GmailId, "/?account=" + b.Account.ToString("D")));
+        Assert.DoesNotContain("Secret", foreign);
+        Assert.Empty(Ids(Side(foreign), a));
+        Assert.Empty(Ids(Side(foreign), b));
+
+        var inbox = Ids(await kit.PageAsync(a, "/"), a);
+        foreach (var from in new[] { "//evil.example.com/", "https://evil.example.com/?q=x", "/settings", "/nothing" })
+        {
+            var side = Side(await kit.PageAsync(a, Open(a, own[0].GmailId, from)));
+            Assert.Equal(inbox, Ids(side, a));
+            Assert.DoesNotContain("evil.example.com", side);
+        }
+
+        // the live part with another person's account and mail in it: the caller's own mail only
+        var part = await kit.PageAsync(b, $"/mail/beside?account={a.Account:D}&id={own[0].GmailId}&from={Uri.EscapeDataString("/?account=" + a.Account.ToString("D"))}");
+        Assert.DoesNotContain("Plan", part);
+    }
+
+    [Fact]
+    public async Task Mails_opened_from_a_search_ask_the_servers_search_once()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Find");
+        var mails = await MailsAsync(kit, a, 4);          // 0 and 3 are unread
+
+        foreach (var m in new[] { mails[1], mails[0], mails[2], mails[3] })
+        {
+            var side = Side(await kit.PageAsync(a, Open(a, m.GmailId, "/?q=Plan")));
+            Assert.Equal(4, Ids(side, a).Count);
+        }
+        await kit.PageAsync(a, $"/mail/beside?account={a.Account:D}&id={mails[0].GmailId}&from={Uri.EscapeDataString("/?q=Plan")}");
+        Assert.Single(a.Server.Searches);
+
+        // the mails opened before are read in the kept answer
+        var last = Side(await kit.PageAsync(a, Open(a, mails[1].GmailId, "/?q=Plan")));
+        Assert.DoesNotContain("split-who unread", last);
+    }
+
+    [Fact]
+    public async Task A_search_that_fails_leaves_the_mail()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Fail");
+        var mails = await MailsAsync(kit, a, 2);
+        a.Server.FailSearches = true;
+
+        var page = await kit.PageAsync(a, Open(a, mails[0].GmailId, "/?q=Plan"));
+
+        Assert.Contains("the words", page);
+        Assert.Contains("split-entry", page);
+        Assert.DoesNotContain("split-side", page);
+    }
+
+    [Fact]
+    public async Task The_pill_shows_archive_as_a_key_and_keeps_the_rest_behind_the_dots_the_trash_last()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pill");
+        var mails = await MailsAsync(kit, a, 1);
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mails[0].GmailId));
+
+        var dock = page[page.IndexOf("actions-dock", StringComparison.Ordinal)..];
+        var menu = dock.IndexOf("act-menu", StringComparison.Ordinal);
+        int At(string value) => dock.IndexOf($"value=\"{value}\"", StringComparison.Ordinal);
+        Assert.InRange(At("archive"), 1, menu);
+        Assert.True(menu < At("move") && At("move") < At("unread") && At("unread") < At("star") && At("star") < At("trash"), "move, unread, star, then the trash");
+    }
+
+    [Fact]
+    public async Task The_live_part_needs_mail_read_and_the_page_keeps_its_budget()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Budget");
+        var mails = await MailsAsync(kit, a, 55);
+        var part = $"/mail/beside?account={a.Account:D}&id={mails[0].GmailId}&from=%2F";
+
+        var (_, stranger) = await kit.Kit.AddPersonAsync("Nora None", "none");
+        Assert.NotEqual(HttpStatusCode.OK, (await kit.Kit.Client.SendAsync(kit.Kit.Get(part, stranger))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await kit.Kit.Client.SendAsync(new HttpRequestMessage(HttpMethod.Get, part))).StatusCode);
+        Assert.Contains("split-list", await kit.PageAsync(a, part));
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mails[0].GmailId));
+        Assert.Contains("data-region=\"mail\"", page);
+        var response = await kit.GetAsync(a, ReadingKit.Address(a, mails[1].GmailId));
+        var counts = Counts().Match(response.Headers.GetValues("X-Base-Counts").Single());
+        var budget = Budget().Match(response.Headers.GetValues("X-Base-Budget").Single());
+        Assert.True(int.Parse(counts.Groups[1].Value) <= int.Parse(budget.Groups[1].Value));
+        Assert.True(int.Parse(counts.Groups[2].Value) <= int.Parse(budget.Groups[2].Value), $"{counts.Groups[2]} trips");
+        Assert.True(int.Parse(counts.Groups[4].Value) <= int.Parse(budget.Groups[3].Value) * 1000, $"{counts.Groups[4]} bytes");
+    }
+}

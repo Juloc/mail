@@ -66,7 +66,7 @@ public sealed class ReadMailbox : Service<Guid, MailAccount>
 /// step-up (AUTH-15) and the button of the form is the confirmation (<c>Form.Confirms</c>, decision 465). Never a tool (TOOL-04): the AI must not be able to connect a mailbox.
 /// </summary>
 [NoTool("it takes an app password: a secret that reaches beyond the app (TOOL-04)")]
-public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock, Mail.Reading.HtmlStore opened) : Service<MailboxInput, MailAccount>
+public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock, Mail.Reading.HtmlStore opened, Mail.Inbox.SearchStore searches) : Service<MailboxInput, MailAccount>
 {
     public const string Purpose = "mailbox.save";
 
@@ -102,7 +102,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
             {
                 if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, unchanged ? stored!.CheckedAt : now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
                 saved = (await store.GetAsync(c.UserId, known, c.Ct))!;
-                if (!unchanged) opened.Forget(c.UserId, known);          // another address is another mailbox: nothing of the old one stays in memory
+                if (!unchanged) { opened.Forget(c.UserId, known); searches.Forget(c.UserId); }          // another address is another mailbox: nothing of the old one stays in memory
             }
             else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
             MailboxMenus.Set(c.UserId, await store.ListAsync(c.UserId, c.Ct));          // the menu shows "Aufräumen" and "Gutscheine" at once
