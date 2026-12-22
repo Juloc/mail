@@ -17,7 +17,7 @@ public sealed record MailAttachment(string PartId, string Name, string ContentTy
 /// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
 public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
 
-/// <summary>A mail of a conversation: its id and date.</summary>
+/// <summary>A mail of a conversation: its id and when it arrived at the server (IMAP INTERNALDATE).</summary>
 public sealed record ThreadMember(string GmailId, DateTimeOffset Date);
 
 /// <summary>A file of a mail: its part, name, type and size (of the decoded file, about), and whether the HTML of the mail shows it as a picture (<c>cid:</c>).</summary>
@@ -27,9 +27,9 @@ public sealed record ThreadFile(string PartId, string Name, string ContentType, 
 public sealed record InlinePicture(string ContentId, string ContentType, byte[] Data);
 
 /// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
-/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). Never stored.</summary>
+/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
 public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null);
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null);
 
 /// <summary>One file read for a download.</summary>
 public sealed record MailFile(string Name, string ContentType, byte[] Data);
@@ -59,7 +59,7 @@ public interface IMailServer : IAsyncDisposable
     /// of too many or too deeply nested parts is <see cref="ThreadMail.TooBig"/>. Read-only, so nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.
     /// </summary>
     Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct);
-    /// <summary>The ids and dates of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>
+    /// <summary>The ids and arrival times of every mail of a conversation the server knows, wherever it lies (Gmail: all mail, without drafts, trash and spam). Empty on a server that has no conversations.</summary>
     Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Task.FromResult<IReadOnlyList<ThreadMember>>([]);
     /// <summary>One file of one mail, found as <see cref="ReadThreadAsync"/> finds it; null when there is no such mail or the part is no file of it.</summary>
     Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);

@@ -273,6 +273,24 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
+    public async Task A_mail_dated_in_the_future_is_placed_by_its_arrival_and_shows_it()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Future");
+        var forged = a.Server.InThread("th", "INBOX", Ben, "Order", "mail from the future", date: new DateTimeOffset(2030, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        a.Server.Arrived[forged.GmailId] = Day;
+        var rest = Enumerable.Range(1, 10).Select(i => a.Server.InThread("th", "INBOX", Ben, "Order", $"real mail {i:00}", date: Day.AddHours(i))).ToList();
+        await kit.SyncAsync(a);
+
+        // eleven mails: the one that arrived first is not among the ten newest, whatever its Date line says
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId));
+        Assert.DoesNotContain("mail from the future", page);
+        var all = await kit.PageAsync(a, ReadingKit.Address(a, rest[^1].GmailId) + "?all=1");
+        Assert.True(all.IndexOf("real mail 01", StringComparison.Ordinal) < all.IndexOf("mail from the future", StringComparison.Ordinal), "it stands at the bottom");
+        Assert.DoesNotContain("2030", all);
+    }
+
+    [Fact]
     public async Task Opening_marks_only_the_mails_it_shows_as_read()
     {
         await using var kit = await ReadingKit.StartAsync();

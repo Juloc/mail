@@ -91,6 +91,8 @@ public sealed class FakeMailServer : IMailServer
     public bool FailFlags { get; set; }
     /// <summary>Mails that are read but cannot be prepared for the page: their pictures fail when they are looked at.</summary>
     public HashSet<string> Broken { get; } = [];
+    /// <summary>When the server took a mail in, when that is not what its Date line says.</summary>
+    public Dictionary<string, DateTimeOffset> Arrived { get; } = [];
     /// <summary>Mails that carry Gmail's label "\Sent" when read (sent mail that was archived, or the person's own mail to themself).</summary>
     public HashSet<string> LabelledSent { get; } = [];
 
@@ -117,7 +119,7 @@ public sealed class FakeMailServer : IMailServer
     {
         await Answer(ct);
         var left = Folders.Where(f => f.Role is "drafts" or "trash" or "junk").Select(f => f.Id).ToHashSet();
-        return [.. Mails.Where(m => m.ThreadId == threadId && m.GmailId.Length > 0 && !left.Contains(m.FolderId)).DistinctBy(m => m.GmailId).Select(m => new ThreadMember(m.GmailId, m.Date))];
+        return [.. Mails.Where(m => m.ThreadId == threadId && m.GmailId.Length > 0 && !left.Contains(m.FolderId)).DistinctBy(m => m.GmailId).Select(m => new ThreadMember(m.GmailId, Arrived.GetValueOrDefault(m.GmailId, m.Date)))];
     }
 
     public async Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct)
@@ -130,7 +132,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date)));
         }
         return result;
     }

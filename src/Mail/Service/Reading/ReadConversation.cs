@@ -62,8 +62,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
                     sent.UnionWith(CachedMail.SentOf(copies));
                     if (copies.Count > 0)
                     {
-                        var header = mails[0].Header;
-                        picked = Picked.From([.. copies.Where(x => x.FolderId.Length > 0 || x.GmailId != q.Id), new MailCopy("", 0, q.Id, header.ThreadId, header.Date, "", "")], q.Id, q.All);
+                        picked = Picked.From([.. copies.Where(x => x.FolderId.Length > 0 || x.GmailId != q.Id), new MailCopy("", 0, q.Id, mails[0].Header.ThreadId, Arrival(mails[0]), "", "")], q.Id, q.All);
                         mails.AddRange(await server.ReadThreadAsync([.. picked.Refs.Where(r => r.GmailId != q.Id)], limit.Token));
                     }
                 }
@@ -71,12 +70,12 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             if (mails.FirstOrDefault(m => m.Header.GmailId == q.Id) is not { } opened) return NotThere;
 
             var shown = new List<ShownMail>(mails.Count);
-            foreach (var m in mails.OrderBy(m => m.Header.Date))       // oldest first into the store, so the newest mails stay when it is full
+            foreach (var m in mails.OrderBy(Arrival).ThenBy(m => m.Header.GmailId, StringComparer.Ordinal))       // oldest first into the store, so the newest mails stay when it is full
             {
                 var framed = MailShape.NeedsFrame(m.Text, m.Html);
                 if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
                 var (text, cut) = MailShape.TextOf(m);
-                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, m.Header.Date, text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
+                shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!)));
             }
             shown.Reverse();
             var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older);
@@ -89,13 +88,23 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         catch (MailServerException e) { return Failed(e); }
     }
 
-    /// <summary>What the copy knows of the conversation plus the mails only "all mail" holds (archived, without a label: the sync does not copy that folder). The server's answer is a help: without it the page shows what the copy knows.</summary>
+    /// <summary>
+    /// What the copy knows of the conversation plus the mails only "all mail" holds (archived, without a label: the sync does not copy that folder), each with the time the server took it in: order, "newest" and the ten
+    /// newest go by that, because the copy's date is the Date line a sender writes as they like. The server's answer is a help: without it the page shows what the copy knows.
+    /// </summary>
     private static async Task<IReadOnlyList<MailCopy>> WholeAsync(IMailServer server, IReadOnlyList<MailCopy> copies, string threadId, CancellationToken ct)
     {
         if (threadId.Length == 0) return copies;
+        var arrived = (await server.ThreadMembersAsync(threadId, ct)).DistinctBy(m => m.GmailId).ToDictionary(m => m.GmailId, m => m.Date, StringComparer.Ordinal);
         var known = copies.Select(x => x.GmailId).ToHashSet(StringComparer.Ordinal);
-        return [.. copies, .. (await server.ThreadMembersAsync(threadId, ct)).Where(m => known.Add(m.GmailId)).Select(m => new MailCopy("", 0, m.GmailId, threadId, m.Date, "", ""))];
+        return [.. copies.Select(x => arrived.TryGetValue(x.GmailId, out var at) ? x with { Date = at } : x),
+            .. arrived.Where(m => !known.Contains(m.Key)).Select(m => new MailCopy("", 0, m.Key, threadId, m.Value, "", ""))];
     }
+
+    private static DateTimeOffset Arrival(ThreadMail m) => m.Arrived ?? m.Header.Date;
+
+    /// <summary>The date the sender wrote when it is within a day of the arrival, else the arrival.</summary>
+    private static DateTimeOffset ShownDate(ThreadMail m) => (m.Header.Date - Arrival(m)).Duration() <= TimeSpan.FromDays(1) ? m.Header.Date : Arrival(m);
 
     /// <summary>A mail server's fault as the error of a page: its stable code, never its words.</summary>
     internal static Error Failed(MailServerException e) => e.Code == "mail.not_connected" ? MailAccess.NotConnected : new Error(ErrorKind.BadGateway, e.Code, "The mailbox did not answer.");
