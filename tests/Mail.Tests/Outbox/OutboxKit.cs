@@ -105,7 +105,7 @@ internal sealed partial class OutboxKit : IAsyncDisposable
     public async Task<HttpResponseMessage> PostAsync(string url, IEnumerable<KeyValuePair<string, string>> fields, string? session = null)
     {
         var (_, page) = await GetAsync("/compose", session);
-        var all = new Dictionary<string, string>(fields) { ["_token"] = TokenPattern().Match(page).Groups[1].Value };
+        List<KeyValuePair<string, string>> all = [.. fields, new("_token", TokenPattern().Match(page).Groups[1].Value)];
         var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(all) };
         post.Headers.Add("Cookie", Kit.Get(url, session ?? Session).Headers.GetValues("Cookie").Single());
         post.Headers.Add("Origin", "http://localhost");
