@@ -64,7 +64,7 @@ public sealed class ReadMailbox : Service<Guid, MailAccount>
 /// step-up (AUTH-15) and the button of the form is the confirmation (<c>Form.Confirms</c>, decision 465). Never a tool (TOOL-04): the AI must not be able to connect a mailbox.
 /// </summary>
 [NoTool("it takes an app password: a secret that reaches beyond the app (TOOL-04)")]
-public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock) : Service<MailboxInput, MailAccount>
+public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock, Mail.Reading.HtmlStore opened) : Service<MailboxInput, MailAccount>
 {
     public const string Purpose = "mailbox.save";
 
@@ -100,6 +100,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
             {
                 if (!await store.UpdateAsync(c.UserId, known, details, i.Password.Length == 0 ? null : i.Password, unchanged ? stored!.CheckedAt : now, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
                 saved = (await store.GetAsync(c.UserId, known, c.Ct))!;
+                if (!unchanged) opened.Forget(c.UserId, known);          // another address is another mailbox: nothing of the old one stays in memory
             }
             else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
             Mail.Tidy.TidyMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.Cleanup != Cleanup.Off));       // the menu shows "Aufräumen" at once
@@ -139,12 +140,16 @@ public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, Tim
 
 /// <summary>"Trennen": deletes the person's mailbox; the copy of its headers, waiting mail and proposals go with it (foreign keys). The mails at Google stay. Another person's mailbox is "not found".</summary>
 [NoTool("disconnecting a mailbox is the person's own step")]
-public sealed class RemoveMailbox(AccountStore store) : Service<Guid, None>
+public sealed class RemoveMailbox(AccountStore store, Mail.Reading.HtmlStore opened) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
-        await store.DeleteAsync(c.UserId, c.In, c.Ct) ? Forget(c.UserId, await store.ListAsync(c.UserId, c.Ct)) : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        if (!await store.DeleteAsync(c.UserId, c.In, c.Ct)) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        opened.Forget(c.UserId, c.In);
+        return Forget(c.UserId, await store.ListAsync(c.UserId, c.Ct));
+    }
 
     private static None Forget(Guid owner, IReadOnlyList<MailAccount> left)
     {
