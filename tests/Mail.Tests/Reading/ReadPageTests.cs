@@ -274,7 +274,7 @@ public sealed partial class ReadPageTests
 
         var first = kit.GetAsync(a, ReadingKit.Address(a, one.GmailId) + "/html");
         var second = kit.GetAsync(a, ReadingKit.Address(a, two.GmailId) + "/html");
-        await a.Server.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await a.Server.ReadWaiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Task.Delay(500);          // time for the other request to get as far as it can
         Assert.Equal(1, kit.Boxes.Opens);
         a.Server.Held.SetResult();

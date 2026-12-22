@@ -233,9 +233,9 @@ public sealed class FakeMailServer : IMailServer
     public bool FailFlags { get; set; }
     /// <summary>Mails that are read but cannot be prepared for the page: their pictures fail when they are looked at.</summary>
     public HashSet<string> Broken { get; } = [];
-    /// <summary>A read of mails waits until this is set free; <see cref="Waiting"/> says that one is waiting.</summary>
+    /// <summary>A read of mails waits until this is set free; <see cref="ReadWaiting"/> says that one is waiting.</summary>
     public TaskCompletionSource? Held { get; set; }
-    public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource ReadWaiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>When the server took a mail in, when that is not what its Date line says.</summary>
     public Dictionary<string, DateTimeOffset> Arrived { get; } = [];
     /// <summary>Mails that carry Gmail's label "\Sent" when read (sent mail that was archived, or the person's own mail to themself).</summary>
@@ -272,7 +272,7 @@ public sealed class FakeMailServer : IMailServer
         await Answer(ct);
         if (Held is { } held)
         {
-            Waiting.TrySetResult();
+            ReadWaiting.TrySetResult();
             await held.Task.WaitAsync(ct);
         }
         var result = new List<ThreadMail>();
