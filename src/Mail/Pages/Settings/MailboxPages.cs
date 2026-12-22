@@ -75,7 +75,7 @@ internal static class MailboxDialog
     /// The post of both dialogs: "check" opens the mailbox and, when that works, saves it at once with the same input (the form's confirm field satisfies the step-up) and says how many mails are unread;
     /// a check that fails shows the form again with the name and address kept (the password is never echoed, FORM-02). Anything else saves (the check runs first inside the service, so a typo is caught).
     /// </summary>
-    public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailbox check, SaveMailbox save)
+    public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailboxForm check, SaveMailbox save)
     {
         var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"), form.Get("coupon_folder"), form.Get("coupon_promos") == "1");
         if (form.Get("act") == "check")
@@ -94,7 +94,7 @@ internal static class MailboxDialog
 
 /// <summary>A new mailbox (a dialog page, P3).</summary>
 [Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 4096)]
-public sealed class MailboxNewPage(CheckMailbox check, SaveMailbox save) : Page
+public sealed class MailboxNewPage(CheckMailboxForm check, SaveMailbox save) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -108,7 +108,7 @@ public sealed class MailboxNewPage(CheckMailbox check, SaveMailbox save) : Page
 
 /// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
 [Page("/settings/mailboxes/{id:guid}", Permissions.Session, MaxBody = 4096)]
-public sealed class MailboxEditPage(ReadMailbox read, CheckMailbox check, SaveMailbox save) : Page
+public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, SaveMailbox save) : Page
 {
     private MailAccount? _account;
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
@@ -145,7 +145,7 @@ public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : 
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var done = await c.Run(remove, IdOf(c));
+        var done = await c.Run(remove, new MailboxPick(IdOf(c).ToString("D")));
         return done.Ok || done.Error!.Kind == ErrorKind.NotFound ? PageResult.Redirect("/settings", "mailbox.removed") : PageResult.Again(done.Error!);
     }
 
