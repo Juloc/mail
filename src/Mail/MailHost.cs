@@ -93,6 +93,8 @@ public static class MailHost
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
         builder.Services.TryAddSingleton<Mail.Reading.FrameMailboxes>();
+        // F2: deleting for good is behind one switch (Data/Organize/OrganizeSwitches.cs), off until the owner decides
+        builder.Services.TryAddSingleton(new Mail.Organize.OrganizeSwitches());
         // S2: the AI sorts new inbox mail into the person's labels, once an hour; the AI only through the base's HubAi (AI-01), a test puts its own ITidyAi in
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
@@ -105,6 +107,7 @@ public static class MailHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        if (!app.Services.GetRequiredService<Mail.Organize.OrganizeSwitches>().DeleteForever) Mail.Organize.HiddenTools.Hide(app.Services, "delete_forever");
         app.MapLiveStream("/api/live/mail", "mail.read", caller => Mail.Sync.SyncRound.Topic(caller.UserId));     // slice D: the lists follow new mail
         return app;
     }

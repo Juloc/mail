@@ -332,6 +332,7 @@ err.organize.undo_gone = Die Mails sind nicht mehr zu finden, das lässt sich ni
 err.organize.undo_none = Hier gibt es nichts mehr rückgängig zu machen.
 err.organize.moved_on = Diese Mails sind nicht mehr in diesem Ordner.
 err.organize.gone_from_trash = Diese Mails sind nicht mehr im Papierkorb.
+err.organize.delete_off = Endgültiges Löschen ist ausgeschaltet.
 err.organize.no_trash = Gmail zeigt Mail seinen Papierkorb nicht. Schalte in den Gmail-Einstellungen unter Labels beim Papierkorb „In IMAP anzeigen“ ein.
 err.organize.no_id = Eine Mail lässt sich nicht sicher zuordnen, deshalb wurde nichts geändert.
 aitool.archive_mail.title = Mails archivieren

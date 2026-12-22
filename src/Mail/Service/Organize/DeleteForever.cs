@@ -5,10 +5,10 @@ namespace Mail.Organize;
 
 /// <summary>
 /// Deletes mails of the trash for good (F2). Dangerous and without Undo (DECISIONS 3): the tool door runs it only with the hub's statement that the person approved exactly these arguments, and the service
-/// itself refuses mail that is not in the trash folder of the account. The mails are found by their mail id before they are deleted; one that cannot be identified stops the whole call, one that is not in the trash any more is counted as such.
+/// itself refuses mail that is not in the trash folder of the account. Behind <see cref="OrganizeSwitches"/>. The mails are found by their mail id before they are deleted; one that cannot be identified stops the whole call, one that is not in the trash any more is counted as such.
 /// </summary>
 [Tool]
-public sealed class DeleteForever(IServiceProvider services) : Service<MailSelection, DeletedMails>
+public sealed class DeleteForever(IServiceProvider services, OrganizeSwitches switches) : Service<MailSelection, DeletedMails>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
 
@@ -16,6 +16,7 @@ public sealed class DeleteForever(IServiceProvider services) : Service<MailSelec
 
     protected override async ValueTask<Result<DeletedMails>> Run(Call<MailSelection> c)
     {
+        if (!switches.DeleteForever) return Organizer.DeleteOff;
         var prepared = await Organizer.PrepareAsync(services, c.Tx, c.UserId, c.In, c.Ct);
         if (!prepared.Ok) return prepared.Error!;
         await using var p = prepared.Value;

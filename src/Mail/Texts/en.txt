@@ -332,6 +332,7 @@ err.organize.undo_gone = The mails cannot be found any more, so this cannot be u
 err.organize.undo_none = There is nothing left to undo here.
 err.organize.moved_on = These mails are not in this folder any more.
 err.organize.gone_from_trash = These mails are not in the trash any more.
+err.organize.delete_off = Deleting for good is switched off.
 err.organize.no_trash = Gmail does not show its trash to Mail. In Gmail’s settings, under Labels, switch on "Show in IMAP" for the trash.
 err.organize.no_id = A mail cannot be identified safely, so nothing was changed.
 aitool.archive_mail.title = Archive mails

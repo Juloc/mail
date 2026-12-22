@@ -92,13 +92,14 @@ public sealed class PreviewTrashMail(IServiceProvider services) : Service<MailSe
 }
 
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
-public sealed class PreviewDeleteForever(IServiceProvider services) : Service<MailSelection, SelectionPreview>
+public sealed class PreviewDeleteForever(IServiceProvider services, OrganizeSwitches switches) : Service<MailSelection, SelectionPreview>
 {
     public override ServiceInfo Info => new(Op.Read, "mail.write");
 
     protected override Error? Validate(MailSelection input) => input.Check();
 
-    protected override ValueTask<Result<SelectionPreview>> Run(Call<MailSelection> c) =>
-        SelectionPreviews.BuildAsync(services, c.Sql, c.UserId, c.In, static role => role != "trash" ? Organizer.NotInTrash : null,
+    protected override ValueTask<Result<SelectionPreview>> Run(Call<MailSelection> c) => !switches.DeleteForever
+        ? ValueTask.FromResult<Result<SelectionPreview>>(Organizer.DeleteOff)
+        : SelectionPreviews.BuildAsync(services, c.Sql, c.UserId, c.In, static role => role != "trash" ? Organizer.NotInTrash : null,
             static n => $"Delete exactly these {n} mails of the trash for good. This cannot be taken back.", c.Ct);
 }

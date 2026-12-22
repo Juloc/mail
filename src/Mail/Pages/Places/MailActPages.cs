@@ -19,7 +19,7 @@ internal static class ReturnTo
 /// Rows of several folders are done folder by folder; when a later one fails, the list says how many were done and that the rest failed, with the Undo of the done ones. Chosen rows that are not there any more are counted and told.
 /// </summary>
 [Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
-public sealed class MailActPage(ResolveRows resolve, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders) : Page
+public sealed class MailActPage(ResolveRows resolve, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches) : Page
 {
     private enum Ask { None, Folder, Delete }
 
@@ -36,6 +36,7 @@ public sealed class MailActPage(ResolveRows resolve, ArchiveMail archive, MoveMa
         _ids = [.. form.GetAll("m").Select(m => Guid.TryParse(m, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailSelection.MaxMails + 1)];
         if (_ids.Length is 0 or > MailSelection.MaxMails) return PageResult.From(Error.Invalid("organize.rows", "Choose between 1 and 100 mails."));
         var action = form.Get("do");
+        if (action is MailActions.DeleteForever or MailActions.DeleteForeverYes && !switches.DeleteForever) return PageResult.From(Organizer.DeleteOff);
         if (action == MailActions.Move) return await AskFolderAsync(c);
         if (action == MailActions.DeleteForever) { _ask = Ask.Delete; return PageResult.Render(); }
         var rows = await c.Run(resolve, _ids);
