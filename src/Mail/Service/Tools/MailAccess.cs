@@ -106,13 +106,6 @@ internal static partial class MailAccess
         return found.FirstOrDefault(h => h.Uid == uid && h.FolderId == folderId);
     }
 
-    /// <summary>
-    /// The header of a mail that is about to be moved, only when it is still the SAME mail: the server's Gmail id for that UID must be the one that was meant. A server may give a folder new numbers (UIDVALIDITY), and then a
-    /// remembered UID names another mail. No known id, no mail or another id: null, and the caller moves nothing (DECISIONS 36).
-    /// </summary>
-    public static async Task<MailHeader?> FindSameAsync(IMailServer server, string folderId, uint uid, string gmailId, CancellationToken ct) =>
-        gmailId.Length > 0 && await FindAsync(server, folderId, uid, ct) is { } h && h.GmailId == gmailId ? h : null;
-
     /// <summary>The text of a mail for a model: the plain part, else the HTML part with its tags taken out. Never longer than <see cref="MaxText"/>.</summary>
     public static (string Text, bool Cut) PlainText(MailBody body)
     {

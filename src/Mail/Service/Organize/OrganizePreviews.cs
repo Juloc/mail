@@ -23,7 +23,7 @@ internal static class SelectionPreviews
         if (!p.Ok) return p.Error!;
         if (refuse(p.Value.Role) is { } no) return no;
         var mails = await sql.QueryAsync("select from_text, subject, date from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = any($4) order by date desc, uid desc",
-            static r => (From: r.GetString(0), Subject: r.GetString(1), Date: r.GetFieldValue<DateTimeOffset>(2)), ct, owner, p.Value.Account.Id, p.Value.Folder, p.Value.Mails.Select(m => (long)m.Uid).ToArray());
+            static r => (From: r.GetString(0), Subject: r.GetString(1), Date: r.GetFieldValue<DateTimeOffset>(2)), ct, owner, p.Value.Account.Id, p.Value.Folder, input.Distinct().Select(u => (long)u).ToArray());
         var mailbox = p.Value.Account.Address;
         var each = Math.Min(MaxLine, (Room - mailbox.Length) / mails.Count);
         return new SelectionPreview(action(mails.Count), mailbox, [.. mails.Select(m => Line(m.Date, m.From, m.Subject, each))]);

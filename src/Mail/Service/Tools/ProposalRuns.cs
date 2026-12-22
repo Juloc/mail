@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Mail.Logic;
+using Mail.Organize;
 
 namespace Mail.Tools;
 
@@ -72,82 +73,152 @@ public sealed class DraftProposal(IServiceProvider services) : Service<ProposalR
     }
 }
 
+/// <summary>What one run of <c>move_proposal</c> did.</summary>
+/// <param name="Moved">How many mails this run moved.</param>
+/// <param name="Already">How many were in the target folder already (a first try whose answer was lost): nothing was moved twice.</param>
+/// <param name="Failed">How many were not moved because the mailbox failed after others were: the proposal stays open and a second run moves only these.</param>
+public sealed record MoveDone(int Moved, int Already, int Failed)
+{
+    /// <summary>The same in words.</summary>
+    public string Result => (Already == 0 ? $"Moved: {Moved}." : $"Moved: {Moved}. {Already} were in the target folder already, nothing was moved twice.")
+        + (Failed == 0 ? "" : $" {Failed} failed and stay where they are: run move_proposal again for them. undo_move_proposal takes the moved ones back.");
+}
+
 /// <summary>
-/// Moves the group of mails of a proposal made with <c>propose_move</c>: exactly the listed mails, each from its own folder, into the target. Before anything moves, every mail must still be in its folder (the same mail, by its Gmail id)
-/// and the target must exist; otherwise nothing is moved and the proposal stays open.
+/// Moves the group of mails of a proposal made with <c>propose_move</c>: exactly the listed mails, each from its own folder, into the target, each named by its Gmail id (<see cref="Organizer"/>), wherever its number is now.
+/// Before anything moves, every mail must be in its folder or in the target already, and the target must exist; otherwise nothing is moved and the proposal stays open. A mail without a known Gmail id is never moved.
+/// When a later folder fails after mails were moved, the answer says how many moved and how many failed: the moved ones are written down (with their undo), the proposal stays open and the next run moves only the rest.
 /// </summary>
 [Tool(Main = true)]
-public sealed class MoveProposal(IServiceProvider services) : Service<ProposalRun, None>
+public sealed class MoveProposal(IServiceProvider services) : Service<ProposalRun, MoveDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewMoveProposal), Undo = typeof(UndoMoveProposal) };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
-    protected override async ValueTask<Result<None>> Run(Call<ProposalRun> c)
+    protected override async ValueTask<Result<MoveDone>> Run(Call<ProposalRun> c)
     {
-        var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
+        var stored = await ProposalStore.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct);
+        var proposal = ProposalStore.Verify<MovePayload>(stored, ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
         // the level may have changed since the proposal was made: re-checked at run time; nothing moves and the proposal stays open
         var account = services.GetService(typeof(AccountStore)) is AccountStore store ? await store.GetAsync(c.UserId, move.AccountId, c.Ct) : null;
         if (account is null) return MailAccess.NotConnected;
         if (account.Cleanup == Cleanup.Off) return MailAccess.CleanupOff;
-        var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
-        if (server is null) return MailAccess.NotConnected;
-        await using (server)
+
+        var done = new List<MovedItem>(ProposalStore.ReadMoved(stored!)?.Undo ?? []);          // what an earlier, half done run moved
+        var pending = move.Mails.Where(m => !done.Any(d => d.Folder == m.Folder && d.Uid == m.Uid)).ToList();
+        var moved = 0;
+        var already = 0;
+        try
         {
-            var target = (await server.FoldersAsync(c.Ct)).FirstOrDefault(f => f.Id == move.Target);
-            if (target is null) return Error.NotFound("proposal.folder_gone", "The target folder does not exist.");
-            if (target.Role == "trash") return MailAccess.UseTrashMail;           // danger is fixed per tool: a move into the trash is trash_mail, which is dangerous
-            var moved = new List<MovedItem>();
-            foreach (var m in move.Mails)
+            var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, c.Ct);
+            if (server is null) return MailAccess.NotConnected;
+            await using (server)
             {
-                var found = await MailAccess.FindSameAsync(server, m.Folder, m.Uid, m.GmailId, c.Ct);
-                if (found is null) return Error.Conflict("proposal.mail_gone", "A mail of the group is not in its folder any more.");
-                moved.Add(new MovedItem(m.Folder, m.Uid, found.GmailId));
+                var target = (await server.FoldersAsync(c.Ct)).FirstOrDefault(f => f.Id == move.Target);
+                if (target is null) return Error.NotFound("proposal.folder_gone", "The target folder does not exist.");
+                if (target.Role == "trash") return MailAccess.UseTrashMail;           // danger is fixed per tool: a move into the trash is trash_mail, which is dangerous
+                if (pending.FirstOrDefault(m => m.GmailId.Length == 0) is { } unknown)
+                    return await MailAccess.FindAsync(server, unknown.Folder, unknown.Uid, c.Ct) is null ? MailGone : Organizer.NoIdentity;
+
+                // every folder is looked at before anything moves
+                var plan = new List<(string Folder, IReadOnlyList<MoveItem> Here)>();
+                foreach (var folder in pending.GroupBy(m => m.Folder, StringComparer.Ordinal))
+                {
+                    var here = await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId)], c.Ct);
+                    var missing = folder.Where(m => !here.ContainsKey(m.GmailId)).ToList();
+                    if (missing.Count > 0)
+                    {
+                        var there = await server.FindAsync(move.Target, [.. missing.Select(m => m.GmailId)], c.Ct);
+                        if (missing.Any(m => !there.ContainsKey(m.GmailId))) return MailGone;
+                        done.AddRange(missing.Select(Item));
+                        already += missing.Count;
+                    }
+                    plan.Add((folder.Key, [.. folder.Where(m => here.ContainsKey(m.GmailId))]));
+                }
+                foreach (var (folder, here) in plan)
+                {
+                    var ids = await Organizer.MoveByIdAsync(server, folder, move.Target, [.. here.Select(m => m.GmailId)], c.Ct);
+                    var these = here.Where(m => ids.Contains(m.GmailId)).ToList();
+                    done.AddRange(these.Select(Item));
+                    moved += these.Count;
+                    if (ids.Count > 0) await c.Tx.ExecAsync(Organizer.ForgetSql, c.Ct, c.UserId, move.AccountId, folder, ids.ToArray());
+                }
             }
-            if (!await ProposalStore.MarkDoneAsync(c.Tx, c.UserId, c.In.Id, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
-            foreach (var folder in move.Mails.GroupBy(m => m.Folder, StringComparer.Ordinal))
-                await server.MoveAsync(folder.Key, [.. folder.Select(m => m.Uid)], move.Target, c.Ct);
-            await ProposalStore.RememberMovedAsync(c.Tx, c.UserId, c.In.Id, moved, c.Ct);          // for undo_move_proposal
         }
+        catch (MailServerException)
+        {
+            if (moved + already == 0) return Organizer.ServerFailed;          // nothing happened: the proposal stays as it was
+        }
+
+        var failed = move.Mails.Count - done.Count;
+        if (failed > 0 && moved + already == 0) return MailGone;          // every mail left its folder between the look and the move
+        if (failed == 0 && !await ProposalStore.MarkDoneAsync(c.Tx, c.UserId, c.In.Id, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
+        await ProposalStore.RememberMovedAsync(c.Tx, c.UserId, c.In.Id, done, c.Ct);          // for undo_move_proposal
         c.Changed("move", "proposal", c.In.Id.ToString("D"), null, null);
-        return new None();
+        return new MoveDone(moved, already, failed);
     }
+
+    private static Error MailGone => Error.Conflict("proposal.mail_gone", "A mail of the group is not in its folder any more.");
+
+    private static MovedItem Item(MoveItem m) => new(m.Folder, m.Uid, m.GmailId);
 }
 
 /// <summary>
-/// The undo of <c>move_proposal</c>: takes the mails that run moved out of the target folder and puts each back into the folder it came from. It works from the proposal's id alone: the run wrote down the Gmail id of each mail (a mail has a new UID in the target),
-/// and the mails are looked for among the newest 200 of the target. A mail that is not there any more (moved on, deleted) is left alone; when none is there the answer is <c>proposal.undo_gone</c>. It runs once: afterwards the proposal remembers nothing to undo.
-/// Only the caller's own done move proposal counts, else "not found" (DATA-03).
+/// The undo of <c>move_proposal</c>: takes the mails that were moved out of the target folder and puts each back into the folder it came from. It works from the proposal's id alone: the run wrote down the Gmail id of each mail, and it is found
+/// in the target however old it is there (<see cref="Organizer"/>). A mail that is not there any more (moved on, deleted) is left alone; one that is back already counts as back. When none is found the answer is <c>proposal.undo_gone</c>.
+/// When a later folder fails, the answer says how many are back and how many failed, and only the failed ones stay to be taken back by a second run; afterwards the proposal remembers nothing to undo.
+/// Only the caller's own move proposal counts, else "not found" (DATA-03).
 /// </summary>
 [Tool]
-public sealed class UndoMoveProposal(IServiceProvider services) : Service<Guid, None>
+public sealed class UndoMoveProposal(IServiceProvider services) : Service<Guid, Undone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Undone>> Run(Call<Guid> c)
     {
         var stored = await ProposalStore.LockAsync(c.Tx, c.UserId, c.In, c.Ct);
-        if (stored is null || stored.Kind != ProposalStore.Move || stored.State != "done" || ProposalStore.ReadMoved(stored) is not { Undo.Count: > 0 } moved)
+        if (stored is null || stored.Kind != ProposalStore.Move || ProposalStore.ReadMoved(stored) is not { Undo.Count: > 0 } moved)
             return Error.NotFound("proposal.nothing_to_undo", "No move of this proposal can be taken back.");
-        var server = await MailAccess.OpenAsync(services, c.UserId, moved.AccountId, c.Ct);
-        if (server is null) return MailAccess.NotConnected;
-        var back = 0;
-        await using (server)
+        var left = moved.Undo!.ToList();
+        var total = left.Count;
+        int back = 0, already = 0, lost = 0;
+        var failed = false;
+        try
         {
-            var inTarget = await server.HeadersBeforeAsync(moved.Target, uint.MaxValue, 200, c.Ct);
-            foreach (var folder in moved.Undo!.GroupBy(m => m.Folder, StringComparer.Ordinal))
-            {
-                var uids = inTarget.Where(h => h.GmailId.Length > 0 && folder.Any(m => m.GmailId == h.GmailId)).Select(h => h.Uid).ToList();
-                if (uids.Count == 0) continue;
-                await server.MoveAsync(moved.Target, uids, folder.Key, c.Ct);
-                back += uids.Count;
-            }
+            var server = await MailAccess.OpenAsync(services, c.UserId, moved.AccountId, c.Ct);
+            if (server is null) return MailAccess.NotConnected;
+            await using (server)
+                foreach (var folder in moved.Undo!.GroupBy(m => m.Folder, StringComparer.Ordinal))
+                {
+                    var step = await Organizer.MoveOrFindAsync(server, moved.Target, folder.Key, [.. folder.Select(m => m.GmailId)], c.Ct);
+                    var there = folder.Where(m => step.Moved.Contains(m.GmailId) || step.Already.Contains(m.GmailId)).ToList();
+                    back += there.Count;
+                    already += there.Count(m => !step.Moved.Contains(m.GmailId));
+                    left.RemoveAll(there.Contains);
+                    if (step.Checked)
+                    {
+                        lost += folder.Count() - there.Count;
+                        left.RemoveAll(m => m.Folder == folder.Key);          // what is in neither folder cannot be taken back, now or later
+                    }
+                    else failed = true;
+                    await Organizer.CacheBackAsync(server, c.Tx, c.UserId, moved.AccountId, moved.Target, folder.Key, step.There, c.Ct);
+                }
         }
-        if (back == 0) return Error.Conflict("proposal.undo_gone", "The mails are not in the target folder any more.");
-        await ProposalStore.ForgetMovedAsync(c.Tx, c.UserId, c.In, c.Ct);
+        catch (MailServerException)
+        {
+            if (back == 0) return Organizer.ServerFailed;
+            failed = true;
+        }
+        if (back == 0) return failed ? Organizer.ServerFailed : Error.Conflict("proposal.undo_gone", "The mails are not in the target folder any more.");
+        await ProposalStore.RememberMovedAsync(c.Tx, c.UserId, c.In, left, c.Ct);
         c.Changed("undo", "proposal", c.In.ToString("D"), null, null);
-        return new None();
+        var text = $"Taken back: {back} of {total} mails.";
+        if (already > 0) text += $" {already} of them were back already, nothing was moved twice.";
+        if (lost > 0) text += $" {lost} could not be found any more.";
+        if (failed) text += $" {left.Count} failed: run the undo again for them.";
+        return new Undone(back, total, text);
     }
 }

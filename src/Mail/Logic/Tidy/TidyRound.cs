@@ -2,8 +2,8 @@ using Base.Core;
 using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
+using Mail.Organize;
 using Mail.Sync;
-using Mail.Tools;
 using Npgsql;
 
 namespace Mail.Tidy;
@@ -67,7 +67,7 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
             var rows = await db.QueryAsync("""
                 select h.uid, h.gmail_id, h.from_text, h.subject, h.snippet, h.date
                 from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id and s.role = 'inbox'
-                where h.owner_id = $1 and h.account_id = $2 and h.uid > $3
+                where h.owner_id = $1 and h.account_id = $2 and h.uid > $3 and h.gmail_id <> ''          -- a mail without an id is never moved (DECISIONS 36), so it is not asked about
                   and not exists (select 1 from mail_tidy t where t.account_id = h.account_id and (t.uid = h.uid or (t.state = 'undone' and t.gmail_id <> '' and t.gmail_id = h.gmail_id)))
                 order by h.uid limit $4
                 """, static r => (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5)), ct, owner, account.Item1, account.Item2, MaxMails - mails.Count);
@@ -112,12 +112,12 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
                     if (server is null) { log.LogDebug("Tidy: the mailbox is not connected."); break; }
                     try
                     {
-                        // nobody looks at this move before it happens, so the server is asked first whether the UID still names the mail the AI judged (DECISIONS 36)
-                        if (await MailAccess.FindSameAsync(server, inbox, (uint)c.Uid, c.GmailId, ct) is null) { log.LogWarning("A tidy move was left out: the mail is not in the inbox under its number any more."); continue; }
-                        await server.MoveAsync(inbox, [(uint)c.Uid], a.Choice.Folder, ct);
+                        // nobody looks at this move before it happens: the mail the AI judged is moved by its id, never by its number (DECISIONS 36)
+                        if ((await Organizer.MoveByIdAsync(server, inbox, a.Choice.Folder, [c.GmailId], ct)).Count == 0) { log.LogWarning("A tidy move was left out: the mail is not in the inbox any more."); continue; }
                     }
                     catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { log.LogWarning("A tidy move failed: {Cause}.", SyncFailure.Cause(e)); continue; }
                     await StoreAsync(owner, c, a.Choice.Folder, TidyState.Moved, ct);
+                    await db.ExecAsync(Organizer.ForgetSql, ct, owner, byAccount.Key, inbox, new[] { c.GmailId });
                     moved++;
                 }
             }

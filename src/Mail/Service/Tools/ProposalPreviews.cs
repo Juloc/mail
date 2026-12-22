@@ -61,23 +61,32 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
 
     protected override async ValueTask<Result<MovePreview>> Run(Call<ProposalRun> c)
     {
-        var proposal = ProposalStore.Verify<MovePayload>(await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct), ProposalStore.Move, c.In.Hash);
+        var stored = await ProposalStore.FindAsync(c.Sql, c.UserId, c.In.Id, c.Ct);
+        var proposal = ProposalStore.Verify<MovePayload>(stored, ProposalStore.Move, c.In.Hash);
         if (!proposal.Ok) return proposal.Error!;
         var move = proposal.Value;
-        return await MailAccess.LiveAsync(ct => Preview(c, move, ct), c.Ct);
+        // after a half done run the card names what is still to move
+        var done = ProposalStore.ReadMoved(stored!)?.Undo ?? [];
+        var pending = move.Mails.Where(m => !done.Any(d => d.Folder == m.Folder && d.Uid == m.Uid)).ToList();
+        return await MailAccess.LiveAsync(ct => Preview(c, move, pending, ct), c.Ct);
     }
 
-    private async ValueTask<Result<MovePreview>> Preview(Call<ProposalRun> c, MovePayload move, CancellationToken ct)
+    private async ValueTask<Result<MovePreview>> Preview(Call<ProposalRun> c, MovePayload move, IReadOnlyList<MoveItem> pending, CancellationToken ct)
     {
         var server = await MailAccess.OpenAsync(services, c.UserId, move.AccountId, ct);
         if (server is null) return MailAccess.NotConnected;
         await using (server)
         {
             var name = (await server.FoldersAsync(ct)).FirstOrDefault(f => f.Id == move.Target)?.Name ?? move.Target;
+            // each mail is looked up by its Gmail id, as the run does: another mail under the same number is never shown as the one meant
+            var now = new Dictionary<(string, string), uint>();
+            foreach (var folder in move.Mails.GroupBy(m => m.Folder, StringComparer.Ordinal))
+                foreach (var found in await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId).Where(i => i.Length > 0)], ct))
+                    now[(folder.Key, found.Key)] = found.Value;
             var mails = new List<MovePreviewMail>();
-            foreach (var m in move.Mails)
+            foreach (var m in pending)
             {
-                var h = await MailAccess.FindSameAsync(server, m.Folder, m.Uid, m.GmailId, ct);          // another mail under the same number is "not found", never shown as the one meant
+                var h = now.TryGetValue((m.Folder, m.GmailId), out var uid) ? await MailAccess.FindAsync(server, m.Folder, uid, ct) : null;
                 mails.Add(h is null ? new MovePreviewMail(m.Folder, m.Uid, "", "", false) : new MovePreviewMail(m.Folder, m.Uid, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true));
             }
             return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);

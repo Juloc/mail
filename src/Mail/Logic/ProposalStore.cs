@@ -20,7 +20,7 @@ public sealed record MoveItem(string Folder, uint Uid, string GmailId = "");
 /// <summary>A mail a run of a move proposal moved: where it was and its Gmail id, so the undo can find it in the target (its UID there is new).</summary>
 public sealed record MovedItem(string Folder, uint Uid, string GmailId);
 
-/// <summary>What a done move proposal remembers for its undo, written next to its payload (the hash is not worked out again for a done proposal).</summary>
+/// <summary>What a run of a move proposal remembers for its undo, written next to its payload (not part of the hash, which covers the payload's own members).</summary>
 public sealed record MovedPayload(string Target, IReadOnlyList<MovedItem>? Undo, Guid AccountId = default);
 
 /// <summary>What a proposal to move holds: the group of mails (folder and UID each) and the folder they go to (DECISIONS 9).</summary>
@@ -96,13 +96,15 @@ public static class ProposalStore
     public static async ValueTask<bool> DropAsync(SqlTx tx, Guid owner, Guid id, CancellationToken ct) =>
         await tx.ExecAsync("update mail_proposal set state = 'dropped' where id = $1 and owner_id = $2 and state = 'open'", ct, id, owner) == 1;
 
-    /// <summary>Writes down, in a done move proposal, which mails were moved (for <c>undo_move_proposal</c>).</summary>
-    public static async ValueTask RememberMovedAsync(SqlTx tx, Guid owner, Guid id, IReadOnlyList<MovedItem> moved, CancellationToken ct) =>
-        await tx.ExecAsync("update mail_proposal set payload = payload || jsonb_build_object('undo', $3::text::jsonb) where id = $1 and owner_id = $2 and state = 'done'", ct, id, owner, Canonical(moved));
-
-    /// <summary>Takes the undo list out of a done move proposal (so a second undo finds nothing). False when there was none.</summary>
-    public static async ValueTask<bool> ForgetMovedAsync(SqlTx tx, Guid owner, Guid id, CancellationToken ct) =>
-        await tx.ExecAsync("update mail_proposal set payload = payload - 'undo' where id = $1 and owner_id = $2 and state = 'done' and payload ? 'undo'", ct, id, owner) == 1;
+    /// <summary>
+    /// Writes down, in a move proposal, the mails that were moved and can be taken back (for <c>undo_move_proposal</c>; a half done run keeps the proposal open, and its next try leaves these alone). An empty list takes it out, so a second undo
+    /// finds nothing. The list stands beside the payload's own members and is not part of the hash. The caller holds the row (<see cref="LockAsync"/>).
+    /// </summary>
+    public static async ValueTask RememberMovedAsync(SqlTx tx, Guid owner, Guid id, IReadOnlyList<MovedItem> moved, CancellationToken ct)
+    {
+        if (moved.Count == 0) await tx.ExecAsync("update mail_proposal set payload = payload - 'undo' where id = $1 and owner_id = $2", ct, id, owner);
+        else await tx.ExecAsync("update mail_proposal set payload = payload || jsonb_build_object('undo', $3::text::jsonb) where id = $1 and owner_id = $2", ct, id, owner, Canonical(moved));
+    }
 
     public static MovedPayload? ReadMoved(StoredProposal stored)
     {
