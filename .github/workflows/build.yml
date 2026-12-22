@@ -1,9 +1,16 @@
 name: build
 
+# On a push only for dev and main (many apps share the runners); any other branch is checked on purpose, once, with base/tools/check-gh.sh (workflow_dispatch) or by a pull request.
 on:
   push:
+    branches: [dev, main]
   pull_request:
   workflow_dispatch:
+
+# a newer commit of a branch replaces its older run; a run of dev or main is never stopped
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
