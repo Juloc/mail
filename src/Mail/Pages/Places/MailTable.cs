@@ -43,7 +43,7 @@ public static class MailTable
         if (on && !r.Seen) h.Close(Tag.Strong);
     }
 
-    // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The one line that is cut with dots is base's "act-name".
+    // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The subject's line is cut with dots (base's OneLine).
     private static Column<MailRow>[] Columns(bool several, string here)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
@@ -60,13 +60,11 @@ public static class MailTable
         };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
-            h.Open(Tag.Span); h.Class("act-name");
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
             if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
-            h.Close(Tag.Span);
-        }) { OwnLine = true, PhoneOrder = 1 };
+        }) { OwnLine = true, OneLine = true, PhoneOrder = 1 };
         var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneOrder = 3, Width = ColumnWidth.Narrow };
         var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 2, Width = ColumnWidth.Narrow };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
@@ -74,7 +72,7 @@ public static class MailTable
         {
             if (r.HasAttachments) { Icon.Write(ref h, Ic.Paperclip); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.attachments"); h.Close(Tag.Span); }
             if (r.Starred) { Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.starred"); h.Close(Tag.Span); }
-        }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Narrow };
+        }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Small };
         return several ? [from, subject, account, date, marks] : [from, subject, date, marks];
     }
 

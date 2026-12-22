@@ -182,11 +182,11 @@ public sealed partial class FilterTests
     {
         await using var w = await StartAsync();
         var page = await PageAsync(w.H, w.Mia, "/?state=unread&state=starred");
-        var from = page.IndexOf("class=\"t-sub-m t-own\"", StringComparison.Ordinal);
+        var from = page.IndexOf("class=\"t-sub-m t-own t-one\"", StringComparison.Ordinal);
         Assert.True(from > 0, "the subject has a line of its own");
         var row = page[from..page.IndexOf("</td>", from, StringComparison.Ordinal)];
         int At(string what) => row.IndexOf(what, StringComparison.Ordinal);
-        Assert.True(At("class=\"act-name\"") > 0 && At("Mail All") < At("class=\"muted\""), "subject, then the first words, on the line that is cut");
+        Assert.True(At("Mail All") > 0 && At("Mail All") < At("class=\"muted\""), "subject, then the first words, on the line that is cut");
         Assert.True(At("class=\"muted\"") < At("<time") && At("<time") < At("class=\"badge no\"") && At("class=\"badge no\"") < At("#paperclip"), "then date, account, marks");
     }
 
