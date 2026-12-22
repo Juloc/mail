@@ -4,9 +4,10 @@ namespace Mail.Data.Mailbox;
 /// <see cref="Validity"/> is the folder's UIDVALIDITY: when it changes, every UID remembered before may name another mail (0: the server did not say).</summary>
 public sealed record MailFolder(string Id, string Name, string Role, int Unread, string Attributes = "", uint Validity = 0);
 
-/// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5).</summary>
+/// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5). <see cref="Date"/> is what the sender wrote; <see cref="Arrived"/> is when the server took the mail in
+/// (IMAP INTERNALDATE, null when not asked): lists and conversations sort by that.</summary>
 public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,
-    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size);
+    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size, DateTimeOffset? Arrived = null);
 
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
@@ -47,6 +48,8 @@ public interface IMailServer : IAsyncDisposable
 {
     Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct);
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
+    /// <summary>When the server took in each of these mails of a folder (IMAP INTERNALDATE), by UID, asking for nothing else of them; a UID that is not there is left out.</summary>
+    Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
     /// <summary>

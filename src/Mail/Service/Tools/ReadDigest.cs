@@ -52,12 +52,12 @@ public sealed class Digest(IServiceProvider services) : Service<DigestInput, Dig
     // All $1 owner. The new mails and their count of the inbox role per account ($2 since); the newest 15 per account only travel, the count covers all of them.
     private static readonly string NewSql = $"""
         select account_id, folder_id, uid, from_text, from_snippet, subject, date, seen, starred, total, gmail_id from (
-          select h.account_id, h.folder_id, h.uid, h.gmail_id, h.from_text, left(h.snippet, {DigestInput.SnippetLength}) as from_snippet, h.subject, h.date, h.seen, h.starred,
+          select h.account_id, h.folder_id, h.uid, h.gmail_id, h.from_text, left(h.snippet, {DigestInput.SnippetLength}) as from_snippet, h.subject, h.date, h.seen, h.starred, coalesce(h.arrived, h.date) as at,
                  count(*) over (partition by h.account_id) as total,
-                 row_number() over (partition by h.account_id order by h.date desc, h.uid desc) as n
+                 row_number() over (partition by h.account_id order by coalesce(h.arrived, h.date) desc, h.uid desc) as n
           from mail_header h join mail_sync s on s.owner_id = h.owner_id and s.account_id = h.account_id and s.folder_id = h.folder_id and s.role = 'inbox'
-          where h.owner_id = $1 and h.date >= $2) x
-        where n <= {DigestInput.MaxMails} order by account_id, date desc, uid desc
+          where h.owner_id = $1 and coalesce(h.arrived, h.date) >= $2) x
+        where n <= {DigestInput.MaxMails} order by account_id, at desc, uid desc
         """;
 
     private const string SyncSql = "select account_id, coalesce(sum(unread) filter (where role = 'inbox'), 0)::int, max(synced_at) from mail_sync where owner_id = $1 group by account_id";

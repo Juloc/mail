@@ -71,6 +71,10 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         Assert.Empty(await server.HeadersAsync(inbox, all[2].Uid, 100, Ct));
         var one = await server.HeadersAsync(inbox, 0, 1, Ct);
         Assert.Equal(["first"], one.Select(h => h.Subject));
+        // the arrival at the server comes with the head, and can be asked for alone (what the sync does for rows that have none yet)
+        Assert.All(all, h => Assert.True(h.Arrived > DateTimeOffset.UtcNow.AddHours(-1)));
+        var arrivals = await server.ArrivalsAsync(inbox, [.. all.Select(h => h.Uid), 999_999u], Ct);
+        Assert.Equal(all.Select(h => (h.Uid, h.Arrived!.Value)), arrivals.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
     }
 
     [Fact]

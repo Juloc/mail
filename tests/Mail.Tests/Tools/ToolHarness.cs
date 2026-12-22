@@ -37,6 +37,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<MailFolder?> InboxAsync(CancellationToken ct) { calls.Add("Inbox"); return s.InboxAsync(ct); }
         public Task<bool> WaitForChangeAsync(string f, TimeSpan max, CancellationToken ct) { calls.Add($"Wait:{f}"); return s.WaitForChangeAsync(f, max, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
+        public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Arrivals:{f}"); return s.ArrivalsAsync(f, uids, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) { calls.Add("Roles"); return s.RolesAsync(ct); }

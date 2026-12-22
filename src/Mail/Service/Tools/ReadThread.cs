@@ -40,7 +40,7 @@ public sealed class ReadThread(IServiceProvider services) : Service<ReadThreadIn
     private const string ThreadSql = """
         select folder_id, uid, gmail_id from mail_header
         where owner_id = $1 and account_id = $2 and thread_id = $3
-        order by date desc, uid desc, folder_id limit 400
+        order by coalesce(arrived, date) desc, uid desc, folder_id limit 400
         """;
 
     protected override async ValueTask<Result<ThreadContent>> Run(Call<ReadThreadInput> c)
@@ -75,6 +75,6 @@ public sealed class ReadThread(IServiceProvider services) : Service<ReadThreadIn
                 left -= take;
                 mails.Add(new ThreadText(folder, uid, body.Header.GmailId, body.Header.From, body.Header.Date, body.Header.Subject, body.To, text[..take], take < text.Length));
             }
-        return new ThreadContent(account.Address, thread, [.. mails.OrderBy(m => m.Date).ThenBy(m => m.Uid)], older, gone);
+        return new ThreadContent(account.Address, thread, [.. mails.AsEnumerable().Reverse()], older, gone);          // oldest first, by arrival as they were chosen
     }
 }

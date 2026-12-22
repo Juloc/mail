@@ -180,6 +180,12 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                 step = "state";
                 await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4, refused_at = null, refusals = 0 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
                 backfilling |= !complete;
+
+                // 3. the arrival time of the rows that have none yet (cached before Mail kept it), a batch a round, newest first; the time alone is asked for, nothing of the mail
+                step = "arrivals";
+                var (filled, more) = await FillArrivalsAsync(owner, account, folder.Id, server, ct);
+                refreshed += filled;
+                backfilling |= more;
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))
             {
@@ -212,6 +218,21 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped, folders.FirstOrDefault(f => f.Role == "inbox")?.Id, backfilling);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
+    }
+
+    /// <summary>Gives up to <see cref="MaxNew"/> cached mails of a folder their arrival time; answers how many and whether there is more to do. A mail the server does not name a time for keeps its Date header as that time, so it is not asked for again.</summary>
+    private async Task<(int Filled, bool More)> FillArrivalsAsync(Guid owner, Guid account, string folder, IMailServer server, CancellationToken ct)
+    {
+        var uids = await db.QueryAsync("select uid from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and arrived is null order by uid desc limit $4",
+            static r => r.GetInt64(0), ct, owner, account, folder, MaxNew);
+        if (uids.Count == 0) return (0, false);
+        var at = await server.ArrivalsAsync(folder, [.. uids.Select(u => (uint)u)], ct);
+        var filled = await db.ExecAsync("""
+            update mail_header h set arrived = coalesce(n.at, h.date)
+            from unnest($4::bigint[], $5::timestamptz[]) as n(uid, at)
+            where h.owner_id = $1 and h.account_id = $2 and h.folder_id = $3 and h.uid = n.uid and h.arrived is null
+            """, ct, owner, account, folder, uids.ToArray(), uids.Select(u => at.TryGetValue((uint)u, out var time) ? time.ToUniversalTime() : (DateTimeOffset?)null).ToArray());
+        return (filled, uids.Count == MaxNew);
     }
 
     /// <summary>
@@ -259,10 +280,11 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
 
     /// <summary>The one way heads of mails are written to the cache: the sync, and an Undo that moved mails back (F2) inside its own transaction.</summary>
     internal const string UpsertSql = """
-        insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
-        select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[])
+        insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size, arrived)
+        select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[], $15::timestamptz[])
         on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
-          date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size
+          date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size,
+          arrived = coalesce(excluded.arrived, mail_header.arrived)
         """;
 
     internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
@@ -270,7 +292,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
         headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
         headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
-        headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account,
+        headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account, headers.Select(h => h.Arrived?.ToUniversalTime()).ToArray(),
     ];
 
     /// <summary>Writes the flags of the cached mails that the server still has; returns how many changed.</summary>

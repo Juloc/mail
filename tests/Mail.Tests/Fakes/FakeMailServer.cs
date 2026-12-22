@@ -164,18 +164,30 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>Called when the heads above a UID have been taken and before they are handed out (the folder and how many were asked for): a test holds a sync round here, with what it has read already old.</summary>
     public Func<string, int, Task>? AfterHeads { get; set; }
 
+    /// <summary>A head as a server hands it out: with the time it took the mail in (<see cref="Arrived"/>, else the Date line).</summary>
+    private MailHeader Stamped(MailHeader h) => h with { Arrived = Arrived.GetValueOrDefault(h.GmailId, h.Date) };
+
+    /// <summary>Every list of UIDs <see cref="ArrivalsAsync"/> was asked for.</summary>
+    public List<(string Folder, int Count)> ArrivalsAsked { get; } = [];
+
+    public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct)
+    {
+        ArrivalsAsked.Add((folderId, uids.Count));
+        return Task.FromResult<IReadOnlyDictionary<uint, DateTimeOffset>>(In(folderId).Where(m => uids.Contains(m.Uid)).ToDictionary(m => m.Uid, m => Stamped(m).Arrived!.Value));
+    }
+
     public async Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct)
     {
-        var heads = await Run(folderId, () => In(folderId).Where(m => m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).ToList());
+        var heads = await Run(folderId, () => In(folderId).Where(m => m.Uid > sinceUid).OrderBy(m => m.Uid).Take(max).Select(Stamped).ToList());
         if (AfterHeads is { } hold) await hold(folderId, max);
         return heads;
     }
 
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
-        Run(folderId, () => In(folderId).Where(m => m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).ToList());
+        Run(folderId, () => In(folderId).Where(m => m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).Select(Stamped).ToList());
 
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<MailHeader>>([.. In(folderId).Where(m => uids.Contains(m.Uid)).OrderBy(m => m.Uid)]);
+        Task.FromResult<IReadOnlyList<MailHeader>>([.. In(folderId).Where(m => uids.Contains(m.Uid)).OrderBy(m => m.Uid).Select(Stamped)]);
 
     /// <summary>Folders whose search for mail ids fails, so a test can have one of two lookups of a step fail.</summary>
     public HashSet<string> FailingFinds { get; } = [];
@@ -289,7 +301,7 @@ public sealed class FakeMailServer : IMailServer
         if (query.StartsWith("category:promotions", StringComparison.Ordinal)) return Task.FromResult<IReadOnlyList<MailHeader>>(Promotions.Take(max).ToList());
         // Gmail searches All Mail: a hit names that folder and its number there
         var all = Folders.FirstOrDefault(f => f.Role == "all") is { } a ? In(a.Id) : Mails;
-        return Task.FromResult<IReadOnlyList<MailHeader>>(all.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).ToList());
+        return Task.FromResult<IReadOnlyList<MailHeader>>(all.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).Select(Stamped).ToList());
     }
 
     public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct)
@@ -442,6 +454,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<MailFolder?> InboxAsync(CancellationToken ct) => s.InboxAsync(ct);
         public Task<bool> WaitForChangeAsync(string f, TimeSpan max, CancellationToken ct) => s.WaitForChangeAsync(f, max, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
+        public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.ArrivalsAsync(f, uids, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> m, CancellationToken ct) => s.ReadThreadAsync(m, ct);

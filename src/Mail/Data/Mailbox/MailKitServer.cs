@@ -277,7 +277,7 @@ public sealed partial class MailKitServer : IMailServer
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
         return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
-            attachments ?? s.Attachments?.Any() == true, s.Size ?? 0);
+            attachments ?? s.Attachments?.Any() == true, s.Size ?? 0, s.InternalDate);
     }
 
     private async Task<List<MailHeader>> FetchHeadersAsync(IMailFolder f, IList<UniqueId> uids, CancellationToken ct)
@@ -297,6 +297,17 @@ public sealed partial class MailKitServer : IMailServer
         var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(sinceUid + 1), UniqueId.MaxValue)), ct);
         var uids = found.Where(u => u.Id > sinceUid).OrderBy(u => u.Id).Take(max).ToList();
         return await FetchHeadersAsync(f, uids, ct);
+    });
+
+    public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyDictionary<uint, DateTimeOffset>>(async () =>
+    {
+        var found = new Dictionary<uint, DateTimeOffset>();
+        if (uids.Count == 0) return found;
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var summaries = await f.FetchAsync(uids.Select(u => new UniqueId(u)).ToList(), new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.InternalDate), ct);
+        foreach (var s in summaries)
+            if (s.InternalDate is { } at) found[s.UniqueId.Id] = at;
+        return found;
     });
 
     /// <summary>The newest <paramref name="max"/> mails with a UID below <paramref name="beforeUid"/>, oldest first.</summary>
@@ -386,7 +397,7 @@ public sealed partial class MailKitServer : IMailServer
         var plain = SearchQuery.SubjectContains(query).Or(SearchQuery.FromContains(query)).Or(SearchQuery.ToContains(query)).Or(SearchQuery.BodyContains(query));
         foreach (var f in all.Where(f => _roles!.GetValueOrDefault(f.FullName) is { } role && role is not ("trash" or "all")))
             results.AddRange(await SearchFolderAsync(f, plain, max, ct));
-        return results.OrderByDescending(h => h.Date).Take(max).ToList();
+        return results.OrderByDescending(h => h.Arrived ?? h.Date).Take(max).ToList();
     });
 
     private async Task<List<MailHeader>> SearchFolderAsync(IMailFolder f, SearchQuery query, int max, CancellationToken ct)
@@ -394,7 +405,7 @@ public sealed partial class MailKitServer : IMailServer
         if (!f.IsOpen || f.Access != FolderAccess.ReadOnly) await f.OpenAsync(FolderAccess.ReadOnly, ct);
         var found = await f.SearchAsync(query, ct);
         var newest = found.OrderByDescending(u => u.Id).Take(max).ToList();
-        return (await FetchHeadersAsync(f, newest, ct)).OrderByDescending(h => h.Date).ToList();
+        return (await FetchHeadersAsync(f, newest, ct)).OrderByDescending(h => h.Arrived ?? h.Date).ToList();
     }
 
     // ---- one mail ----

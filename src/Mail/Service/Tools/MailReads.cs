@@ -104,19 +104,19 @@ public sealed class ListMail(IServiceProvider services) : Service<ListMailInput,
     private const string KnownSql = "select count(*)::int from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3";
 
     private const string NewestSql = """
-        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id
+        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id, arrived
         from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3
-        order by date desc, uid desc limit $4
+        order by coalesce(arrived, date) desc, uid desc limit $4
         """;
 
     private const string AfterSql = """
-        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id
+        select folder_id, uid, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, gmail_id, arrived
         from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid > $4
         order by uid limit $5
         """;
 
     private static MailHeader Header(System.Data.Common.DbDataReader r) =>
-        new(r.GetString(0), (uint)r.GetInt64(1), r.GetString(10), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetBoolean(7), r.GetBoolean(8), r.GetBoolean(9), 0);
+        new(r.GetString(0), (uint)r.GetInt64(1), r.GetString(10), r.GetString(2), r.GetString(3), r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6), r.GetBoolean(7), r.GetBoolean(8), r.GetBoolean(9), 0, r.IsDBNull(11) ? null : r.GetFieldValue<DateTimeOffset>(11));
 
     /// <summary>The headers of the folder from Mail's copy, or null when the folder is not in it (All Mail, a label the sync does not keep).</summary>
     private async ValueTask<IReadOnlyList<MailHeader>?> CachedAsync(Call<ListMailInput> c, Guid account, string folder)
@@ -137,13 +137,13 @@ public sealed class ListMail(IServiceProvider services) : Service<ListMailInput,
         // a UID belongs to one account: "since" over several accounts would mean nothing
         if (accounts.Value.Count > 1 && c.In.Since > 0) return MailAccess.AccountNeeded(accounts.Value);
         var folder = c.In.Folder.Trim();
-        var found = new List<MailSummary>();
+        var found = new List<(DateTimeOffset At, MailSummary Mail)>();
         uint next = c.In.Since;
         var live = new List<MailAccount>();
         foreach (var account in accounts.Value)
         {
             if (await CachedAsync(c, account.Id, folder) is not { } headers) { live.Add(account); continue; }
-            found.AddRange(headers.Select(h => MailSummary.Of(account, h)));
+            found.AddRange(headers.Select(h => (h.Arrived ?? h.Date, MailSummary.Of(account, h))));
             if (headers.Count > 0) next = headers.Max(h => h.Uid);
         }
         if (live.Count > 0)
@@ -162,12 +162,12 @@ public sealed class ListMail(IServiceProvider services) : Service<ListMailInput,
             if (!asked.Ok) return asked.Error!;
             foreach (var (account, headers) in asked.Value)
             {
-                found.AddRange(headers.Take(c.In.Max).Select(h => MailSummary.Of(account, h)));
+                found.AddRange(headers.Take(c.In.Max).Select(h => (h.Arrived ?? h.Date, MailSummary.Of(account, h))));
                 if (headers.Count > 0) next = headers.Max(h => h.Uid);
             }
         }
-        if (accounts.Value.Count == 1) return new MailList(found, next);
-        return new MailList([.. found.OrderByDescending(m => m.Date).Take(c.In.Max)], 0);
+        if (accounts.Value.Count == 1) return new MailList([.. found.Select(f => f.Mail)], next);
+        return new MailList([.. found.OrderByDescending(f => f.At).Select(f => f.Mail).Take(c.In.Max)], 0);
     }
 }
 
@@ -196,14 +196,14 @@ public sealed class SearchMail(IServiceProvider services) : Service<SearchMailIn
         if (!accounts.Ok) return accounts.Error!;
         return await MailAccess.LiveAsync<MailList>(async ct =>
         {
-            var found = new List<MailSummary>();
+            var found = new List<(DateTimeOffset At, MailSummary Mail)>();
             foreach (var account in accounts.Value)         // each account's own Gmail search, merged by date below
             {
                 var server = await MailAccess.OpenAsync(services, c.UserId, account.Id, ct);
                 if (server is null) continue;
-                await using (server) found.AddRange((await server.SearchAsync(c.In.Query.Trim(), c.In.Max, ct)).Take(c.In.Max).Select(h => MailSummary.Of(account, h)));
+                await using (server) found.AddRange((await server.SearchAsync(c.In.Query.Trim(), c.In.Max, ct)).Take(c.In.Max).Select(h => (h.Arrived ?? h.Date, MailSummary.Of(account, h))));
             }
-            return new MailList([.. found.OrderByDescending(m => m.Date).Take(c.In.Max)], 0);
+            return new MailList([.. found.OrderByDescending(f => f.At).Select(f => f.Mail).Take(c.In.Max)], 0);
         }, c.Ct);
     }
 }

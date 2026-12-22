@@ -65,6 +65,7 @@ internal sealed class WatchedMailboxes(FakeClock clock) : IMailServerFactory
         public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) { Note("folders"); return _s.FoldersAsync(ct); }
         public async Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { Note("headers:" + f); await HoldAsync(); return await _s.HeadersAsync(f, since, max, ct); }
         public async Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { Note("headers:" + f); await HoldAsync(); return await _s.HeadersBeforeAsync(f, before, max, ct); }
+        public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => _s.ArrivalsAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => _s.FindAsync(f, ids, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct) => _s.SearchAsync(q, max, ct);
         public Task<MailBody> BodyAsync(string f, uint uid, bool markSeen, CancellationToken ct) => _s.BodyAsync(f, uid, markSeen, ct);
