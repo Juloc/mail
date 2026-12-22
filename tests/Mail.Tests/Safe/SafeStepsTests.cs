@@ -390,14 +390,14 @@ public class SafeStepsTests
         h.Server.Mails.RemoveAll(m => m.Subject == "E");          // the row resolves, the mail is gone at Google
 
         var hint = await PostAsync(h, mia, "archive", rows);
-        Assert.Contains("hint.org.archive_gone|n=3|total=5|gone=2|/mail/undo?u=", hint);
+        Assert.Contains("hint.org.archive_gone|n=3,total=5,gone=2|/mail/undo?u=", hint);
 
         h.Server.Add(Trash, "a@example.com", "X", "Text.");
         h.Server.Add(Trash, "a@example.com", "Y", "Text.");
         await SyncAsync(h, mia);
         var bin = new[] { await RowAsync(h, mia.Id, Trash, "X"), await RowAsync(h, mia.Id, Trash, "Y") };
         h.Server.Mails.RemoveAll(m => m.Subject == "Y");
-        Assert.Contains("hint.org.delete_forever_gone|n=1|total=2|gone=1", await PostAsync(h, mia, "delete_forever_yes", bin));
+        Assert.Contains("hint.org.delete_forever_gone|n=1,total=2,gone=1", await PostAsync(h, mia, "delete_forever_yes", bin));
     }
 
     // ---- 8: the trash of Gmail ----

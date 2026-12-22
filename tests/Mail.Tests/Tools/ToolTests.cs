@@ -484,7 +484,7 @@ public class ToolTests
         var (_, onlyWork) = await h.CallAsync(mia, "search_mail", new { query = "invoice", account = "MIA.WORK@example.com" });
         Assert.Equal("Work invoice", Assert.Single(P(onlyWork, "mails")!.AsArray())!["subject"]!.GetValue<string>());
         var (_, folders) = await h.CallAsync(mia, "list_folders");
-        Assert.Equal(12, P(folders, "folders")!.AsArray().Count);
+        Assert.Equal(10, P(folders, "folders")!.AsArray().Count);          // five of each account: All Mail is no list
 
         // Ben's own account holds only his mail: nothing of Mia's accounts shows, by address or by id
         var (_, benFound) = await h.CallAsync(ben, "search_mail", new { query = "invoice" });
