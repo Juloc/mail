@@ -7,7 +7,7 @@ public sealed class FakeMailServer : IMailServer
 {
     public List<MailFolder> Folders { get; } =
     [
-        new("INBOX", "Posteingang", "inbox", 0), new("[Gmail]/Drafts", "Entwürfe", "drafts", 0), new("[Gmail]/Sent Mail", "Gesendet", "sent", 0),
+        new("INBOX", "Posteingang", "inbox", 0, Validity: 7), new("[Gmail]/Drafts", "Entwürfe", "drafts", 0), new("[Gmail]/Sent Mail", "Gesendet", "sent", 0),
         new("[Gmail]/Trash", "Papierkorb", "trash", 0), new("[Gmail]/All Mail", "Alle Nachrichten", "all", 0), new("Familie", "Familie", "label", 0),
     ];
     public List<MailHeader> Mails { get; } = [];
@@ -40,6 +40,22 @@ public sealed class FakeMailServer : IMailServer
         Mails.Add(h);
         Bodies[(folder, uid)] = new MailBody(h, ["max@example.com"], [], text, null, []);
         return h;
+    }
+
+    /// <summary>What a new UIDVALIDITY does: the same mails of the folder get other numbers (here the order turned round), so a remembered UID names another mail.</summary>
+    public void Renumber(string folder)
+    {
+        var all = Mails.Where(m => m.FolderId == folder).ToList();
+        var uids = all.Select(m => m.Uid).Reverse().ToList();
+        var bodies = all.Select(m => Bodies[(folder, m.Uid)]).ToList();
+        for (var i = 0; i < all.Count; i++)
+        {
+            var now = all[i] with { Uid = uids[i] };
+            Mails[Mails.IndexOf(all[i])] = now;
+            Bodies[(folder, now.Uid)] = bodies[i] with { Header = now };
+        }
+        var at = Folders.FindIndex(f => f.Id == folder);
+        if (at >= 0) Folders[at] = Folders[at] with { Validity = Folders[at].Validity + 1 };
     }
 
     public Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<MailFolder>>(Folders);

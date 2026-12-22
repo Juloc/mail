@@ -15,7 +15,7 @@ public sealed record MailPayload(IReadOnlyList<string> To, IReadOnlyList<string>
     public OutgoingMail ToOutgoing() => new(To, Cc, Bcc, Subject, Text, InReplyTo, []);
 }
 
-public sealed record MoveItem(string Folder, uint Uid);
+public sealed record MoveItem(string Folder, uint Uid, string GmailId = "");
 
 /// <summary>What a proposal to move holds: the group of mails (folder and UID each) and the folder they go to (DECISIONS 9).</summary>
 public sealed record MovePayload(string Target, IReadOnlyList<MoveItem> Mails, Guid AccountId = default);

@@ -31,6 +31,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **19 Dec (v0.1.0-dev.8, KI-Mail S5):** `mail_digest` hands the AI a compact morning picture from the cache (new and unread inbox mail, tidy proposals, coupons expiring within 7 days; no Gmail call; decision 29).
 
 - **22 Dec:** the store's stack sets `BASE_PROXY_TRUSTED: caddy` (DECISIONS 33). The owner chose the look from the plan mockups (DECISIONS 31, 32); build order: base `Column.PhoneOrder` → phone inbox; base locked frame → thread page; F2 with `set_read`/`set_star`; base file field and floating window → compose as a window; then the missing tools.
+- **22 Dec (branch `fix/move-right-mail`, from the live v0.1.0-dev.10):** the automatic clean-up and `move_proposal` check the Gmail id before they move, and the sync reads a folder again when the server gave it new numbers (DECISIONS 36).
 
 ## Next steps, in this order
 

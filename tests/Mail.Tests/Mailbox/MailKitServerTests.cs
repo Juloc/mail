@@ -105,6 +105,30 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
     }
 
     [Fact]
+    public async Task A_folder_with_new_numbers_shows_another_validity_so_a_remembered_uid_is_known_to_be_stale()
+    {
+        gm.RequireDocker();
+        var account = gm.NextAccount();
+        await gm.RemakeFolderAsync(account, "Receipts", "first", "second");
+        MailFolder before;
+        uint remembered;
+        await using (var server = await gm.OpenAsync(account))
+        {
+            before = (await server.FoldersAsync(Ct)).Single(f => f.Id == "Receipts");
+            Assert.True(before.Validity > 0);
+            Assert.Equal(before.Validity, (await server.FoldersAsync(Ct)).Single(f => f.Id == "Receipts").Validity);      // the same as long as the numbers hold
+            remembered = (await server.HeadersAsync("Receipts", 0, 10, Ct)).Single(h => h.Subject == "first").Uid;
+        }
+        await Task.Delay(1500, Ct);          // the server makes the validity from its clock
+        await gm.RemakeFolderAsync(account, "Receipts", "second", "first");
+        await using (var server = await gm.OpenAsync(account))
+        {
+            Assert.Equal("second", (await server.HeadersAsync("Receipts", 0, 10, Ct)).Single(h => h.Uid == remembered).Subject);          // the danger: the number names another mail now
+            Assert.NotEqual(before.Validity, (await server.FoldersAsync(Ct)).Single(f => f.Id == "Receipts").Validity);
+        }
+    }
+
+    [Fact]
     public async Task Move_takes_exactly_the_listed_mails_to_the_target_folder()
     {
         var (account, server) = await PersonAsync("Trash");

@@ -3,6 +3,7 @@ using Base.Data;
 using Base.Web;
 using Mail.Data.Mailbox;
 using Mail.Sync;
+using Mail.Tools;
 using Npgsql;
 
 namespace Mail.Tidy;
@@ -109,7 +110,12 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, I
                     if (inbox is null) continue;
                     server ??= await factory.OpenAsync(owner, byAccount.Key, ct);
                     if (server is null) { log.LogDebug("Tidy: the mailbox is not connected."); break; }
-                    try { await server.MoveAsync(inbox, [(uint)c.Uid], a.Choice.Folder, ct); }
+                    try
+                    {
+                        // nobody looks at this move before it happens, so the server is asked first whether the UID still names the mail the AI judged (DECISIONS 36)
+                        if (await MailAccess.FindSameAsync(server, inbox, (uint)c.Uid, c.GmailId, ct) is null) { log.LogWarning("A tidy move was left out: the mail is not in the inbox under its number any more."); continue; }
+                        await server.MoveAsync(inbox, [(uint)c.Uid], a.Choice.Folder, ct);
+                    }
                     catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { log.LogWarning("A tidy move failed: {Cause}.", SyncFailure.Cause(e)); continue; }
                     await StoreAsync(owner, c, a.Choice.Folder, TidyState.Moved, ct);
                     moved++;

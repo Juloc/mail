@@ -123,6 +123,25 @@ public sealed class GreenMailFixture : IAsyncLifetime
         await imap.DisconnectAsync(true);
     }
 
+    /// <summary>Makes the folder anew under the same name and puts these subjects into it in this order: the numbers start again and the server gives another UIDVALIDITY (RFC 9051, 2.3.1.1).</summary>
+    public async Task RemakeFolderAsync(MailAccount account, string name, params string[] subjects)
+    {
+        using var imap = new ImapClient { ServerCertificateValidationCallback = AcceptAll };
+        await imap.ConnectAsync("127.0.0.1", ImapPort, SecureSocketOptions.SslOnConnect);
+        await imap.AuthenticateAsync(account.Address, Password);
+        var root = imap.GetFolder(imap.PersonalNamespaces[0]);
+        if ((await root.GetSubfoldersAsync(false)).FirstOrDefault(f => f.FullName == name) is { } old) await old.DeleteAsync();
+        var folder = await root.CreateAsync(name, true) ?? throw new InvalidOperationException("The folder was not made.");
+        foreach (var subject in subjects)
+        {
+            var message = new MimeMessage { Subject = subject, Body = new TextPart("plain") { Text = "text " + subject } };
+            message.From.Add(new MailboxAddress("Sender Name", "sender@example.com"));
+            message.To.Add(MailboxAddress.Parse(account.Address));
+            await folder.AppendAsync(new MailKit.AppendRequest(message));
+        }
+        await imap.DisconnectAsync(true);
+    }
+
     public Task<MailKitServer> OpenAsync(MailAccount account) => MailKitServer.ConnectAsync(account, Password, Options, CancellationToken.None);
 }
 

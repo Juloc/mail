@@ -77,7 +77,7 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
             var mails = new List<MovePreviewMail>();
             foreach (var m in move.Mails)
             {
-                var h = await MailAccess.FindAsync(server, m.Folder, m.Uid, ct);
+                var h = await MailAccess.FindSameAsync(server, m.Folder, m.Uid, m.GmailId, ct);          // another mail under the same number is "not found", never shown as the one meant
                 mails.Add(h is null ? new MovePreviewMail(m.Folder, m.Uid, "", "", false) : new MovePreviewMail(m.Folder, m.Uid, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true));
             }
             return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
