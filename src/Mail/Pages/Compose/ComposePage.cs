@@ -1,19 +1,24 @@
+using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Mail.Data.Mailbox;
+using Mail.Outbox;
 
 namespace Mail.Compose;
 
 /// <summary>
 /// Write, answer or forward a mail (slice F). <c>/compose</c> is empty; <c>?reply=UID&amp;folder=ID</c> answers, with <c>&amp;all=1</c> it answers all; <c>?forward=UID&amp;folder=ID</c> forwards. "Senden" queues the mail
-/// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
+/// (<see cref="QueueSend"/>) and leads to the inbox with the toast "Wird gesendet · Rückgängig"; the toast's Undo is <see cref="ComposeUndoPage"/>. "Entwurf" saves it to the mailbox's drafts. Files are sent with the form (script sets it
 /// to multipart, see ComposePage.js); the page takes up to <see cref="ComposeChecks.MaxFileBytes"/> of them and checks size, name and type itself (SEC-04).
+/// <c>?outbox=ID</c> opens a mail that did not leave (DECISIONS 38): filled from the person's own outbox row, with the reason above; "Senden" queues it anew, "Entwurf" moves it to the drafts, "Verwerfen" asks first
+/// (<see cref="ComposeDiscardPage"/>).
 /// </summary>
 // The budget is declared because the compose model (an Execute service) asks the account store for the person's accounts, which takes its own connection (PERF-02): one extra trip, no more calls.
 [Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024), Budget(Calls = 3, Trips = 4)]
-public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft) : Page
+public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft, ReadOutboxMail readOutbox, RequeueSend requeue, SaveOutboxDraft outboxDraft) : Page
 {
+    private OutboxView? _outbox;
     private const string FormId = "compose";
     private ComposeDraft _draft = new([], [], "", "", null);
     private string _mode = ComposeRequest.New, _action = "/compose";
@@ -31,6 +36,15 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     public override async ValueTask Load(PageContext c)
     {
         _action = c.Here;
+        if (c.Query("outbox") is { } asked)
+        {
+            if (!Guid.TryParse(asked, out var row)) { c.Fail(Error.NotFound("mail.outbox_gone", "This mail is not waiting any more.")); return; }
+            var read = await c.Run(readOutbox, row);
+            if (!read.Ok) { c.Fail(read.Error!); return; }
+            _outbox = read.Value;
+            _draft = new ComposeDraft(_outbox.To, _outbox.Cc, _outbox.Subject, _outbox.Text, null, _outbox.Accounts, _outbox.AccountId);
+            return;
+        }
         _mode = ModeOf(c, out var folder, out var uid);
         _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;       // the account of the mail answered; none: the first by name
         var result = await c.Run(model, new ComposeRequest(_mode, folder, uid, _account));
@@ -55,15 +69,32 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
             files.Add(new OutgoingFile(CleanName(f.FileName), string.IsNullOrWhiteSpace(f.ContentType) ? "application/octet-stream" : f.ContentType, buffer.ToArray()));
         }
         var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null);
+        if (Guid.TryParse(c.Query("outbox"), out var row))
+        {
+            var keep = Enumerable.Range(0, ComposeChecks.MaxFiles).Where(i => form.Get("keep" + i.ToString(CultureInfo.InvariantCulture)) == "1").ToList();
+            var edit = new OutboxEdit(row, input, keep);
+            if (form.Get("act") == "send")
+            {
+                var again = await c.Run(requeue, edit);
+                return again.Ok ? Queued(again.Value) : Failed(again.Error!);
+            }
+            var moved = await c.Run(outboxDraft, edit);
+            return moved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : Failed(moved.Error!);
+        }
         // anything but "send" (also a send by Enter without a pressed button) only saves a draft: nothing leaves by mistake
         if (form.Get("act") == "send")
         {
             var sent = await c.Run(queue, input);
-            return sent.Ok ? PageResult.Redirect("/", "hint.sent", action: new HintAction($"/compose/{sent.Value}/undo", "common.undo", Post: true)) : PageResult.Again(sent.Error!);
+            return sent.Ok ? Queued(sent.Value) : PageResult.Again(sent.Error!);
         }
         var saved = await c.Run(saveDraft, input);
         return saved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : PageResult.Again(saved.Error!);
     }
+
+    private static PageResult Queued(Guid id) => PageResult.Redirect("/", "hint.sending", action: new HintAction($"/compose/{id}/undo", "common.undo", Post: true));
+
+    /// <summary>A row that is gone or not the person's is "not found"; anything else shows the form again with what was typed.</summary>
+    private static PageResult Failed(Error error) => error.Kind == ErrorKind.NotFound && error.Code == "mail.outbox_gone" ? PageResult.Fail(error) : PageResult.Again(error);
 
     private static string CleanName(string? name)
     {
@@ -74,32 +105,83 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
     public override void Define(PageBody page)
     {
         page.Title(_mode switch { ComposeRequest.Forward => "compose.title.forward", ComposeRequest.New => "compose.title", _ => "compose.title.reply" }).Back("/").Layout("narrow stack");
+        if (_outbox is { Sending: true })
+        {
+            page.Add(new Notice("warn", new T("outbox.sending")));          // in the worker's hands: nothing to change
+            return;
+        }
+        if (_outbox is { Reason: { } reason })
+            page.Add(new Notice("danger", _outbox.NextTry is { } next ? [new T("outbox.reason." + reason), new NextTryText(next)] : [new T("outbox.reason." + reason)]));
         var more = new FoldCard("compose.more",
             new FormControl("cc", "compose.cc", Form, start: string.Join(", ", _draft.Cc)),
-            new FormControl("bcc", "compose.bcc", Form)) { Open = _draft.Cc.Count > 0 };
+            new FormControl("bcc", "compose.bcc", Form, start: string.Join(", ", _outbox?.Bcc ?? []))) { Open = _draft.Cc.Count > 0 || _outbox?.Bcc.Count > 0 };
         var choices = _draft.Accounts ?? [];
         // "Von" only when the person has more than one account
         IComponent sender = choices.Count > 1
             ? new FormSelect("account", "compose.from", Form, [.. choices.Select(a => new Choice(a.Id.ToString("D"), "compose.from", Text: a.Label))], _draft.AccountId?.ToString("D") ?? "")
             : new El(Tag.Div);
-        page.Add(new Card(null, new Form(_action,
+        List<IComponent> fields =
+        [
             sender,
             new FormControl("to", "compose.to", Form, start: string.Join(", ", _draft.To)).Hints("off", "email").Hint("compose.to_hint"),
             more,
             new FormControl("subject", "compose.subject", Form, maxLength: 300, start: _draft.Subject),
             new FormControl("text", "compose.text", Form, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: _draft.Text).InputClass("mc-text"),
-            new AttachField())
-        { Id = FormId, Layout = "stack mc-form" }));
+        ];
+        // the files that stay with the row of the outbox; unticked they are left out
+        if (_outbox is { Files.Count: > 0 })
+        {
+            fields.Add(new Muted("compose.kept_files"));
+            fields.AddRange(_outbox.Files.Select((name, i) => new FormCheck("keep" + i.ToString(CultureInfo.InvariantCulture), "compose.kept_files", Form, start: true) { PlainLabel = name }));
+            fields.Add(new Muted("compose.kept_hint"));
+        }
+        fields.Add(new AttachField());
+        page.Add(new Card(null, new Form(_action, [.. fields]) { Id = FormId, Layout = "stack mc-form" }));
         // PC: Verwerfen, Entwurf and Senden stand in the page head; phone: the action pill. The first button of the form is the draft, so a stray Enter never sends.
         page.Add(new ActionBar(null, null,
-            new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
+            _outbox is { } row
+                ? new LinkButton($"/compose/{row.Id}/discard", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash, Dialog = true }
+                : new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
             new Button("compose.draft", ButtonKind.Quiet) { FormId = FormId, Name = "act", Value = "draft", IconName = Ic.Edit },
             new Button("compose.send", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "send", IconName = Ic.Send })
         { Pill = true, InHeadWide = true });
     }
 }
 
-/// <summary>The Undo of the toast "Gesendet": the waiting mail is deleted (<see cref="UndoSend"/>) and nothing leaves. Only the person's own mail, only before the delay is over; anything else is 404. No page of its own (a get answers 405).</summary>
+/// <summary>When the worker tries next, in the person's time.</summary>
+internal sealed class NextTryText(DateTimeOffset next) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Text(" "); h.T("outbox.next_try", "date", h.StampText(next));
+    }
+}
+
+/// <summary>"Verwerfen" of a mail of the outbox: one short question, then the row goes. Another person's is "not found".</summary>
+[Page("/compose/{id:guid}/discard", "mail.write", MaxBody = 4096)]
+public sealed class ComposeDiscardPage(ReadOutboxMail read, DiscardOutbox discard) : Page
+{
+    private Guid _id;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _id = c.RouteGuid("id") ?? Guid.Empty;
+        var r = await c.Run(read, _id);
+        if (!r.Ok) c.Fail(r.Error!);
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = await c.Run(discard, c.RouteGuid("id") ?? Guid.Empty);
+        if (done.Ok) return PageResult.Redirect("/", "hint.discarded");
+        return done.Error!.Kind == ErrorKind.NotFound ? PageResult.Fail(done.Error!) : PageResult.Again(done.Error!);
+    }
+
+    public override void Define(PageBody page) =>
+        page.Title("compose.discard_title").AddDialog(new ConfirmDialog("compose.discard_title", [new Muted("compose.discard_text")], "compose.discard", $"/compose/{_id}/discard", $"/compose?outbox={_id}", problem: Form.Problem));
+}
+
+/// <summary>The Undo of the toast "Wird gesendet": the waiting mail is deleted (<see cref="UndoSend"/>) and nothing leaves. Only the person's own mail, only before the delay is over and before a try; anything else is 404. No page of its own (a get answers 405).</summary>
 [Page("/compose/{id:guid}/undo", "mail.write", PostOnly = true, MaxBody = 4096)]
 public sealed class ComposeUndoPage(UndoSend undo) : Page
 {

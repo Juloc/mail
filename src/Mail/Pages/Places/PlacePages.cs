@@ -1,5 +1,8 @@
 using Base.Ui;
+using Mail.Components;
+using Mail.Compose;
 using Mail.Inbox;
+using Mail.Outbox;
 
 namespace Mail.Places;
 
@@ -8,8 +11,9 @@ namespace Mail.Places;
 /// LIST-01), a search text goes to the server's own search. The list stands in a live region: when the sync brings new mail the region asks <see cref="MailListPart"/> again, so new mail appears without a reload.
 /// Each place is its own class with its own address (PAGE-01). Without script the page is this state.
 /// </summary>
-public abstract class MailPlacePage(ListMail list, Place place) : Page
+public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Place place) : Page
 {
+    private OutboxState _outbox = new(0, null, 0, null);
     private MailListView _view = new(place, "all", "", new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
     private Guid? _account;
@@ -24,6 +28,8 @@ public abstract class MailPlacePage(ListMail list, Place place) : Page
         var result = await c.Run(list, new MailQuery(place.Role, _after, Base.Core.PageRequest.DefaultLimit, filter, search, _account));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = new MailListView(place, filter, search, result.Value, _account);
+        var waiting = await c.Run(outbox, default);
+        if (waiting.Ok) _outbox = waiting.Value;
     }
 
     public override void Define(PageBody page)
@@ -31,15 +37,19 @@ public abstract class MailPlacePage(ListMail list, Place place) : Page
         page.Title(place.Key + ".title");
         page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Filter, _view.Search, _after, _view.Account), "/api/live/mail", MailTable.Build(_view, _after)));
         // "New mail": the button in the head on a wide screen, the round button on a phone (the first primary link of a pill bar that opted in, base's ActionBar)
-        page.Add(new ActionBar(null, null, new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        List<IComponent> actions = [new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
+        // only while there is something to say (DECISIONS 38): the oldest of them opens
+        if (_outbox.FirstFailed is { } failed) actions.Add(new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed));
+        if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
+        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true });
     }
 }
 
-[Page("/", "mail.read")] public sealed class InboxPage(ListMail list) : MailPlacePage(list, Place.Inbox);
-[Page("/drafts", "mail.read")] public sealed class DraftsPage(ListMail list) : MailPlacePage(list, Place.Drafts);
-[Page("/sent", "mail.read")] public sealed class SentPage(ListMail list) : MailPlacePage(list, Place.Sent);
-[Page("/starred", "mail.read")] public sealed class StarredPage(ListMail list) : MailPlacePage(list, Place.Starred);
-[Page("/trash", "mail.read")] public sealed class TrashPage(ListMail list) : MailPlacePage(list, Place.Trash);
+[Page("/", "mail.read")] public sealed class InboxPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Inbox);
+[Page("/drafts", "mail.read")] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Drafts);
+[Page("/sent", "mail.read")] public sealed class SentPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Sent);
+[Page("/starred", "mail.read")] public sealed class StarredPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Starred);
+[Page("/trash", "mail.read")] public sealed class TrashPage(ListMail list, ReadOutboxState outbox) : MailPlacePage(list, outbox, Place.Trash);
 
 /// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, filter, search and cursor are in its address.</summary>
 [Part("/mail/list", "mail.read")]

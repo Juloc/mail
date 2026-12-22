@@ -43,6 +43,10 @@
 /settings/ai-tools
 /settings/ai-activity
 /compose
+# a mail that did not leave, one that waits, and the question before one is discarded (DECISIONS 38)
+/compose?outbox=00000000-0000-7000-8000-0000000000a9
+/compose?outbox=00000000-0000-7000-8000-0000000000aa
+/compose/00000000-0000-7000-8000-0000000000a9/discard
 /settings/mailboxes/new
 /settings/mailboxes/00000000-0000-7000-8000-0000000000f1
 /settings/mailboxes/00000000-0000-7000-8000-0000000000f1/remove

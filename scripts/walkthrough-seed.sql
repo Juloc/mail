@@ -115,3 +115,14 @@ from (values
   ('00000000-0000-7000-8000-0000000000c7', 5, 'Dein Punktestand im Juni', 'points', 'Beispiel Bonusclub', '', '', null, '1.340 Punkte', '1 day')
 ) as t(id, n, subject, kind, shop, code, value, days, balance, ago)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- The outbox (DECISIONS 38): one mail that failed, with a file, and one that waits after a failed try, so the hint on the lists, the reopened mail and the question before it is discarded are walked. The waiting one is due tomorrow, so no worker touches it.
+insert into mail_outbox (id, owner_id, account_id, payload, files, due_at, state, reason, attempts, first_try, told_at, message_id)
+select t.id::uuid, u.id, '00000000-0000-7000-8000-0000000000f1'::uuid,
+       jsonb_build_object('To', jsonb_build_array('bert@example.com'), 'Cc', jsonb_build_array(), 'Bcc', jsonb_build_array(), 'Subject', t.subject, 'Text', t.text, 'InReplyTo', null, 'Files', t.files::jsonb, 'MessageId', null),
+       t.data, now() + interval '1 day', t.state, t.reason, t.attempts, now() - interval '1 hour', case when t.state = 'failed' then now() end, t.id || '@outbox.invalid'
+from (values
+  ('00000000-0000-7000-8000-0000000000a9', 'Einladung zum Sommerfest mit einem langen Betreff, der auf dem Handy umbricht', 'Hallo Bert, wir feiern am Samstag.', '[{"Name":"einladung-sommerfest-mit-langem-dateinamen.pdf","ContentType":"application/pdf","Data":""}]', array[decode('255044462d312e34', 'hex')], 'failed', 'address', 1),
+  ('00000000-0000-7000-8000-0000000000aa', 'Rückfrage', 'Passt dir Dienstag?', '[]', '{}'::bytea[], 'waiting', 'unreachable', 2)
+) as t(id, subject, text, files, data, state, reason, attempts)
+cross join (select id from users order by created_at limit 1) as u;
