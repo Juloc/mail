@@ -102,8 +102,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
                 saved = (await store.GetAsync(c.UserId, known, c.Ct))!;
             }
             else saved = await store.AddAsync(c.UserId, details, i.Password, now, c.Ct);
-            Mail.Tidy.TidyMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.Cleanup != Cleanup.Off));       // the menu shows "Aufräumen" at once
-            Mail.Coupons.CouponMenu.Set(c.UserId, (await store.ListAsync(c.UserId, c.Ct)).Any(a => a.CouponFolder.Length > 0 || a.CouponPromos));       // and "Gutscheine"
+            MailboxMenus.Set(c.UserId, await store.ListAsync(c.UserId, c.Ct));          // the menu shows "Aufräumen" and "Gutscheine" at once
             return saved;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -117,8 +116,8 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
 /// "Prüfen": opens the mailbox read-only and counts the unread mails of the inbox; for a saved mailbox it sets the time it was last checked. A typed password is tried as typed, an empty one uses the stored one. Nothing is
 /// saved otherwise; the proof of the step-up is not needed because nothing leaves the app that Google does not already hold.
 /// </summary>
-[NoTool("it opens a mailbox with a password the person types or has stored")]
-public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, TimeProvider clock) : Service<MailboxInput, MailboxCheck>
+[NoTool("it opens a mailbox with a password the person types; the AI's check is check_mailbox, which takes none")]
+public sealed class CheckMailboxForm(AccountStore store, MailboxChecker checker, TimeProvider clock) : Service<MailboxInput, MailboxCheck>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Secret = true };
 
@@ -134,22 +133,5 @@ public sealed class CheckMailbox(AccountStore store, MailboxChecker checker, Tim
         if (i.Id is { } known && await store.GetAsync(c.UserId, known, c.Ct) is { } stored && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase) && i.Password.Length == 0)
             await store.UpdateAsync(c.UserId, known, Gmail.Details(stored.Name, stored.Address, stored.Cleanup, stored.CouponFolder, stored.CouponPromos), null, clock.GetUtcNow(), c.Ct);
         return new MailboxCheck(result.Value);
-    }
-}
-
-/// <summary>"Trennen": deletes the person's mailbox; the copy of its headers, waiting mail and proposals go with it (foreign keys). The mails at Google stay. Another person's mailbox is "not found".</summary>
-[NoTool("disconnecting a mailbox is the person's own step")]
-public sealed class RemoveMailbox(AccountStore store) : Service<Guid, None>
-{
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
-
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
-        await store.DeleteAsync(c.UserId, c.In, c.Ct) ? Forget(c.UserId, await store.ListAsync(c.UserId, c.Ct)) : Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
-
-    private static None Forget(Guid owner, IReadOnlyList<MailAccount> left)
-    {
-        Mail.Tidy.TidyMenu.Set(owner, left.Any(a => a.Cleanup != Cleanup.Off));
-        Mail.Coupons.CouponMenu.Set(owner, left.Any(a => a.CouponFolder.Length > 0 || a.CouponPromos));
-        return new None();
     }
 }

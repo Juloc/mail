@@ -42,6 +42,9 @@ internal static partial class MailAccess
     /// <summary>The person turned the AI's cleaning up off for this mailbox (Cleanup.Off): nothing is proposed and nothing is moved.</summary>
     public static Error CleanupOff => Error.Conflict("mail.cleanup_off", "The person has switched off the AI's cleaning up for this mailbox. Do not propose moves here.");
 
+    /// <summary>A move into the trash deletes data (Gmail empties it after 30 days): it is never a routine move of a proposal; the dangerous tool for it is <c>trash_mail</c>.</summary>
+    public static Error UseTrashMail => Error.Conflict("proposal.use_trash_mail", "Moving mail into the trash deletes data and is not done with a move proposal. Use trash_mail for it.");
+
     public static Error NoSuchFolder => Error.NotFound("mail.no_such_folder", "No such folder in this account. Use a folder id from list_folders; never invent one.");
 
     /// <summary>The account is not one of this person's: not found and not yours look the same.</summary>

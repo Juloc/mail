@@ -5,13 +5,13 @@ using Npgsql;
 namespace Mail.Tidy;
 
 /// <summary>The tidy page's data in one call: the open proposals (by label, then newest first) and the mails the AI moved by itself in the last seven days (newest first). Only the caller's rows (DATA-01, DATA-03).</summary>
-[NoTool("the person's own page of the AI's tidying; the AI never reads what it did to the person's mail through a tool")]
+[Tool]
 public sealed class ReadTidy(TimeProvider clock) : Service<None, TidyView>
 {
     public static readonly TimeSpan Recent = TimeSpan.FromDays(7);
     public const int MaxProposed = 200, MaxMoved = 100;
 
-    public override ServiceInfo Info => new(Op.Read, "mail.write");
+    public override ServiceInfo Info => new(Op.Read, "mail.write") { Transient = true };
 
     private const string Sql = """
         select t.id, t.account_id, coalesce(nullif(a.name, ''), a.address), t.from_text, t.subject, t.mail_date, t.target_id, coalesce(s.name, t.target_id), t.decided

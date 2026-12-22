@@ -10,7 +10,7 @@ namespace Mail.Tidy;
 /// Below, the mails the AI moved by itself in the last seven days, each with "Rückgängig". Plain forms with the token and the origin (SEC-04), so it works without script. One service call to show it (PERF-01), one to act.
 /// </summary>
 [Page("/tidy", "mail.write", MaxBody = 16384)]
-public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo) : Page
+public sealed class TidyPage(ReadTidy read, ApplyTidyPicks apply, UndoTidy undo) : Page
 {
     private const string FormId = "tidy-form";
     private TidyView _view = new([], []);

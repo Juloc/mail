@@ -59,7 +59,7 @@ public sealed partial record NewMail(IReadOnlyList<string> To, string Subject, s
 [Tool(Main = true)]
 public sealed class ProposeSend(IServiceProvider services) : Service<NewMail, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
 
     protected override Error? Validate(NewMail input) => input.Check().Error;
 
@@ -77,7 +77,7 @@ public sealed class ProposeSend(IServiceProvider services) : Service<NewMail, Pr
 [Tool(Main = true)]
 public sealed class ProposeDraft(IServiceProvider services) : Service<NewMail, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
 
     protected override Error? Validate(NewMail input) => input.Check().Error;
 
@@ -127,7 +127,7 @@ public sealed record NewMove(IReadOnlyList<MailRef> Mails, string Target, string
 [Tool(Main = true)]
 public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
 
     protected override Error? Validate(NewMove input) => input.Check().Error;
 
@@ -137,8 +137,9 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
         if (!sender.Ok) return sender.Error!;
         if (sender.Value.Cleanup == Cleanup.Off) return MailAccess.CleanupOff;
         // the AI never invents labels: the target is a folder of this account in the sync cache (DATA-01: owner and account); the source is refused by Check()
-        var known = await c.Tx.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetInt32(0), c.Ct, c.UserId, sender.Value.Id, c.In.Check().Payload!.Target);
+        var known = await c.Tx.QueryAsync("select role from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetString(0), c.Ct, c.UserId, sender.Value.Id, c.In.Check().Payload!.Target);
         if (known.Count == 0) return MailAccess.NoSuchFolder;
+        if (known[0] == "trash") return MailAccess.UseTrashMail;
         var named = await NameAsync(c, sender.Value.Id, c.In.Check().Payload!.Mails);
         if (!named.Ok) return named.Error!;
         var made = await ProposalStore.AddAsync(c.Tx, c.UserId, sender.Value.Id, ProposalStore.Move, c.In.Check().Payload! with { AccountId = sender.Value.Id, Mails = named.Value }, c.Ct);
@@ -167,5 +168,24 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
         }, c.Ct);
 
         MoveItem[] Named() => [.. mails.Select(m => m with { GmailId = known.GetValueOrDefault((m.Folder, m.Uid), "") })];
+    }
+}
+
+/// <summary>
+/// Removes one of the caller's own OPEN proposals (the AI changed its mind, or the person said no). Nothing leaves Mail and nothing in the mailbox changes: the proposal just cannot be run any more.
+/// The undo of the three propose tools. Another person's proposal is "not found"; one that was run or dropped already is a conflict, so the undo never touches what was done (DATA-03).
+/// </summary>
+[Tool]
+public sealed class DropProposal : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "mail.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        var stored = await ProposalStore.LockAsync(c.Tx, c.UserId, c.In, c.Ct);
+        if (stored is null) return Error.NotFound("proposal.not_found", "No such proposal.");
+        if (!await ProposalStore.DropAsync(c.Tx, c.UserId, c.In, c.Ct)) return Error.Conflict("proposal.not_open", "This proposal was already run or dropped.");
+        c.Changed("drop", "proposal", c.In.ToString("D"), null, null);
+        return new None();
     }
 }

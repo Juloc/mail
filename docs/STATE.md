@@ -35,6 +35,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **22 Dec (branch `f2-organize`, F2, not merged):** archive, move, trash, restore, delete for good, read and star from the lists (pill selection and row ⋮) with the toast's Undo, and the same as tools (`archive_mail`, `move_mail`, `trash_mail`, `restore_mail`, `delete_forever`, `set_read`, `set_star`, `undo_organize`; DECISIONS 34). Mails are found on the server by their id before anything changes them, Undo says how many it took back, `trash_mail` and `delete_forever` name the mails on the approval card, archive is for the inbox only. Not looked at in a browser yet, not yet run against a real server with a UIDVALIDITY change; the sync itself still ignores UIDVALIDITY; the thread page's actions wait for the base part.
 
+- **22 Dec (branch `tool-gaps`, not merged):** every action of a person except typing the app password is an AI tool now (DECISIONS 35): `read_tidy`, `apply_tidy`, `undo_tidy`, `read_coupons`, `finish_coupon`, `reopen_coupon`, `undo_send`, `drop_proposal`, `undo_move_proposal`, `check_mailbox`, `set_mailbox_options`, `undo_mailbox_options`, `remove_mailbox`, `read_thread`; `draft_proposal` and `move_proposal` are routine (no move into the trash). Migration 014 (F2 has 013).
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
