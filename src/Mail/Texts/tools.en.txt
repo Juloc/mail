@@ -36,15 +36,15 @@ propose_draft.replyTo = Folder and uid of the mail this answers, as read_mail or
 propose_draft.account = The account's address or id the draft is saved in. For a reply pass the Account that read_mail or list_mail gave for the mail answered. Needed when the person has several accounts.
 propose_move = Stores a group of mails and a target folder as a proposal and returns its id and hash. Nothing is moved: the person must approve move_proposal for this id and hash first. One proposal holds at most 40 mails.
 propose_move.mails = The mails to move, each with the folder id and the UID it has now.
-propose_move.target = The id of the folder to move them into, as list_folders gives it. It must be a folder of this account that list_folders showed; unknown folders are refused (mail.no_such_folder). Refused with mail.cleanup_off when the account's cleanup level is off.
+propose_move.target = The id of the folder to move them into, as list_folders gives it. It must be a folder of this account that list_folders showed; unknown folders are refused (mail.no_such_folder), and so is the trash (proposal.use_trash_mail: use trash_mail). Refused with mail.cleanup_off when the account's cleanup level is off.
 propose_move.account = The account's address or id the mails are in. Needed when the person has several accounts.
 send_proposal = Sends the mail of a proposal made with propose_send. It always needs the person's approval of exactly this id and hash; the question shows the whole mail with its recipients. A proposal that was changed, was already run or belongs to another person is refused.
 send_proposal.id = The id propose_send returned.
 send_proposal.hash = The hash propose_send returned.
-draft_proposal = Saves the mail of a proposal made with propose_draft as a draft in the mailbox. It always needs the person's approval of exactly this id and hash; the question shows the whole mail. A proposal that was changed, was already run or belongs to another person is refused.
+draft_proposal = Saves the mail of a proposal made with propose_draft as a draft in the mailbox. It needs the person's approval of exactly this id and hash (unless the person freed this tool); the question shows the whole mail. Nothing is sent or deleted. A proposal that was changed, was already run or belongs to another person is refused.
 draft_proposal.id = The id propose_draft returned.
 draft_proposal.hash = The hash propose_draft returned.
-move_proposal = Moves the group of mails of a proposal made with propose_move into its target folder. It always needs the person's approval of exactly this id and hash; the question lists every mail and the target. It moves exactly those mails and nothing else. A proposal that was changed, was already run or belongs to another person is refused.
+move_proposal = Moves the group of mails of a proposal made with propose_move into its target folder. It needs the person's approval of exactly this id and hash (unless the person freed this tool); the question lists every mail and the target. It moves exactly those mails and nothing else, and undo_move_proposal moves them back. A move into the trash is refused with proposal.use_trash_mail: use trash_mail for that. A proposal that was changed, was already run or belongs to another person is refused.
 move_proposal.id = The id propose_move returned.
 move_proposal.hash = The hash propose_move returned.
 
@@ -54,6 +54,8 @@ digest = One compact picture of the person's mail for a daily overview (for exam
 digest.since = An ISO time, for example 2026-12-19T06:00:00Z. 24 hours ago when left out. Never more than 7 days back: an older time is cut to 7 days (the answer's since shows the time used).
 
 # the actions of a person that were missing as tools
+drop_proposal = Removes one of your own open proposals (made with propose_send, propose_draft or propose_move) so it cannot be run any more. Nothing in the mailbox changes. A proposal that was already run or dropped is refused.
+drop_proposal.id = The id the propose tool returned.
 read_tidy = Lists the tidy proposals of the AI that the person has not decided (mails of the inbox it would move into one of the person's labels, with the label) and the mails it moved by itself in the last 7 days. Each entry has an id that apply_tidy and undo_tidy take. From Mail's own copy; no Gmail call.
 apply_tidy = Accepts or drops one open tidy proposal: "move" puts the mail into its label (refused when the person switched the AI's cleaning up off for that mailbox, and the proposal is dropped when the mail has left the inbox), "dismiss" only drops the proposal. undo_tidy takes either step back. Needs the person's approval unless the person freed this tool.
 apply_tidy.id = The id of the proposal, as read_tidy gives it.
@@ -67,3 +69,5 @@ reopen_coupon = Puts a coupon that was marked used back into the list. Refused w
 reopen_coupon.id = The id of the coupon.
 undo_send = Stops a mail of the person that is still in its 10 seconds of waiting before it leaves, so it is never sent. Refused when the mail has already left or is not the person's.
 undo_send.id = The id of the waiting mail.
+undo_move_proposal = Moves the mails of a move proposal that move_proposal moved back to the folders they came from. Works from the proposal's id; mails that are not in the target folder any more are left alone. Refused when nothing can be taken back.
+undo_move_proposal.id = The id of the proposal, as propose_move returned it.
