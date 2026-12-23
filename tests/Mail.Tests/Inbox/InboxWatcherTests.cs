@@ -253,8 +253,11 @@ public sealed class InboxWatcherTests
 
         var (_, _, box) = await rig.AccountAsync();
 
-        // the minutes go by until the next look finds it
-        await UntilAsync(() => { if (box.Server.Waiting == 1) return true; rig.Clock.Advance(InboxWatcher.Every); return false; }, "the watcher of the new account");
+        // one look goes by (the store's signal may have looked before the fake knew the mailbox). The clock is moved once only: the watcher gives a connect and a round five minutes of this clock,
+        // so a test that moved it on and on while waiting would end a slow round itself, and the watcher would open a second connection
+        await UntilAsync(() => rig.Clock.Waits(InboxWatcher.Every) == 1, "the wait for the next look");
+        rig.Clock.Advance(InboxWatcher.Every);
+        await UntilAsync(() => box.Server.Waiting == 1, "the watcher of the new account");
         Assert.Equal(1, box.Opens);
     }
 
