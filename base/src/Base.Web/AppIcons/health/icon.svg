@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="jt-health" role="img" width="1024" height="1024" viewBox="0 0 160 160"><title>Gesundheit</title><style>@media(prefers-color-scheme:dark){#jt-health [data-stop-color="0"]{stop-color:#22443f}#jt-health [data-stop-color="2"]{stop-color:#072820}#jt-health [data-stop-color="1"]{stop-color:#03120e}#jt-health [data-stop-color="3"]{stop-color:#355a56}#jt-health [data-stop-opacity="13"]{stop-opacity:0.5}#jt-health [data-stop-opacity="14"]{stop-opacity:0.12}#jt-health [data-stop-opacity="15"]{stop-opacity:0.19}#jt-health [data-stop-color="4"]{stop-color:#408176}#jt-health [data-stop-color="5"]{stop-color:#63dcb5}#jt-health [data-stop-color="6"]{stop-color:#246763}#jt-health [data-stop-color="7"]{stop-color:#94eacd}#jt-health [data-stop-color="8"]{stop-color:#5bd6b1}#jt-health [data-stop-color="9"]{stop-color:#2e9e8a}#jt-health [data-stop-opacity="16"]{stop-opacity:0.28}#jt-health [data-stop-color="12"]{stop-color:#d5f5ed}#jt-health [data-flood-color="10"]{flood-color:#020e0b}#jt-health [data-fill="11"]{fill:#0a3c30}#jt-health [data-stroke="12"]{stroke:#d5f5ed}}</style>
+
+<defs>
+<linearGradient id="jt-health-rim" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="white" stop-opacity="0.96" data-stop-opacity="13" /><stop offset="0.42" stop-color="white" stop-opacity="0.25" data-stop-opacity="14" /><stop offset="0.72" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="white" stop-opacity="0.44" data-stop-opacity="15" /></linearGradient>
+<linearGradient id="jt-health-plateColor" x1="1" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#d1f6ea" data-stop-color="2" stop-opacity="1" /><stop offset="0.55" stop-color="#76e1be" data-stop-color="4" stop-opacity="0.72" /><stop offset="1" stop-color="#a4eed5" data-stop-color="1" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-health-edge" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="#adf0d9" data-stop-color="5" stop-opacity="1" /><stop offset="0.95" stop-color="#30837e" data-stop-color="6" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-health-face" x1=".74" y1="0" x2=".27" y2="1"><stop offset="0" stop-color="#9eecd2" data-stop-color="7" stop-opacity="1" /><stop offset="0.49" stop-color="#63dcb5" data-stop-color="8" stop-opacity="1" /><stop offset="1" stop-color="#30b99a" data-stop-color="9" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-health-sheen" x1="0" y1="0" x2=".85" y2=".92"><stop offset="0" stop-color="white" stop-opacity="0.37" data-stop-opacity="16" /><stop offset="0.38" stop-color="white" stop-opacity="0" /><stop offset="0.88" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="#adf0d9" data-stop-color="5" stop-opacity="0.24" /></linearGradient>
+<filter id="jt-health-float" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.17" dy="6.5" stdDeviation="5.1" flood-color="#0c483a" data-flood-color="10" flood-opacity="0.38" /></filter>
+<filter id="jt-health-lift" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.08" dy="6" stdDeviation="4.4" flood-color="#0c483a" data-flood-color="10" flood-opacity="0.53" /></filter>
+<filter id="jt-health-contact" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-0.432" dy="2.4" stdDeviation="1.8" flood-color="#0c483a" data-flood-color="10" flood-opacity="0.52" /></filter>
+<g id="jt-health-inset" transform="scale(1.6)"><g transform="translate(0 4.2)"><path d="M50 82C40 75 13 55 15 36C17 16 39 13 50 28C61 13 83 16 85 36C87 55 60 75 50 82Z" /></g></g>
+<g id="jt-health-shape" transform="scale(1.6)"><path d="M50 82C40 75 13 55 15 36C17 16 39 13 50 28C61 13 83 16 85 36C87 55 60 75 50 82Z" /></g>
+
+</defs>
+
+<g id="jt-health-foreground">
+<g id="jt-health-plate" data-layer="plate" opacity=".70" filter="url(#jt-health-float)"><use href="#jt-health-inset" y="2" fill="#158167" data-fill="11" opacity=".4" /><use href="#jt-health-inset" fill="url(#jt-health-plateColor)" stroke="url(#jt-health-rim)" stroke-width="1.2" /></g>
+<g data-layer="motif" filter="url(#jt-health-lift)">
+  <use href="#jt-health-shape" y="2.3" fill="url(#jt-health-edge)" />
+  <use href="#jt-health-shape" fill="url(#jt-health-face)" stroke="url(#jt-health-rim)" stroke-width="1.35" />
+  <use href="#jt-health-shape" fill="url(#jt-health-sheen)" />
+</g>
+<g data-layer="detail" filter="url(#jt-health-contact)">
+  <g data-part="health" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 1.6)"><g transform="scale(1.6)"><g transform="translate(50 49) scale(0.92) translate(-50 -50)"><path d="M14 51H34L42 34L53 64L61 45L66 51H86" fill="none" stroke="#f1fcf9" stroke-width="7.4" /></g></g></g><g transform="scale(1.6)"><g transform="translate(50 49) scale(0.92) translate(-50 -50)"><path d="M14 51H34L42 34L53 64L61 45L66 51H86" fill="none" stroke="#fff" stroke-width="7.4" /></g></g></g>
+</g>
+</g></svg>

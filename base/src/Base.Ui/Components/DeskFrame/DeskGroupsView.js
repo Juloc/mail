@@ -106,7 +106,7 @@ export class DeskGroupsView {
 
   // the picture of a program: the one the session carried (checked), else the same app's on this desk; a terminal's tab has the terminal's sign
   #picture(p, kind = '') {
-    if (!p.icon && kind === 'terminal') return this.#ports.symbol('terminal');
+    if (!p.icon && kind === 'terminal') { const tab = this.#ports.symbol('terminal'); tab?.classList.add('d-gterm'); return tab; }
     if (!p.icon) return this.#ports.appIcon(p.app);
     const img = el('img', 'd-gimg');
     img.alt = '';

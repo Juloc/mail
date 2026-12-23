@@ -1751,6 +1751,17 @@ catalog.drag.confirm = Move and tell them
 
 catalog.paperless.receipts = receipts
 catalog.paperless.payslips = payslips
+catalog.sf.a = Form A
+catalog.sf.b = Form B
+catalog.sf.backup = Backup in the evening
+catalog.sf.paused = paused since 18:20
+catalog.sf.share = Access for the hallway
+catalog.sf.until = until Friday
+catalog.sf.device = Old device
+catalog.sf.last = last seen in March
+catalog.sf.passkey = Sign in with a passkey
+catalog.sf.code = Sign in with a one-time code instead
+catalog.sf.no_passkey = No passkey at hand?
 catalog.fin.planned = Planned
 catalog.fin.category = Category
 catalog.fin.account = Account

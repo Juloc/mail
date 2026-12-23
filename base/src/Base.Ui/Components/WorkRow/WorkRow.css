@@ -1,0 +1,12 @@
+/* WorkRow (decision 990): the one row at the top of a working page. */
+.work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0; }
+.work-row-name { margin-right: auto; min-width: 0; font: 600 24px/1.2 var(--font-head); letter-spacing: -.02em; overflow-wrap: break-word; }
+.work-row .btn { margin: 0; }
+@media (max-width: 899px) {
+  .work-row { gap: 8px 10px; }
+  .work-row-name { flex: 1; font-size: 19px; }
+  .work-row.bare .work-row-name { display: none; }
+  .work-row .work-row-key { padding-inline: 12px; } .work-row .work-row-key > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .work-row > .seg-post { flex: 1 0 100%; } .work-row > .seg-post button { flex: 1; }
+  .work-row.bare > .capsule { flex: 1; min-width: 0; }
+}

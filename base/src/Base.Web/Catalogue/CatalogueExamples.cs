@@ -404,6 +404,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Cards of an overview", "RowWell is a short list in a set-in well with raised rows: a title or a head of its own (Head), the rows (ListRow), a foot (the way to the whole list) and words when it is empty; every line ends in dots. OnPhone and InPairs say how many rows show where there is little room. PanelGrid puts two or four such cards under each other on a phone, two in a row on a computer and all four on a big screen, equal in height. FlagLead puts a country's flag in the place of a row's round tile, or its icon while the country is not known. No script.", typeof(RowWell), typeof(PanelGrid), typeof(FlagLead))]
+    private static IComponent OverviewCardsExample()
+    {
+        // show
+        static IComponent Name(string name) => new Text(name);
+        return new PanelGrid(
+            new RowWell("catalog.nav.open", [
+                new ListRow(new FlagLead("de", Ic.Shield), Name("192.0.2.14"), Name("2 hours left"), new StateTag("warn")),
+                new ListRow(new FlagLead(null, Ic.Shield), Name("198.51.100.7"), Name("5 hours left"), new StateTag("waiting"))])
+                { Foot = new LinkButton("/base/catalog", "catalog.nav.all", ButtonKind.Tonal) { IconName = Ic.Right } },
+            new RowWell("catalog.nav.done", [])
+                { Head = new NumberStrip("number.strip", new NumberBox(Ic.Check, 0, "catalog.nav.done")), Empty = new El(Tag.P, new Text("Nothing yet.")) });
+        // end
+    }
+
     [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
     private static IComponent RaisedNumberTilesExample()
     {

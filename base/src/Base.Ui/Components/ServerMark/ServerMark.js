@@ -15,11 +15,16 @@ function cleanLabel(text) {
   return [...new Intl.Segmenter().segment(label)].length <= 3 ? label : '';
 }
 
+// words that say nothing about a machine: the list of ServerMark.cs
+const FILLERS = new Set('auf am an bei im in von vom zu zum zur für mit und der die das den dem mein meine on at of the a and for to with my'.split(' '));
+
+/** The label of one machine. In a list no two may be the same: ServerMark.LabelsOf on the server says them, and they come here as `chosen`. */
 export function labelOf(name, chosen) {
   const own = cleanLabel(chosen);
   if (own) return own;
-  // words stand apart by a space ("Home Assistant": HA); a single one gives three letters ("Dev-Desktop": DEV)
-  const words = String(name ?? '').normalize('NFC').split(/\s+/u).map((w) => w.replace(/[^\p{L}\p{Nd}]+/gu, '')).filter(Boolean);
+  // words stand apart by a space ("Home Assistant": HA), a filler gives no letter ("Claude auf cubi": CC); a single one gives three letters ("Dev-Desktop": DEV)
+  const all = String(name ?? '').normalize('NFC').split(/\s+/u).map((w) => w.replace(/[^\p{L}\p{Nd}]+/gu, '')).filter(Boolean);
+  const telling = all.filter((w) => !FILLERS.has(w.toLowerCase())), words = telling.length ? telling : all;
   if (!words.length) return '?';
   const two = words.length > 1 ? [[...words[0]][0], [...words[1]][0]] : [...words[0]].slice(0, 3);
   // one character in, one out (as the server's invariant capitals): a sharp s stays

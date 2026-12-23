@@ -173,11 +173,38 @@ public sealed class HiddenField(string name, string value) : IComponent
     }
 }
 
-/// <summary>A link that looks like a quiet text button. <paramref name="href"/> must be an address the writer accepts.</summary>
+/// <summary>
+/// The second way under a page's main button ("Use a one-time code instead"). Two forms (decision 984, <see cref="PartForms.QuietLink"/>): A (the default) the white secondary key, as wide as the main button, with <see cref="IconName"/> before its words;
+/// B a set-in row with a tile and an arrow, the <see cref="QuestionKey"/> ("No passkey at hand?") above the way. <paramref name="href"/> must be an address the writer accepts.
+/// </summary>
 public sealed class QuietLink(string href, string labelKey) : IComponent
 {
+    /// <summary>The form of this link: <see cref="PartForm.App"/> (the default) is what <see cref="Look.Forms"/> says.</summary>
+    public PartForm Form { get; init; }
+
+    /// <summary>The symbol before the words (form A) or in the tile (form B, else a lock).</summary>
+    public string? IconName { get; init; }
+
+    /// <summary>The line above the way in form B (a text key); form A does not show it.</summary>
+    public string? QuestionKey { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); h.Class("quiet-link"u8); h.Set(Attr.Href, href); h.T(labelKey); h.Close(Tag.A);
+        if (PartForms.Of(Form, h.Forms.QuietLink) != PartForm.B)
+        {
+            h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Tonal, false, true); h.Set(Attr.Href, href);
+            if (IconName is not null) Icon.Write(ref h, IconName);
+            h.T(labelKey); h.Close(Tag.A);
+            return;
+        }
+        h.Use("c/QuietLink.css");
+        h.Open(Tag.A); h.Class("way-b"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("way-ic"u8); Icon.Write(ref h, IconName ?? Ic.Lock); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("way-t"u8);
+        if (QuestionKey is not null) { h.Open(Tag.Span); h.T(QuestionKey); h.Close(Tag.Span); }
+        h.Open(Tag.B); h.T(labelKey); h.Close(Tag.B);
+        h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.Right);
+        h.Close(Tag.A);
     }
 }

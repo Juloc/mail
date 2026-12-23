@@ -151,3 +151,6 @@ export function dropIndex(x, boxes, omit = -1) {
   boxes.forEach((b, n) => { if (n !== omit && x >= b.left + b.width / 2) i++; });
   return i;
 }
+
+/** Tab in a list or menu of the taskbar goes round inside it, so the keyboard never leaves it open behind: the row to focus when the browser's own step would leave, else -1 (the browser steps). <at> is -1 on the list itself. */
+export const menuTab = (count, at, back) => (!count ? -1 : back ? (at <= 0 ? count - 1 : -1) : at === count - 1 ? 0 : -1);

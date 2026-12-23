@@ -271,7 +271,6 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 @media (scripting: none) { b-speak { display: none; } }     /* the server writes the button as it stays, so nothing moves after the first paint; without script it would do nothing */
-.speak.speaking { color: var(--accent-ink); }
 .speak-hint { font-size: var(--text-s); }
 
 /* ---------- form ---------- */
@@ -462,6 +461,7 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .auth-line { margin-top: 6px; color: var(--text-2); font-size: var(--text-s); }
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-aside { display: flex; justify-content: flex-end; margin-block: -8px; }
+.auth-aside:has(> .btn, > .way-b) { flex-direction: column; justify-content: stretch; margin-block: 0; }       /* the second way (QuietLink, decision 984) is as wide as the main button */
 .auth-or { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: var(--text-xs); }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; border-top: 1px solid var(--hair); }
 .auth-target { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-m); color: var(--on-accent-soft); background: var(--tile); }

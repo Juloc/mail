@@ -1751,6 +1751,17 @@ catalog.drag.confirm = Verschieben und benachrichtigen
 
 catalog.paperless.receipts = Kassenbons
 catalog.paperless.payslips = Gehaltsabrechnungen
+catalog.sf.a = Form A
+catalog.sf.b = Form B
+catalog.sf.backup = Sicherung am Abend
+catalog.sf.paused = angehalten seit 18:20
+catalog.sf.share = Freigabe für den Flur
+catalog.sf.until = gilt bis Freitag
+catalog.sf.device = Altes Gerät
+catalog.sf.last = zuletzt im März
+catalog.sf.passkey = Mit Passkey anmelden
+catalog.sf.code = Mit Einmalcode anmelden
+catalog.sf.no_passkey = Kein Passkey zur Hand?
 catalog.fin.planned = Geplant
 catalog.fin.category = Kategorie
 catalog.fin.account = Konto

@@ -132,3 +132,6 @@ body { overflow-x: clip; margin: 0; min-height: 100%; color: var(--text); font: 
 /* the example of a table with pinned columns: the least width of its list */
 .cat-pinned { --t-min: 1760px; }
 @media (min-width: 1280px) { .cat-demo .split-view.two { height: 480px; } }     /* a SplitView takes the window's height in a page; in the catalogue it gets a box of its own */
+
+/* the floating sum of an example stays in its example */
+.sum-demo { position: relative; transform: translateZ(0); display: grid; gap: 80px; min-height: 160px; }

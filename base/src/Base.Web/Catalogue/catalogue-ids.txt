@@ -27,6 +27,7 @@ calendar-list
 capsule-and-tabs
 card
 card-variants
+cards-of-an-overview
 category-picker
 chart-area-stacked
 chart-bars
@@ -110,10 +111,14 @@ form-keys
 form-with-fields
 forms-of-an-area
 forms-of-the-columns
+forms-of-the-copy-text
 forms-of-the-horizontal-bars
 forms-of-the-meter
+forms-of-the-post-button
+forms-of-the-quiet-link
 forms-of-the-ring
 forms-of-the-spark-and-the-number-tile
+forms-of-the-speak-button
 gallery
 glance-parts
 grouped-list

@@ -12,7 +12,7 @@ import { programBar } from './ProgramBar.js';
 import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab } from './DeskModel.js';
 import { DeskGroupsView } from './DeskGroupsView.js';
 import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
@@ -1443,7 +1443,8 @@ class BDesk extends HTMLElement {
     if (!win.classList.contains('focus')) this.#focus(win);
     const handle = e.target.closest('.d-rs');
     if (handle) { if (e.pointerType !== 'touch') e.preventDefault(); this.#start(e, win, 'resize', handle.dataset.edge); return; }
-    if (e.target.closest('.d-wbar') && !e.target.closest('button, a, summary, .menu')) {
+    // the title bar moves the window, also where a program's tools stand (a press that does not move stays a press on the tool)
+    if (e.target.closest('.d-wbar') && !e.target.closest('button:not(.d-wtool), a, summary, .menu')) {
       // a mouse: no text selection and no ghost picture from the first press; a finger: a long press drags, and the long press is not the menu host's (the helper opens the menu when the finger lets go without moving)
       if (e.pointerType === 'touch') e.stopPropagation(); else e.preventDefault();
       this.#start(e, win, 'move', '');
@@ -1463,8 +1464,14 @@ class BDesk extends HTMLElement {
 
   #key = (e) => {
     if (this.#switching) return;
-    // Tab goes round inside the active window: from its last stop to its first, Shift+Tab the other way
+    // Tab goes round inside an open list or menu of the taskbar (past its end the keyboard stood on the page with the menu still open and Escape did nothing), else inside the active window: from its last stop to its first, Shift+Tab the other way
     if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (this.#pop && !this.#pop.hidden && this.#pop.contains(e.target)) {
+        const rows = [...this.#pop.querySelectorAll('button')].filter((b) => !b.disabled && b.checkVisibility({ visibilityProperty: true }));
+        const to = menuTab(rows.length, rows.indexOf(e.target), e.shiftKey);
+        if (to >= 0) { e.preventDefault(); rows[to].focus(); }
+        return;
+      }
       const inside = e.target.closest?.('.d-work > .d-win.focus');
       if (inside) {
         const stops = this.#stops(inside);
