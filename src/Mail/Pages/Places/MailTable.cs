@@ -150,7 +150,7 @@ public static class MailTable
     public static string PartAddress(MailListView v, int? size)
     {
         List<string> parts = [v.Place.Account is null ? "place=" + v.Place.Role : "box=" + Uri.EscapeDataString(v.Place.Path)];
-        if (size is { } rows) parts.Add("size=" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (size is { } rows && rows != ListPlace.DefaultSize) parts.Add("size=" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return "/mail/list" + Join(parts, v.Choice, v.Number);
     }
 
