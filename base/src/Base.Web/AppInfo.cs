@@ -70,6 +70,17 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public string? Schema { get; init; }
 
     /// <summary>
+    /// The data folder when the environment variable <c>BASE_DATA</c> is not set: the bytes of the files, the made secret key, <c>install.json</c> and the file <c>emergency</c>. Default <c>data</c>. For a host that had a folder of its own before it served base.
+    /// </summary>
+    public string DataFolder { get; init; } = "data";
+
+    /// <summary>
+    /// The most connections EACH of base's two database pools (one writes, one reads) opens, so base takes at most twice this. Null (the default): the driver's 100 each. A <c>Maximum Pool Size</c> in <c>BASE_DB</c> wins.
+    /// For a host that shares its PostgreSQL with pools of its own.
+    /// </summary>
+    public int? PoolSize { get; init; }
+
+    /// <summary>
     /// How long a person imported with an old password hash (<c>PeopleImport</c>, decision 757) can still move over by signing in with it: from the import, 30 days by default (between a moment and ten years). After that the old hash is refused as any wrong password is,
     /// and the person becomes an invited one: an administrator sends an invitation. Only an app that imports people sets this.
     /// </summary>

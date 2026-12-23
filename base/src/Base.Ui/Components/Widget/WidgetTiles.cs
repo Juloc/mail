@@ -38,14 +38,15 @@ internal static class WidgetTiles
     {
         h.Use("c/DeskFrame.css");
         var (w, hh) = place is null ? WidgetSize.Cells(size) : (place.W, place.H);
-        var cells = w.ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + hh.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var asks = WidgetSize.Query(w, hh);
+        var cells = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{w}x{hh}");
         var host = new Inline((ref Html w) =>
         {
             w.Open(Tag.Div); w.Class("wg-skel"u8); w.Close(Tag.Div);
             if (entry.Content is { } own) { w.Open(Tag.Div); w.Class("wg-inline"u8); own.Write(ref w); w.Close(Tag.Div); }
             else if (entry.IsOwn || DeskFrames.Framable(entry.Src, origins))
             {
-                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + "?size=" + cells); w.Set(Attr.Title, entry.Name);
+                w.Open(Tag.Iframe); w.Class("wg-frame"u8); w.Set(Attr.Src, entry.Src + asks); w.Set(Attr.Title, entry.Name);
                 w.Set(Sandboxed, Sandbox); w.Set(Referrer, "no-referrer"); w.Set(Loading, "lazy");
                 w.Close(Tag.Iframe);
             }

@@ -1256,6 +1256,8 @@ var skippedBehaviours = new List<string>();
             await Until("document.querySelector('.codes span') !== null");
             await DoorFields(expect, "the new recovery codes", password: false, code: false, codes: true);
         });
+        // the next three walk the base's own people pages; an app with people pages of its own leads /people there (JulOS), and its flows walk them
+        if (await Eval("fetch('/people').then(r => new URL(r.url).pathname)") is { } people && people != "/people") { skippedBehaviours.Add($"Skipped: the invitation, the Really card and Done over the people page (this app shows its own people pages at {people})."); return; }
         await Behave("an invitation: the password has an eye, then a code input and recovery codes with a download that holds them all", async expect =>
         {
             await Open(address + "/people/new");
@@ -1951,7 +1953,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                 await cdp.Send("Page.navigateToHistoryEntry", new JsonObject { ["entryId"] = (int)history["entries"]![at - 1]!["id"]! });
                 await Task.Delay(400);
             }
-            await Click(".launcher .l-fav a[data-frame]", 0);
+            const string calendarTile = ".launcher .l-fav a[data-frame][data-app=calendar]", mailTile = ".launcher .l-fav a[data-frame][data-app=mail]";      // two apps the demo does not have open
+            await Click(calendarTile);
             expect(await Until($"{desk}.classList.contains('sw-app')"), "a tap on an app did not open it full screen");
             await Shot("desk-phone-app");
             await Back();
@@ -1960,9 +1963,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("location.pathname") == "/base/catalog/desk", "Back left the page");
             await Back();
             expect(await Eval("location.pathname") == "/base/catalog/desk", "Back on the home screen left the page");
-            await Click(".launcher .l-fav a[data-frame]", 0);
+            await Click(calendarTile);
             await Click("[data-switch='home']");
-            await Click(".launcher .l-fav a[data-frame]", 1);
+            await Click(mailTile);
             await Click("[data-switch='home']");
             await Click("button[popovertarget='l-recents']");
             expect(await Until($"{desk}.classList.contains('sw-cards')"), "the recents button did not open the apps");
@@ -2014,7 +2017,10 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Until($"document.querySelector('{win}').classList.contains('st-tl')"), "the window did not snap to the top left quarter");
             await Task.Delay(400);
             var q = await Q($"(() => {{ const r = document.querySelector('{win}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()");
-            expect(Math.Abs((double)q![2]! - ww / 2) < 3 && Math.Abs((double)q[3]! - wh / 2) < 3, $"the quarter is not half the width and height of the work area ({q})");
+            // the work area grows when the taskbar joins the lower edge under a snapped window (decision 961): it is measured again
+            var snapped = double.Parse(await Eval("document.querySelector('.d-work').getBoundingClientRect().height"), System.Globalization.CultureInfo.InvariantCulture);
+            expect(snapped > wh, $"the work area did not grow under the lower taskbar ({snapped} against {wh})");
+            expect(Math.Abs((double)q![2]! - ww / 2) < 3 && Math.Abs((double)q[3]! - snapped / 2) < 3, $"the quarter is not half the width and height of the work area ({q}, work area {ww} x {snapped})");
             await Shot("desk-snap-quarter");
             // the picker: the pointer rests on the maximise button, the layouts show, a click on the right third snaps the window there
             var (mx, my) = await Center($"{win} .d-wc[data-act=max]");
@@ -2052,32 +2058,20 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await BehaveOwn("an icon on the desktop wall is dragged to a free cell and keeps it after a reload", async expect =>
         {
             await Open(address + "/base/catalog/desk?save=1");
-            const string icon = ".d-icons a.tl[data-app=notes]";
-            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of notes");
-            // a real drag: the mouse presses the icon and moves, the browser starts its drag (the page's dragstart runs) and hands the drag data to us, which we drop over the cell in column 1, row 7
+            const string icon = ".d-icons a.tl[data-app=mail]";
+            expect(await Until($"document.querySelector('{icon}') !== null && document.querySelector('b-icons') !== null"), "the wall has no icon of mail");
+            // the demo's two windows cover most of the wall: they are made small, so the free cells are there
+            foreach (var app in new[] { "todo", "files" }) await Click($".d-work > .d-win[data-app={app}] .d-wc[data-act=min]");
+            // the mouse presses the icon, carries it (Drag.js) over the cell in column 1, row 7 and lets go
             var g = await Q("(() => { const r = document.querySelector('.d-icons').getBoundingClientRect(); return [r.left, r.top]; })()");
             var (ix, iy) = await Center(icon);
             double tx = (double)g![0]! + 96 + 46, ty = (double)g[1]! + 7 * 96 + 46;
             expect(await Eval($"(() => {{ const at = document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)}); return !at || at.closest('.d-win, .d-icons .tl') ? 'covered' : 'free'; }})()") == "free", "the cell the icon is dropped on is covered");
-            JsonNode? dragData = null;
-            void Intercepted(string method, JsonNode p) { if (method == "Input.dragIntercepted") dragData = p["data"]?.DeepClone(); }
-            cdp.Event += Intercepted;
-            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = true });
             await Mouse("mouseMoved", ix, iy);
             await Mouse("mousePressed", ix, iy);
-            for (var i = 1; i <= 10 && dragData is null; i++) { await Mouse("mouseMoved", ix + (tx - ix) * i / 10, iy + (ty - iy) * i / 10); await Task.Delay(40); }
-            for (var i = 0; i < 20 && dragData is null; i++) await Task.Delay(50);
-            expect(dragData is not null, "the browser did not start a drag of the icon");
-            if (dragData is not null)
-            {
-                foreach (var type in new[] { "dragEnter", "dragOver", "dragOver" })
-                    await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = type, ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
-                expect(await Eval("document.querySelector('.d-cell') !== null") == "true", "no cell is marked while the icon is over a free cell");
-                await cdp.Send("Input.dispatchDragEvent", new JsonObject { ["type"] = "drop", ["x"] = tx, ["y"] = ty, ["data"] = dragData.DeepClone() });
-            }
+            for (var i = 1; i <= 10; i++) { await Mouse("mouseMoved", ix + (tx - ix) * i / 10, iy + (ty - iy) * i / 10); await Task.Delay(40); }
+            expect(await Until("document.querySelector('.d-cell') !== null"), "no cell is marked while the icon is over a free cell");
             await Mouse("mouseReleased", tx, ty);
-            await cdp.Send("Input.setInterceptDrags", new JsonObject { ["enabled"] = false });
-            cdp.Event -= Intercepted;
             expect(await Eval("location.pathname + location.search") == "/base/catalog/desk?save=1", "the drop left the page (the browser followed the icon's link)");
             expect(await Until($"document.querySelector('{icon}').classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon did not take the cell it was dropped on");
             await Task.Delay(800);
@@ -2088,99 +2082,147 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Until($"document.querySelector('{icon}')?.classList.contains('ic-c1') && document.querySelector('{icon}').classList.contains('ic-r7')"), "the icon is not in its cell after a reload");
         });
 
-        // the windows of the desk with real mouse and key events (plan UI layer, step 1: what a style dump cannot see). The two example apps of the demo are shown as frames (?live=1); their addresses
-        // (example.com, which does not exist) are answered with a small page of their own by the Fetch handler above, so each frame is a real frame.
+        // the windows of the desk with real mouse, finger and key events (plan UI layer, step 1: what a style dump cannot see). The demo opens Files and To-Do side by side; with ?live=1 Files shows its
+        // program in a frame, and the calendar is opened from its key in the taskbar as the second window with a frame, over the other two. The frames' addresses (example.com, which does not exist) are
+        // answered with a small page of their own by the Fetch handler above, so each frame is a real frame. Each behaviour runs with the mouse on a wide screen and with a finger on a tablet.
+        var finger = false;
+        async Task Finger(bool on)
+        {
+            finger = on;
+            await cdp.Send("Emulation.setTouchEmulationEnabled", new JsonObject { ["enabled"] = on, ["maxTouchPoints"] = on ? 5 : 1 });
+            await SetView(on ? 1024 : 1440, on ? 768 : 900);
+        }
+        async Task Touched(string type, double x, double y) =>
+            await cdp.Send("Input.dispatchTouchEvent", new JsonObject { ["type"] = type, ["touchPoints"] = type == "touchEnd" ? new JsonArray() : new JsonArray(new JsonObject { ["x"] = x, ["y"] = y }) });
+        // the press of a drag (a finger has to rest first: a long press takes the window), its moves and its release
+        async Task Down(double x, double y)
+        {
+            if (finger) { await Touched("touchStart", x, y); await Task.Delay(700); return; }
+            await Mouse("mouseMoved", x, y);
+            await Mouse("mousePressed", x, y);
+        }
+        async Task Slide(double x, double y) { if (finger) await Touched("touchMove", x, y); else await Mouse("mouseMoved", x, y); }
+        async Task Up(double x, double y) { if (finger) await Touched("touchEnd", x, y); else await Mouse("mouseReleased", x, y); }
+        // a click, or a short tap
+        async Task ClickAt(double x, double y)
+        {
+            if (finger) { await Touched("touchStart", x, y); await Task.Delay(60); await Touched("touchEnd", x, y); await Task.Delay(400); return; }
+            await Mouse("mouseMoved", x, y); await Mouse("mousePressed", x, y); await Mouse("mouseReleased", x, y); await Task.Delay(150);
+        }
+        async Task Hit(string selector) { var (x, y) = await Center(selector); await ClickAt(x, y); }
+        // one behaviour, twice: with the mouse (wide) and with a finger (tablet)
+        async Task BehaveBoth(string name, Func<Action<bool, string>, Task> steps)
+        {
+            await BehaveOwn(name + " (wide)", steps);
+            await BehaveOwn(name + " (tablet, touch)", async expect =>
+            {
+                await Finger(true);
+                try { await steps(expect); }
+                finally { await Finger(false); }
+            });
+        }
         async Task DeskLive()
         {
             await FetchOn("https://*.example.com/*");
             await Open(address + "/base/catalog/desk?live=1");
-            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win iframe').length === 2 && document.querySelectorAll('.d-work > .d-win').length === 3", 5000)) throw new InvalidOperationException("the live desk does not show its two frames");
+            if (!await Until("customElements.get('b-desk') !== undefined && document.querySelectorAll('.d-work > .d-win iframe').length === 1 && document.querySelectorAll('.d-work > .d-win').length === 2", 5000)) throw new InvalidOperationException("the live desk does not show its two windows, one with a frame");
+            await Task.Delay(800);
+            var start = await DeskWins();
+            if (!IsFront(start, "todo")) throw new InvalidOperationException("the demo desk does not start with the todo window in front (active: " + Active(start) + ")");
+            await Hit(".d-keys a.d-dk[data-app=calendar]");
+            if (!await Until("document.querySelectorAll('.d-work > .d-win iframe').length === 2 && document.querySelectorAll('.d-work > .d-win').length === 3", 5000)) throw new InvalidOperationException("the calendar did not open in a window with a frame from its key in the taskbar");
             await Task.Delay(800);
             await Eval("document.activeElement?.blur?.(); 0");
         }
-        async Task<JsonNode?> DeskWins() => await Q("[...document.querySelectorAll('.d-work > .d-win')].map((w) => { const r = w.getBoundingClientRect(); return { app: w.dataset.app, focus: w.classList.contains('focus'), z: parseInt(w.style.zIndex, 10) || 0, left: r.left, top: r.top }; })");
-        // a point inside the element where it is what the pointer would hit (not covered by another window); null when there is none
+        async Task<JsonNode?> DeskWins() => await Q("[...document.querySelectorAll('.d-work > .d-win')].map((w) => { const r = w.getBoundingClientRect(); return { app: w.dataset.app, focus: w.classList.contains('focus'), z: parseInt(w.style.zIndex, 10) || 0, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })");
+        // a point inside the element where it is what the pointer would hit (not covered by another window, not a button or link of it); null when there is none
         async Task<(double X, double Y)?> FreePoint(string selector, string rows = "0.5, 0.3, 0.7, 0.85, 0.15")
         {
-            var r = await Q($"(() => {{ const el = document.querySelector({JsonSerializer.Serialize(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); for (const fy of [{rows}]) for (let fx = 0.05; fx < 1; fx += 0.05) {{ const x = b.left + b.width * fx, y = b.top + b.height * fy; const t = document.elementFromPoint(x, y); if (t && el.contains(t)) return [x, y]; }} return null; }})()");
+            var r = await Q($"(() => {{ const el = document.querySelector({JsonSerializer.Serialize(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); for (const fy of [{rows}]) for (let fx = 0.05; fx < 1; fx += 0.05) {{ const x = b.left + b.width * fx, y = b.top + b.height * fy; const t = document.elementFromPoint(x, y); if (t && el.contains(t) && !t.closest('button, a, summary, input')) return [x, y]; }} return null; }})()");
             return r is null ? null : ((double)r[0]!, (double)r[1]!);
         }
-        async Task ClickAt(double x, double y) { await Mouse("mouseMoved", x, y); await Mouse("mousePressed", x, y); await Mouse("mouseReleased", x, y); await Task.Delay(150); }
+        async Task<(double X, double Y)> TitleOf(string app) => await FreePoint($".d-work > .d-win[data-app={app}] .d-wbar") ?? throw new InvalidOperationException($"the title bar of the {app} window is covered everywhere");
+        async Task<string> Rects() => await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))");
         string Active(JsonNode? wins) => string.Join(", ", wins!.AsArray().Where(w => (bool)w!["focus"]!).Select(w => (string)w!["app"]!)) is { Length: > 0 } a ? a : "none";
         // the window that is active and has the highest z-index, as the only one
         bool IsFront(JsonNode? wins, string app) => wins!.AsArray().Count(w => (bool)w!["focus"]!) == 1 && (bool)wins.AsArray().First(w => (string)w!["app"]! == app)!["focus"]! && wins.AsArray().All(w => (int)w!["z"]! <= (int)wins.AsArray().First(x => (string)x!["app"]! == app)!["z"]!);
+        bool Overlap(JsonNode? wins, string one, string two)
+        {
+            JsonNode p = wins!.AsArray().First(w => (string)w!["app"]! == one)!, q = wins.AsArray().First(w => (string)w!["app"]! == two)!;
+            return (double)p["left"]! < (double)q["right"]! && (double)q["left"]! < (double)p["right"]! && (double)p["top"]! < (double)q["bottom"]! && (double)q["top"]! < (double)p["bottom"]!;
+        }
 
-        await BehaveOwn("a window dragged by its title bar across another window's embedded app keeps following the pointer and ends where the mouse is released, within 4 px (wide)", async expect =>
+        await BehaveBoth("a window dragged by its title bar across another window's embedded app keeps following the pointer and ends where it is released, within 4 px", async expect =>
         {
             await DeskLive();
             var before = await DeskWins();
-            var (gx, gy) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
-            var todo0 = before!.AsArray().First(w => (string)w!["app"]! == "todo")!;
-            // the pointer jumps onto the frame of the notes window, at a place that no other window covers
-            var spot = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody", "0.3, 0.15");       // high up, so the window dragged there stays inside the work area; the body of a window behind is its frame under a shield (the first press brings the window forward)
-            expect(spot is not null, "no part of the notes frame is uncovered by the other windows: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            expect(Overlap(before, "calendar", "files"), "the calendar window does not lie over the files window: " + await Rects());
+            var (gx, gy) = await TitleOf("calendar");
+            var moved0 = before!.AsArray().First(w => (string)w!["app"]! == "calendar")!;
+            // the pointer jumps onto the frame of the files window, at a place that no other window covers
+            var spot = await FreePoint(".d-work > .d-win[data-app=files] .d-wbody", "0.3, 0.15, 0.5");       // high up, so the window dragged there stays inside the work area; the body of a window behind is its frame under a shield (the first press brings the window forward)
+            expect(spot is not null, "no part of the files frame is uncovered by the other windows: " + await Rects());
             if (spot is null) return;
             var (tx, ty) = spot.Value;
-            expect(await Eval($"!!document.querySelector('.d-work > .d-win[data-app=notes] iframe') && document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)})?.closest('.d-win.live[data-app=notes]') !== null") == "true", "the point over the notes window is not on its embedded app");
-            await Mouse("mouseMoved", gx, gy);
-            await Mouse("mousePressed", gx, gy);
-            await Mouse("mouseMoved", gx - 6, gy + 6);                 // over the slop: the drag starts
-            await Mouse("mouseMoved", tx, ty);                         // one jump onto the frame: nothing of the window is under the pointer yet
+            expect(await Eval($"document.elementFromPoint({tx.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {ty.ToString(System.Globalization.CultureInfo.InvariantCulture)})?.closest('.d-win.live[data-app=files]') !== null") == "true", "the point over the files window is not on its embedded app");
+            await Down(gx, gy);
+            await Slide(gx - 12, gy + 12);                 // over the slop: the drag starts
+            await Slide(tx, ty);                           // one jump onto the frame: nothing of the window is under the pointer yet
             await Task.Delay(200);
-            double Off(JsonNode? w, string k, double from) => (double)w!.AsArray().First(x => (string)x!["app"]! == "todo")![k]! - from;
+            double Off(JsonNode? w, string k, double from) => (double)w!.AsArray().First(x => (string)x!["app"]! == "calendar")![k]! - from;
             var mid = await DeskWins();
-            expect(Math.Abs(Off(mid, "left", (double)todo0["left"]!) - (tx - gx)) <= 4 && Math.Abs(Off(mid, "top", (double)todo0["top"]!) - (ty - gy)) <= 4,
-                $"the window did not follow the pointer onto the frame (moved {Off(mid, "left", (double)todo0["left"]!):0}, {Off(mid, "top", (double)todo0["top"]!):0} px for a pointer that moved {tx - gx:0}, {ty - gy:0})");
+            expect(Math.Abs(Off(mid, "left", (double)moved0["left"]!) - (tx - gx)) <= 4 && Math.Abs(Off(mid, "top", (double)moved0["top"]!) - (ty - gy)) <= 4,
+                $"the window did not follow the pointer onto the frame (moved {Off(mid, "left", (double)moved0["left"]!):0}, {Off(mid, "top", (double)moved0["top"]!):0} px for a pointer that moved {tx - gx:0}, {ty - gy:0})");
             // on along the frame, then released there
             double fx = tx, fy = ty;
-            for (var i = 1; i <= 4; i++) { fx = tx + i * 6; fy = ty + i * 8; await Mouse("mouseMoved", fx, fy); await Task.Delay(40); }
-            await Mouse("mouseReleased", fx, fy);
+            for (var i = 1; i <= 4; i++) { fx = tx + i * 6; fy = ty + i * 8; await Slide(fx, fy); await Task.Delay(40); }
+            await Up(fx, fy);
             await Task.Delay(500);
             var end = await DeskWins();
-            expect(Math.Abs(Off(end, "left", (double)todo0["left"]!) - (fx - gx)) <= 4 && Math.Abs(Off(end, "top", (double)todo0["top"]!) - (fy - gy)) <= 4,
-                $"the window does not end where the mouse was released (moved {Off(end, "left", (double)todo0["left"]!):0}, {Off(end, "top", (double)todo0["top"]!):0} px for a pointer that moved {fx - gx:0}, {fy - gy:0})");
-            expect(await Eval("document.querySelector('b-desk').classList.contains('dragging') || document.querySelector('.d-win.moving') !== null") == "false", "the desk is still in a drag after the mouse was released");
-            await Shot("desk-drag-over-frame");
+            expect(Math.Abs(Off(end, "left", (double)moved0["left"]!) - (fx - gx)) <= 4 && Math.Abs(Off(end, "top", (double)moved0["top"]!) - (fy - gy)) <= 4,
+                $"the window does not end where it was released (moved {Off(end, "left", (double)moved0["left"]!):0}, {Off(end, "top", (double)moved0["top"]!):0} px for a pointer that moved {fx - gx:0}, {fy - gy:0})");
+            expect(await Eval("document.querySelector('b-desk').classList.contains('dragging') || document.querySelector('.d-win.moving') !== null") == "false", "the desk is still in a drag after the release");
+            await Shot("desk-drag-over-frame" + (finger ? "-touch" : ""));
             await FetchOff();
         });
 
-        await BehaveOwn("a click into a window makes it the active one and brings it to the front: its title bar, its own content (wide)", async expect =>
+        await BehaveBoth("a click into a window makes it the active one and brings it to the front: its title bar, its own content", async expect =>
         {
             await DeskLive();
             var w = await DeskWins();
-            expect(IsFront(w, "todo"), "the demo desk does not start with the todo window in front (active: " + Active(w) + ")");
-            // the title bar of the window at the back
-            var (bx, by) = await Center(".d-work > .d-win[data-app=calendar] .d-wbar b");
+            expect(IsFront(w, "calendar"), "the window opened from the taskbar is not in front (active: " + Active(w) + ")");
+            // the title bar of a window at the back
+            var (bx, by) = await TitleOf("files");
             await ClickAt(bx, by);
             w = await DeskWins();
-            expect(IsFront(w, "calendar"), "a click on the title bar of the calendar did not make it the active window in front (active: " + Active(w) + ")");
-            // the content of a window whose body is text (todo), at a place that the window in front does not cover
+            expect(IsFront(w, "files"), "a click on the title bar of the files window did not make it the active window in front (active: " + Active(w) + ")");
+            // the content of a window whose body is text (todo), at a place that no window in front covers
             var text = await FreePoint(".d-work > .d-win[data-app=todo] .d-wbody");
-            expect(text is not null, "no part of the todo window's content is uncovered");
+            expect(text is not null, "no part of the todo window's content is uncovered: " + await Rects());
             if (text is { } t) { await ClickAt(t.X, t.Y); w = await DeskWins(); expect(IsFront(w, "todo"), "a click into the content of the todo window did not make it the active window in front (active: " + Active(w) + ")"); }
             await FetchOff();
         });
 
-        await BehaveOwn("a click into an embedded app's frame makes its window the active one and brings it to the front (wide)", async expect =>
+        await BehaveBoth("a click into an embedded app's frame makes its window the active one and brings it to the front", async expect =>
         {
             await DeskLive();
-            var inFrame = await FreePoint(".d-work > .d-win[data-app=notes] .d-wbody");
-            expect(inFrame is not null, "no part of the notes frame is uncovered: " + await Eval("JSON.stringify([...document.querySelectorAll('.d-work > .d-win, .d-work > .d-win iframe')].map((e) => (e.dataset?.app || 'frame') + ' ' + [...Object.values(e.getBoundingClientRect().toJSON())].slice(0, 4).map(Math.round).join(',')))"));
+            var inFrame = await FreePoint(".d-work > .d-win[data-app=files] .d-wbody");
+            expect(inFrame is not null, "no part of the files frame is uncovered: " + await Rects());
             if (inFrame is { } f)
             {
                 var w = await DeskWins();
-                expect(!IsFront(w, "notes"), "the notes window is in front before the click");
+                expect(!IsFront(w, "files") && Overlap(w, "calendar", "files"), "the files window is in front before the click, or no window lies over it");
                 await ClickAt(f.X, f.Y);
                 w = await DeskWins();
-                expect(IsFront(w, "notes"), "a click into the frame of the notes window did not make it the active window in front (active: " + Active(w) + ")");
+                expect(IsFront(w, "files"), "a click into the frame of the files window did not make it the active window in front (active: " + Active(w) + ")");
             }
             await FetchOff();
         });
 
-        await BehaveOwn("with a window active, Tab keeps the keyboard focus inside that window (wide)", async expect =>
+        await BehaveBoth("with a window active, Tab keeps the keyboard focus inside that window", async expect =>
         {
             await DeskLive();
-            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            var (bx, by) = await TitleOf("todo");
             await ClickAt(bx, by);
             var where = new List<string>();
             var left = -1;
@@ -2195,15 +2237,14 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             await FetchOff();
         });
 
-        await BehaveOwn("closing the active window gives the focus to the window below (wide)", async expect =>
+        await BehaveBoth("closing the active window gives the focus to the window below", async expect =>
         {
             await DeskLive();
-            var (bx, by) = await Center(".d-work > .d-win[data-app=todo] .d-wbar b");
+            var (bx, by) = await TitleOf("todo");
             await ClickAt(bx, by);
             var w = await DeskWins();
             var below = w!.AsArray().Where(x => (string)x!["app"]! != "todo").OrderByDescending(x => (int)x!["z"]!).Select(x => (string)x!["app"]!).First();
-            var (cx, cy) = await Center(".d-work > .d-win[data-app=todo] .d-wc[data-act=close]");
-            await ClickAt(cx, cy);
+            await Hit(".d-work > .d-win[data-app=todo] .d-wc[data-act=close]");
             await Task.Delay(300);
             w = await DeskWins();
             var faults = new List<string>();
@@ -2213,6 +2254,100 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             if (key != "inside") faults.Add($"the keyboard focus is not in the window below ({key})");
             expect(faults.Count == 0, string.Join("; ", faults));
             await FetchOff();
+        });
+
+        // ---- the taskbar that joins the lower edge (decision 961, DeskFlush.css) ----
+        const string todoWin = ".d-work > .d-win[data-app=todo]";
+        async Task<JsonNode> TaskBar() => (await Q("(() => { const d = document.querySelector('.d-desk > .d-dock'), r = d.getBoundingClientRect(); return { left: r.left, right: document.documentElement.clientWidth - r.right, bottom: innerHeight - r.bottom, top: r.top, height: r.height, radius: getComputedStyle(d).borderTopLeftRadius, pictures: [...d.querySelectorAll('.ico')].map((i) => { const b = i.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); }).join(' ') }; })()"))!;
+        // the bar and the window move there: wait out their glide
+        async Task Flush(Action<bool, string> expect, JsonNode floating, string when)
+        {
+            await Task.Delay(700);
+            var bar = await TaskBar();
+            expect(Math.Abs((double)bar["left"]!) < 0.6 && Math.Abs((double)bar["right"]!) < 0.6 && Math.Abs((double)bar["bottom"]!) < 0.6, $"{when}: the bar does not join the lower edge ({bar.ToJsonString()})");
+            expect((string)bar["radius"]! == "0px", $"{when}: the bar is not square (radius {bar["radius"]})");
+            expect((double)bar["height"]! < (double)floating["height"]! - 1, $"{when}: the bar is not lower than before ({bar["height"]} against {floating["height"]})");
+            expect((string)bar["pictures"]! == (string)floating["pictures"]!, $"{when}: the pictures in the bar changed their size ({bar["pictures"]} against {floating["pictures"]})");
+            var gap = double.Parse(await Eval($"document.querySelector('{todoWin}').getBoundingClientRect().bottom"), System.Globalization.CultureInfo.InvariantCulture) - (double)bar["top"]!;
+            expect(Math.Abs(gap) <= 1, $"{when}: the window's lower edge does not touch the bar ({gap:0.0} px)");
+        }
+        async Task Floats(Action<bool, string> expect, JsonNode floating, string when)
+        {
+            await Task.Delay(700);
+            var bar = await TaskBar();
+            expect(new[] { "left", "right", "bottom", "height" }.All(k => Math.Abs((double)bar[k]! - (double)floating[k]!) < 0.6) && (string)bar["radius"]! == (string)floating["radius"]!, $"{when}: the bar does not float again as before ({bar.ToJsonString()} against {floating.ToJsonString()})");
+            expect((string)bar["pictures"]! == (string)floating["pictures"]!, $"{when}: the pictures in the bar changed their size ({bar["pictures"]} against {floating["pictures"]})");
+        }
+        async Task<JsonNode> FloatingDesk(Action<bool, string> expect)
+        {
+            await Open(address + "/base/catalog/desk");
+            if (!await Until($"customElements.get('b-desk') !== undefined && document.querySelector('{todoWin}') !== null", 5000)) throw new InvalidOperationException("the desk has no window of the todo app");
+            await Task.Delay(800);
+            var bar = await TaskBar();
+            expect((double)bar["left"]! > 1 && (double)bar["right"]! > 1 && (double)bar["bottom"]! > 1 && (string)bar["radius"]! != "0px" && ((string)bar["pictures"]!).Length > 0, $"the bar does not float on the desk as it starts ({bar.ToJsonString()})");
+            return bar;
+        }
+        // the title bar is dragged to the left edge of the work area, half way down
+        async Task SnapLeft(Action<bool, string> expect)
+        {
+            var work = await Q("(() => { const r = document.querySelector('.d-work').getBoundingClientRect(); return [r.left, r.top, r.height]; })()");
+            var (bx, by) = await Center($"{todoWin} .d-wbar b");
+            double x = (double)work![0]! + 4, y = (double)work[1]! + (double)work[2]! / 2;
+            await Down(bx, by);
+            for (var i = 1; i <= 8; i++) { await Slide(bx + (x - bx) * i / 8, by + (y - by) * i / 8); await Task.Delay(30); }
+            await Up(x, y);
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-left')"), "the window did not snap to the left half");
+        }
+
+        await BehaveOwn("the taskbar joins the lower edge while a window is large or snapped, and floats again when the window is made small, minimised or closed (wide)", async expect =>
+        {
+            var floating = await FloatingDesk(expect);
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Flush(expect, floating, "maximised by the button");
+            await Shot("desk-bar-flush-max");
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "made small again");
+            var (bx, by) = await Center($"{todoWin} .d-wbar b");
+            await Mouse("mouseMoved", bx, by);
+            foreach (var clicks in new[] { 1, 2 })
+                foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                    await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = bx, ["y"] = by, ["button"] = "left", ["buttons"] = type == "mousePressed" ? 1 : 0, ["clickCount"] = clicks });
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-max')"), "a double click on the title bar did not maximise the window");
+            await Flush(expect, floating, "maximised by a double click on the title bar");
+            await Hit($"{todoWin} .d-wc[data-act=min]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "minimised");
+            // pressed in the taskbar, the window comes back as it went: large
+            await Hit(".d-keys a.d-dk[data-app=todo]");
+            await Mouse("mouseMoved", 5, 5);
+            expect(await Until($"document.querySelector('{todoWin}').classList.contains('st-max')"), "the window that was minimised while large did not come back large from its key in the taskbar");
+            await Flush(expect, floating, "back from the taskbar");
+            await Hit($"{todoWin} .d-wc[data-act=max]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "made small after it came back");
+            await SnapLeft(expect);
+            await Flush(expect, floating, "snapped to the left edge");
+            await Shot("desk-bar-flush-left");
+            await Hit($"{todoWin} .d-wc[data-act=close]");
+            await Mouse("mouseMoved", 5, 5);
+            await Floats(expect, floating, "closed");
+        });
+
+        await BehaveOwn("a finger drags a window to the left edge: it snaps, the taskbar joins the lower edge, and floats again when the window is closed (tablet, touch)", async expect =>
+        {
+            await Finger(true);
+            try
+            {
+                var floating = await FloatingDesk(expect);
+                await SnapLeft(expect);
+                await Flush(expect, floating, "snapped by a finger");
+                await Shot("desk-bar-flush-touch");
+                await Hit($"{todoWin} .d-wc[data-act=close]");
+                await Floats(expect, floating, "closed");
+            }
+            finally { await Finger(false); }
         });
 
         await Behave("the title of a flush card is seen above the card, not clipped by it (21 Dec: a card with a table lost its title and its link)", async expect =>

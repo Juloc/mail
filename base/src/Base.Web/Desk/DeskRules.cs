@@ -136,7 +136,8 @@ public static partial class DeskRules
             if (!e.TryGetProperty("href", out var h) || h.ValueKind != JsonValueKind.String || h.GetString() is not { } href || !HrefOk(href)) return null;
             if (Fraction(e, "x") is not { } x || Fraction(e, "y") is not { } y || Fraction(e, "w") is not { } w || Fraction(e, "h") is not { } hh) return null;
             if (!e.TryGetProperty("state", out var st) || st.ValueKind != JsonValueKind.String || st.GetString() is not { } state || !WindowStates.Contains(state)) return null;
-            list.Add(new DeskWindow(app, href, x, y, w, hh, state));
+            var was = state == "min" && e.TryGetProperty("was", out var before) && before.ValueKind == JsonValueKind.String && before.GetString() is { } b && b is not ("min" or "normal") && WindowStates.Contains(b) ? b : null;
+            list.Add(new DeskWindow(app, href, x, y, w, hh, state) { Was = was });
         }
         return list;
     }
@@ -166,7 +167,7 @@ public static partial class DeskRules
             foreach (var win in windows)
             {
                 w.WriteStartObject(); w.WriteString("app", win.App); w.WriteString("href", win.Href);
-                w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State);
+                w.WriteNumber("x", win.X); w.WriteNumber("y", win.Y); w.WriteNumber("w", win.W); w.WriteNumber("h", win.H); w.WriteString("state", win.State); if (win.Was is { } was) w.WriteString("was", was);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

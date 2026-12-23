@@ -60,7 +60,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Class(Step("wx-", place.X)); h.Class(Step("wy-", place.Y)); h.Class(Step("ww-", place.W)); h.Class(Step("wh-", place.H));
         h.Set(Attr.AriaLabel, app.Name);
         var filled = Symbols?.Fill([app])[0] ?? app;
-        h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
+        h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (place is { State: "min", Was: { } was } && DeskWindow.States.Contains(was)) h.Set(Attr.Data("was"), was); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
         if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
         else if (framed && Live) { h.Flag(DataFrame); if (filled.Dock) h.Flag(DataDock); }      // data-dock: only the window of an app whose manifest opted in (decision 475)
         var a = app;
@@ -195,8 +195,21 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The 3D picture of the remote key, the first key of the remote group of the taskbar (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
     public string? RemoteImage { get; init; }
 
+    /// <summary>
+    /// What the program of an app may ask the browser for in its window, beside its own full screen and writing the clipboard (decision 966): by the app's id, words of <see cref="DeskAsks"/>. Written by the host from what the owner connected,
+    /// never from a request. The browser still asks the person before the microphone. Every other window gets nothing of it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Asks { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The origins whose window names the microphone: the page's <c>Permissions-Policy</c> has to name them too, or the browser refuses it silently.</summary>
+    internal IReadOnlyList<string> MicrophoneOrigins => [.. apps.Where(a => Asks.TryGetValue(a.Id, out var words) && DeskAsks.Clean(words).Contains(DeskAsks.Microphone))
+        .Select(a => DeskFrames.OriginOf(a.Href)).OfType<string>().Where(Origins.Contains).Distinct(StringComparer.Ordinal)];
+
     /// <summary>The id of the app that shows the remote sessions (the Remote app): while a session is told (<c>setSession</c>), its window has no key of its own; the remote group's first key stands for it (the owner, 22 Dec: one remote icon).</summary>
     public string? RemoteApp { get; init; }
+
+    /// <summary>The name of the desk when it may ask once to be installed as an app (<see cref="InstallAsk"/>, decision 970); null: it never asks.</summary>
+    public string? AskInstall { get; init; }
 
 
     internal static bool Searching(string? query) => query is { } q && AppSearch.Fold(q).Length > 0;
@@ -224,7 +237,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
+        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -246,6 +259,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (SaveTo is { } save) h.Set(DataSave, save);
         if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
         if (RemoteApp is { } ra && ra.Length > 0) h.Set(Attr.Data("remote-app"), ra);
+        if (Asks.Count > 0) h.Set(Attr.Data("asks"), System.Text.Json.JsonSerializer.Serialize(Asks.ToDictionary(x => x.Key, x => string.Join(' ', DeskAsks.Clean(x.Value)))));
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
         var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
@@ -268,6 +282,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         foreach (var own in OwnApps) { h.Open(Tag.Template); h.Class("d-owntpl"u8); h.Set(Attr.Data("app"), own.AppId); own.Write(ref h, false); h.Close(Tag.Template); }
         if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
+        if (AskInstall is { Length: > 0 } own_) new InstallAsk(own_) { Image = StartImage }.Write(ref h);
 
         var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
         new Launcher(state, shown, action) { SaveTo = SaveTo, Query = Query, Glance = Glance, WidgetTiles = tiles, Origins = origins, WidgetsAvailable = WidgetCatalog.Count > 0 }.Write(ref h);

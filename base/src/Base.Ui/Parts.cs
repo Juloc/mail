@@ -616,6 +616,14 @@ public sealed class Pager(string? nextHref) : IComponent
     /// </summary>
     public static Pager Numbered(ListPlace place, string into, string? part = null) => new(place.Page < place.Pages ? place.Href(place.Page + 1) : null) { Place = place, Into = into, Part = part };
 
+    /// <summary>
+    /// "Page x of y" of a list whose rows an app's own script holds and draws (a file explorer): only the card of the <see cref="PageKey"/>, no link and no rows, so without script nothing is seen. The script calls <c>show(page, total)</c> on the
+    /// element (<c>b-pager[data-key]</c>) as the person scrolls and listens for <c>b-page</c> (<c>detail.page</c>: jump there) and <c>b-size</c> (<c>detail.size</c>: rows per page).
+    /// </summary>
+    public static Pager Held(ListPlace place) => new(null) { Place = place, Holds = true };
+
+    private bool Holds { get; init; }
+
     internal ListPlace? Place { get; private init; }
 
     /// <summary>What names the list for the way back to a row, when the address of the page does not (a list beside an entry).</summary>
@@ -668,24 +676,33 @@ public sealed class Pager(string? nextHref) : IComponent
 
     private void WriteNumbered(ref Html h, ListPlace place)
     {
-        if (Into is null || !BottomSheet.IsId(Into)) throw new ArgumentException("A list with page numbers names its rows by their id (Into).", nameof(Into));
-        h.Use("c/ListBack.first.js"); h.Use("c/Pager.js"); h.Use("c/PagerFlow.css"); h.Use("c/PagerPlace.css");
+        var into = Holds ? "" : Into is { } id && BottomSheet.IsId(id) ? id : throw new ArgumentException("A list with page numbers names its rows by their id (Into).", nameof(Into));
+        if (!Holds) h.Use("c/ListBack.first.js");
+        h.Use("c/Pager.js"); h.Use("c/PagerFlow.css"); h.Use("c/PagerPlace.css");
         var number = System.Globalization.CultureInfo.InvariantCulture;
-        h.Open(Tag.BPager); h.Set(DataInto, Into);
-        if (Part is null) h.Set(DataWhole, Into); else h.Set(DataPart, Part);
+        h.Open(Tag.BPager);
+        if (Holds) h.Flag(Attr.Data("held"));
+        else
+        {
+            h.Set(DataInto, into);
+            if (Part is null) h.Set(DataWhole, into); else h.Set(DataPart, Part);
+        }
         h.Set(Attr.Data("page"), place.Page.ToString(number)); h.Set(Attr.Data("size"), place.Size.ToString(number)); h.Set(Attr.Data("total"), place.Total.ToString(number)); h.Set(Attr.Data("key"), place.Key);
         if (place.Cookie is { } cookie) h.Set(Attr.Data("cookie"), cookie);
         h.AttrT(Attr.Data("of"), "list.page_of"); h.AttrT(Attr.Data("range"), "list.range");
-        h.Open(Tag.Div); h.Class("pager"u8);
-        if (place.Page > 1) Link(ref h, place.Href(place.Page - 1), "prev", "list.prev");
-        if (place.Page < place.Pages) Link(ref h, place.Href(place.Page + 1), "next", "list.next");
-        State(ref h, place.Href(place.Page));
-        h.Close(Tag.Div);
+        if (!Holds)
+        {
+            h.Open(Tag.Div); h.Class("pager"u8);
+            if (place.Page > 1) Link(ref h, place.Href(place.Page - 1), "prev", "list.prev");
+            if (place.Page < place.Pages) Link(ref h, place.Href(place.Page + 1), "next", "list.next");
+            State(ref h, place.Href(place.Page));
+            h.Close(Tag.Div);
+        }
         h.Open(Tag.Div); h.Class("menu"u8); h.Class("pg-pop"u8); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "dialog"); h.AttrT(Attr.AriaLabel, "list.pages");
         new PageCard(place, "pop").Write(ref h);
         h.Close(Tag.Div);
         new BottomSheet("pg-" + place.Key, "list.pages", new PageCard(place, "sheet")).Write(ref h);
-        h.Open(Tag.BListBack); h.Close(Tag.BListBack);
+        if (!Holds) { h.Open(Tag.BListBack); h.Close(Tag.BListBack); }
         h.Close(Tag.BPager);
 
         static void Link(ref Html h, string href, string rel, string labelKey)

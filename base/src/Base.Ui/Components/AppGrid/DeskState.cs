@@ -44,6 +44,9 @@ public sealed record DeskWindow(string App, string Href, double X, double Y, dou
 {
     /// <summary>The states a window may have; the stylesheet and the script know the same names. A state that is a place of the work area (not <c>normal</c> or <c>min</c>) is drawn by its class, the place of <c>X</c> to <c>H</c> is the one the window has when it is normal again.</summary>
     public static readonly IReadOnlyList<string> States = ["normal", "min", "max", "left", "right", "tl", "tr", "bl", "br", "third1", "third2", "third3", "l23", "r23"];
+
+    /// <summary>What a minimised window was before (<c>max</c>, a half, a quarter, a third): it comes back like that; null for a window that floated, and for every one that is not minimised.</summary>
+    public string? Was { get; init; }
 }
 
 /// <summary>

@@ -65,7 +65,7 @@ internal static partial class CatalogueExamples
                 new UpdateRow("Calendar", "/base/catalog?part=update-list&update=calendar") { From = "1.4.0", To = "1.5.0", State = UpdateRowState.Done, ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
             ]) { Title = "Home server", Subtitle = "Debian 13 · Docker", Tag = Badge.OfText("Restart needed", BadgeKind.Info) },
             new UpdateList([]) { Title = "Laptop", Subtitle = "Windows 11", Current = true },
-            new UpdateList([new UpdateRow("Photos", "/base/catalog?part=update-list&update=photos") { To = "1.4.0", Undo = true, SkipAddress = "/base/catalog", SkipFields = Of("photos") }]) { Title = "Skipped", Subtitle = "The next version appears by itself again", Symbol = "skip-next" }).Class("stack");
+            new UpdateList([new UpdateRow("Photos", "/base/catalog?part=update-list&update=photos") { To = "1.4.0", Undo = true, SkipAddress = "/base/catalog", SkipFields = Of("photos") }]) { Title = "Skipped", Subtitle = "The next version appears by itself again", Symbol = "x" }).Class("stack");
         // an app: new UpdateList(rows) { Title = machine.Name, Subtitle = ... }; a row is made from what the Rechner server knows: ActionAddress and SkipAddress are its own post addresses with the id (and the version) in the fields
         // end
     }

@@ -6,7 +6,8 @@
 // policy allows (SEC-02). At most MAX windows (on a phone at most PHONE_MAX: the oldest leaves the recents like on Android). The switcher (Switch.js, decision 395) shows the windows as thumbnails and cards by classes of this element and
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
-import { acceptOpen, placeAllowed } from './DeskOpenFilter.js';
+import { acceptOpen, allowOf, placeAllowed } from './DeskOpenFilter.js';
+import { FrameKeys } from './FrameKeys.js';
 import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
@@ -114,6 +115,7 @@ class BDesk extends HTMLElement {
   #session = '';                // the remote session whose programs the remote group of the taskbar shows (the front one, else the last one; DeskModel.activeSession)
   #lastWin = new Map();         // session id -> the id of the window that was last in front there (a click on the session brings that one back)
   #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
+  #allKeys = new FrameKeys({ keyboard: navigator.keyboard, tell: (win, message) => this.#tell(win, message) });      // the keys of the program in front in full screen (base.desk.keys)
   #frames = new FrameSessions();      // the sessions programs told from their frames (base.desk.session), each bound to its window: only that frame is asked about it
 
   get #all() { return [...this.querySelectorAll('.d-work > .d-win')]; }
@@ -170,6 +172,7 @@ class BDesk extends HTMLElement {
     document.removeEventListener('fullscreenchange', this.#fullscreenChange);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
+    this.#allKeys.end();
     removeEventListener('resize', this.#resized);
     clearTimeout(this.#timer);
     clearTimeout(this.#pickTimer);
@@ -231,6 +234,8 @@ class BDesk extends HTMLElement {
 
   #setState(win, state) {
     if (state !== 'min' && win.classList.contains('st-min')) this.#arrive(win);
+    if (state === 'min' && this.#state(win) !== 'min') win.dataset.was = this.#state(win);      // large or snapped: it comes back as it went
+    else if (state !== 'min') delete win.dataset.was;
     for (const s of STATES) win.classList.remove('st-' + s);
     if (state !== 'normal') win.classList.add('st-' + state);
     if (state !== 'min') this.#live(win);
@@ -264,6 +269,9 @@ class BDesk extends HTMLElement {
     if (this.#state(win) !== 'min') this.#live(win);
   }
 
+  // what the host lets the program of an app ask the browser for (data-asks, decision 966)
+  #asks() { try { return JSON.parse(this.dataset.asks ?? '{}') ?? {}; } catch { return {}; } }
+
   // a program the host lists is shown in its window: an iframe with the address of the window (the policy of this page frames exactly the listed origins)
   #live(win) {
     const body = win.querySelector('.d-wbody');
@@ -274,10 +282,12 @@ class BDesk extends HTMLElement {
     frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): the page in it leaves out its own bar of places
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
+    frame.allow = allowOf(this.#asks()[win.dataset.app]);
     frame.referrerPolicy = 'no-referrer';
     body.replaceChildren(frame);
     win.classList.add('live');
-    frame.addEventListener('load', () => this.#follow(win, frame));
+    // a page that loaded wants nothing until it says so (dock.js says it again after its load)
+    frame.addEventListener('load', () => { this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame); });
   }
 
   // the title of a window follows the title of the page it shows (decision 508): read on every load and when the page's <title> changes; a frame of another origin cannot be read and keeps what baseDesk.title says
@@ -295,13 +305,14 @@ class BDesk extends HTMLElement {
 
   #focus(win, save = true) {
     this.#frontRemote = null;
-    if (this.#state(win) === 'min') this.#setState(win, 'normal');
+    if (this.#state(win) === 'min') this.#setState(win, win.dataset.was ?? 'normal');
     const others = this.#all.filter((w) => w !== win).sort((a, b) => (parseInt(a.style.zIndex, 10) || Z0) - (parseInt(b.style.zIndex, 10) || Z0));
     for (const w of others) if (w.classList.contains('focus') && w.querySelector(':scope > .d-wbar > .d-wtools[data-program]')) this.#tell(w, { t: 'base.desk.blur' });      // its menus under the title bar close
     others.forEach((w, i) => { w.classList.remove('focus'); w.style.zIndex = String(Math.min(Z0 + i, Z1 - 1)); });
     win.classList.add('focus');
     win.style.zIndex = String(Math.min(Z0 + others.length, Z1));
     this.#sync(save);
+    this.#typeInto(win);
   }
 
   // after a window left or went to the dock: the one that is highest and open takes the focus
@@ -314,6 +325,7 @@ class BDesk extends HTMLElement {
   // the taskbar, and the layout to keep
   #sync(save) {
     this.#dock();
+    this.#holdKeys();
     if (save) {
       clearTimeout(this.#timer);
       this.#timer = setTimeout(() => this.#save(false), SAVE_AFTER);
@@ -1200,6 +1212,7 @@ class BDesk extends HTMLElement {
   #fromProgram(win, ask) {
     if (ask.kind === 'hello') { this.#forgetFrame(win); this.#tell(win, { t: 'base.desk.hello', can: ['session', 'bar', 'launch'] }); return; }
     if (ask.kind === 'bar') { this.#programBar(win, ask.tools); return; }
+    if (ask.kind === 'keys') { this.#allKeys.want(win, ask.all); this.#holdKeys(); if (document.activeElement === document.body || win.contains(document.activeElement)) this.#typeInto(win); return; }
     if (ask.kind === 'front') {
       // only the window in front may say which of its machine's windows is in front, and only of a session it told; a session in the background never takes the front
       const key = this.#frames.key(win, ask.id);
@@ -1212,10 +1225,12 @@ class BDesk extends HTMLElement {
     this.setSession(this.#frames.tell(win, ask.id), ask.name, ask.windows, ask.pins ? { pins: ask.pins.map((p) => p.app), programs: ask.pins.map((p) => ({ app: p.app, name: p.title })) } : undefined);
   }
 
-  // the window closed or shows a new page: its sessions and its bar are forgotten (a stale row of its menu then acts on nothing)
+  // the window closed or shows a new page: its sessions, its bar and its wish for the keys are forgotten (a stale row of its menu then acts on nothing)
   #forgetFrame(win) {
     for (const key of this.#frames.forget(win)) this.setSession(key, '', []);
     this.#programBar(win, []);
+    this.#allKeys.forget(win);
+    this.#holdKeys();
   }
 
   // a message to the frame of <win>: to the origin of its address only (never '*'), so nobody else can read it
@@ -1279,6 +1294,7 @@ class BDesk extends HTMLElement {
     if (!win.classList.contains('focus')) this.#focus(win);
     const fr = frame.getBoundingClientRect(), br = b.getBoundingClientRect();
     this.#tell(win, { t: 'base.desk.tool', id: b.dataset.tool, x: Math.round(br.left - fr.left), w: Math.round(br.width) });
+    this.#typeInto(win);
   }
 
   // the title of a window: the bar and the taskbar's list show it; an empty one is the name of the app again
@@ -1312,7 +1328,7 @@ class BDesk extends HTMLElement {
     if (!url) return;
     const windows = this.#all.map((w) => {
       const g = this.#geom(w);
-      return { app: w.dataset.app, href: this.#kept(w.dataset.href ?? ''), x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w) };
+      return { app: w.dataset.app, href: this.#kept(w.dataset.href ?? ''), x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w), was: w.dataset.was };
     });
     try {
       await fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: leaving, headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'windows', windows }) });
@@ -1414,7 +1430,25 @@ class BDesk extends HTMLElement {
     else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   }
 
-  #fullscreenChange = () => { if (!document.fullscreenElement) { for (const w of this.#all) w.classList.remove('fs'); this.classList.remove('has-fs'); } };
+  // full screen came or went: the desk's own (a window over everything) or a program's in its frame
+  #fullscreenChange = () => {
+    const full = document.fullscreenElement;
+    if (!full) { for (const w of this.#all) w.classList.remove('fs'); this.classList.remove('has-fs'); }
+    this.#holdKeys();
+  };
+
+  // all keys for the program in front that wants them, while something is in full screen (FrameKeys.js); asked whenever one of these changes: its message, full screen, the window in front, a close or a reload
+  #holdKeys() {
+    const front = this.#all.find((w) => w.classList.contains('focus')) ?? null;
+    this.#allKeys.check({ front, frame: front && this.#frameOf(front), named: front && this.#asks()[front.dataset.app], full: document.fullscreenElement });
+  }
+
+  // a window in front whose program wants all keys (a remote computer) has the keyboard without a press into it: the focus goes into its frame, once the press that brought it to the front is done; a field the person types in keeps it.
+  // Every other program is left as it was
+  #typeInto(win) {
+    if (!this.#allKeys.wants(win)) return;
+    setTimeout(() => { if (win.classList.contains('focus') && this.#allKeys.wants(win) && !isTextTarget(document.activeElement)) this.#frameOf(win)?.focus({ preventScroll: true }); }, 0);
+  }
 
   // "Show desktop" (the bar at the right end of the taskbar): every open window goes to the taskbar; the next press brings back those it took, in their order, when none was opened or brought back in between
   #shown = [];
@@ -1567,6 +1601,7 @@ class BDesk extends HTMLElement {
       // a mouse: no text selection and no ghost picture from the first press; a finger: a long press drags, and the long press is not the menu host's (the helper opens the menu when the finger lets go without moving)
       if (e.pointerType === 'touch') e.stopPropagation(); else e.preventDefault();
       this.#start(e, win, 'move', '');
+      this.#typeInto(win);
     }
   };
 

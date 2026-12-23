@@ -22,7 +22,7 @@ public sealed class UpdateNotes(string title, IReadOnlyList<UpdateNoteLine> line
     /// <summary>The picture at the head of the popover (a path of this server); null draws the symbol of <see cref="Symbol"/> in a tile.</summary>
     public string? ImageHref { get => _image; init => _image = value is null || Base.Service.RequestChecks.IsOwnImagePath(value) ? value : throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(ImageHref)); }
 
-    public string Symbol { get; init; } = "upload";
+    public string Symbol { get; init; } = Ic.Refresh;
 
     /// <summary>Whether there is anything to show (a row writes no key without).</summary>
     internal bool Any => lines.Count > 0;

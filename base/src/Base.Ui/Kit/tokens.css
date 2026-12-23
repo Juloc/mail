@@ -324,6 +324,8 @@
   --ring-wait: inset 0 0 0 2px var(--surface-4);                                    /* a step that waits */
   --ring-drop-pin: inset 0 0 0 2px var(--accent-fill);                              /* the taskbar while an icon is held over it to be pinned */
   --ring-key-on: inset 0 0 0 1px color-mix(in oklab, var(--accent-ink) 30%, transparent);      /* the active app's key under the pointer */
+  --edge-bar: inset 0 1px color-mix(in oklab, var(--text) 9%, transparent);                     /* the taskbar at the lower edge: its one fine line */
+  --edge-snap: 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);                      /* a snapped window beside its neighbour */
   --ring-group: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent);           /* the thin edge of the remote group in the taskbar */
   --ring-battery: inset 0 0 0 1.4px currentColor;                                   /* the shell of the battery sign */
   --ring-now: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);                /* today in the year grid */

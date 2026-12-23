@@ -3,6 +3,8 @@
 // data-whole asks the next whole page and takes the rows of the same list from it. Rows are only added, never removed. A fault says so with "Try again".
 // A list with page numbers (data-page): the rows before the page it started on come when the person scrolls up, with nothing moving under the eyes; the address follows the page in view; "Page x of y" (the key in the page's bar,
 // the card in a window or a sheet) jumps and chooses the rows of a page (a cookie the server reads).
+// A list whose rows an app's own script holds (data-held, Pager.Held): nothing is loaded and the address is left alone. The app says where the person is with show(page, total); a jump is the event "b-page" ({ page }), another
+// number of rows per page the event "b-size" ({ size }).
 import { fragment, styled, linked } from './dom.js';
 
 const LIMIT_MS = 20000;
@@ -43,6 +45,7 @@ class BPager extends HTMLElement {
   #onResize = () => { if (this.#watch && window.baseList.scrollerOf(this) !== this.#root) this.#observe(); };
 
   get #paged() { return 'page' in this.dataset; }
+  get #held() { return 'held' in this.dataset; }
   get #pages() { return Math.max(1, Math.ceil(Number(this.dataset.total) / Number(this.dataset.size))); }
   get #lo() { return Number(this.dataset.lo); }
   get #hi() { return Number(this.dataset.hi); }
@@ -52,6 +55,7 @@ class BPager extends HTMLElement {
     this.addEventListener('change', this.#onChange);
     this.addEventListener('keydown', this.#onKeyIn);
     addEventListener('resize', this.#onResize);
+    if (this.#held) { this.#startHeld(); return; }
     if (this.#paged) this.#startPaged();
     if (this.back) this.comeBack();
     else if (this.dataset.state !== 'failed') this.#observe();
@@ -208,6 +212,20 @@ class BPager extends HTMLElement {
     this.#labels();
   }
 
+  #startHeld() {
+    this.#current = Number(this.dataset.page);
+    this.#listening = new AbortController();
+    window.addEventListener('click', (e) => this.#key(e), { capture: true, signal: this.#listening.signal });
+    this.#labels();
+  }
+
+  // the app's script says which page is in view and how many rows there are
+  show(page, total = Number(this.dataset.total)) {
+    this.dataset.total = total;
+    this.#current = Math.min(this.#pages, Math.max(1, page));
+    this.#labels();
+  }
+
   // the start of the list is near: the page before it
   #earlier() {
     const list = this.#list();
@@ -288,7 +306,11 @@ class BPager extends HTMLElement {
 
   #jump(value) {
     const page = Math.min(this.#pages, Math.max(1, Math.round(Number(value)) || 1));
-    if (page !== this.#current) this.#open(page);
+    for (const field of this.querySelectorAll('.pg-card input[type=number]')) field.value = page;          // what was typed may lie past the end
+    if (page === this.#current) return;
+    if (!this.#held) { this.#open(page); return; }
+    this.show(page);
+    this.dispatchEvent(new CustomEvent('b-page', { bubbles: true, detail: { page } }));
   }
 
   // the page of the server, without the sheet's fragment (it would open again)
@@ -305,6 +327,13 @@ class BPager extends HTMLElement {
     if (!field.matches('.pg-card input[type=radio]')) return;
     const size = Number(field.value), old = Number(this.dataset.size);
     document.cookie = `${this.dataset.cookie}=${size}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+    if (this.#held) {
+      this.dataset.size = size;
+      for (const other of this.querySelectorAll('.pg-card input[type=radio]')) other.checked = Number(other.value) === size;          // the window and the sheet say the same
+      this.show(this.#current);
+      this.dispatchEvent(new CustomEvent('b-size', { bubbles: true, detail: { size } }));
+      return;
+    }
     // the page that holds the first row in view, and that row where it stands
     const list = this.#list(), row = this.#seen();
     const index = row ? (Number(row.dataset.pg) - 1) * old + [...list.children].filter((r) => r.dataset.pg === row.dataset.pg).indexOf(row) : 0;

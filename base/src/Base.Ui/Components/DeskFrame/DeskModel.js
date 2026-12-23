@@ -132,7 +132,7 @@ const refOf = (e) => ({ session: e.session || '', id: e.id });
 /**
  * The lines of the right-click menu of a key, as a plan (the script draws it; every line that acts on a window carries the ref { session, id } of that window and is looked up again when it is used, so a line that went stale does nothing).
  * A local app that has exactly one window titled like the app: "minimise" (in front), "restore" (minimised) or "bring to front", then "close window". Else one row per window (title, minimised or a tick, a round X that closes only that window).
- * No window: "open". A remote program also offers "new window" under its rows. The last line pins or unpins; a separator stands after window rows only.
+ * No window: "open". A remote program also offers "new window" under its rows. The last line pins or unpins; a separator stands before it (a remote program: before "new window").
  */
 export function keyMenu(list, { name = '', pinned = false, remote = false, front = null } = {}) {
   const out = [];
@@ -141,9 +141,9 @@ export function keyMenu(list, { name = '', pinned = false, remote = false, front
     out.push({ type: 'mode', mode: e === front ? 'min' : e.min ? 'restore' : 'front', ref: refOf(e) }, { type: 'close', ref: refOf(e) });
   } else if (list.length) {
     for (const e of list) out.push({ type: 'row', ref: refOf(e), title: e.title, min: !!e.min, current: e === front });
-    out.push({ type: 'sep' });
-    if (remote) out.push({ type: 'new' });
+    if (remote) out.push({ type: 'sep' }, { type: 'new' });
   } else out.push({ type: 'open' });
+  if (!remote) out.push({ type: 'sep' });
   out.push({ type: 'pin', on: !pinned });
   return out;
 }

@@ -90,7 +90,7 @@ export function cleanTools(list) {
 
 /**
  * What the desk may do for this message, or null (drop it): {kind: 'open', url, title} or {kind: 'title', title}; from a program with sessions also
- * {kind: 'hello'}, {kind: 'session', id, name, windows, pins} (pins: null when not sent), {kind: 'session', id, end: true}, {kind: 'front', id, win} and {kind: 'bar', tools}.
+ * {kind: 'hello'}, {kind: 'session', id, name, windows, pins} (pins: null when not sent), {kind: 'session', id, end: true}, {kind: 'front', id, win}, {kind: 'bar', tools} and {kind: 'keys', all}.
  * @param event       {data, origin, source} of the message event
  * @param frameWindow the contentWindow of the app's iframe the desk holds (the source must be exactly this window)
  * @param appOrigin   the origin of the address the window shows (never taken from the message)
@@ -125,6 +125,7 @@ export function acceptOpen(event, frameWindow, appOrigin) {
     if (!isId(data.id) || !isId(data.win)) return null;
     return { kind: 'front', id: data.id, win: data.win };
   }
+  if (data.t === 'base.desk.keys') return typeof data.all === 'boolean' ? { kind: 'keys', all: data.all } : null;
   if (data.t === 'base.desk.bar') {
     const tools = cleanTools(data.tools);
     return tools ? { kind: 'bar', tools } : null;
@@ -142,3 +143,11 @@ export function placeAllowed(pathname, deskPath) {
   if (p.replace(/\/+$/, '') === String(deskPath).toLowerCase().replace(/\/+$/, '')) return false;
   return !/^\/(api|sign-in|sign-out|connect|oidc|\.well-known)(\/|$)/.test(p);
 }
+
+// What a program in a window may ask the browser for beside what the sandbox lets through: its own full screen and writing the clipboard after a press, as in its own tab. The microphone and reading the clipboard
+// (and sound without a press) only for a program the desk names (data-asks, written by the server from what the owner connected); without this list the browser refuses them all to another address, and says nothing.
+const ASKS = ['microphone', 'clipboard-read', 'autoplay'];
+export const allowOf = (named) => ['fullscreen', 'clipboard-write', ...String(named ?? '').split(/\s+/).filter((n, i, all) => ASKS.includes(n) && all.indexOf(n) === i)].join('; ');
+
+// Whether the desk names "keys" for this app: then it holds all keys for its program in full screen when the program says that it wants them (FrameKeys.js, decision 967).
+export const wantsKeys = (named) => String(named ?? '').split(/\s+/).includes('keys');
