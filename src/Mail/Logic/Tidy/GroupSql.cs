@@ -1,0 +1,60 @@
+using System.Globalization;
+
+namespace Mail.Tidy;
+
+/// <summary>
+/// The one place that says which mails may be in a group (DECISIONS 60). Every reading of groups, senders and mails, and the choice of what the AI is asked about, starts with <see cref="With"/>, so a guard stands once and the AI
+/// has no say in it. <c>$1</c> the owner, <c>$2</c> the cutoff (<see cref="Cutoff"/>).
+/// <para>Never in <c>item</c>: mail of an account whose sent mail is not copied to its end (then nobody knows whom the person writes to); mail without a lasting id; mail that also lies in sent, drafts, trash or spam; starred mail;
+/// mail of the last <see cref="Days"/> days; mail from an address the person wrote to (To and Cc of sent mail) or from the person's own; mail from a sender without List-Unsubscribe whom the person has answered; a bill without a word
+/// that it is paid; a mail or sender the person said "no" to in that group.</para>
+/// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
+/// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds.</para>
+/// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet.</para>
+/// </summary>
+public static class GroupSql
+{
+    public const int Days = 14;
+
+    public static DateTimeOffset Cutoff(TimeProvider clock) => clock.GetUtcNow().AddDays(-Days);
+
+    private static string AddressOf(string line) => "lower(coalesce(substring(" + line + " from '<([^<>]*)>[^<>]*$'), btrim(" + line + ")))";
+
+    /// <summary>The common start of the statements: it ends before the final <c>select</c>, which reads <c>item</c> (or <c>mail</c>, every mail of the accounts that count).</summary>
+    public static readonly string With = string.Create(CultureInfo.InvariantCulture, $"""
+        with ready as materialized (
+            select s.account_id from mail_sync s where s.owner_id = $1 and s.role = 'sent' and s.complete
+              and not exists (select 1 from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and h.to_text is null)),
+        sent as materialized (
+            select h.account_id, h.thread_id, h.to_text
+            from mail_header h join mail_sync s on s.owner_id = h.owner_id and s.account_id = h.account_id and s.folder_id = h.folder_id and s.role = 'sent'
+            where h.owner_id = $1),
+        written as materialized (
+            select {AddressOf("l")} as address from sent, unnest(string_to_array(sent.to_text, chr(10))) as l
+            union select lower(address) from mail_account where owner_id = $1),
+        answered as materialized (
+            select h.sender from mail_header h where h.owner_id = $1 and h.thread_id <> '' and ((h.account_id, h.thread_id) in (select account_id, thread_id from sent)) is true
+            except
+            select sender from mail_header where owner_id = $1 and unsub),
+        mail as (
+            select h.account_id, h.gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
+                   bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
+                   coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id
+            from mail_header h
+            where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
+            group by h.account_id, h.gmail_id),
+        item as materialized (
+            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.from_text, m.row_id, x.grp
+            from mail m
+            left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
+            where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.bill <> {SortRules.Open}
+              and m.sender not in (select address from written)
+              and m.sender not in (select sender from answered)
+              and (x.grp is null or (x.grp <> '{Groups.Nothing}'
+                and (x.grp <> '{Groups.Bills}' or m.bill = {SortRules.Paid})
+                and (x.judged_by <> '{JudgedBy.Rule}' or x.grp <> '{Groups.Newsletters}' or m.unsub)
+                and (x.grp, m.sender) not in (select n.grp, n.sender from mail_sort_no n where n.owner_id = $1 and n.sender <> '')
+                and (x.grp, m.account_id, m.gmail_id) not in (select n.grp, n.account_id, n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.gmail_id <> ''))))
+
+        """);
+}
