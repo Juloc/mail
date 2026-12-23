@@ -121,6 +121,8 @@ public sealed class GreenMailFixture : IAsyncLifetime
         message.Subject = subject;
         message.Headers.Add("List-Unsubscribe", "<mailto:leave@example.com>");
         message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+        message.Headers.Add("Authentication-Results", "mx.google.com; dkim=fail header.i=@example.com");
+        message.Headers.Add("Authentication-Results", "mx.google.com; dkim=pass header.i=@example.com");
         message.Body = new TextPart("plain") { Text = "made-up offers" };
         using var smtp = new SmtpClient { ServerCertificateValidationCallback = AcceptAll };
         await smtp.ConnectAsync("127.0.0.1", SmtpPort, SecureSocketOptions.SslOnConnect);

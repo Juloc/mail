@@ -65,7 +65,7 @@ public sealed class ReadTidyRules(TimeProvider clock) : Service<None, RulesView>
             var mine = runs.Items.Where(x => x.Rule == rule.Id).Select(x => x.Day).ToList();
             return new RuleView(rule.Id, rule.Group, new GroupTarget(rule.Target, rule.Folder.Length == 0 ? null : rule.Folder), rule.Created,
                 [.. senders.Items.Where(s => s.Rule == rule.Id).Select(s => new RuleSender(s.Sender, s.Out, !s.Own && !s.Out && s.First > rule.Looked))],
-                mine.FirstOrDefault(), [.. mine.Where(d => d.Day >= week).OrderByDescending(d => d.Day)]);
+                mine.FirstOrDefault(), [.. mine.Where(d => d.Day >= week).OrderByDescending(d => d.Day)], Groups.WaitDays(rule.Group));
         })]);
     }
 }

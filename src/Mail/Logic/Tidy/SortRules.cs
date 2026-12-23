@@ -43,6 +43,13 @@ public static partial class SortRules
         return Code().IsMatch(text) && !NotACode().IsMatch(text);
     }
 
+    // stems without a word start match German compounds too ("Rücksendung", "Auslieferung"); English words from their start
+    [GeneratedRegex(@"paket|sendung|liefer|versand|versend|zugestellt|bestell|termin|buchung|gebucht|reservier|rechnung|zahlung|bezahlt|abgebucht|abbuchung|betrag|erstatt|gutschrift|mahnung|quittung|\b(order|parcel|package|deliver|ship|appointment|booking|booked|reservation|invoice|bill|billing|payment|paid|refund|receipt|amount)|[€$£]\s?\d|\d\s?([€$£]|eur\b)")]
+    private static partial Regex More();
+
+    /// <summary>Whether a subject speaks of a parcel, an order, a delivery, an appointment or money (German and English): then the header alone does not make a mail a newsletter a rule may move.</summary>
+    public static bool SpeaksOfMore(string subject) => More().IsMatch(subject.ToLowerInvariant());
+
     private static readonly string[] Networks =
     [
         "facebookmail.com", "linkedin.com", "xing.com", "instagram.com", "twitter.com", "x.com", "pinterest.com", "redditmail.com", "nextdoor.com", "nextdoor.de", "tiktok.com", "discord.com", "snapchat.com",

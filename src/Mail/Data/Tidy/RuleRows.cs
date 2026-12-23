@@ -8,8 +8,9 @@ public sealed record RuleSender(string Address, bool Out, bool New);
 /// <summary>What a rule did on one day: <paramref name="Run"/> takes it back.</summary>
 public sealed record RuleDay(Guid Run, DateOnly Day, int Moved, DateTimeOffset At, string? Undo);
 
-/// <summary>A rule: for a <paramref name="Group"/>, or else for its <paramref name="Senders"/>. <paramref name="Week"/>: the last seven days, newest first; <paramref name="Last"/>: its newest run of the last 30 days.</summary>
-public sealed record RuleView(Guid Id, string? Group, GroupTarget Target, DateTimeOffset Created, IReadOnlyList<RuleSender> Senders, RuleDay? Last, IReadOnlyList<RuleDay> Week);
+/// <summary>A rule: for a <paramref name="Group"/>, or else for its <paramref name="Senders"/>. <paramref name="Week"/>: the last seven days, newest first; <paramref name="Last"/>: its newest run of the last 30 days.
+/// <paramref name="WaitDays"/>: how many days after its arrival the rule moves a mail (<see cref="Groups.WaitDays"/>); for a rule of senders each mail waits as its group says, and this is the wait of a mail nobody judged.</summary>
+public sealed record RuleView(Guid Id, string? Group, GroupTarget Target, DateTimeOffset Created, IReadOnlyList<RuleSender> Senders, RuleDay? Last, IReadOnlyList<RuleDay> Week, int WaitDays);
 
 public sealed record RulesView(IReadOnlyList<RuleView> Rules);
 

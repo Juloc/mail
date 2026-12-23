@@ -28,7 +28,7 @@ public sealed class Unsubscriber(NpgsqlDataSource db, IMailServerFactory factory
             if (server is null) return Error.NotFound("mail.not_connected", "No mailbox connected yet.");
             if (!(await server.FindAsync(mail[0].Folder, [mail[0].Id], ct)).TryGetValue(mail[0].Id, out var uid)) return Error.Conflict("mail.not_found", "This mail does not exist any more.");
             var head = await server.ListHeadersAsync(mail[0].Folder, uid, ct);
-            var ways = UnsubscribeHeader.Read(head.Unsubscribe, head.Post);
+            var ways = UnsubscribeHeader.Read(head.Unsubscribe, head.Post, head.Authentication);
             return ways.Any ? new UnsubscribeOffer(mail[0].Account, ways) : NoWay;
         }
         catch (MailServerException) { return Organize.Organizer.ServerFailed; }

@@ -32,7 +32,7 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         var hits = await server.UnsubscribableAsync(inbox, 1, mails.Max(m => m.Uid), Ct);
         Assert.Equal([mails.Single(m => m.Subject == "list").Uid], hits.Uids);
         Assert.Empty((await server.UnsubscribableAsync(inbox, 1, mails.Min(m => m.Uid), Ct)).Uids);
-        Assert.Equal(new ListHeaders("<mailto:leave@example.com>", "List-Unsubscribe=One-Click"), await server.ListHeadersAsync(inbox, mails.Single(m => m.Subject == "list").Uid, Ct));
+        Assert.Equal(new ListHeaders("<mailto:leave@example.com>", "List-Unsubscribe=One-Click", "mx.google.com; dkim=fail header.i=@example.com"), await server.ListHeadersAsync(inbox, mails.Single(m => m.Subject == "list").Uid, Ct));
         Assert.Equal(new ListHeaders(null, null), await server.ListHeadersAsync(inbox, mails.Single(m => m.Subject == "plain").Uid, Ct));
     }
 

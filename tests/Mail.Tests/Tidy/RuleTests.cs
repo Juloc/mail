@@ -21,6 +21,13 @@ public sealed class RuleTests
         return saved.Value.Id;
     }
 
+    private static Task HourlyAsync(GroupKit k) => k.Kit.App.Services.GetRequiredService<RuleRunner>().RunDueAsync(Ct);
+
+    /// <summary>The rules were made 40 days ago, so mails of any age below that are "since the rule".</summary>
+    private static Task RulesAreOldAsync(GroupKit k) => k.Data.Write.ExecAsync("update mail_rule set created = now() - interval '40 days', looked = now() - interval '40 days' where owner_id = $1", Ct, k.Owner);
+
+    private static Task AgeAsync(GroupKit k, string id, double days) => k.Data.Write.ExecAsync("update mail_header set arrived = now() - make_interval(mins => $3) where owner_id = $1 and gmail_id = $2", Ct, k.Owner, id, (int)(days * 24 * 60));
+
     private static async Task<IReadOnlyList<RuleView>> RulesAsync(GroupKit k, string? session = null) => (await k.CallAsync<ReadTidyRules, None, RulesView>(new None(), session)).Value.Rules;
 
     /// <summary>A mail that arrives now (after the rules were made).</summary>
@@ -73,11 +80,11 @@ public sealed class RuleTests
         var starred = await ArriveAsync(k, "Shop <shop@example.com>", "Starred", starred: true);
         var bill = await ArriveAsync(k, "Shop <shop@example.com>", "Ihre Rechnung", "Bitte überweisen Sie bis Freitag.");
         var refused = await ArriveAsync(k, "No <no@example.com>", "News");
-        var free = await ArriveAsync(k, "Shop <shop@example.com>", "Plain notice", unsubscribable: false);
+        var free = await ArriveAsync(k, "Shop <shop@example.com>", "Plain notice");
         await ApplyAsync(k);
 
         foreach (var id in new[] { written, answered, starred, bill, refused }) Assert.Equal([GroupKit.Inbox], k.Where(id));
-        Assert.Equal([GroupKit.All], k.Where(free));          // a young mail: rules do not wait 14 days
+        Assert.Equal([GroupKit.All], k.Where(free));          // a young newsletter: rules move it as it arrives
     }
 
     [Fact]
@@ -127,7 +134,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public async Task A_rule_whose_move_failed_is_tried_again_with_the_next_mail()
+    public async Task A_rule_whose_move_failed_is_tried_again_by_the_hourly_pass()
     {
         await using var k = await GroupKit.StartAsync();
         await SaveAsync(k, new SaveRuleInput(Senders: ["news@example.com"]));
@@ -136,7 +143,7 @@ public sealed class RuleTests
         await ApplyAsync(k);
         k.Server.FailWrites = false;
         Assert.Equal([GroupKit.Inbox], k.Where(first));
-        await ApplyAsync(k);
+        await HourlyAsync(k);          // no new mail is needed
         Assert.Equal([GroupKit.All], k.Where(first));
     }
 
@@ -145,12 +152,103 @@ public sealed class RuleTests
     {
         await using var k = await GroupKit.StartAsync();
         await SaveAsync(k, new SaveRuleInput(Senders: ["news@example.com"]));
-        var id = k.Server.Add(GroupKit.Inbox, Shop, "Fresh from the server", "made-up text", date: DateTimeOffset.UtcNow.AddSeconds(5)).GmailId;
+        await RulesAreOldAsync(k);
+        var id = k.Server.Add(GroupKit.Inbox, Shop, "Fresh from the server", "made-up text", date: DateTimeOffset.UtcNow.AddMinutes(-1)).GmailId;
+        k.Server.Unsubscribable.Add(id);
 
         await ActivatorUtilities.CreateInstance<Mail.Sync.SyncWorker>(k.Kit.App.Services).RunOnceAsync(Ct);
 
         Assert.Equal([GroupKit.All], k.Where(id));
     }
+
+    [Theory]
+    [InlineData(Groups.Newsletters, 0)]
+    [InlineData(Groups.Networks, 0)]
+    [InlineData(Groups.Reviews, 0)]
+    [InlineData(Groups.Codes, 1)]
+    [InlineData(Groups.Offers, 14)]
+    [InlineData(Groups.Parcels, 14)]
+    [InlineData(Groups.Bills, 14)]
+    [InlineData(Groups.Appointments, 14)]
+    [InlineData(null, 14)]
+    public void The_groups_of_old_mail_wait(string? group, int days) => Assert.Equal(days, Groups.WaitDays(group));
+
+    private static Task JudgeAsync(GroupKit k, string sender, string subject, string group) =>
+        k.Data.Write.ExecAsync("insert into mail_sort (owner_id, account_id, sender, pattern, grp, judged_by, made) values ($1, $2, $3, $4, $5, 'ai', now())", Ct, k.Owner, k.Account, sender, SubjectPattern.Of(subject), group);
+
+    [Fact]
+    public async Task A_group_and_a_senders_rule_move_a_mail_when_it_is_old_enough_the_hourly_pass_does_it()
+    {
+        await using var k = await GroupKit.StartAsync();
+        await JudgeAsync(k, "track@example.org", "Your parcel", Groups.Parcels);
+        await SaveAsync(k, new SaveRuleInput(Groups.Parcels));
+        await SaveAsync(k, new SaveRuleInput(Senders: ["login@example.net", "other@example.com"]));
+        await RulesAreOldAsync(k);
+        Assert.Equal([14, 14], (await RulesAsync(k)).Select(r => r.WaitDays));
+
+        var parcel = await ArriveAsync(k, "Parcel <track@example.org>", "Your parcel", unsubscribable: false);
+        var code = await ArriveAsync(k, "Login <login@example.net>", "Your login code", unsubscribable: false);
+        var unjudged = await ArriveAsync(k, "Other <other@example.com>", "A plain thing", unsubscribable: false);
+        await ApplyAsync(k);
+        Assert.Empty(k.Server.Moves);          // all of them young
+
+        await AgeAsync(k, code, 1.5);
+        await AgeAsync(k, parcel, 13);
+        await AgeAsync(k, unjudged, 13);
+        await HourlyAsync(k);
+        Assert.Equal([GroupKit.All], k.Where(code));
+        Assert.Equal([GroupKit.Inbox], k.Where(parcel));
+        Assert.Equal([GroupKit.Inbox], k.Where(unjudged));
+
+        await AgeAsync(k, parcel, 15);
+        await AgeAsync(k, unjudged, 15);
+        await HourlyAsync(k);
+        Assert.Equal([GroupKit.All], k.Where(parcel));
+        Assert.Equal([GroupKit.All], k.Where(unjudged));
+    }
+
+    [Fact]
+    public async Task A_newsletter_by_the_header_that_speaks_of_more_waits_for_the_AI()
+    {
+        await using var k = await GroupKit.StartAsync();
+        await SaveAsync(k, new SaveRuleInput(Groups.Newsletters));
+        await SaveAsync(k, new SaveRuleInput(Senders: ["own@example.com"]));
+        var parcel = await ArriveAsync(k, Shop, "Your parcel is on its way");
+        var own = await ArriveAsync(k, "Own <own@example.com>", "Dein Termin am Montag");
+        var plain = await ArriveAsync(k, Shop, "Weekly news");
+        await ApplyAsync(k);
+
+        Assert.Equal([GroupKit.All], k.Where(plain));
+        Assert.Equal([GroupKit.Inbox], k.Where(parcel));
+        Assert.Equal([GroupKit.Inbox], k.Where(own));
+
+        // a look asks about mail older than 14 days; the AI says it is a newsletter after all
+        await RulesAreOldAsync(k);
+        foreach (var id in new[] { parcel, own })
+        {
+            await AgeAsync(k, id, 15);
+            await k.Data.Write.ExecAsync("update mail_header set date = arrived where owner_id = $1 and gmail_id = $2", Ct, k.Owner, id);
+        }
+        k.Ai.Choose = _ => Groups.Newsletters;
+        await k.LookAsync();
+        await HourlyAsync(k);
+        Assert.Equal([GroupKit.All], k.Where(parcel));
+        Assert.Equal([GroupKit.All], k.Where(own));
+    }
+
+    [Theory]
+    [InlineData("Your order has shipped", true)]
+    [InlineData("Deine Sendung ist unterwegs", true)]
+    [InlineData("Auslieferung heute", true)]
+    [InlineData("Terminbestätigung", true)]
+    [InlineData("Your appointment tomorrow", true)]
+    [InlineData("Ihre Rechnung", true)]
+    [InlineData("Payment received", true)]
+    [InlineData("Erstattung 12,50 €", true)]
+    [InlineData("Weekly news", false)]
+    [InlineData("Neu im Shop: Winterjacken", false)]
+    [InlineData("A membership letter", false)]
+    public void What_speaks_of_a_parcel_an_appointment_or_money(string subject, bool more) => Assert.Equal(more, SortRules.SpeaksOfMore(subject));
 
     [Fact]
     public async Task Rules_belong_to_one_person()

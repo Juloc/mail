@@ -32,7 +32,7 @@ public sealed class GroupSpeedTests
                    case when i <= 2563 then 'x' || (i % 300) || '@example.com' else '' end, i % 600 < 120
             from generate_series(1, 38563) as i
             """, Ct, k.Owner, k.Account, GroupKit.Sent);
-        k.Ai.Choose = subject => subject.StartsWith("Your order", StringComparison.Ordinal) ? Groups.Parcels : "none";
+        k.Ai.Choose = subject => subject.StartsWith("Your order", StringComparison.Ordinal) ? Groups.Parcels : "";          // the header newsletters stay newsletters
         var watch = Stopwatch.StartNew();
         var look = await k.LookAsync();
         Assert.Equal((LookState.Done, 570, 0), (look.State, look.Done, look.Left));
@@ -50,12 +50,26 @@ public sealed class GroupSpeedTests
         }
         TestContext.Current.TestOutputHelper!.WriteLine($"groups: {best.TotalMilliseconds:0} ms, {string.Join(", ", view.Groups.Select(g => g.Group + " " + g.Count))}");
         Assert.True(view.Groups.Sum(g => g.Count) > 1000);
-        watch.Restart();
-        await k.CallAsync<ReadTidySenders, GroupQuery, SendersView>(new GroupQuery(Groups.Newsletters));
-        TestContext.Current.TestOutputHelper!.WriteLine($"senders: {watch.ElapsedMilliseconds} ms");
-        watch.Restart();
-        await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(Groups.Newsletters, Page: 3));
-        TestContext.Current.TestOutputHelper!.WriteLine($"mails: {watch.ElapsedMilliseconds} ms");
+        // the largest group: its senders and a late page of its mails
+        var largest = view.Groups.MaxBy(g => g.Count)!.Group;
+        var senders = await BestAsync(() => k.CallAsync<ReadTidySenders, GroupQuery, SendersView>(new GroupQuery(largest)));
+        var mails = await BestAsync(() => k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(largest, Page: 40)));
+        var beyond = await BestAsync(() => k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(largest, Page: 9000)));
+        TestContext.Current.TestOutputHelper!.WriteLine($"senders: {senders.TotalMilliseconds:0} ms, mails: {mails.TotalMilliseconds:0} ms, a page behind the end: {beyond.TotalMilliseconds:0} ms");
+        Assert.True(senders < TimeSpan.FromMilliseconds(300), $"reading the senders took {senders.TotalMilliseconds:0} ms");
+        Assert.True(mails < TimeSpan.FromMilliseconds(300), $"reading a page of mails took {mails.TotalMilliseconds:0} ms");
         Assert.True(best < TimeSpan.FromMilliseconds(300), $"reading the groups took {best.TotalMilliseconds:0} ms");
+    }
+
+    private static async Task<TimeSpan> BestAsync(Func<Task> read)
+    {
+        var best = TimeSpan.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            await read();
+            if (watch.Elapsed < best) best = watch.Elapsed;
+        }
+        return best;
     }
 }
