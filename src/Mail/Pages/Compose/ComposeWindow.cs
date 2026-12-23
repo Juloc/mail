@@ -65,8 +65,8 @@ internal sealed class WindowBody(WritingView view, string here) : IComponent
     {
         if (view.Problem is { } problem) Notice.Danger(problem).Write(ref h);
         if (view.LeftOut > 0) Notice.Warn(new LeftOutText(view.LeftOut)).Write(ref h);
-        // a reply and a forward start in the text, at its very top; a new mail in "An", as does a draft that has no recipient yet
-        var start = view.Mode == ComposeRequest.New || view.Mode == ComposeRequest.Draft && view.To.Length == 0 ? "to" : "text";
+        // a reply starts in the text, at its very top; what has no recipient yet (a new mail, a forward, a draft without one) in "An"
+        var start = view.Mode is ComposeRequest.New or ComposeRequest.Forward || view.Mode == ComposeRequest.Draft && view.To.Length == 0 ? "to" : "text";
         var fields = ComposeFields.Of(FormState.Empty, "w", view.Accounts, view.AccountId, view.To, view.Cc, view.Bcc, view.Subject, view.Text, start);
         fields.Insert(0, new HiddenField("wkey", view.Key.ToString("D")));
         fields.Insert(1, new HiddenField("wnext", here));          // not "next": base's close button posts that name with the same form
