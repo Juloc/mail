@@ -112,7 +112,7 @@ public class ByMailIdTests
         h.Server.FailingTargets.Add(Projects);
 
         var post = new List<KeyValuePair<string, string>> { new("act", "move"), new("pick", first.ToString("D")), new("pick", second.ToString("D")) };
-        var answer = await PostFieldsAsync(h, mia, "/tidy", post);
+        var answer = await PostFieldsAsync(h, mia, "/tidy/labels", post);
         Assert.Equal(System.Net.HttpStatusCode.SeeOther, answer.StatusCode);
         Assert.Contains("tidy.did_moved_partly", Uri.UnescapeDataString(string.Join('\n', answer.Headers.GetValues("Set-Cookie"))));
         Assert.Equal(["moved", "proposed"], [await TidyStateAsync(h, first), await TidyStateAsync(h, second)]);

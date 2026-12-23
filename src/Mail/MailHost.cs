@@ -36,8 +36,8 @@ public static class MailHost
             new("/starred", "nav.starred", Ic.Star, "mail.read"),
             // menu B: each person's accounts with their folders stand here in the side menu (MailMenu, base's IPersonMenu); a phone opens them as a page
             new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts" },
-            // S2: only for a person with a mailbox on review or auto (asked from memory, TidyMenu); the page itself checks its permission
-            new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows) { NavGroup = "nav.tools" },
+            // for everyone with a mailbox (the accounts of the menu, from memory); the page itself checks its permission
+            new("/tidy", "nav.tidy", Ic.Spark, "mail.write", Check: static c => Mail.Inbox.BoxMenu.Folds(c.UserId).Count > 0) { NavGroup = "nav.tools" },
             // S3: only for a person with a mailbox that has a coupon source (asked from memory, CouponMenu)
             new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows) { NavGroup = "nav.tools" },
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),

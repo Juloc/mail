@@ -1,95 +1,262 @@
 using Base.Core;
-using Base.Service;
 using Base.Ui;
-using Mail.Places;
+using Mail.Inbox;
+using Shown = Mail.Components.Shown;
 
 namespace Mail.Tidy;
 
 /// <summary>
-/// "Aufräumen" (S2): what the AI sorted from the inbox into the person's labels. The open proposals stand grouped by label, each with a box ticked by default; "Verschieben" moves the ticked ones, "Verwerfen" drops them.
-/// Below, the mails the AI moved by itself in the last seven days, each with "Rückgängig". Plain forms with the token and the origin (SEC-04), so it works without script. One service call to show it (PERF-01), one to act.
+/// "Aufräumen": the groups of old mail as tiles with a switch, and the floating bar with the total (the approved draft). The same address shows the look-through while it runs, the run while it moves and what it moved
+/// (<c>?run=</c>). Without script every key and switch is a form of this page; with it (base's <c>PickBoard.js</c>, <c>SumBar.js</c>) the figures count along and the running ones follow. Switched-off groups are in the address (<c>off=</c>).
 /// </summary>
-[Page("/tidy", "mail.write", MaxBody = 16384)]
-public sealed class TidyPage(ReadTidy read, ApplyTidyPicks apply, UndoTidy undo) : Page
+// Four services, one trip each: the groups, the runs (the newest is shown while it goes, and "Verlauf"), the number of rules on the tab, and whether the old sorting into labels still holds something (a line that leads there).
+[Page("/tidy", "mail.write", MaxBody = 16384), Budget(Calls = 4, Trips = 6, Kb = 150, Ms = 250)]
+public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyRules rules, ReadTidy labels, StartTidyLook look, StopTidyLook stopLook, StartTidyRun start, StopTidyRun stopRun, UndoCleanRun undo) : Page
 {
-    private const string FormId = "tidy-form";
-    private TidyView _view = new([], []);
+    internal const string PickForm = "tidy-pick";
 
-    // the subject opens the mail (base's Table writes the link; a mail without a lasting id gets none)
-    private static void Open(ref Html h, TidyRow r) { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, "/tidy")); }
-
-    private static readonly Column<TidyRow>[] ProposedColumns =
-    [
-        // the box is inside the sender's label, so the first column (the title of a phone row) is both: a tap on the sender ticks or unticks the mail
-        new("tidy.col.from", static (ref Html h, TidyRow r) =>
-        {
-            h.Open(Tag.Label); h.Class("check"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "pick"); h.SetValue(Attr.Value, r.Id); h.Flag(Attr.Checked); h.AttrT(Attr.AriaLabel, "table.select_row");
-            h.Open(Tag.Span); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
-            h.Close(Tag.Label);
-        }),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
-        new("tidy.col.date", static (ref Html h, TidyRow r) => { if (r.Date is { } d) h.Stamp(d); }) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
-    ];
-
-    private static readonly Column<TidyRow>[] MovedColumns =
-    [
-        new("tidy.col.from", static (ref Html h, TidyRow r) => h.Text(SenderName.Of(r.From))),
-        new("tidy.col.subject", static (ref Html h, TidyRow r) => h.Text(r.Subject)) { Link = static (ref Html h, TidyRow r) => Open(ref h, r) },
-        new("tidy.col.target", static (ref Html h, TidyRow r) => h.Text(r.TargetName)) { From = ColumnFrom.M, Width = ColumnWidth.Medium },
-    ];
-
-    // "Rückgängig" is the row's own action (base RowAction, UI-19): one small form per row that posts the row's id as "undo"; the main action of the row, so it stays beside the row on a phone, where no page of the row offers it
-    private static void Undo(ref Html h, TidyRow r) =>
-        RowAction.Post(ref h, "/tidy?row=", r.Id, "", "tidy.undo", Ic.Left, RowKind.Main, "undo", r.Id.ToString("D"), "/tidy");
+    private GroupsView _view = new([], LookProgress.Never);
+    private IReadOnlyList<RunView> _runs = [];
+    private RunView? _run;
+    private int _rules, _labels;
+    private HashSet<string> _off = [];
+    private bool _info;
 
     public override async ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, default);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _off = TidyWords.Off(c.Query("off"));
+        _info = c.Query("never") == "1";
+        var found = await c.Run(groups, default);
+        if (!found.Ok) { c.Fail(found.Error!); return; }
+        _view = found.Value;
+        var all = await c.Run(runs, default);
+        if (all.Ok) _runs = all.Value.Runs;
+        var own = _runs.Where(r => r.Rule is null).ToList();
+        _run = Guid.TryParse(c.Query("run"), out var id) ? own.FirstOrDefault(r => r.Id == id) : own.FirstOrDefault(r => r.State == RunState.Running || r.Undo == RunState.Running);
+        var kept = await c.Run(rules, default);
+        if (kept.Ok) _rules = kept.Value.Rules.Count;
+        var old = await c.Run(labels, default);
+        if (old.Ok) _labels = old.Value.Proposed.Count + old.Value.Moved.Count;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (Guid.TryParse(form.Get("undo"), out var undoId))
+        var off = TidyWords.OffText(TidyWords.Off(c.Query("off")));
+        var back = TidyWords.Address("/tidy", ("off", off));
+        switch (form.Get("do"))
         {
-            var back = await c.Run(undo, undoId);
-            return back.Ok ? PageResult.Redirect("/tidy", back.Value.Retry ? "tidy.did_undone_retry" : "tidy.did_undone") : PageResult.Again(back.Error!);
+            case "look":
+                var started = await c.Run(look, default);
+                return started.Ok ? PageResult.Redirect(back) : PageResult.Again(started.Error!);
+            case "halt":
+                var halted = await c.Run(stopLook, default);
+                return halted.Ok ? PageResult.Redirect(back, "tidy.did_halted") : PageResult.Again(halted.Error!);
+            case "run":
+                // what is ticked is what is taken; a group with its switch off is not sent
+                var chosen = form.GetAll("g").Where(g => Groups.All.Contains(g)).Distinct().Select(g => new CleanChoice(g)).ToList();
+                var run = await c.Run(start, new CleanInput(chosen));
+                return run.Ok ? PageResult.Redirect(TidyWords.Address("/tidy", ("run", run.Value.Id.ToString("D")))) : PageResult.Again(run.Error!);
+            case "stoprun" when Guid.TryParse(form.Get("run"), out var stop):
+                var stopped = await c.Run(stopRun, stop);
+                return stopped.Ok ? PageResult.Redirect(TidyWords.Address("/tidy", ("run", stop.ToString("D")))) : PageResult.Again(stopped.Error!);
+            case "undo" when Guid.TryParse(form.Get("run"), out var taken):
+                var undone = await c.Run(undo, taken);
+                return undone.Ok ? PageResult.Redirect(TidyWords.Address("/tidy", ("run", taken.ToString("D")))) : PageResult.Again(undone.Error!);
+            default:
+                return PageResult.Redirect(back);
         }
-        var ids = form.GetAll("pick").Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
-        var act = form.Get("act");
-        var done = await c.Run(apply, new TidyPick(act, ids));
-        if (!done.Ok) return PageResult.Again(done.Error!);
-        if (act != TidyPick.Move) return PageResult.Redirect("/tidy", "tidy.did_dismissed", [("count", done.Value.Changed)]);
-        // never plain success when some failed or had been moved before (DECISIONS 36)
-        var hint = done.Value.Failed > 0 ? "tidy.did_moved_partly" : done.Value.Already > 0 ? "tidy.did_moved_already" : done.Value.Gone > 0 ? "tidy.did_moved_gone" : "tidy.did_moved";
-        var there = done.Value.Changed + done.Value.Already;
-        return PageResult.Redirect("/tidy", hint, [("count", done.Value.Failed > 0 ? there : done.Value.Changed), ("gone", done.Value.Gone), ("failed", done.Value.Failed), ("already", done.Value.Already)]);
     }
 
     public override void Define(PageBody page)
     {
-        page.Title("tidy.title");
-        if (_view.Proposed.Count == 0 && _view.Moved.Count == 0)
+        page.Title("tidy.title").HeadUnseen();
+        page.Add(new TidyHead("proposals", _rules, _runs.Any(r => r.Total > 0), TidyWords.Address("/tidy", ("never", "1"), ("off", TidyWords.OffText(_off)))));
+        if (_labels > 0) page.Add(new LabelsLine(_labels));
+        if (_view.Look.State == LookState.Failed || _view.Look.Error is not null) page.Add(Notice.Info("tidy.ai_unavailable"));
+        if (_run is { Undo: RunState.Done } back) page.Add(Notice.Info(back.Lost > 0 ? "tidy.back_partly" : "tidy.back_all"));
+        page.Add(new Base.Ui.Form(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off))), new TidyBoard(_view, Shown(), _off)) { Id = PickForm, Layout = "" });
+        page.Add(new TidyBar(_view, Shown(), _off));
+        if (_info) page.AddDialog(TidyNever.Dialog(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off)))));
+    }
+
+    /// <summary>The run the page shows: one that moves, is taken back, or was asked for by its address and still moved something.</summary>
+    private RunView? Shown() => _run is { Undo: not RunState.Done } r ? r : null;
+
+    private sealed class LabelsLine(int count) : IComponent
+    {
+        public void Write(ref Html h)
         {
-            page.Add(new Card(null, new EmptyState(Ic.Check, "tidy.empty", "tidy.empty_text")));
+            h.Open(Tag.P); h.Class("muted"u8);
+            h.Open(Tag.A); h.Set(Attr.Href, "/tidy/labels"); h.Text(TidyWords.Of(ref h, "tidy.labels_line", count)); h.Close(Tag.A);
+            h.Close(Tag.P);
+        }
+    }
+}
+
+/// <summary>The eight tiles. While a run is shown, a tile says what was moved from its group and why some could not be.</summary>
+internal sealed class TidyBoard(GroupsView view, RunView? run, IReadOnlySet<string> off) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        var done = run is not null && run.State != RunState.Running && run.Undo is null;
+        var looking = view.Look.State == LookState.Running;
+        var tiles = new List<PickTile>(view.Groups.Count);
+        foreach (var g in view.Groups)
+        {
+            var (icon, cat) = TidyWords.Mark(g.Group);
+            var name = TidyWords.Name(ref h, g.Group);
+            var examples = new List<PickExample>(g.Examples.Count);
+            foreach (var m in g.Examples) examples.Add(new PickExample(Shown.Of(Mail.Places.SenderName.Of(m.From)), TidyWords.Colour(m.From), Shown.Of(m.Subject), TidyWords.Day(ref h, m.Date)));
+            var moved = run?.Groups.FirstOrDefault(x => x.Group == g.Group);
+            var tile = new PickTile(name, icon, cat) { Examples = examples };
+            if (done && moved is not null)
+            {
+                var said = TidyWords.With(ref h, "tidy.tile.moved", ("n", TidyWords.Count(ref h, moved.Moved)), ("into", TidyWords.Into(ref h, g.Target)));
+                if (moved.Failed > 0)
+                {
+                    var why = moved.Reason is { } reason && h.Texts.Has("err." + reason) ? h.Plain("err." + reason) : h.Plain("tidy.why_unknown");
+                    said = TidyWords.With(ref h, "tidy.tile.failed", ("moved", said), ("n", TidyWords.Count(ref h, moved.Failed)), ("why", why));
+                }
+                tile = tile with { Empty = said, EmptyIcon = moved.Failed > 0 ? Ic.Alert : Ic.CheckCircle };
+            }
+            else if (g.Count > 0)
+                tile = tile with
+                {
+                    Figure = TidyWords.Count(ref h, g.Count), Count = g.Count, Target = TidyWords.TargetName(ref h, g.Target), TargetIcon = TidyWords.TargetIcon(g.Target.Target),
+                    Mark = g.Target.Target == TargetKind.Trash ? "trash" : null,
+                    Href = run is null ? TidyWords.Address("/tidy/group/" + g.Group, ("off", TidyWords.OffText([.. off]))) : null,
+                    SwitchName = run is null ? "g" : null, SwitchValue = g.Group, On = !off.Contains(g.Group), FormId = TidyPage.PickForm, SwitchLabel = TidyWords.With(ref h, "tidy.tile.switch", ("group", name)),
+                };
+            else if (view.Look.State == LookState.None)
+                tile = tile with { Empty = h.Plain("tidy.tile.ai_needed"), EmptyIcon = Ic.Spark, SubmitName = run is null ? "do" : null, SubmitValue = "look", FormId = TidyPage.PickForm };
+            else if (looking && g.AiNeeded)
+                tile = tile with { Empty = h.Plain("tidy.tile.searching"), EmptyIcon = Ic.Spark };
+            else if (g.AiNeeded)
+                tile = tile with { Empty = h.Plain("tidy.tile.ai_needed"), EmptyIcon = Ic.Spark, SubmitName = run is null ? "do" : null, SubmitValue = "look", FormId = TidyPage.PickForm };
+            else
+                tile = tile with { Empty = h.Plain("tidy.tile.nothing"), EmptyIcon = Ic.Check };
+            tiles.Add(tile);
+        }
+        new PickBoard("tidy.board", tiles) { Fill = true }.Write(ref h);
+    }
+}
+
+/// <summary>The bar at the bottom: the total (the trash named apart), "KI durchsehen" and "Aufräumen"; while it looks or moves the running figure and "Anhalten"; after a run what was moved and "Rückgängig".</summary>
+internal sealed class TidyBar(GroupsView view, RunView? run, IReadOnlySet<string> off) : IComponent
+{
+    /// <summary>The part the running bar asks.</summary>
+    public const string Part = "/tidy/progress";
+
+    public void Write(ref Html h)
+    {
+        if (run is { } r) { Run(ref h, r); return; }
+        if (view.Look.State == LookState.Running) { Looking(ref h, view.Look); return; }
+        var on = view.Groups.Where(g => g.Count > 0 && !off.Contains(g.Group)).ToList();
+        var total = on.Sum(g => (long)g.Count);
+        var nothing = view.Groups.All(g => g.Count == 0);
+        var trash = view.Groups.FirstOrDefault(g => g.Count > 0 && g.Target.Target == TargetKind.Trash && !off.Contains(g.Group));
+        var lookKey = view.Look.State == LookState.None ? "tidy.bar.look" : "tidy.bar.look_again";
+        List<IComponent> parts = [];
+        if (nothing && view.Look.State == LookState.None)
+        {
+            parts.Add(new SumFigure("", h.Plain("tidy.bar.not_looked")));
+            parts.Add(new SumKey(lookKey, Ic.Spark, TidyPage.PickForm) { Name = "do", Value = "look", Primary = true });
+        }
+        else if (nothing && view.Look.Finished is { } when)
+        {
+            parts.Add(new SumFigure("", TidyWords.With(ref h, "tidy.bar.looked", ("when", TidyWords.When(ref h, when)))));
+            parts.Add(new SumKey(lookKey, Ic.Spark, TidyPage.PickForm) { Name = "do", Value = "look", ShortOnPhone = true });
+        }
+        else
+        {
+            parts.Add(new SumFigure(TidyWords.Count(ref h, total), h.Plain("tidy.bar.mails"), live: true));
+            if (trash is not null)
+                parts.Add(new SumLink(TidyWords.Address("/tidy/group/" + trash.Group, ("off", TidyWords.OffText([.. off]))), Ic.Trash,
+                    TidyWords.Count(ref h, on.Where(g => g.Target.Target == TargetKind.Trash).Sum(g => (long)g.Count)), h.Plain("tidy.bar.trash"), "trash"));
+            parts.Add(new SumKey(lookKey, Ic.Spark, TidyPage.PickForm) { Name = "do", Value = "look", ShortOnPhone = true });
+            parts.Add(new SumKey("tidy.bar.run", Ic.CheckAll, TidyPage.PickForm) { Name = "do", Value = "run", Primary = true, NeedsPick = true, Disabled = total == 0 });
+        }
+        new SumBar("tidy.title", [.. parts]).Write(ref h);
+    }
+
+    private static void Looking(ref Html h, LookProgress look)
+    {
+        var (figure, words) = look.Total > 0
+            ? (TidyWords.Count(ref h, look.Done), TidyWords.With(ref h, "tidy.bar.of_sorts", ("n", TidyWords.Count(ref h, look.Total))))
+            : ("", h.Plain("tidy.bar.reading"));
+        new SumBar("tidy.title", new SumFigure(figure, words), new SumTrack(look.Done, look.Total, "tidy.bar.progress"), new SumKey("tidy.bar.halt", Ic.Pause, TidyPage.PickForm) { Name = "do", Value = "halt" })
+            { Follow = Part }.Write(ref h);
+    }
+
+    private static void Run(ref Html h, RunView r)
+    {
+        var id = r.Id.ToString("D");
+        if (r.Undo == RunState.Running)
+        {
+            new SumBar("tidy.title", new SumFigure(TidyWords.Count(ref h, r.Restored), h.Plain("tidy.bar.restoring")), new SumTrack(r.Restored + r.Lost, r.Restored + r.Lost + r.Moved, "tidy.bar.progress"))
+                { Follow = TidyWords.Address(Part, ("run", id)) }.Write(ref h);
             return;
         }
-        if (_view.Proposed.Count > 0)
+        if (r.State == RunState.Running)
         {
-            var several = _view.Proposed.Select(r => r.AccountId).Distinct().Count() > 1;
-            var groups = _view.Proposed.GroupBy(r => (r.AccountId, r.TargetId))
-                .Select(g => new TableGroup<TidyRow>(several ? g.First().AccountName + " › " + g.First().TargetName : g.First().TargetName, g.ToList()) { Head = new Text(several ? g.First().AccountName + " › " + g.First().TargetName : g.First().TargetName), Count = g.Count() })
-                .ToList();
-            var table = new Table<TidyRow>(new TableGroups<TidyRow>(groups), ProposedColumns, "tidy.empty") { LabelKey = "tidy.proposed" };
-            page.Add(new Card("tidy.proposed",
-                new Muted("tidy.proposed_text"),
-                new Form("/tidy", table,
-                    new Button("tidy.move", ButtonKind.Primary) { Name = "act", Value = TidyPick.Move, IconName = Ic.Check },
-                    new Button("tidy.dismiss", ButtonKind.Quiet) { Name = "act", Value = TidyPick.Dismiss, IconName = Ic.X }) { Id = FormId }));
+            var seen = r.Total - r.Waiting;
+            new Base.Ui.Form(TidyWords.Address("/tidy", ("run", id)), new HiddenField("run", id)) { Id = "tidy-run", Layout = "" }.Write(ref h);
+            new SumBar("tidy.title", new SumFigure(TidyWords.Count(ref h, seen), TidyWords.With(ref h, "tidy.bar.of_mails", ("n", TidyWords.Count(ref h, r.Total)))), new SumTrack(seen, r.Total, "tidy.bar.progress"),
+                new SumKey("tidy.bar.halt", Ic.Pause, "tidy-run") { Name = "do", Value = "stoprun" }) { Follow = TidyWords.Address(Part, ("run", id)) }.Write(ref h);
+            return;
         }
-        if (_view.Moved.Count > 0)
-            page.Add(new Card("tidy.moved", new Muted("tidy.moved_text"), new Table<TidyRow>(_view.Moved, MovedColumns, "tidy.empty") { LabelKey = "tidy.moved", Actions = Undo }));
+        new Base.Ui.Form(TidyWords.Address("/tidy", ("run", id)), new HiddenField("run", id)) { Id = "tidy-run", Layout = "" }.Write(ref h);
+        var words = h.Plain(r.State == RunState.Done ? "tidy.bar.done" : "tidy.bar.done_partly");
+        List<IComponent> parts = [new SumFigure(TidyWords.Count(ref h, r.Moved), words)];
+        if (r.CanUndo) parts.Add(new SumKey("common.undo", Ic.Undo, "tidy-run") { Name = "do", Value = "undo" });
+        parts.Add(new SumKey("tidy.bar.next", Ic.Check) { Href = "/tidy" });
+        new SumBar("tidy.title", [.. parts]).Write(ref h);
+    }
+}
+
+/// <summary>The bar again while something runs: the look-through or the run named by <c>run</c>. When it has ended the bar says where the page goes on.</summary>
+[Part("/tidy/progress", "mail.write")]
+public sealed class TidyProgressPart(ReadTidyLook look, ReadTidyRun runs) : Part
+{
+    private LookProgress? _look;
+    private RunView? _run;
+    private string _id = "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _id = c.Query("run") ?? "";
+        if (Guid.TryParse(_id, out var id))
+        {
+            var found = await c.Run(runs, new RunQuery(id));
+            if (!found.Ok) { c.Fail(found.Error!); return; }
+            _run = found.Value;
+            return;
+        }
+        var seen = await c.Run(look, default);
+        if (!seen.Ok) { c.Fail(seen.Error!); return; }
+        _look = seen.Value;
+    }
+
+    public override IComponent Define() => new Bar(_look, _run);
+
+    private sealed class Bar(LookProgress? look, RunView? run) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (run is { } r)
+            {
+                var running = r.State == RunState.Running || r.Undo == RunState.Running;
+                var seen = r.Undo == RunState.Running ? r.Restored : r.Total - r.Waiting;
+                var total = r.Undo == RunState.Running ? r.Restored + r.Lost + r.Moved : r.Total;
+                new SumBar("tidy.title", new SumFigure(TidyWords.Count(ref h, seen), r.Undo == RunState.Running ? h.Plain("tidy.bar.restoring") : TidyWords.With(ref h, "tidy.bar.of_mails", ("n", TidyWords.Count(ref h, total)))),
+                    new SumTrack(seen, total, "tidy.bar.progress")) { Done = running ? null : TidyWords.Address("/tidy", ("run", r.Id.ToString("D"))) }.Write(ref h);
+                return;
+            }
+            var l = look!;
+            var (figure, words) = l.Total > 0
+                ? (TidyWords.Count(ref h, l.Done), TidyWords.With(ref h, "tidy.bar.of_sorts", ("n", TidyWords.Count(ref h, l.Total))))
+                : ("", h.Plain("tidy.bar.reading"));
+            new SumBar("tidy.title", new SumFigure(figure, words), new SumTrack(l.Done, l.Total, "tidy.bar.progress")) { Done = l.State == LookState.Running ? null : "/tidy" }.Write(ref h);
+        }
     }
 }

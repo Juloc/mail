@@ -82,6 +82,10 @@ public static class BoxMenu
 
     public static IReadOnlyList<MenuFold> Folds(Guid owner) => Persons.TryGetValue(owner, out var kept) ? kept.Folds : [];
 
+    /// <summary>The names of the person's own folders (Gmail's labels), each once, for a choice of where mail goes.</summary>
+    public static IReadOnlyList<string> Labels(Guid owner) => Persons.TryGetValue(owner, out var kept)
+        ? [.. kept.Boxes.Where(b => b.Role == "label" && b.Name.Length > 0).Select(b => b.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalOrder.Instance)] : [];
+
     public static int Unread(Guid owner) => Persons.TryGetValue(owner, out var kept) ? kept.Unread : 0;
 
     /// <summary>The folder an address means, among this person's; null: none of theirs.</summary>

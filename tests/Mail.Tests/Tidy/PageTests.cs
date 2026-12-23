@@ -1,0 +1,195 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Mail.Tidy;
+
+namespace Mail.Tests.Tidy;
+
+/// <summary>The pages of "Aufräumen": what their posts send to the services, whose mail they show, their budgets and their words in both languages.</summary>
+public sealed partial class TidyPageTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [GeneratedRegex("name=\"_token\" value=\"([^\"]+)\"")]
+    private static partial Regex Token();
+
+    [GeneratedRegex(@"calls=(\d+), trips=(\d+)")]
+    private static partial Regex Counts();
+
+    private static async Task<(HttpStatusCode Status, string Html)> GetAsync(GroupKit k, string url, string? session = null, string? language = null)
+    {
+        var request = k.Kit.Get(url, session ?? k.Session);
+        if (language is not null) request.Headers.Add("Accept-Language", language);
+        var answer = await k.Kit.Client.SendAsync(request, Ct);
+        return (answer.StatusCode, await answer.Content.ReadAsStringAsync(Ct));
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(GroupKit k, string url, string? session, params (string Name, string Value)[] fields)
+    {
+        var (_, html) = await GetAsync(k, "/tidy", session);
+        var token = Token().Match(html).Groups[1].Value;
+        Assert.NotEmpty(token);
+        var post = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields.Append(("_token", token)).Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
+        post.Headers.Add("Cookie", k.Kit.Get("/", session ?? k.Session).Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        return await k.Kit.Client.SendAsync(post, Ct);
+    }
+
+    private static async Task<GroupKit> WithMailsAsync()
+    {
+        var k = await GroupKit.StartAsync();
+        k.Ai.Choose = subject => subject.Contains("Angebot") ? Groups.Offers : "";
+        await k.AddAsync("Shop <shop@example.com>", "Angebot eins");
+        await k.AddAsync("Shop <shop@example.com>", "Angebot zwei", days: 40);
+        await k.AddAsync("Laden <laden@example.com>", "Angebot drei", days: 50);
+        await k.AddAsync("News <news@example.com>", "Rundbrief", unsubscribable: true);
+        await k.LookAsync();
+        return k;
+    }
+
+    private static int Count(GroupsView view, string group) => view.Groups.Single(g => g.Group == group).Count;
+
+    [Fact]
+    public async Task The_tiles_show_the_groups_and_the_run_takes_only_what_is_ticked_and_is_taken_back()
+    {
+        await using var k = await WithMailsAsync();
+        var (status, html) = await GetAsync(k, "/tidy");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Abgelaufene Angebote", html);
+        Assert.Contains("name=\"g\" value=\"offers\"", html);
+        Assert.Contains("name=\"do\" value=\"run\"", html);
+        // switched off in the address: the box is not ticked
+        var off = (await GetAsync(k, "/tidy?off=offers")).Html;
+        Assert.DoesNotContain("name=\"g\" value=\"offers\" checked", off);
+
+        var run = await PostAsync(k, "/tidy", null, ("do", "run"), ("g", Groups.Offers), ("g", "made-up"));
+        Assert.Equal(HttpStatusCode.SeeOther, run.StatusCode);
+        var where = run.Headers.Location!.ToString();
+        Assert.StartsWith("/tidy?run=", where);
+        await k.WorkAsync();
+        var done = await k.RunViewAsync(Guid.Parse(where.Split('=')[1]));
+        Assert.Equal(3, done.Moved);
+        Assert.Equal(1, Count(await k.GroupsAsync(), Groups.Newsletters));
+        Assert.Contains("name=\"do\" value=\"undo\"", (await GetAsync(k, where)).Html);
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(k, where, null, ("do", "undo"), ("run", done.Id.ToString("D")))).StatusCode);
+        await k.WorkAsync();
+        Assert.Equal(RunState.Done, (await k.RunViewAsync(done.Id)).Undo);
+        Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
+        Assert.Contains(done.Id.ToString("D"), (await GetAsync(k, "/tidy/runs")).Html.Replace("</", " "));
+    }
+
+    [Fact]
+    public async Task Taking_a_box_away_says_no_and_the_notice_takes_it_back()
+    {
+        await using var k = await WithMailsAsync();
+        var (_, html) = await GetAsync(k, "/tidy/group/offers");
+        Assert.Contains("shop@example.com", html);
+        Assert.Contains("Angebot drei", html);
+
+        var post = await PostAsync(k, "/tidy/group/offers", null, ("keep", "s:shop@example.com"));
+        Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
+        Assert.Equal(1, Count(await k.GroupsAsync(), Groups.Offers));
+        var cookie = Uri.UnescapeDataString(string.Join('\n', post.Headers.GetValues("Set-Cookie")));
+        var undo = Regex.Match(cookie, "undo=([0-9a-f-]{36})").Groups[1].Value;
+        Assert.NotEmpty(undo);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(k, "/tidy/group/offers?undo=" + undo, null)).StatusCode);
+        Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
+
+        var mail = (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(Groups.Offers))).Value.Items[0];
+        await PostAsync(k, "/tidy/group/offers", null, ("keep", $"m:{mail.AccountId:D}:{mail.GmailId}"));
+        Assert.Equal(2, Count(await k.GroupsAsync(), Groups.Offers));
+        // turned back on in the same page: the same press with tick=1
+        await PostAsync(k, "/tidy/group/offers", null, ("keep", $"m:{mail.AccountId:D}:{mail.GmailId}"), ("tick", "1"));
+        Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
+    }
+
+    [Fact]
+    public async Task The_target_and_from_now_on_reach_the_services()
+    {
+        await using var k = await WithMailsAsync();
+        await PostAsync(k, "/tidy/group/offers", null, ("to", TargetKind.Archive));
+        Assert.Equal(TargetKind.Archive, (await k.GroupsAsync()).Groups.Single(g => g.Group == Groups.Offers).Target.Target);
+        var ask = await PostAsync(k, "/tidy/group/offers", null, ("to", TargetKind.Folder));
+        Assert.Contains("ask=folder", ask.Headers.Location!.ToString());
+
+        await PostAsync(k, "/tidy/group/offers", null, ("rule", "group"), ("target", TargetKind.Archive), ("folderof", ""));
+        await PostAsync(k, "/tidy/group/offers?s=shop@example.com", null, ("rule", "sender"), ("target", TargetKind.Trash));
+        var rules = (await k.CallAsync<ReadTidyRules, Base.Core.None, RulesView>(default)).Value.Rules;
+        Assert.Contains(rules, r => r.Group == Groups.Offers && r.Target.Target == TargetKind.Archive);
+        var own = Assert.Single(rules, r => r.Group is null);
+        Assert.Equal(["shop@example.com"], own.Senders.Select(s => s.Address));
+
+        var page = await GetAsync(k, "/tidy/rules");
+        Assert.Contains("shop@example.com", page.Html);
+        await PostAsync(k, "/tidy/rules", null, ("rule", own.Id.ToString("D")), ("to", TargetKind.Archive));
+        await PostAsync(k, "/tidy/rules", null, ("rule", own.Id.ToString("D")), ("delete", "1"));
+        Assert.Single((await k.CallAsync<ReadTidyRules, Base.Core.None, RulesView>(default)).Value.Rules);
+    }
+
+    [Fact]
+    public async Task Unsubscribing_asks_first_and_names_whom_it_reaches()
+    {
+        await using var k = await WithMailsAsync();
+        var newest = await k.AddAsync("News <news@example.com>", "Rundbrief neu", unsubscribable: true, days: 20);
+        k.Server.ListHeadersOf[newest] = new Mail.Data.Mailbox.ListHeaders("<https://lists.example.com/u>", "List-Unsubscribe=One-Click");
+        var (status, html) = await GetAsync(k, "/tidy/group/newsletters?s=news@example.com&ask=unsubscribe");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("lists.example.com", html);
+        Assert.Contains("name=\"unsubscribe\" value=\"news@example.com\"", html);
+        Assert.Empty(k.Server.Sent);
+    }
+
+    [Fact]
+    public async Task Another_person_sees_and_changes_nothing_of_the_first()
+    {
+        await using var k = await WithMailsAsync();
+        var run = await PostAsync(k, "/tidy", null, ("do", "run"), ("g", Groups.Offers));
+        await k.WorkAsync();
+        var id = run.Headers.Location!.ToString().Split('=')[1];
+        var (other, session) = await k.Kit.AddPersonAsync("Ben Test", "member");
+        await k.AccountAsync(other, "ben@example.com");
+
+        foreach (var url in new[] { "/tidy", "/tidy/group/offers", "/tidy/group/newsletters", "/tidy/runs", "/tidy/rules", "/tidy?run=" + id })
+        {
+            var html = (await GetAsync(k, url, session)).Html;
+            Assert.DoesNotContain("shop@example.com", html);
+            Assert.DoesNotContain("Rundbrief", html);
+            Assert.DoesNotContain(id, html.Replace("run=" + id, ""));
+        }
+        await PostAsync(k, "/tidy", session, ("do", "undo"), ("run", id));
+        await k.WorkAsync();
+        Assert.Null((await k.RunViewAsync(Guid.Parse(id))).Undo);
+        await PostAsync(k, "/tidy/group/newsletters", session, ("keep", "s:news@example.com"));
+        Assert.Equal(1, Count(await k.GroupsAsync(), Groups.Newsletters));
+    }
+
+    [Fact]
+    public async Task The_pages_of_a_group_keep_their_budgets_and_speak_both_languages()
+    {
+        await using var k = await WithMailsAsync();
+        var answer = await k.Kit.Client.SendAsync(k.Kit.Get("/tidy/group/offers?s=shop@example.com", k.Session), Ct);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        var counts = Counts().Match(answer.Headers.GetValues("X-Base-Counts").Single());
+        var budget = Counts().Match(answer.Headers.GetValues("X-Base-Budget").Single());
+        Assert.True(int.Parse(counts.Groups[1].Value) <= int.Parse(budget.Groups[1].Value), counts.Value + " / " + budget.Value);
+        Assert.True(int.Parse(counts.Groups[2].Value) <= int.Parse(budget.Groups[2].Value), counts.Value + " / " + budget.Value);
+
+        foreach (var url in new[] { "/tidy", "/tidy/group/offers", "/tidy/rules", "/tidy/runs" })
+        {
+            var english = (await GetAsync(k, url, language: "en")).Html;
+            Assert.DoesNotMatch(@"tidy\.[a-z]", english.Replace("tidy.css", ""));
+        }
+        Assert.Contains("Expired offers", (await GetAsync(k, "/tidy", language: "en")).Html);
+        Assert.Contains("Abgelaufene Angebote", (await GetAsync(k, "/tidy", language: "de")).Html);
+    }
+
+    [Fact]
+    public async Task The_menu_has_Aufraeumen_for_everyone_with_a_mailbox()
+    {
+        await using var k = await GroupKit.StartAsync();
+        Mail.Inbox.BoxMenu.Set(k.Owner, [new Mail.Inbox.Box(k.Account, "Privat", "INBOX", "Inbox", "inbox", 0)]);
+        Assert.Contains("href=\"/tidy\"", (await GetAsync(k, "/")).Html);
+        var (_, session) = await k.Kit.AddPersonAsync("Ben Test", "member");
+        Assert.DoesNotContain("href=\"/tidy\"", (await GetAsync(k, "/", session)).Html);
+    }
+}

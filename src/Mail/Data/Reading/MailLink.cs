@@ -5,7 +5,7 @@ namespace Mail.Reading;
 /// <summary>The addresses of the reading page, in one place.</summary>
 public static class MailLink
 {
-    private static readonly string[] Lists = ["/", "/drafts", "/sent", "/starred", "/trash", "/coupons", "/tidy"];
+    private static readonly string[] Lists = ["/", "/drafts", "/sent", "/starred", "/trash", "/coupons", "/tidy", "/tidy/labels"];
 
     /// <summary>The page of one mail of one account; <paramref name="from"/> is the list it is opened from (the way back), left out for the inbox's first page.</summary>
     public static string To(Guid account, string mailId, string from = "/") =>

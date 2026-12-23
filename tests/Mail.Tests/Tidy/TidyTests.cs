@@ -331,7 +331,7 @@ public sealed class TidyTests
         await using var t = await TidyKit.StartAsync(Cleanup.Review);
         await t.SwitchedOnThenArrive("Einladung");
         await t.Round.RunAsync(Ct);
-        var page = await t.Kit.Client.SendAsync(t.Kit.Get("/tidy", t.Session), Ct);
+        var page = await t.Kit.Client.SendAsync(t.Kit.Get("/tidy/labels", t.Session), Ct);
         var html = await page.Content.ReadAsStringAsync(Ct);
         Assert.Equal(System.Net.HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("Einladung", html);

@@ -54,4 +54,8 @@
 /?filter=unread
 /?state=unread&state=attachments&from=2026-01-01&to=2026-12-31
 /tidy
+/tidy/labels
+/tidy/rules
+/tidy/runs
+/tidy/group/newsletters
 /coupons

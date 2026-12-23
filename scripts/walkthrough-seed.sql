@@ -93,7 +93,7 @@ from (values
 ) as t(account, folder, uid, sender, subject, ago, snippet, seen, starred, att)
 cross join (select id from users order by created_at limit 1) as u;
 
--- The AI's tidying (S2): two proposals for the label "Rechnungen" and one mail moved by itself, so /tidy is walked with rows in both lists. Made-up heads; the mails are those of the inbox above.
+-- The AI's tidying (S2): two proposals for the label "Rechnungen" and one mail moved by itself, so /tidy/labels is walked with rows in both lists. Made-up heads; the mails are those of the inbox above.
 insert into mail_tidy (id, owner_id, account_id, uid, gmail_id, target_id, from_text, subject, mail_date, state, made, decided)
 select t.id::uuid, u.id, '00000000-0000-7000-8000-0000000000f1'::uuid, t.uid, 'g' || t.uid, 'Rechnungen', t.sender, t.subject, now() - t.ago::interval, t.state, now() - interval '1 hour', t.decided
 from (values
