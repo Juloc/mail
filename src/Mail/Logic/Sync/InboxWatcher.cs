@@ -145,6 +145,8 @@ public sealed class InboxWatcher(IServiceProvider services, SyncRound round, Tim
                         if (result.Inbox is not { } inbox || result.Failed > 0 || result.Skipped > 0) break;          // the round logged why
                         watch.Well = true;
                         watch.Blocked = false;
+                        // new mail is in the copy: the person's rules of Aufräumen run on it right away
+                        if (result.Added > 0 && services.GetService(typeof(Mail.Tidy.RuleRunner)) is Mail.Tidy.RuleRunner rules) await rules.ApplyAsync(owner, id, ct);
                         empty = told && !result.Changed ? empty + 1 : 0;
                         told = false;
                         var poll = clock.GetUtcNow() < idleFrom;

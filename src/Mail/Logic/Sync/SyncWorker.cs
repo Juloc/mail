@@ -30,6 +30,8 @@ public sealed class SyncWorker(IServiceProvider services, SyncRound round, ILogg
                 var which = watcher?.IsWell(account) == true ? SyncFolders.AllButInbox : SyncFolders.All;
                 var result = await round.RunAsync(owner, account, server, ct, c => factory.OpenAsync(owner, account, c), which);
                 synced++;
+                // new mail is in the copy: the person's rules of Aufräumen run on it (the inbox watcher does the same for what it reads)
+                if (result.Added > 0 && services.GetService(typeof(Mail.Tidy.RuleRunner)) is Mail.Tidy.RuleRunner rules) await rules.ApplyAsync(owner, account, ct);
                 log.LogDebug("Synced {Account}: {Folders} folders, {Added} new, {Refreshed} updated, {Removed} removed", account, result.Folders, result.Added, result.Refreshed, result.Removed);
             }
             catch (Exception e) when (!SyncFailure.IsStop(e, ct))

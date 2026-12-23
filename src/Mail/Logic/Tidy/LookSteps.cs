@@ -16,11 +16,14 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
     /// <summary>Folders whose mails are never in a group, so nothing is asked about them.</summary>
     private const string Outside = "('sent', 'drafts', 'trash', 'junk')";
 
-    /// <summary>Looks at one batch of heads that have no pattern yet; true when there may be more.</summary>
-    public async Task<bool> ReadBatchAsync(Guid owner, CancellationToken ct)
+    // the heads of one account's inbox alone, which is what a rule asks for when new mail has come
+    private const string InboxOf = "($2::uuid is null or (h.account_id = $2 and (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role = 'inbox')))";
+
+    /// <summary>Looks at one batch of heads that have no pattern yet (of everything, or of the inbox of <paramref name="inboxOf"/>); true when there may be more.</summary>
+    public async Task<bool> ReadBatchAsync(Guid owner, CancellationToken ct, Guid? inboxOf = null)
     {
-        var rows = await db.QueryAsync("select account_id, folder_id, uid, subject, snippet from mail_header where owner_id = $1 and pattern is null limit $2",
-            static r => (Account: r.GetGuid(0), Folder: r.GetString(1), Uid: r.GetInt64(2), Subject: r.GetString(3), Snippet: r.GetString(4)), ct, owner, Batch);
+        var rows = await db.QueryAsync($"select h.account_id, h.folder_id, h.uid, h.subject, h.snippet from mail_header h where h.owner_id = $1 and h.pattern is null and {InboxOf} limit $3",
+            static r => (Account: r.GetGuid(0), Folder: r.GetString(1), Uid: r.GetInt64(2), Subject: r.GetString(3), Snippet: r.GetString(4)), ct, owner, inboxOf, Batch);
         if (rows.Count == 0) return false;
         await db.ExecAsync("""
             update mail_header h set pattern = n.pattern, bill = n.bill
@@ -32,14 +35,14 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
     }
 
     /// <summary>Asks each mailbox which of the heads without a mark are of a mailing list. A folder or a mailbox that does not answer is left for the next look-through.</summary>
-    public async Task MarkAsync(Guid owner, Func<Task<bool>> goOn, CancellationToken ct)
+    public async Task MarkAsync(Guid owner, Func<Task<bool>> goOn, CancellationToken ct, Guid? inboxOf = null)
     {
         var folders = await db.QueryAsync($"""
             select h.account_id, h.folder_id, s.role, min(h.uid), max(h.uid), coalesce(s.uid_validity, 0)
             from mail_header h join mail_sync s on s.owner_id = h.owner_id and s.account_id = h.account_id and s.folder_id = h.folder_id
-            where h.owner_id = $1 and h.unsub is null and s.role not in {Outside}
+            where h.owner_id = $1 and h.unsub is null and s.role not in {Outside} and {InboxOf}
             group by h.account_id, h.folder_id, s.role, s.uid_validity order by h.account_id, h.folder_id
-            """, static r => (Account: r.GetGuid(0), Folder: r.GetString(1), Role: r.GetString(2), From: r.GetInt64(3), To: r.GetInt64(4), Validity: r.GetInt64(5)), ct, owner);
+            """, static r => (Account: r.GetGuid(0), Folder: r.GetString(1), Role: r.GetString(2), From: r.GetInt64(3), To: r.GetInt64(4), Validity: r.GetInt64(5)), ct, owner, inboxOf);
         foreach (var account in folders.GroupBy(f => f.Account))
         {
             IMailServer? server = null;
@@ -72,15 +75,15 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
     }
 
     /// <summary>Judges every sort without a judgment that the plain rules can name (<see cref="SortRules.GroupOf"/>).</summary>
-    public async Task ApplyRulesAsync(Guid owner, CancellationToken ct)
+    public async Task ApplyRulesAsync(Guid owner, CancellationToken ct, Guid? inboxOf = null)
     {
         var sorts = await db.QueryAsync($"""
             select h.account_id, h.sender, h.pattern, min(h.subject), coalesce(bool_or(h.unsub), false), max(h.bill)
             from mail_header h join mail_sync s on s.owner_id = h.owner_id and s.account_id = h.account_id and s.folder_id = h.folder_id
-            where h.owner_id = $1 and h.pattern is not null and h.sender <> '' and s.role not in {Outside}
+            where h.owner_id = $1 and h.pattern is not null and h.sender <> '' and s.role not in {Outside} and {InboxOf}
               and not exists (select 1 from mail_sort x where x.owner_id = $1 and x.account_id = h.account_id and x.sender = h.sender and x.pattern = h.pattern)
             group by h.account_id, h.sender, h.pattern
-            """, static r => (Account: r.GetGuid(0), Sender: r.GetString(1), Pattern: r.GetString(2), Subject: r.GetString(3), Unsub: r.GetBoolean(4), Bill: r.GetInt16(5)), ct, owner);
+            """, static r => (Account: r.GetGuid(0), Sender: r.GetString(1), Pattern: r.GetString(2), Subject: r.GetString(3), Unsub: r.GetBoolean(4), Bill: r.GetInt16(5)), ct, owner, inboxOf);
         var judged = sorts.Select(s => (s.Account, s.Sender, s.Pattern, Group: SortRules.GroupOf(s.Sender, s.Subject, s.Unsub, s.Bill))).Where(s => s.Group is not null).ToList();
         await StoreAsync(owner, [.. judged.Select(s => (s.Account, s.Sender, s.Pattern, s.Group!))], JudgedBy.Rule, ct);
     }

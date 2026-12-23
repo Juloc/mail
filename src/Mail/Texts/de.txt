@@ -72,6 +72,7 @@ err.tidy.run_busy = Ein Aufräumen läuft noch. Warte darauf oder halte es an.
 err.tidy.run_empty = Mit dieser Auswahl gibt es nichts aufzuräumen.
 err.tidy.run_not_found = Es gibt nichts mehr zurückzunehmen.
 err.tidy.no_folder = Der Ordner konnte im Postfach nicht angelegt werden, deshalb wurde diese Gruppe nicht verschoben.
+err.tidy.rule_not_found = Diese Regel gibt es nicht mehr.
 err.tidy.refusal_not_found = Das ist nicht mehr gemerkt.
 err.mail.slow = Gmail braucht gerade zu lange. Versuch es gleich nochmal.
 err.proposal.not_found = Diesen Vorschlag gibt es nicht.

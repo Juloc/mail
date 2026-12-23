@@ -1,0 +1,81 @@
+using System.Collections.Concurrent;
+using Base.Core;
+using Base.Data;
+using Mail.Sync;
+using Npgsql;
+
+namespace Mail.Tidy;
+
+/// <summary>
+/// "Ab jetzt immer" (DECISIONS 61): right after new mail is in the copy, the mail of an inbox that arrived since a rule was made is moved as the rule says, with every guard of <see cref="GroupSql"/> but the age. A sender's own
+/// rule wins over a group's. The rules never ask the AI: a mail belongs to a group when its sort was judged before, or the plain rules name it. What is moved stands in the run of the rule and day, which is taken back like any
+/// run. A mail a rule once took, or one that was brought back into the inbox, is never taken again.
+/// </summary>
+public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound clean, TimeProvider clock, ILogger<RuleRunner> log)
+{
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _one = new();
+
+    private sealed record Found(string GmailId, string Sender, string Group, Guid Rule, string Target, string Folder);
+
+    private static readonly string FindSql = GroupSql.With + """
+        , chosen as (
+            select i.account_id, i.gmail_id, i.sender, i.grp, r.id as rule, r.target, r.folder
+            from item i join mail_rule r on r.owner_id = $1 and r.grp = i.grp
+            where i.account_id = $3 and i.inbox_folder is not null and i.arrived >= r.created
+              and i.sender not in (select s.sender from mail_rule_sender s where s.owner_id = $1 and s.own)
+              and (r.id, i.sender) not in (select s.rule_id, s.sender from mail_rule_sender s where s.owner_id = $1 and s.excluded)
+            union all
+            select f.account_id, f.gmail_id, f.sender, '', r.id, r.target, r.folder
+            from free f join mail_rule_sender s on s.owner_id = $1 and s.own and s.sender = f.sender join mail_rule r on r.id = s.rule_id and r.owner_id = $1
+            where f.account_id = $3 and f.inbox_folder is not null and f.arrived >= r.created
+              and f.sender not in (select n.sender from mail_sort_no n where n.owner_id = $1 and n.sender <> '')
+              and f.gmail_id not in (select n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.account_id = $3))
+        select c.gmail_id, c.sender, c.grp, c.rule, c.target, c.folder from chosen c
+        where c.gmail_id not in (select t.gmail_id from mail_clean_item t join mail_clean_run u on u.id = t.run_id and u.rule_id is not null where t.owner_id = $1 and t.account_id = $3)
+          and c.gmail_id not in (select l.gmail_id from mail_tidy_leave l where l.owner_id = $1 and l.account_id = $3)
+        """;
+
+    /// <summary>Runs the person's rules on the new mail of one account. A fault is logged and left for the next new mail; only a stop is thrown.</summary>
+    public async Task ApplyAsync(Guid owner, Guid account, CancellationToken ct)
+    {
+        if ((await db.QueryAsync("select 1 from mail_rule where owner_id = $1 limit 1", static r => r.GetInt32(0), ct, owner)).Count == 0) return;
+        var gate = _one.GetOrAdd(owner, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            while (await steps.ReadBatchAsync(owner, ct, account)) ct.ThrowIfCancellationRequested();
+            await steps.MarkAsync(owner, static () => Task.FromResult(true), ct, account);
+            await steps.ApplyRulesAsync(owner, ct, account);
+            var found = await db.QueryAsync(FindSql, static r => new Found(r.GetString(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5)), ct, owner, GroupSql.AnyAge(clock), account);
+            foreach (var rule in found.GroupBy(f => f.Rule)) await KeepAsync(owner, account, rule.Key, [.. rule], ct);
+            // also what a run of a rule could not move last time (the mailbox did not answer)
+            foreach (var run in await db.QueryAsync("select id from mail_clean_run where owner_id = $1 and rule_id is not null and state = 'running' and undo is null", static r => r.GetGuid(0), ct, owner))
+            {
+                var finished = await clean.MoveAsync(owner, run, async () => (await db.QueryAsync("select 1 from mail_clean_run where owner_id = $1 and id = $2 and state = 'running' and undo is null", static r => r.GetInt32(0), ct, owner, run)).Count == 1, ct);
+                if (finished) await db.ExecAsync("update mail_clean_run set state = 'done', updated = $3, finished = $3 where owner_id = $1 and id = $2 and state = 'running'", ct, owner, run, clock.GetUtcNow());
+            }
+        }
+        catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { log.LogWarning("The rules of Aufräumen failed: {Cause}.", SyncFailure.Cause(e)); }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>Puts what a rule found into its run of the day, and notes the senders a group rule meets for the first time.</summary>
+    private async Task KeepAsync(Guid owner, Guid account, Guid rule, IReadOnlyList<Found> mails, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await clean.PurgeAsync(owner, ct);
+        var run = (await db.QueryAsync("""
+            insert into mail_clean_run (id, owner_id, rule_id, day, state, created, updated) values ($1, $2, $3, $4, 'running', $5, $5)
+            on conflict (owner_id, rule_id, day) where rule_id is not null and undo is null do update set state = 'running', updated = excluded.updated
+            returning id
+            """, static r => r.GetGuid(0), ct, Ids.New(), owner, rule, DateOnly.FromDateTime(now.UtcDateTime), now))[0];
+        await db.ExecAsync("""
+            insert into mail_clean_item (run_id, owner_id, account_id, gmail_id, grp, sender, target, folder)
+            select $1, $2, $3, n.id, n.grp, n.sender, $7, $8 from unnest($4::text[], $5::text[], $6::text[]) as n(id, grp, sender)
+            on conflict do nothing
+            """, ct, run, owner, account, mails.Select(m => m.GmailId).ToArray(), mails.Select(m => m.Group).ToArray(), mails.Select(m => m.Sender).ToArray(), mails[0].Target, mails[0].Folder);
+        string[] groupSenders = [.. mails.Where(m => m.Group.Length > 0).Select(m => m.Sender).Distinct()];
+        if (groupSenders.Length > 0)
+            await db.ExecAsync("insert into mail_rule_sender (rule_id, owner_id, sender, own, first_seen) select $1, $2, s, false, $4 from unnest($3::text[]) as s on conflict do nothing", ct, rule, owner, groupSenders, now);
+    }
+}

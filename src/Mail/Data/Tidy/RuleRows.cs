@@ -1,0 +1,41 @@
+using Base.Core;
+
+namespace Mail.Tidy;
+
+/// <summary>A sender of a rule. <paramref name="Out"/>: the person took it out of the group's rule. <paramref name="New"/>: the group's rule met it since the person last looked.</summary>
+public sealed record RuleSender(string Address, bool Out, bool New);
+
+/// <summary>What a rule did on one day: <paramref name="Run"/> takes it back.</summary>
+public sealed record RuleDay(Guid Run, DateOnly Day, int Moved, DateTimeOffset At, string? Undo);
+
+/// <summary>A rule: for a <paramref name="Group"/>, or else for its <paramref name="Senders"/>. <paramref name="Week"/>: the last seven days, newest first; <paramref name="Last"/>: its newest run of the last 30 days.</summary>
+public sealed record RuleView(Guid Id, string? Group, GroupTarget Target, DateTimeOffset Created, IReadOnlyList<RuleSender> Senders, RuleDay? Last, IReadOnlyList<RuleDay> Week);
+
+public sealed record RulesView(IReadOnlyList<RuleView> Rules);
+
+/// <summary>A new "Ab jetzt immer": for a group, or for one or several senders (their addresses). Without a target the group's own, for senders the archive.</summary>
+public sealed record SaveRuleInput(string? Group = null, IReadOnlyList<string>? Senders = null, string? Target = null, string? Folder = null)
+{
+    public const int MaxSenders = 200;
+
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (string.IsNullOrEmpty(Group) == (Senders is not { Count: > 0 })) v.Fail("group", Validator.NotValid);
+        if (!string.IsNullOrEmpty(Group)) v.OneOf("group", Group, Groups.All);
+        if (Senders is not null)
+        {
+            if (Senders.Count > MaxSenders) v.Fail("senders", Validator.TooLong);
+            foreach (var s in Senders.Take(MaxSenders)) v.Text("senders", s, 320);
+        }
+        if (Target is not null) v.OneOf("target", Target, TargetKind.All);
+        v.Text("folder", Folder, 200, min: Target == TargetKind.Folder ? 1 : 0);
+        return v.Error;
+    }
+}
+
+public sealed record RuleTargetInput(Guid Id, string Target, string? Folder = null);
+
+public sealed record RuleSenderInput(Guid Id, string Sender, bool Out);
+
+public sealed record RuleSaved(Guid Id);
