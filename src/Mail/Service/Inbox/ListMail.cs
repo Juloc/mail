@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Microsoft.Extensions.Logging;
@@ -85,25 +86,56 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
+        // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
+        (services.GetService(typeof(Mail.Reading.MailWarmup)) as Mail.Reading.MailWarmup)?.Start(c.UserId, accounts.Items.Select(a => a.Id));
         return new MailList(Page<MailRow>.From(rows.Items, limit, CursorOf), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
     }
 
-    // the row of the cache that stands for a hit, by its Gmail id, so it can be chosen (F2): the copy in the place shown, else the one in the inbox, else any. A hit the cache does not hold has no row and cannot be chosen.
+    // the rows of Mail's copy for hits of Gmail, by their ids: the copy in the place shown, else the one in the inbox, else any. A hit held this way is not fetched again.
     // $1 owner, $2 account, $3 ids, $4 place
-    private const string RowIdsSql = """
-        select distinct on (h.gmail_id) h.gmail_id, h.row_id
+    private const string KnownSql = """
+        select distinct on (h.gmail_id) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '', h.gmail_id, h.row_id, coalesce(h.arrived, h.date)
         from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
         where h.owner_id = $1 and h.account_id = $2 and h.gmail_id = any($3)
         order by h.gmail_id, (s.role = $4 or h.folder_id = $4) desc, (s.role = 'inbox') desc, h.folder_id
         """;
 
-    private static async ValueTask<Dictionary<string, Guid>> RowIdsAsync(Call<MailQuery> c, Guid account, IReadOnlyList<MailHeader> hits)
+    // Mail's own copy: sender, subject and first words; every word must be in one of them. $1 owner, $2 accounts, $3 words as patterns, $4 unread, $5 starred, $6 with a file, $7 since, $8 before, $9 how many
+    private const string CopySql = """
+        select * from (
+          select distinct on (h.account_id, coalesce(nullif(h.gmail_id, ''), h.row_id::text)) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '' as name, h.gmail_id, h.row_id, coalesce(h.arrived, h.date) as arrived
+          from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
+          where h.owner_id = $1 and h.account_id = any($2) and s.role not in ('trash', 'junk')
+            and not exists (select 1 from unnest($3::text[]) w where not (h.from_text ilike w or h.subject ilike w or h.snippet ilike w))
+            and (not $4 or not h.seen) and (not $5 or h.starred) and (not $6 or h.has_attachments)
+            and coalesce(h.arrived, h.date) >= coalesce($7::timestamptz, '-infinity'::timestamptz) and coalesce(h.arrived, h.date) < coalesce($8::timestamptz, 'infinity'::timestamptz)
+          order by h.account_id, coalesce(nullif(h.gmail_id, ''), h.row_id::text), (s.role = 'inbox') desc, h.folder_id
+        ) one
+        order by arrived desc limit $9
+        """;
+
+    private static readonly TimeSpan LongestSearch = TimeSpan.FromSeconds(8);
+
+    private static MailRow Held(Npgsql.NpgsqlDataReader r) => new(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8),
+        r.GetGuid(9), r.GetString(10), r.GetString(11), r.GetGuid(12), r.GetFieldValue<DateTimeOffset>(13));
+
+    /// <summary>The person's words as patterns that match themselves only: no wildcard of theirs, no regular expression.</summary>
+    private static string[] Patterns(string text) =>
+        [.. text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim('"')).Where(w => w.Length > 0).Select(w => "%" + w.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%")];
+
+    // one account: Gmail's hits, from Mail's copy where it holds them, and the heads of the others
+    private static async Task<(List<MailRow> Rows, int Questions)> AskAsync(MailSessions sessions, Npgsql.NpgsqlDataSource db, Guid owner, MailAccount account, string text, int limit, SearchFilter filter, string place, CancellationToken ct)
     {
-        var wanted = hits.Select(h => h.GmailId).Where(i => i.Length > 0).Distinct().ToArray();
-        if (wanted.Length == 0) return [];
-        var place = string.IsNullOrWhiteSpace(c.In.Place) ? "inbox" : c.In.Place.Trim();
-        var found = await c.Sql.QueryAsync(RowIdsSql, static r => (GmailId: r.GetString(0), Row: r.GetGuid(1)), c.Ct, c.UserId, account, wanted, place);
-        return found.ToDictionary(x => x.GmailId, x => x.Row, StringComparer.Ordinal);
+        await using var server = await sessions.OpenAsync(owner, account.Id, ct) ?? throw new MailServerException("mail.not_connected", "No mailbox is connected.");
+        var hits = await server.SearchHitsAsync(text, limit, filter, ct);
+        var ids = hits.Select(h => h.GmailId).Where(i => i.Length > 0).Distinct().ToArray();
+        var known = ids.Length == 0 ? [] : (await db.QueryAsync(KnownSql, Held, ct, owner, account.Id, ids, place)).ToDictionary(r => r.GmailId, StringComparer.Ordinal);
+        var rows = new List<MailRow>(hits.Count);
+        foreach (var group in hits.Where(h => !known.ContainsKey(h.GmailId)).GroupBy(h => h.FolderId))
+            foreach (var h in await server.HeadersOfAsync(group.Key, [.. group.Select(x => x.Uid).Order()], ct))
+                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, Arrived: h.Arrived));
+        rows.AddRange(hits.Where(h => known.ContainsKey(h.GmailId)).Select(h => known[h.GmailId] with { AccountName = account.Label }));
+        return (rows, (server as ICountsQuestions)?.Questions ?? 0);
     }
 
     // the search as it is asked, or (Remembered) the person's last answer to the very same question; a list beside a mail is told of a failure instead of breaking
@@ -112,11 +144,11 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var store = services.GetService(typeof(SearchStore)) as SearchStore;
         var key = string.Join('\u001f', place, text, limit, chosen.Unread, chosen.Starred, chosen.Attachments, string.Join(',', chosen.Accounts ?? []), chosen.Since, chosen.Before);
         if (c.In.Remembered && store?.Get(c.UserId, c.Caller.SessionId, key) is { } kept) return kept;
-        using var limited = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-        if (c.In.Remembered) limited.CancelAfter((services.GetService(typeof(Mail.Reading.ReadLimits)) as Mail.Reading.ReadLimits ?? Mail.Reading.ReadLimits.Default).Read);
         try
         {
-            var found = await Search(c, text, chosen, limit, limited.Token);
+            var found = await Search(c, text, chosen, limit, place, c.Ct);
+            // beside a mail a list with a hole in it is not shown: the mail stands alone, and the next click asks again
+            if (c.In.Remembered && found.Missing is not null) return new Error(ErrorKind.BadGateway, "mail.server_failed", "The mailbox did not answer.");
             store?.Put(c.UserId, c.Caller.SessionId, key, found);
             return found;
         }
@@ -129,29 +161,61 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     }
 
     /// <summary>
-    /// The server's search over all mail of every account of the person (or those chosen): each account's Gmail search is asked, within the days chosen, the hits are merged by date; the states are applied to what they found.
-    /// A person without an account finds nothing. Only the caller's accounts are opened (the store names the owner).
+    /// Mail's own copy and Gmail's search over all mail of the chosen accounts, all at the same time on ready connections; the filters go into Gmail's question, so 50 hits are 50 hits. After the wait the page answers with
+    /// what is there and names the accounts whose Gmail has not answered (<see cref="MailList.Missing"/>). A person without an account finds nothing. Only the caller's accounts are asked (the store names the owner).
     /// </summary>
-    private async ValueTask<MailList> Search(Call<MailQuery> c, string text, Choice chosen, int limit, CancellationToken ct)
+    private async ValueTask<MailList> Search(Call<MailQuery> c, string text, Choice chosen, int limit, string place, CancellationToken ct)
     {
         var empty = new MailList(new Page<MailRow>([], null), false, null);
-        if (services.GetService(typeof(IMailServerFactory)) is not IMailServerFactory factory || services.GetService(typeof(AccountStore)) is not AccountStore store) return empty;
+        if (services.GetService(typeof(MailSessions)) is not MailSessions sessions || services.GetService(typeof(IMailServerFactory)) is null
+            || services.GetService(typeof(AccountStore)) is not AccountStore store || services.GetService(typeof(Npgsql.NpgsqlDataSource)) is not Npgsql.NpgsqlDataSource db) return empty;
         var all = await store.ListAsync(c.UserId, ct);
         if (all.Count == 0) return empty;
-        var rows = new List<MailRow>();
-        foreach (var account in all.Where(a => chosen.Accounts is null || chosen.Accounts.Contains(a.Id)))
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var limits = services.GetService(typeof(Mail.Reading.ReadLimits)) as Mail.Reading.ReadLimits ?? Mail.Reading.ReadLimits.Default;
+        var asked = all.Where(a => chosen.Accounts is null || chosen.Accounts.Contains(a.Id)).ToList();
+        var filter = new SearchFilter(chosen.Days, chosen.Since, chosen.Before, chosen.Unread, chosen.Starred, chosen.Attachments);
+
+        var copy = Patterns(text) is { Length: > 0 } words && asked.Count > 0
+            ? db.QueryAsync(CopySql, Held, ct, c.UserId, asked.Select(a => a.Id).ToArray(), words, chosen.Unread, chosen.Starred, chosen.Attachments, chosen.Since, chosen.Before, limit)
+            : Task.FromResult<List<MailRow>>([]);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(limits.SearchWait);
+        // each search ends by itself, also after the page has stopped waiting, so its connection stays usable
+        var searches = asked.Select(a =>
         {
-            await using var server = await factory.OpenAsync(c.UserId, account.Id, ct);
-            if (server is null) continue;
-            var hits = await server.SearchAsync(text, limit, ct, chosen.Days);
-            var ids = await RowIdsAsync(c, account.Id, hits);
-            foreach (var h in hits)
-                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, ids.GetValueOrDefault(h.GmailId), h.Arrived));
+            var stop = new CancellationTokenSource(LongestSearch);
+            var search = Task.Run(() => AskAsync(sessions, db, c.UserId, a, text, limit, filter, place, stop.Token));
+            _ = search.ContinueWith(t => { _ = t.Exception; stop.Dispose(); }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            return (Account: a, Task: search);
+        }).ToList();
+
+        var rows = new List<MailRow>();
+        var missing = new List<string>();
+        var questions = 0;
+        foreach (var (account, search) in searches)
+        {
+            try
+            {
+                var answer = await search.WaitAsync(wait.Token);
+                rows.AddRange(answer.Rows);
+                questions += answer.Questions;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                // the code only, never the words of a mail server
+                missing.Add(account.Label);
+                (services.GetService(typeof(ILogger<ListMail>)) as ILogger<ListMail>)?.LogWarning("The search of account {Account} has no answer: {Code}", account.Id, e is MailServerException m ? m.Code : e.GetType().Name);
+            }
         }
+        var names = asked.ToDictionary(a => a.Id, a => a.Label);
+        var seen = rows.Select(r => (r.AccountId, r.GmailId)).ToHashSet();
+        rows.AddRange((await copy).Where(r => !seen.Contains((r.AccountId, r.GmailId))).Select(r => r with { AccountName = names.GetValueOrDefault(r.AccountId, "") }));
         var found = rows
             .Where(r => (!chosen.Unread || !r.Seen) && (!chosen.Starred || r.Starred) && (!chosen.Attachments || r.HasAttachments))
             .Where(r => (chosen.Since is not { } since || (r.Arrived ?? r.Date) >= since) && (chosen.Before is not { } before || (r.Arrived ?? r.Date) < before))
             .OrderByDescending(r => r.Arrived ?? r.Date).Take(limit).ToList();
-        return new MailList(new Page<MailRow>(found, null), true, null, [.. all.Select(a => new AccountChip(a.Id, a.Label))]);
+        (services.GetService(typeof(ILogger<ListMail>)) as ILogger<ListMail>)?.LogInformation("A search took {Milliseconds} ms with {Questions} questions; {Missing} accounts without an answer.", watch.ElapsedMilliseconds, questions, missing.Count);
+        return new MailList(new Page<MailRow>(found, null), true, null, [.. all.Select(a => new AccountChip(a.Id, a.Label))], missing.Count > 0 ? missing : null);
     }
 }

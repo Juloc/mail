@@ -154,7 +154,7 @@ public static class MailTable
             : list.Synced ? new EmptyState(place.Icon, place.Key + ".empty", "mail.empty.text") : new EmptyState(place.Icon, place.Key + ".empty", place.Key + ".empty.text");
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
         var here = Address(place, choice, after);
-        return new Table<MailRow>(list.Items.Items, Columns(several, here), place.Key + ".empty")
+        var table = new Table<MailRow>(list.Items.Items, Columns(several, here), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,
@@ -166,5 +166,21 @@ public static class MailTable
             Selection = Selection(place, here, deleteForever),
             RowMenu = RowMenu(place, deleteForever),
         };
+        // a search Gmail has not answered in full says which account is missing, so a short or empty list is never silent
+        return list.Missing is { } missing ? new Partial(string.Join(", ", missing), here, table) : table;
+    }
+
+    private sealed class Partial(string accounts, string again, IComponent table) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            Notice.Info(new Said(accounts), new LinkButton(again, "search.again", ButtonKind.Quiet) { IconName = Ic.Refresh }).Write(ref h);
+            table.Write(ref h);
+        }
+
+        private sealed class Said(string accounts) : IComponent
+        {
+            public void Write(ref Html h) => h.T("search.partial", "accounts", accounts);
+        }
     }
 }

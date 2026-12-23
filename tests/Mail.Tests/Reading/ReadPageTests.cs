@@ -401,23 +401,23 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
-    public async Task A_mailbox_that_does_not_answer_gives_the_error_with_try_again_never_an_empty_mail()
+    public async Task A_mailbox_that_does_not_answer_shows_the_head_and_first_words_with_try_again_never_an_empty_mail()
     {
         await using var kit = await ReadingKit.StartAsync(new ReadLimits(TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(300)));
         var a = await kit.PersonAsync("Anna Slow");
-        var mail = a.Server.InThread("th", "INBOX", Ben, "Slow", "never seen text");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Slow", "the first words " + new string('x', 250) + " the end of the text");
         await kit.SyncAsync(a);
         var at = ReadingKit.Address(a, mail.GmailId);
 
-        foreach (var (hang, status) in new[] { (true, HttpStatusCode.GatewayTimeout), (false, HttpStatusCode.BadGateway) })
+        foreach (var hang in new[] { true, false })
         {
             a.Server.Hang = hang;
             a.Server.Away = !hang;
-            var response = await kit.GetAsync(a, at);
-            Assert.Equal(status, response.StatusCode);
-            var page = Entry(await response.Content.ReadAsStringAsync());
+            var page = Entry(await kit.PageAsync(a, at));
             Assert.Contains($"href=\"{at}\"", page);
-            Assert.DoesNotContain("never seen text", page);
+            Assert.Contains("the first words", page);
+            Assert.Contains("Gmail antwortet gerade langsam", page.Replace("Gmail is answering slowly", "Gmail antwortet gerade langsam"));
+            Assert.DoesNotContain("the end of the text", page);          // only what Mail's copy holds
             Assert.False(a.Server.Mails.Single().Seen);
         }
     }

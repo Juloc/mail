@@ -34,8 +34,8 @@ public sealed class ComposeModel(IServiceProvider services) : Service<ComposeReq
         if (!from.Ok) return from.Error!;
         var choices = (await store!.ListAsync(c.UserId, c.Ct)).Select(a => new FromChoice(a.Id, a.Label)).ToList();
         if (c.In.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null, choices, from.Value.Id);
-        if (services.GetService<IMailServerFactory>() is not { } factory) return ComposeAccounts.NotConnected;
-        await using var server = await factory.OpenAsync(c.UserId, from.Value.Id, c.Ct);
+        if (services.GetService<IMailServerFactory>() is null) return ComposeAccounts.NotConnected;
+        await using var server = await Mail.Tools.MailAccess.OpenAsync(services, c.UserId, from.Value.Id, c.Ct);
         if (server is null) return ComposeAccounts.NotConnected;
         MailBody body;
         var own = false;          // the person wrote it: it lies in the sent folder

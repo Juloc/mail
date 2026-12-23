@@ -5,7 +5,7 @@ using Npgsql;
 namespace Mail.Reading;
 
 /// <summary>A place Mail's copy of the headers knows a mail at; <c>Date</c> is when it arrived (the Date header while that is unknown).</summary>
-public sealed record MailCopy(string FolderId, uint Uid, string GmailId, string ThreadId, DateTimeOffset Date, string Role, string FolderName);
+public sealed record MailCopy(string FolderId, uint Uid, string GmailId, string ThreadId, DateTimeOffset Date, string Role, string FolderName, bool Seen = true, bool Starred = false);
 
 /// <summary>An account of the person and the copies of one mail and its conversation there.</summary>
 public sealed record CachedConversation(string Address, string AccountName, IReadOnlyList<MailCopy> Copies);
@@ -16,10 +16,10 @@ public static class CachedMail
     // $1 owner, $2 account, $3 the mail id. No row at all: the account is not the person's. A row without a folder: the account is, the mail is not in the copy.
     private const string OfSql = """
         with wanted as (select distinct thread_id from mail_header where owner_id = $1 and account_id = $2 and gmail_id = $3 and thread_id <> '')
-        select a.address, coalesce(nullif(a.name, ''), a.address), c.folder_id, c.uid, c.gmail_id, c.thread_id, c.date, c.role, c.name
+        select a.address, coalesce(nullif(a.name, ''), a.address), c.folder_id, c.uid, c.gmail_id, c.thread_id, c.date, c.role, c.name, c.seen, c.starred
         from mail_account a
         left join lateral (
-          select h.folder_id, h.uid, h.gmail_id, h.thread_id, coalesce(h.arrived, h.date) as date, s.role, s.name
+          select h.folder_id, h.uid, h.gmail_id, h.thread_id, coalesce(h.arrived, h.date) as date, s.role, s.name, h.seen, h.starred
           from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
           where h.owner_id = a.owner_id and h.account_id = a.id and (h.gmail_id = $3 or h.thread_id in (select thread_id from wanted))
           order by coalesce(h.arrived, h.date) desc limit 2000
@@ -29,14 +29,14 @@ public static class CachedMail
 
     // $1 owner, $2 account, $3 the conversation
     private const string ThreadSql = """
-        select h.folder_id, h.uid, h.gmail_id, h.thread_id, coalesce(h.arrived, h.date), s.role, s.name
+        select h.folder_id, h.uid, h.gmail_id, h.thread_id, coalesce(h.arrived, h.date), s.role, s.name, h.seen, h.starred
         from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
         where h.owner_id = $1 and h.account_id = $2 and h.thread_id = $3
         order by coalesce(h.arrived, h.date) desc limit 2000
         """;
 
     private static MailCopy Copy(NpgsqlDataReader r, int at) =>
-        new(r.GetString(at), (uint)r.GetInt64(at + 1), r.GetString(at + 2), r.GetString(at + 3), r.GetFieldValue<DateTimeOffset>(at + 4), r.GetString(at + 5), r.GetString(at + 6));
+        new(r.GetString(at), (uint)r.GetInt64(at + 1), r.GetString(at + 2), r.GetString(at + 3), r.GetFieldValue<DateTimeOffset>(at + 4), r.GetString(at + 5), r.GetString(at + 6), r.GetBoolean(at + 7), r.GetBoolean(at + 8));
 
     /// <summary>The copies of this mail and of its conversation, or null when the account is not one of the person's.</summary>
     public static async Task<CachedConversation?> OfAsync(NpgsqlDataSource db, Guid owner, Guid account, string mailId, CancellationToken ct)

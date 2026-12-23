@@ -23,7 +23,7 @@ public sealed record MailRow(string FolderId, long Uid, string From, string Subj
 public sealed record AccountChip(Guid Id, string Label);
 
 /// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter.</summary>
-public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null);
+public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null);
 
 /// <summary>A folder as the folders page shows it.</summary>
 public sealed record FolderRow(string Id, string Name, string Role, int Unread, Guid AccountId = default, string AccountName = "");

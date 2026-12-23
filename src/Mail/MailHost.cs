@@ -92,6 +92,13 @@ public static class MailHost
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        // ready connections for what a person waits for, the texts of mails opened a moment ago (memory only), reading, marking read and what is made ready beside a list (DECISIONS 51)
+        builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));
+        builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
+        builder.Services.TryAddSingleton<Mail.Reading.MailReader>();
+        builder.Services.TryAddSingleton<Mail.Reading.ReadMarks>();
+        builder.Services.TryAddSingleton<Mail.Reading.MailWarmup>();
         // the last search answer of a person, for the list beside an opened mail (in memory only)
         builder.Services.TryAddSingleton(sp => new Mail.Inbox.SearchStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<Base.Accounts.IPersonChanged, Mail.Inbox.ForgetOnPersonChange>();

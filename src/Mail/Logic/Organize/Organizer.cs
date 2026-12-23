@@ -361,6 +361,7 @@ public static class Organizer
     {
         var seen = flag == "seen" ? value : (bool?)null;
         var starred = flag == "starred" ? value : (bool?)null;
+        if (seen == false) services.GetService<Mail.Reading.ReadMarks>()?.Cancel(p.Account.Id, p.Ids);
         using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [p.Folder], ct);
         var cached = (await tx.QueryAsync("select gmail_id, seen, starred from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = any($4)",
             static r => (Id: r.GetString(0), Seen: r.GetBoolean(1), Starred: r.GetBoolean(2)), ct, p.Owner, p.Account.Id, p.Folder, p.Ids)).ToDictionary(x => x.Id, x => flag == "seen" ? x.Seen : x.Starred, StringComparer.Ordinal);
@@ -451,6 +452,7 @@ public static class Organizer
     {
         var before = u.GmailIds.Select((id, i) => (Id: id, Value: u.Before[i])).ToDictionary(x => x.Id, x => x.Value, StringComparer.Ordinal);
         string[] done = [];
+        if (u.Flag == "seen") services.GetService<Mail.Reading.ReadMarks>()?.Cancel(u.Account, u.GmailIds);
         using var held = await HoldAsync(services, owner, u.Account, u.GmailIds, [u.Folder], ct);
         var failed = await WithServerAsync(services, owner, u.Account, async s =>
         {

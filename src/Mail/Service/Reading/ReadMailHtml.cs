@@ -18,17 +18,18 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
         var q = c.In;
         if (!ConversationQuery.IsId(q.Id)) return ReadConversation.NotThere;
         if (frames.Get(c.UserId, q.Account, q.Id) is { } kept) return kept;           // kept under this person and account only
+        if (services.GetService<MailMemory>()?.Get(c.UserId, q.Account, q.Id) is { Html: { Length: > 0 } known } remembered) return Keep(c, MailShape.WithPictures(known, remembered.Pictures));
         if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return ReadConversation.NotThere;
-        if (services.GetService<IMailServerFactory>() is not { } factory) return MailAccess.NotConnected;
+        if (services.GetService<IMailServerFactory>() is null || services.GetService<MailSessions>() is not { } sessions) return MailAccess.NotConnected;
 
         // the frames of one page ask at once: one mailbox for all of them, one after the other
         await using var turn = await mailboxes.WaitAsync(c.UserId, q.Account, c.Ct);
         if (frames.Get(c.UserId, q.Account, q.Id) is { } meanwhile) return meanwhile;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-        limit.CancelAfter(limits.Read);          // from here: waiting for the others is not this mail's time
+        limit.CancelAfter(limits.FrameWait);          // from here: waiting for the others is not this mail's time
         try
         {
-            if ((turn.Server ??= await factory.OpenAsync(c.UserId, q.Account, limit.Token)) is not { } server) return ReadConversation.NotThere;
+            if ((turn.Server ??= await sessions.OpenAsync(c.UserId, q.Account, limit.Token)) is not { } server) return ReadConversation.NotThere;
             IReadOnlyList<ThreadMail> read;
             try { read = await server.ReadThreadAsync([CachedMail.RefOf(cached.Copies, q.Id)], limit.Token); }
             catch
@@ -38,11 +39,16 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
             }
             var mail = read.FirstOrDefault(m => m.Header.GmailId == q.Id);
             if (mail?.Html is not { Length: > 0 } html) return ReadConversation.NotThere;
-            var whole = MailShape.WithPictures(html, mail.Pictures);
-            frames.Put(c.UserId, q.Account, q.Id, whole);
-            return whole;
+            services.GetService<MailMemory>()?.Put(c.UserId, q.Account, mail);
+            return Keep(c, MailShape.WithPictures(html, mail.Pictures));
         }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return MailAccess.Slow; }
         catch (MailServerException e) { return ReadConversation.Failed(e); }
+    }
+
+    private string Keep(Call<MailHtmlQuery> c, string html)
+    {
+        frames.Put(c.UserId, c.In.Account, c.In.Id, html);
+        return html;
     }
 }

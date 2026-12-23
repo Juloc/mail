@@ -38,6 +38,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **22 Dec (branch `wide-view`):** list beside the opened mail from 1280 px (DECISIONS 46). Not looked at in a browser.
 - **22 Dec (branch `inbox-table`, from `next-idle-organize`):** the lists use base's FilterBar and the approved columns (DECISIONS 44). Not looked at in a browser; the live part swaps the table, and base's FilterBar.js does not watch the new bar, so after new mail came the bar applies by its button until a reload (to base).
 
+- **23 Dec (branch `fast-gmail`, not merged):** ready connections, opening in few questions, memory for texts, marking after the page, a search over all accounts at once with the copy (DECISIONS 47). Measured against the test server only (`Speed/SpeedTests`), not against the real Gmail; not looked at in a browser.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

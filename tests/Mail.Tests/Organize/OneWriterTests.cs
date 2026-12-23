@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Base.Data;
 using Mail.Organize;
 using Mail.Sync;
@@ -69,13 +70,16 @@ public class OneWriterTests
         var m = await OrganizeTests.MailAsync(h, h.Server, mia.Id, mia.Account, Inbox);
         var (round, go) = await HeldRoundAsync(h, mia);
 
-        var open = h.Kit.Client.SendAsync(h.Kit.Get($"/mail/{mia.Account:D}/{m.GmailId}", mia.Session), Ct);
-        Assert.NotSame(open, await Task.WhenAny(open, Task.Delay(500, Ct)));
+        // the page is answered while the round holds the folder; the mailbox is only told after the round
+        var open = await h.Kit.Client.SendAsync(h.Kit.Get($"/mail/{mia.Account:D}/{m.GmailId}", mia.Session), Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal(System.Net.HttpStatusCode.OK, open.StatusCode);
+        var marks = h.Kit.App.Services.GetRequiredService<Mail.Reading.ReadMarks>();
+        Assert.NotSame(marks.DrainedAsync(), await Task.WhenAny(marks.DrainedAsync(), Task.Delay(500, Ct)));
         Assert.False(h.Server.Mails.Single().Seen);
 
         go.SetResult();
         await round;
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await open).StatusCode);
+        await marks.DrainedAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
         Assert.True(h.Server.Mails.Single().Seen);
         Assert.True(await CachedSeenAsync(h, mia.Account));
     }

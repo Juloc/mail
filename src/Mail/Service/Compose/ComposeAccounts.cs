@@ -22,12 +22,12 @@ internal static class Drafts
 {
     public static async ValueTask<Result<uint>> SaveAsync(IServiceProvider services, Guid owner, Guid account, OutgoingMail mail, CancellationToken ct, TimeSpan? limit = null)
     {
-        if (services.GetService(typeof(IMailServerFactory)) is not IMailServerFactory factory) return ComposeAccounts.NotConnected;
+        if (services.GetService(typeof(IMailServerFactory)) is null) return ComposeAccounts.NotConnected;
         using var within = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (limit is { } time) within.CancelAfter(time);
         try
         {
-            await using var server = await factory.OpenAsync(owner, account, within.Token);
+            await using var server = await Mail.Tools.MailAccess.OpenAsync(services, owner, account, within.Token);
             return server is null ? ComposeAccounts.NotConnected : await server.SaveDraftAsync(mail, within.Token);
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return Error.Conflict("mail.server_failed", "The mailbox did not answer."); }

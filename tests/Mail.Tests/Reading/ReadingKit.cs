@@ -47,7 +47,13 @@ internal sealed class ReadingKit : IAsyncDisposable
         await Kit.App.Services.GetRequiredService<SyncRound>().RunAsync(who.Id, who.Account, server, default);
     }
 
-    public async Task<HttpResponseMessage> GetAsync(Reader who, string url) => await Kit.Client.SendAsync(Kit.Get(url, who.Token));
+    /// <summary>A page as the browser asks it, with what Mail still does after answering (marking as read) done.</summary>
+    public async Task<HttpResponseMessage> GetAsync(Reader who, string url)
+    {
+        var response = await Kit.Client.SendAsync(Kit.Get(url, who.Token));
+        await Kit.App.Services.GetRequiredService<ReadMarks>().DrainedAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        return response;
+    }
 
     /// <summary>The page's HTML, its entities read back (the status must be 200).</summary>
     public async Task<string> PageAsync(Reader who, string url)

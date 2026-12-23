@@ -20,13 +20,13 @@ public sealed class ReadMailFile(NpgsqlDataSource db, IServiceProvider services,
         var q = c.In;
         if (!ConversationQuery.IsId(q.Id) || q.Part is not { Length: > 0 and <= 40 } || !q.Part.All(x => char.IsAsciiLetterOrDigit(x) || x == '.')) return ReadConversation.NotThere;
         if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return ReadConversation.NotThere;
-        if (services.GetService<IMailServerFactory>() is not { } factory) return MailAccess.NotConnected;
+        if (services.GetService<IMailServerFactory>() is null || services.GetService<MailSessions>() is not { } sessions) return MailAccess.NotConnected;
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
         limit.CancelAfter(limits.File);
         try
         {
-            await using var server = await factory.OpenAsync(c.UserId, q.Account, limit.Token);
+            await using var server = await sessions.OpenAsync(c.UserId, q.Account, limit.Token);
             if (server is null) return ReadConversation.NotThere;
             if (await server.FileAsync(CachedMail.RefOf(cached.Copies, q.Id), q.Part, limit.Token) is not { } file) return ReadConversation.NotThere;
             return file;

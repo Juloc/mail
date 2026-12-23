@@ -100,6 +100,9 @@ err.mail.files_invalid = Zu viele oder zu große Anhänge (höchstens 10 Dateien
 # slice D: die Listen der Mails
 mail.list = Mail
 mail.search = In allen Mails suchen
+search.partial = Gmail hat für {accounts} noch nicht geantwortet. Das sind die Treffer, die Mail selbst hat.
+search.again = Noch einmal fragen
+mail.slow_head = Gmail antwortet gerade langsam. Hier sind Kopf und erste Worte aus Mails Kopie.
 mail.filter = Filter
 mail.state = Zustand
 mail.filter.unread = Ungelesen

@@ -49,7 +49,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         }
         // after the mail, so the list shows it as read. A mailbox that just did not answer is not asked again for a search
         var beside = Beside.Of(c.Query("from"), _account, _id);
-        if (_conversation is null && beside.Choice.Search.Length > 0) return;
+        if (_conversation is null or { Slow: true } && beside.Choice.Search.Length > 0) return;
         var list = await c.Run(lists, beside.Query);
         if (list.Ok) (_beside, _list) = (beside, list.Value);
     }
@@ -68,9 +68,10 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             var subject = Shown.Of(v.Subject);
             if (subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(subject);
             List<IComponent> parts = [new Tags(v)];
+            if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(_here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
             foreach (var mail in v.Mails) parts.Add(new Card(null, [Head(mail, v.Address), .. Body(mail), .. Files(mail)]));
             if (v.Older > 0) parts.Add(new MoreLink(Older(), "mail.older", Ic.Down));
-            if (_mayWrite && v.Mails.Count > 0)
+            if (_mayWrite && v.Mails.Count > 0 && !v.Slow)
             {
                 page.Add(Actions(v));
                 parts.Add(OrganizeForm(v));

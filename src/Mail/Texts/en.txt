@@ -100,6 +100,9 @@ err.mail.files_invalid = Too many or too large attachments (at most 10 files, 20
 # slice D: the lists of mail
 mail.list = Mail
 mail.search = Search all mail
+search.partial = Gmail has not answered for {accounts} yet. These are the hits Mail holds itself.
+search.again = Ask again
+mail.slow_head = Gmail is answering slowly. Here are the head and first words Mail has.
 mail.filter = Filter
 mail.state = State
 mail.filter.unread = Unread

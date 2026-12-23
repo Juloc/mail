@@ -29,13 +29,19 @@ public sealed record FolderTag(string Role, string Name);
 /// A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown. <see cref="Starred"/>: a shown mail is starred. <see cref="InInbox"/>: a shown mail lies in the inbox. <see cref="InTrash"/>: the opened mail lies in the trash.
 /// </summary>
 public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older,
-    bool Starred = false, bool InInbox = false, bool InTrash = false);
+    bool Starred = false, bool InInbox = false, bool InTrash = false, bool Slow = false);
 
 /// <summary>One file of one mail, for a download.</summary>
 public sealed record MailFileQuery(Guid Account, string Id, string Part);
 
-/// <summary>How long the reading page waits for Gmail: for the mails, for marking them read, for a file. Registered once; a test sets short ones.</summary>
-public sealed record ReadLimits(TimeSpan Read, TimeSpan Mark, TimeSpan File)
+/// <summary>
+/// How long a person waits for Gmail: for the mails of a page (then the page shows Mail's copy), for marking them read (nobody waits for that), for a file, for a search (then the page shows what there is) and for the HTML
+/// of a frame. Registered once; a test sets short ones.
+/// </summary>
+public sealed record ReadLimits(TimeSpan Read, TimeSpan Mark, TimeSpan File, TimeSpan? Search = null, TimeSpan? Frame = null)
 {
-    public static readonly ReadLimits Default = new(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(60));
+    public static readonly ReadLimits Default = new(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60));
+
+    public TimeSpan SearchWait => Search ?? TimeSpan.FromSeconds(4);
+    public TimeSpan FrameWait => Frame ?? (Read > TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(15) : Read);
 }
