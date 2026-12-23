@@ -62,7 +62,8 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     /// <summary>The list as it is without a word about its order: newest first.</summary>
     public static string ListSql => Sql(MailSort.Date, false);
 
-    private const string UnreadSql = "select coalesce(sum(unread), 0)::int from mail_sync where owner_id = $1 and (role = $2 or folder_id = $2 or '/' || folder_id = $2) and ($3::uuid[] is null or account_id = any($3))";
+    // counted in the copy, so the number is the list's own at every load
+    private const string UnreadSql = "select count(*)::int from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id where h.owner_id = $1 and not h.seen and (s.role = $2 or s.folder_id = $2 or '/' || s.folder_id = $2) and ($3::uuid[] is null or h.account_id = any($3))";
     private const string SyncedSql = "select count(*)::int from mail_sync where owner_id = $1";
     private const string AccountsSql = "select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id";
 

@@ -41,7 +41,7 @@ public static class BoxMenu
     /// <summary>$1 owner. The accounts by name; in each the four places, then the other folders by name, spam last. Gmail's "starred" and "important" are no folders of the person ("Markiert" stands above the accounts).</summary>
     public const string Sql = """
         select a.id, coalesce(nullif(a.name, ''), a.address), coalesce(s.folder_id, ''), coalesce(s.name, ''), coalesce(s.role, ''),
-          case when s.role = 'drafts' then (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id) else coalesce(s.unread, 0) end
+          case when s.role = 'drafts' then (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id) else (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) end
         from mail_account a left join mail_sync s on s.account_id = a.id and s.owner_id = a.owner_id and s.role not in ('starred', 'important', 'all')
         where a.owner_id = $1
         order by lower(a.name), lower(a.address), a.id, case s.role when 'inbox' then 0 when 'sent' then 1 when 'drafts' then 2 when 'trash' then 3 when 'junk' then 5 else 4 end, lower(s.name), s.folder_id

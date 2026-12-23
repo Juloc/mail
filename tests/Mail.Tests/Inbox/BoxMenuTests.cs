@@ -50,7 +50,7 @@ public sealed class BoxMenuTests
 
         var box = BoxMenu.Folds(mia.Id).Single(f => f.Text == "Arbeit");
         Assert.Equal(["nav.inbox", "nav.sent", "nav.drafts"], box.Entries.Select(e => e.TextKey));
-        Assert.Equal((7, 1), (box.Entries[0].Badge.Count, box.Entries[2].Badge.Count));          // unread mails, and how many drafts there are
+        Assert.Equal((1, 1), (box.Entries[0].Badge.Count, box.Entries[2].Badge.Count));          // unread mails as the copy holds them (the folder's column says 7 and is not believed), and how many drafts there are
         Assert.Equal(["Kunden/<b>Nord</b>", "sent", null], box.Inner!.Entries.Select(e => e.Text));          // spam stands last, by its own word
 
         // the raw page: a folder's name is text
