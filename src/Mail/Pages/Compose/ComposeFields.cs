@@ -18,23 +18,27 @@ internal static class ComposeFields
         _ => "compose.title.reply",
     };
 
-    public static List<IComponent> Of(FormState state, string p, IReadOnlyList<FromChoice>? accounts, Guid? account, string to, string cc, string bcc, string subject, string text)
+    public static List<IComponent> Of(FormState state, string p, IReadOnlyList<FromChoice>? accounts, Guid? account, string to, string cc, string bcc, string subject, string text, string? start = null)
     {
         var choices = accounts ?? [];
         // "Von" only when the person has more than one account
         IComponent sender = choices.Count > 1
             ? new FormSelect(p + "account", "compose.from", state, [.. choices.Select(a => new Choice(a.Id.ToString("D"), "compose.from", Text: a.Label))], account?.ToString("D") ?? "")
             : new El(Tag.Div);
+        var toField = new FormControl(p + "to", "compose.to", state, start: to).Hints("off", "email");
+        var textField = new FormControl(p + "text", "compose.text", state, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: text);
+        if (start == "to") toField.First();
+        if (start == "text") textField.First();
         var more = new FoldCard("compose.more",
             new FormControl(p + "cc", "compose.cc", state, start: cc),
-            new FormControl(p + "bcc", "compose.bcc", state, start: bcc)) { Open = cc.Length > 0 || bcc.Length > 0 };
+            new FormControl(p + "bcc", "compose.bcc", state, start: bcc)) { Quiet = true, Open = cc.Length > 0 || bcc.Length > 0 };
         return
         [
             sender,
-            new FormControl(p + "to", "compose.to", state, start: to).Hints("off", "email").Hint("compose.to_hint"),
+            toField,
             more,
             new FormControl(p + "subject", "compose.subject", state, maxLength: 300, start: subject),
-            new FormControl(p + "text", "compose.text", state, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: text),
+            textField,
         ];
     }
 }

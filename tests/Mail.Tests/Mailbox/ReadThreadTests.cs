@@ -16,6 +16,28 @@ public sealed class ReadThreadTests(GreenMailFixture gm)
 {
     private static readonly CancellationToken Ct = CancellationToken.None;
 
+    // what was asked for of the mails' parts: the one header line of the conversation (References) comes with the heads
+    private static string Parts(string asked) => asked.Replace("BODY.PEEK[HEADER.FIELDS (REFERENCES)]", "", StringComparison.OrdinalIgnoreCase);
+
+    [Fact]
+    public async Task A_sent_reply_carries_the_conversation_and_reading_it_back_gives_it()
+    {
+        gm.RequireDocker();
+        var account = gm.NextAccount();
+        await using var server = await MailKitServer.ConnectAsync(account, GreenMailFixture.Password, GreenMailFixture.Options, Ct);
+        await server.SendAsync(new OutgoingMail([account.Address], [], [], "Re: Plan", "Ja.", "second@example.com", [], References: ["first@example.com", "second@example.com"]), Ct);
+        var uid = (await server.HeadersAsync("INBOX", 0, 10, Ct)).Single().Uid;
+
+        var mail = await server.ReadAtAsync("INBOX", uid, Ct);
+        Assert.NotNull(mail);
+        Assert.False(string.IsNullOrEmpty(mail.MessageId));
+        Assert.Equal("second@example.com", mail.InReplyTo);
+        Assert.Equal(["first@example.com", "second@example.com"], mail.References);
+        var body = await server.BodyAsync("INBOX", uid, markSeen: false, Ct);
+        Assert.Equal((mail.MessageId, "second@example.com"), (body.MessageId, body.InReplyTo));
+        Assert.Equal(["first@example.com", "second@example.com"], body.References);
+    }
+
     [Fact]
     public async Task A_mail_is_read_without_its_attachments_and_stays_unread()
     {
@@ -126,7 +148,7 @@ public sealed class ReadThreadTests(GreenMailFixture gm)
             Assert.Equal([137, 80, (byte)x.i], x.p.Data);
         });
         // the text, the HTML and once for all the pictures
-        var commands = asked.Split('\n').Count(l => l.StartsWith("C: ", StringComparison.Ordinal) && l.Contains("BODY.PEEK[", StringComparison.Ordinal));
+        var commands = Parts(asked).Split('\n').Count(l => l.StartsWith("C: ", StringComparison.Ordinal) && l.Contains("BODY.PEEK[", StringComparison.Ordinal));
         Assert.InRange(commands, 1, text is null ? 2 : 3);
     }
 
@@ -139,7 +161,7 @@ public sealed class ReadThreadTests(GreenMailFixture gm)
         Assert.Empty(many.Pictures);
         Assert.Empty(many.Files);
         Assert.Null(many.Html);
-        Assert.DoesNotContain("BODY.PEEK[", asked);
+        Assert.DoesNotContain("BODY.PEEK[", Parts(asked));
 
         MimeEntity inner = new TextPart("plain") { Text = "deep inside" };
         for (var i = 0; i < 40; i++) inner = new Multipart("mixed") { inner };

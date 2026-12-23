@@ -18,7 +18,7 @@ namespace Mail.Compose;
 /// </summary>
 // The budget is declared because the compose model (an Execute service) asks the account store for the person's accounts, which takes its own connection (PERF-02): one extra trip, no more calls.
 [Page("/compose", "mail.write", MaxBody = 26 * 1024 * 1024), Budget(Calls = 3, Trips = 4)]
-public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft saveDraft, ReadOutboxMail readOutbox, RequeueSend requeue, SaveOutboxDraft outboxDraft, TrashOldDraft trash, PickedFiles picked, WindowPosts window) : Page
+public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel model, QueueSend queue, SaveDraft saveDraft, ReadOutboxMail readOutbox, RequeueSend requeue, SaveOutboxDraft outboxDraft, TrashOldDraft trash, PickedFiles picked, WindowPosts window) : Page
 {
     private OutboxView? _outbox;
     private const string FormId = "compose";
@@ -44,6 +44,10 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         return ComposeRequest.New;
     }
 
+    /// <summary>The request with the person's language and time zone, for the line over the quoted text.</summary>
+    internal static ComposeRequest Spoken(PageContext c, TextCatalog texts, Zones zones, ComposeRequest request) =>
+        request with { Words = texts.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage.ToString()), Zone = zones.For(c.Caller) };
+
     public override async ValueTask Load(PageContext c)
     {
         _action = c.Here;
@@ -58,7 +62,7 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         }
         _mode = ModeOf(c, out var folder, out var uid, out var mail);
         _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;       // the account of the mail answered; none: the first by name
-        var result = await c.Run(model, new ComposeRequest(_mode, folder, uid, _account, mail));
+        var result = await c.Run(model, Spoken(c, texts, zones, new ComposeRequest(_mode, folder, uid, _account, mail)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _draft = result.Value;
     }
@@ -76,22 +80,25 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         var chosen = await ComposeFiles.ReadAsync(picked, c, form, "files");
         if (!chosen.Ok) return PageResult.Again(chosen.Error!);
         var files = chosen.Value;
+        // a page without the window: what ties the answer to its conversation travels in the form
+        var answered = ThreadIds.Clean(form.Get("irt"));
+        var references = ThreadIds.Cut(form.Get("refs").Split(' ', StringSplitOptions.RemoveEmptyEntries));
         // the files of the mail forwarded or of the draft opened that the person kept: read again from the mailbox, the form holds only their places
         if (form.Get("carried") == "1")
         {
             var account = Guid.TryParse(c.Query("account"), out var of) ? of : (Guid?)null;
             var original = await c.Run(model, new ComposeRequest(_mode, folder, uid, account, mail) { WithFiles = true });
             if (!original.Ok) return PageResult.Again(original.Error!);
-            var keep = form.GetAll("carry").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).ToHashSet();
+            var keep = form.GetAll("files.keep").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).ToHashSet();
             files.InsertRange(0, original.Value.Files.Where((_, i) => keep.Contains(i)));
         }
         if (files.Count > ComposeChecks.MaxFiles || files.Sum(f => (long)f.Data.Length) > ComposeChecks.MaxFileBytes) return PageResult.Again(Error.Invalid("mail.files_invalid", "Too many or too large files."));
         // a draft that was opened goes to the trash once it is sent or saved anew
         OldDraft? old = _mode == ComposeRequest.Draft && Guid.TryParse(c.Query("account"), out var home) ? new OldDraft(home, mail!) : null;
-        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), null, files, Guid.TryParse(form.Get("account"), out var from) ? from : null) with { Key = Guid.TryParse(form.Get("key"), out var key) && key != Guid.Empty ? key : null };
+        var input = new ComposeInput(ComposeChecks.Split(form.Get("to")), ComposeChecks.Split(form.Get("cc")), ComposeChecks.Split(form.Get("bcc")), form.Get("subject").Trim(), form.Get("text"), answered, files, Guid.TryParse(form.Get("account"), out var from) ? from : null) with { Key = Guid.TryParse(form.Get("key"), out var key) && key != Guid.Empty ? key : null, References = references };
         if (Guid.TryParse(c.Query("outbox"), out var row))
         {
-            var keep = form.GetAll("keep").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).Where(i => i >= 0).Distinct().ToList();
+            var keep = form.GetAll("files.keep").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).Where(i => i >= 0).Distinct().ToList();
             var edit = new OutboxEdit(row, input, keep);
             if (form.Get("act") == "send")
             {
@@ -138,19 +145,18 @@ public sealed class ComposePage(ComposeModel model, QueueSend queue, SaveDraft s
         // a reply that goes elsewhere than to the sender says so right under "An"
         if (_draft.InsteadOf is { } from)
             fields.Insert(3, new Muted(new Say("compose.reply_to", ("to", Shown.Of(string.Join(", ", _draft.To))), ("from", Shown.Of(from)))));
-        // the files that stay with the row of the outbox, or come with the forwarded mail or the draft; unticked they are left out
+        if (_draft.InReplyTo is { } irt) fields.Add(new HiddenField("irt", irt));
+        if (_draft.References.Count > 0) fields.Add(new HiddenField("refs", string.Join(' ', _draft.References)));
+        // the files that stay with the row of the outbox, or come with the forwarded mail or the draft, as chips; a cross leaves one out
+        List<HeldFile> held = [];
         if (_outbox is { Files.Count: > 0 })
-        {
-            fields.Add(new CheckList("keep", "compose.kept_files", Form, [.. _outbox.Files.Select((name, i) => new CheckRow(i.ToString(CultureInfo.InvariantCulture), null, On: true, Text: name))]));
-            fields.Add(new Muted("compose.kept_hint"));
-        }
-        if (_draft.FileNames.Count > 0)
+            held = [.. _outbox.Files.Select((name, i) => new HeldFile(i.ToString(CultureInfo.InvariantCulture), name, _outbox.FileSizes[i]))];
+        else if (_draft.FileNames.Count > 0)
         {
             fields.Add(new HiddenField("carried", "1"));
-            fields.Add(new CheckList("carry", "compose.kept_files", Form, [.. _draft.FileNames.Select((name, i) => new CheckRow(i.ToString(CultureInfo.InvariantCulture), null, On: true, Text: Shown.Of(name)))]));
-            fields.Add(new Muted("compose.kept_hint"));
+            held = [.. _draft.FileNames.Select((name, i) => new HeldFile(i.ToString(CultureInfo.InvariantCulture), name, _draft.FileSizes[i]))];
         }
-        fields.Add(FilePick.Field("files", "compose.attach", multiple: true));
+        fields.Add(FilePick.Field("files", "compose.attach", held, multiple: true));
         page.Add(new Card(null, new Form(_action, [.. fields]) { Id = FormId, Multipart = true }));
         page.Add(new ComposeScripts());
         // PC: Verwerfen, Entwurf and Senden stand in the page head; phone: the action pill. The first button of the form is the draft, so a stray Enter never sends.

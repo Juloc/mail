@@ -30,15 +30,15 @@ public sealed class ReadWriting : Service<None, WritingView>
             select w.id, w.mode, w.account_id, w.to_text, w.cc_text, w.bcc_text, w.subject, w.body, w.problem, w.left_out,
                    array(select m->>'Name' from jsonb_array_elements(w.meta) with ordinality as x(m, i) order by i),
                    array(select length(f)::bigint from unnest(w.files) with ordinality as y(f, i) order by i),
-                   w.start_hash, w.origin
+                   w.start_hash, w.origin, w.to_name
             from mail_writing w where w.owner_id = $1
             """, static r => (Key: r.GetGuid(0), Mode: r.GetString(1), Account: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), To: r.GetString(3), Cc: r.GetString(4), Bcc: r.GetString(5), Subject: r.GetString(6), Text: r.GetString(7),
-                Problem: r.IsDBNull(8) ? null : r.GetString(8), LeftOut: r.GetInt32(9), Names: r.GetFieldValue<string[]>(10), Sizes: r.GetFieldValue<long[]>(11)), c.UserId);
-        var accounts = batch.Add("select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id", static r => new FromChoice(r.GetGuid(0), r.GetString(1)), c.UserId);
+                Problem: r.IsDBNull(8) ? null : r.GetString(8), LeftOut: r.GetInt32(9), Names: r.GetFieldValue<string[]>(10), Sizes: r.GetFieldValue<long[]>(11), ToName: r.GetString(14)), c.UserId);
+        var accounts = batch.Add("select id, case when name = '' then address else name || ' · ' || address end from mail_account where owner_id = $1 order by lower(name), lower(address), id", static r => new FromChoice(r.GetGuid(0), r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         if (rows.Items.Count == 0) return WritingView.None;
         var row = rows.Items[0];
-        return new WritingView(row.Key, row.Mode, row.Account, row.To, row.Cc, row.Bcc, row.Subject, row.Text, [.. row.Names.Zip(row.Sizes, (n, s) => new WritingFile(n, s))], row.Problem, row.LeftOut, false, accounts.Items);
+        return new WritingView(row.Key, row.Mode, row.Account, row.To, row.Cc, row.Bcc, row.Subject, row.Text, [.. row.Names.Zip(row.Sizes, (n, s) => new WritingFile(n, s))], row.Problem, row.LeftOut, false, accounts.Items) { ToName = row.ToName };
     }
 }
 
@@ -68,7 +68,7 @@ public sealed class StartWriting(NpgsqlDataSource db, IServiceProvider services,
 
         var d = draft.Value;
         var next = new Writing(Ids.New(), c.In.Origin, c.In.Compose.Mode, d.AccountId, string.Join(", ", d.To), string.Join(", ", d.Cc), string.Join(", ", d.Bcc), d.Subject, Writing.Plain(d.Text), d.InReplyTo,
-            d.Files, d.DraftId, null, d.LeftOut, "");
+            d.Files, d.DraftId, null, d.LeftOut, "") { References = d.References, ToName = d.ToName };
         await (next with { StartHash = next.Hash() }).SaveAsync(db, c.UserId, c.Ct);
         owners.Add(c.UserId);
         return new WritingStarted(kept);
@@ -141,7 +141,7 @@ public sealed class SaveWriting : Service<WritingEdit, None>
         var w = await Writing.LockAsync(c.Tx, c.UserId, c.Ct);
         if (w is null || w.Key != c.In.Key) return WritingErrors.Gone;
         var e = c.In;
-        List<OutgoingFile> files = e.Keep is null ? [.. w.Files] : [.. w.Files.Where((_, i) => e.Keep.Contains(i))];
+        List<OutgoingFile> files = [.. w.Files.Where(f => !e.Removed.Contains(WritingFile.KeyOf(f.Name, f.Data.Length)))];
         files.AddRange(e.NewFiles);
         if (files.Count > ComposeChecks.MaxFiles || files.Sum(f => (long)f.Data.Length) > ComposeChecks.MaxFileBytes) return Error.Invalid("mail.files_invalid", "Too many or too large files.");
         if (files.Any(f => ComposeChecks.HasControl(f.Name) || ComposeChecks.HasControl(f.ContentType) || f.Name.Length is 0 or > 200)) return Error.Invalid("mail.files_invalid", "A file cannot be attached.");
@@ -261,7 +261,7 @@ public sealed class TakeBackSend(TimeProvider clock, WritingOwners owners) : Ser
         var mail = OutboxPayload.Unpack(rows[0].Json, rows[0].Files);
         // no start of its own: everything in it counts as typed
         await new Writing(Ids.New(), "", ComposeRequest.New, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
-            mail.Files, "", null, 0, "").SaveAsync(c.Tx, c.UserId, c.Ct);
+            mail.Files, "", null, 0, "") { References = mail.References ?? [] }.SaveAsync(c.Tx, c.UserId, c.Ct);
         owners.Add(c.UserId);
         return true;
     }

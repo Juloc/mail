@@ -27,8 +27,8 @@ public sealed class OutboxPageTests
 
     private static List<KeyValuePair<string, string>> Form(string act, string subject = "Einladung", bool keepSecond = true)
     {
-        List<KeyValuePair<string, string>> f = [new("act", act), new("to", "bert@example.com"), new("cc", "carl@example.com"), new("bcc", "dora@example.com"), new("subject", subject), new("text", "Kommt alle am Samstag."), new("keep", "0")];
-        if (keepSecond) f.Add(new("keep", "1"));
+        List<KeyValuePair<string, string>> f = [new("act", act), new("to", "bert@example.com"), new("cc", "carl@example.com"), new("bcc", "dora@example.com"), new("subject", subject), new("text", "Kommt alle am Samstag."), new("files.keep", "0")];
+        if (keepSecond) f.Add(new("files.keep", "1"));
         return f;
     }
 

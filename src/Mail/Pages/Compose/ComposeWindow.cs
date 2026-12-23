@@ -11,7 +11,7 @@ namespace Mail.Compose;
 /// <summary>
 /// The writing window over the app (base's floating window, decision 930): while the person has a mail open in it, the server writes it on every page, finished, so it stays through every click. It asks one question a page.
 /// </summary>
-public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpContextAccessor http) : IFloatWindow
+public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpContextAccessor http, TextCatalog texts) : IFloatWindow
 {
     public const string Address = "/compose";
 
@@ -24,10 +24,12 @@ public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpCon
         var view = result.Value;
         var request = http.HttpContext?.Request;
         var here = request is null ? "/" : RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/";
+        var words = texts.For(caller.Language, request?.Headers.AcceptLanguage.ToString());
         return new FloatWindow
         {
             Key = view.Key.ToString("N"),
             TitleKey = ComposeFields.TitleKey(view.Mode),
+            BarTitle = BarTitle(words, view),
             Subtitle = view.Subject.Length == 0 ? null : Shown.Of(view.Subject),
             Body = new WindowBody(view, here),
             FormId = WindowBody.FormId,
@@ -37,9 +39,20 @@ public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpCon
             Actions =
             [
                 new("compose.send", Ic.Send, WindowActionKind.Main) { Action = Address + "?w=send" },
+                new("compose.attach_short", Ic.Paperclip) { PickField = "wfiles" },
                 new("compose.discard", Ic.Trash, WindowActionKind.Quiet) { Action = Address + "?w=discard" },
             ],
         };
+    }
+
+    // the first line of the shrunk window: whom the mail is for, else that it is a new one
+    internal static string BarTitle(TextSet words, WritingView view)
+    {
+        string Text(string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(key)));
+        var to = ComposeChecks.Split(view.To);
+        if (to.Count == 0) return Text("compose.title");
+        var named = view.ToName.Length > 0 && string.Equals(ComposeChecks.AddressOf(view.ToName), to[0], StringComparison.OrdinalIgnoreCase);
+        return Text("compose.bar").Replace("{name}", named ? Mail.Places.SenderName.Of(view.ToName) : to[0]);
     }
 }
 
@@ -52,15 +65,14 @@ internal sealed class WindowBody(WritingView view, string here) : IComponent
     {
         if (view.Problem is { } problem) Notice.Danger(problem).Write(ref h);
         if (view.LeftOut > 0) Notice.Warn(new LeftOutText(view.LeftOut)).Write(ref h);
-        var fields = ComposeFields.Of(FormState.Empty, "w", view.Accounts, view.AccountId, view.To, view.Cc, view.Bcc, view.Subject, view.Text);
+        // a reply and a forward start in the text, at its very top; a new mail in "An", as does a draft that has no recipient yet
+        var start = view.Mode == ComposeRequest.New || view.Mode == ComposeRequest.Draft && view.To.Length == 0 ? "to" : "text";
+        var fields = ComposeFields.Of(FormState.Empty, "w", view.Accounts, view.AccountId, view.To, view.Cc, view.Bcc, view.Subject, view.Text, start);
         fields.Insert(0, new HiddenField("wkey", view.Key.ToString("D")));
         fields.Insert(1, new HiddenField("wnext", here));          // not "next": base's close button posts that name with the same form
-        if (view.Files.Count > 0)
-        {
-            fields.Add(new HiddenField("wkept", "1"));
-            fields.Add(new CheckList("wkeep", "compose.kept_files", FormState.Empty, [.. view.Files.Select((f, i) => new CheckRow(i.ToString(CultureInfo.InvariantCulture), null, On: true, Text: Shown.Of(f.Name)))]));
-        }
-        fields.Add(FilePick.Field("wfiles", "compose.attach", multiple: true));
+        // what the window offered to keep: a file that was not offered (added since) is never taken out by an old form
+        foreach (var file in view.Files) fields.Add(new HiddenField("wkept", file.Key));
+        fields.Add(FilePick.Field("wfiles", "compose.attach", [.. view.Files.Select(f => new HeldFile(f.Key, f.Name, f.Size))], multiple: true, bare: true));
         new ComposeScripts().Write(ref h);
         new Form(OpenWriting.Address + "?w=save", [.. fields]) { Id = FormId, Multipart = true }.Write(ref h);
     }
@@ -102,8 +114,9 @@ public sealed class WindowPosts(SaveWriting save, SendWriting send, CloseWriting
     {
         var files = await ComposeFiles.ReadAsync(picked, c, form, "wfiles");
         if (!files.Ok) return files.Error!;
-        var keep = form.Get("wkept") == "1" ? form.GetAll("wkeep").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1).ToList() : null;
-        return await c.Run(save, new WritingEdit(key, Guid.TryParse(form.Get("waccount"), out var from) ? from : null, form.Get("wto"), form.Get("wcc"), form.Get("wbcc"), form.Get("wsubject"), form.Get("wtext"), keep, files.Value));
+        var kept = form.GetAll("wfiles" + FilePick.KeepSuffix).ToHashSet(StringComparer.Ordinal);
+        var removed = form.GetAll("wkept").Where(k => !kept.Contains(k)).ToList();
+        return await c.Run(save, new WritingEdit(key, Guid.TryParse(form.Get("waccount"), out var from) ? from : null, form.Get("wto"), form.Get("wcc"), form.Get("wbcc"), form.Get("wsubject"), form.Get("wtext"), removed, files.Value));
     }
 
     private async ValueTask<PageResult> DiscardAsync(PageContext c, Guid key, string next)
@@ -148,7 +161,7 @@ internal static class DiscardQuestion
 /// link leads to <c>/compose</c>, as ever. <c>next</c> is the page to come back to.
 /// </summary>
 [Page("/compose/open", "mail.write", PostOnly = true, MaxBody = 4096)]
-public sealed class ComposeOpenPage(StartWriting start) : Page
+public sealed class ComposeOpenPage(StartWriting start, TextCatalog texts, Zones zones) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -159,7 +172,7 @@ public sealed class ComposeOpenPage(StartWriting start) : Page
         var next = RequestChecks.LocalOrNull(form.Get("next")) ?? "/";
         var mode = ComposePage.ModeOf(c, out var folder, out var uid, out var mail);
         var account = Guid.TryParse(c.Query("account"), out var of) ? of : (Guid?)null;
-        var request = new ComposeRequest(mode, folder, uid, account, mail);
+        var request = ComposePage.Spoken(c, texts, zones, new ComposeRequest(mode, folder, uid, account, mail));
         var result = await c.Run(start, new StartRequest(request, string.Join('|', mode, account, mail, mode == ComposeRequest.New ? "" : folder, uid)));
         c.ShowWindow();
         if (!result.Ok) return PageResult.Redirect(next, result.Error!.Code == "mail.writing_not_kept" ? "hint.writing_not_kept" : "hint.writing_failed");

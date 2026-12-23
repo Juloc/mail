@@ -16,6 +16,8 @@ public sealed class GmailMail
     public required ulong ThreadId { get; init; }
     public required string From { get; init; }
     public required string Subject { get; init; }
+    /// <summary>The References header as it stands in the mail, with brackets; none: no header.</summary>
+    public string? References { get; set; }
     public required string Text { get; init; }
     public string? Html { get; init; }
     /// <summary>A file of this many bytes beside the text; 0: none.</summary>

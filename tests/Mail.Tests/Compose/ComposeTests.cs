@@ -172,7 +172,7 @@ public sealed class ComposeTests
         Assert.Equal(new[] { "anna@example.com" }, reply.Value.To.ToArray());
         Assert.Empty(reply.Value.Cc);
         Assert.Equal("Re: Sommerfest", reply.Value.Subject);
-        Assert.Contains("schrieb Anna Beispiel <anna@example.com>:", reply.Value.Text);
+        Assert.Matches(@"Am \d\d\.\d\d\.\d{4} um \d\d:\d\d schrieb Anna Beispiel:", reply.Value.Text);
         Assert.Contains("> Hallo Max", reply.Value.Text);
         Assert.Contains("> Wir kommen.", reply.Value.Text);
         Assert.False(fake.Mails[0].Seen);          // reading for a reply does not mark the mail as read

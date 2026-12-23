@@ -40,7 +40,7 @@ public sealed partial class MailKitServer
     private MessageSummaryItems ReadItems()
     {
         var items = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags | MessageSummaryItems.Size
-            | MessageSummaryItems.BodyStructure | MessageSummaryItems.InternalDate;
+            | MessageSummaryItems.BodyStructure | MessageSummaryItems.InternalDate | MessageSummaryItems.References;
         if (_gmail) items |= MessageSummaryItems.GMailMessageId | MessageSummaryItems.GMailThreadId | MessageSummaryItems.GMailLabels;
         if (_objectId) items |= MessageSummaryItems.EmailId | MessageSummaryItems.ThreadId;
         return items;
@@ -177,10 +177,11 @@ public sealed partial class MailKitServer
         List<string> to = env?.To.Mailboxes.Select(Address).ToList() ?? [], cc = env?.Cc.Mailboxes.Select(Address).ToList() ?? [];
         var replyTo = env?.ReplyTo.Mailboxes.Select(Address).ToList() ?? [];          // without a Reply-To the server names the sender here
         var bcc = env?.Bcc.Mailboxes.Select(Address).ToList() ?? [];                  // a draft keeps its blind copies here
+        var thread = (Id: env?.MessageId, References: s.References?.ToList(), InReplyTo: env?.InReplyTo);
         // Gmail leaves the label of the folder that is open out of the list, so the sent folder itself counts too
         var sent = s.GMailLabels?.Contains("\\Sent", StringComparer.OrdinalIgnoreCase) == true || _roles?.GetValueOrDefault(f.FullName) == "sent";
         // counted before anything else: MailKit's TextBody, HtmlBody and Attachments walk the whole structure, whatever a sender put into it
-        if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc);
+        if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc, MessageId: thread.Id, References: thread.References, InReplyTo: thread.InReplyTo);
 
         BodyPartText? textPart = s.TextBody, htmlPart = s.HtmlBody;
         var tooBig = textPart?.Octets > MaxPartBytes || htmlPart?.Octets > MaxPartBytes;
@@ -204,7 +205,7 @@ public sealed partial class MailKitServer
         if (htmlPart is not null) shown.Add(htmlPart.PartSpecifier);
         var pictures = await PicturesAsync(f, s, wanted, shown, whole, ct);
 
-        return new ThreadMail(ToHeader(f.FullName, s), to, cc, text, html, [.. files.Select(x => x.File)], pictures, tooBig, sent, replyTo, s.InternalDate, bcc);
+        return new ThreadMail(ToHeader(f.FullName, s), to, cc, text, html, [.. files.Select(x => x.File)], pictures, tooBig, sent, replyTo, s.InternalDate, bcc, thread.Id, thread.References, thread.InReplyTo);
     }
 
     /// <summary>

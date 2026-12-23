@@ -54,17 +54,14 @@
     if (kept && kept[0] === here()) window.scrollTo(0, kept[1]);
   } catch { /* nothing kept */ }
 
-  // chosen files go to the server at once; the page comes back with them as rows of the window
-  const watch = () => {
-    const chips = document.querySelector('#' + WINDOW + ' .pick-chips');
-    if (!chips) return;
-    new MutationObserver(() => {
-      if (!chips.children.length || busy) return;
-      busy = true;
-      const form = document.getElementById(WINDOW);
-      post('/compose?w=save', new FormData(form)).then((ok) => { if (ok) location.reload(); else busy = false; }, () => { busy = false; });
-    }).observe(chips, { childList: true });
-  };
+  // chosen files go to the server at once; the page comes back with them as chips of the window (base's file pick says "b-pick" after each choice)
+  document.addEventListener('b-pick', (event) => {
+    const form = document.getElementById(WINDOW);
+    const input = event.target.querySelector('input[type="file"]');
+    if (busy || !form || !form.contains(event.target) || !input?.files.length) return;
+    busy = true;
+    post('/compose?w=save', new FormData(form)).then((ok) => { if (ok) location.reload(); else busy = false; }, () => { busy = false; });
+  });
 
   // people of the own mail for the address fields
   const ADDRESS = /^w?(to|cc|bcc)$/;
@@ -95,5 +92,4 @@
     }, 200);
   });
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
 })();

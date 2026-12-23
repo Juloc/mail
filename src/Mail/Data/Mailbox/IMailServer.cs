@@ -11,7 +11,7 @@ public sealed record MailHeader(string FolderId, uint Uid, string GmailId, strin
 
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null);
+    IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
 
 public sealed record MailAttachment(string PartId, string Name, string ContentType, long Size);
 
@@ -69,7 +69,7 @@ public sealed record InlinePicture(string ContentId, string ContentType, byte[] 
 /// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
 /// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
 public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null, IReadOnlyList<string>? Bcc = null);
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null, IReadOnlyList<string>? Bcc = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
 
 /// <summary>One file read for a download.</summary>
 public sealed record MailFile(string Name, string ContentType, byte[] Data);
@@ -77,7 +77,7 @@ public sealed record MailFile(string Name, string ContentType, byte[] Data);
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
-    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null);
+    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null, IReadOnlyList<string>? References = null);
 
 /// <summary>
 /// The one door to a person's mailbox (IMAP and SMTP). One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.

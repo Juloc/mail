@@ -42,6 +42,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `round-14`, from `fast-gmail`, not merged):** kept connections per account, sorting by the headers, the account tag, the colour, lighter list pages, the writing window, the tools' `GoesOut` (DECISIONS 48 to 53). Looked at with made-up mail at 375, 1440 and 2560. Not done: a phone shows no headers (base), so no sorting there; the column widths jumping back was not reproduced; the window's first cursor stands in "Von", not in the text. Not run against the real Gmail.
 
+- **23 Dec (branch `round-14`):** the writing window as approved, replies threaded by header, the quote line in the person's language, the account tag fits its column (DECISIONS 55, 56; 52 is replaced by base's `Badge.Fit`). `base/` is an interim copy of base `feat/window-fit`: sync again at the tag.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

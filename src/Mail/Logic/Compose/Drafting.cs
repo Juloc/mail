@@ -1,5 +1,9 @@
 using System.Globalization;
+using System.Net;
+using System.Text;
 using Base.Core;
+using Base.Ui;
+using Mail.Places;
 using Mail.Data.Mailbox;
 using Mail.Reading;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +26,7 @@ public static class Drafting
         var store = services.GetService<AccountStore>();
         var from = await ComposeAccounts.PickAsync(store, owner, request.AccountId, ct);
         if (!from.Ok) return from.Error!;
-        var choices = (await store!.ListAsync(owner, ct)).Select(a => new FromChoice(a.Id, a.Label)).ToList();
+        var choices = (await store!.ListAsync(owner, ct)).Select(a => new FromChoice(a.Id, a.Name.Length == 0 ? a.Address : a.Name + " · " + a.Address)).ToList();
         if (request.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null, choices, from.Value.Id);
         if (services.GetService<IMailServerFactory>() is null) return ComposeAccounts.NotConnected;
         await using var server = await Mail.Tools.MailAccess.OpenAsync(services, owner, from.Value.Id, ct);
@@ -45,7 +49,7 @@ public static class Drafting
             var framed = MailShape.NeedsFrame(mail.Text, mail.Html);
             foreach (var f in mail.Files.Where(f => !framed || !f.Inline))
                 files.Add((f.Name, f.ContentType, f.Size, async c => (await server.FileAsync(where, f.PartId, c))?.Data));
-            body = new MailBody(mail.Header, mail.To, mail.Cc, MailShape.TextOf(mail).Text, null, [], mail.ReplyTo);
+            body = new MailBody(mail.Header, mail.To, mail.Cc, MailShape.TextOf(mail).Text, null, [], mail.ReplyTo, mail.MessageId, mail.References, mail.InReplyTo);
             bcc = mail.Bcc ?? [];
         }
         else
@@ -84,17 +88,25 @@ public static class Drafting
             }
         }
         string[] names = [.. goes.Select(f => CleanName(f.Name))];
+        long[] sizes = [.. goes.Select(f => f.Size)];
 
         var subject = body.Header.Subject;
+        // a draft opened again keeps what it answers
         if (draftMode)
-            return new ComposeDraft(body.To, body.Cc, subject, body.Text ?? "", null, choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, Files = contents, DraftId = request.MailId! };
-        var quote = Quote(body);
-        if (request.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: leftOut) { FileNames = names, Files = contents };
+            return new ComposeDraft([.. body.To.Select(ComposeChecks.AddressOf)], [.. body.Cc.Select(ComposeChecks.AddressOf)], subject, body.Text ?? "", ThreadIds.Clean(body.InReplyTo), choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, FileSizes = sizes, Files = contents, DraftId = request.MailId!, References = ThreadIds.Cut(body.References), ToName = NameOf(body.To.FirstOrDefault(), body) };
+        var quote = Quote(body, request.Words, request.Zone);
+        if (request.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: leftOut) { FileNames = names, FileSizes = sizes, Files = contents };
 
-        // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
         var (to, cc, instead) = Recipients(body, own, request.Mode == ComposeRequest.ReplyAll, from.Value.Address);
-        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id, instead);
+        // a mail without In-Reply-To in its references is answered with what it named itself
+        var (answered, references) = ThreadIds.Reply(body.MessageId, body.References is { Count: > 0 } so ? so : ThreadIds.Clean(body.InReplyTo) is { } one ? [one] : []);
+        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, answered, choices, from.Value.Id, instead) { References = references, ToName = NameOf(to.FirstOrDefault(), body) };
     }
+
+    // how the mail itself names the address a reply goes to: "Lena Muster <lena@example.com>"
+    private static string NameOf(string? to, MailBody body) =>
+        to is null ? "" : new[] { body.Header.From }.Concat(body.ReplyTo ?? []).Concat(body.To)
+            .FirstOrDefault(l => l.Contains('<') && string.Equals(ComposeChecks.AddressOf(l), ComposeChecks.AddressOf(to), StringComparison.OrdinalIgnoreCase)) ?? "";
 
     // the first files that fit into a mail, by the sizes the server names (they are counted again when read)
     private static List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> Fitting(List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> files)
@@ -152,11 +164,25 @@ public static class Drafting
 
     private static string Prefix(string prefix, string subject) => subject.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? subject : prefix + subject;
 
-    private static string Quote(MailBody body)
+    /// <summary>The line over the quoted text: "Am 22.12.2026 um 14:30 schrieb Lena Muster:", in the person's language and time.</summary>
+    public static string QuoteLine(TextSet? words, TimeZoneInfo? zone, DateTimeOffset date, string from)
+    {
+        var local = TimeZoneInfo.ConvertTime(date, zone ?? TimeZoneInfo.Utc);
+        string Text(string key, string fallback) => words is null ? fallback : WebUtility.HtmlDecode(Encoding.UTF8.GetString(words.Get(key)));
+        return Text("compose.quote_line", "Am {date} um {time} schrieb {name}:")
+            .Replace("{date}", local.ToString(Text("compose.quote_date", "dd.MM.yyyy"), CultureInfo.InvariantCulture))
+            .Replace("{time}", local.ToString("HH:mm", CultureInfo.InvariantCulture))
+            .Replace("{name}", CleanLine(SenderName.Of(from)));
+    }
+
+    // a name is a stranger's words: no line break of theirs starts a line of the quote
+    private static string CleanLine(string s) => new([.. s.Where(ch => !char.IsControl(ch))]);
+
+    private static string Quote(MailBody body, TextSet? words, TimeZoneInfo? zone)
     {
         var text = body.Text ?? "";
         if (text.Length > MaxQuote) text = text[..MaxQuote];
         var lines = text.Replace("\r\n", "\n").Split('\n').Select(l => l.Length == 0 ? ">" : "> " + l);
-        return $"Am {body.Header.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} schrieb {body.Header.From}:\n" + string.Join('\n', lines);
+        return QuoteLine(words, zone, body.Header.Date, body.Header.From) + "\n" + string.Join('\n', lines);
     }
 }

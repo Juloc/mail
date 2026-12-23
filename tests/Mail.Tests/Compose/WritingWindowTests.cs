@@ -279,7 +279,7 @@ public sealed partial class WritingWindowTests
         Assert.Contains("Plan.pdf", page);
         Assert.Contains("Foto.jpg", page);
         // the second unticked: it does not go
-        await rig.PostAsync("/compose?w=send", [.. Rig.Fields(await rig.KeyAsync(), "anna@example.com", "Fwd: Plan", "siehe unten"), ("wkept", "1"), ("wkeep", "0")]);
+        await rig.PostAsync("/compose?w=send", [.. Rig.Fields(await rig.KeyAsync(), "anna@example.com", "Fwd: Plan", "siehe unten"), ("wkept", "3:Plan.pdf"), ("wkept", "2:Foto.jpg"), ("wfiles.keep", "3:Plan.pdf")]);
         Assert.Equal(1, await rig.H.SendDueAsync());
         var file = Assert.Single(Assert.Single(rig.H.Server.Sent).Files);
         Assert.Equal(("Plan.pdf", "9,8,7"), (file.Name, string.Join(',', file.Data)));
@@ -288,7 +288,7 @@ public sealed partial class WritingWindowTests
         page = await rig.PageAsync(link);
         Assert.Contains("Foto.jpg", page);
         Assert.DoesNotContain("Anhänge der Mail werden nicht mitgesendet", page);
-        var sent = await rig.PostAsync(link, [("act", "send"), ("to", "anna@example.com"), ("subject", "Fwd: Plan"), ("text", "beide"), ("carried", "1"), ("carry", "0"), ("carry", "1")]);
+        var sent = await rig.PostAsync(link, [("act", "send"), ("to", "anna@example.com"), ("subject", "Fwd: Plan"), ("text", "beide"), ("carried", "1"), ("files.keep", "0"), ("files.keep", "1")]);
         Assert.Equal(HttpStatusCode.SeeOther, sent.StatusCode);
         Assert.Equal(1, await rig.H.SendDueAsync());
         Assert.Equal(["Plan.pdf", "Foto.jpg"], rig.H.Server.Sent[^1].Files.Select(f => f.Name));
