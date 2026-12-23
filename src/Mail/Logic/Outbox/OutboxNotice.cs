@@ -1,9 +1,6 @@
 using Base.Accounts;
 using Base.Data;
-using Base.Ui;
 using Base.Web.Notifications;
-using Base.Web.Settings;
-using Mail.Logic;
 
 namespace Mail.Outbox;
 
@@ -11,7 +8,7 @@ namespace Mail.Outbox;
 /// The one notice about a mail that will not be sent (DECISIONS 38): through the base's <see cref="Notifier"/>, in the person's language, the reason in plain words and a link to the mail. It holds no address, no subject and no word
 /// of the text. <c>told_at</c> is claimed first, so a mail is told about once, also when the app stopped between failing and telling.
 /// </summary>
-public sealed class OutboxNotice(DataSources data, Notifier notifier, SettingsStore settings, TextCatalog texts, TimeProvider clock, ILogger<OutboxNotice> log)
+public sealed class OutboxNotice(DataSources data, Notifier notifier, PersonTexts words, TimeProvider clock, ILogger<OutboxNotice> log)
 {
     public const string Kind = "mail.not_sent";
 
@@ -30,7 +27,7 @@ public sealed class OutboxNotice(DataSources data, Notifier notifier, SettingsSt
             {
                 try
                 {
-                    var set = await PersonTexts.ForAsync(texts, settings, row.Owner, ct);
+                    var set = await words.ForAsync(row.Owner, ct);
                     await notifier.SendAsync(row.Owner, new NotificationDraft(Kind, PersonTexts.Plain(set, "outbox.notice_title"), PersonTexts.Plain(set, "outbox.reason." + row.Reason),
                         "/compose?outbox=" + row.Id.ToString("D"), "danger", "outbox-" + row.Id.ToString("N")), ct);
                     open.Remove(row.Id);

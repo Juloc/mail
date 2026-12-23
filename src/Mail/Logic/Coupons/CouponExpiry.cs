@@ -3,7 +3,6 @@ using Base.Data;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Notifications;
-using Base.Web.Settings;
 using Mail.Logic;
 using Mail.Sync;
 using Npgsql;
@@ -16,7 +15,7 @@ namespace Mail.Coupons;
 /// <see cref="Notifier"/> (SHELL-05), in the person's language, linking to the page; <c>notified_at</c> is set first, so it is told once even if two rounds meet. A coupon without a date is never told about.
 /// Logs counts only.
 /// </summary>
-public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZone zoneOf, SettingsStore settings, TextCatalog texts, TimeProvider clock, ILogger<CouponExpiry> log)
+public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZone zoneOf, PersonTexts words, TimeProvider clock, ILogger<CouponExpiry> log)
 {
     public const int RemindDays = 3;
     public const string Kind = "coupon.expiring";
@@ -48,7 +47,7 @@ public sealed class CouponExpiry(NpgsqlDataSource db, Notifier notifier, PersonZ
             order by expires, id
             """, static r => (Id: r.GetGuid(0), Shop: r.GetString(1), Expires: DateOnly.FromDateTime(r.GetFieldValue<DateTime>(2))), ct, owner, today, today.AddDays(RemindDays));
         if (due.Count == 0) return 0;
-        var set = await PersonTexts.ForAsync(texts, settings, owner, ct);
+        var set = await words.ForAsync(owner, ct);
         var sent = 0;
         foreach (var c in due)
         {

@@ -23,7 +23,7 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
     /// <summary>A folder of one account. An own folder is named by its id behind a slash, which no role is, so a label called "sent" is not the place "sent".</summary>
     public static Place OfBox(Box box, TextSet words) => OfBox(box) with
     {
-        Name = (box.IsMain || box.Role == "junk" ? Mail.Logic.PersonTexts.Plain(words, "nav." + box.Role) : Mail.Components.Shown.Of(box.Name)) + " · " + Mail.Components.Shown.Of(box.AccountName),
+        Name = (box.IsMain || box.Role == "junk" ? Base.Web.Notifications.PersonTexts.Plain(words, "nav." + box.Role) : Mail.Components.Shown.Of(box.Name)) + " · " + Mail.Components.Shown.Of(box.AccountName),
     };
 
     public static Place OfBox(Box box) => All.FirstOrDefault(p => p.Role == box.Role && box.IsMain) is { } known
