@@ -63,9 +63,9 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
     /// <summary>The choice inside a place: a folder of one account has that account, whatever else the address names.</summary>
     public ListChoice In(Place place) => place.Account is null || Accounts.Count == 0 ? this : this with { Accounts = [] };
 
-    /// <summary>The question for one numbered page; a search has none (it is one answer).</summary>
+    /// <summary>The question for one numbered page, of a list and of a search alike.</summary>
     public MailQuery Query(Place place, int page, int size) =>
-        new(place.Role, null, size, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending, Page: Search.Length > 0 ? 0 : page);
+        new(place.Role, null, size, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending, Page: page);
 }
 
 /// <summary>What the numbered pages of the mail lists share (base's page numbers, LIST-01): the address says <c>page</c>, the rows of a page are the person's choice of the list (a cookie).</summary>

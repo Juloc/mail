@@ -119,6 +119,7 @@ mail.list = Mail
 mail.search = Search
 search.partial = {accounts}: Gmail has not answered yet. These are only some of the hits.
 search.again = Search again
+search.more = More than 1,000 hits. The newest 1,000 are shown; another word or a filter narrows the search.
 mail.slow_head = Gmail is slow right now. Here is the start of the mail.
 mail.filter = Filter
 mail.state = State

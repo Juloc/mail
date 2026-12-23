@@ -326,7 +326,7 @@ public sealed class FakeMailServer : IMailServer
         if (query.StartsWith("category:promotions", StringComparison.Ordinal)) return Task.FromResult<IReadOnlyList<MailHeader>>(Promotions.Take(max).ToList());
         // Gmail searches All Mail: a hit names that folder and its number there
         var all = Folders.FirstOrDefault(f => f.Role == "all") is { } a ? In(a.Id) : Mails;
-        return Task.FromResult<IReadOnlyList<MailHeader>>(all.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(max).Select(Stamped).ToList());
+        return Task.FromResult<IReadOnlyList<MailHeader>>(all.Where(m => m.Subject.Contains(query, StringComparison.OrdinalIgnoreCase) || m.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)).OrderByDescending(m => m.Uid).Take(max).Select(Stamped).ToList());
     }
 
     public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct)

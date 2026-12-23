@@ -208,11 +208,14 @@ public static class MailTable
                Act("org.star", MailActions.Star, Ic.StarLine).Not("star").Icon(), Act("org.unstar", MailActions.Unstar, Ic.Star).Only("star").Icon(), MenuItem.Separator(),
                Act("org.trash", MailActions.Trash, Ic.Trash, danger: true).Icon()];
         if (place.Role == "inbox") items = [Act("org.archive", MailActions.Archive, Ic.Archive).Icon(), .. items];
-        return new TableMenu<MailRow>(static r => r.RowId, items)
+        // a hit of a search that Mail's copy does not hold has no row id: its menu still needs one of its own, because the pager and the live part tell rows apart by it
+        return new TableMenu<MailRow>(static r => r.RowId != Guid.Empty ? r.RowId : Stable(r), items)
         {
             Flags = static r => r.Seen ? r.Starred ? "star" : "" : r.Starred ? "unread star" : "unread",
         };
     }
+
+    private static Guid Stable(MailRow r) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.AccountId.ToString("N") + r.GmailId + r.FolderId + r.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture))).AsSpan(0, 16));
 
     // the address the headers add their sort to: this list without its order and page; "newest" tells a later click on the date that it is the first one (ListChoice.Order)
     private static string SortBase(Place place, ListChoice choice)

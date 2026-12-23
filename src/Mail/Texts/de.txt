@@ -119,6 +119,7 @@ mail.list = Mail
 mail.search = Suchen
 search.partial = {accounts}: Gmail antwortet noch nicht. Das ist erst ein Teil der Treffer.
 search.again = Nochmal suchen
+search.more = Mehr als 1.000 Treffer. Gezeigt werden die neuesten 1.000; ein weiteres Wort oder ein Filter grenzt die Suche ein.
 mail.slow_head = Gmail braucht gerade lange. Den Anfang der Mail siehst du schon.
 mail.filter = Filter
 mail.state = Zustand

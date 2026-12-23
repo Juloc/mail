@@ -45,7 +45,27 @@ public sealed record MailRow(string FolderId, long Uid, string From, string Subj
 public sealed record AccountChip(Guid Id, string Label);
 
 /// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter. A numbered page also has the <c>Total</c> of rows with the filters and its page <c>Number</c>.</summary>
-public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null, long Total = 0, int Number = 1);
+public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null, long Total = 0, int Number = 1, bool More = false);
+
+/// <summary>
+/// One hit of a search as the person's kept answer holds it: which mail (the account and its lasting id, else the folder and number), the moment it is ordered by (from Mail's copy, or between its neighbours) and, only for a mail
+/// the copy does not hold, its head once read. The rows of a page are read when the page is asked, so they say what Mail knows then.
+/// </summary>
+public sealed class SearchEntry(Guid account, string gmailId, string folderId, long uid, DateTimeOffset at, MailRow? row = null)
+{
+    public Guid Account => account;
+    public string GmailId => gmailId;
+    public string FolderId => folderId;
+    public long Uid => uid;
+    public DateTimeOffset At => at;
+    public MailRow? Row { get; set; } = row;
+}
+
+/// <summary>A search as it was answered: the hits newest first (at most <see cref="Most"/>), whether there are more, the accounts whose Gmail did not answer, and the person's accounts.</summary>
+public sealed record SearchAnswer(IReadOnlyList<SearchEntry> Hits, bool More, IReadOnlyList<string>? Missing, IReadOnlyList<AccountChip> Accounts)
+{
+    public const int Most = 1000;
+}
 
 /// <summary>A folder as the question "Verschieben nach" shows it.</summary>
 public sealed record FolderRow(string Id, string Name, string Role, int Unread, Guid AccountId = default, string AccountName = "");

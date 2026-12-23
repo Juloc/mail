@@ -27,25 +27,22 @@ internal sealed record Beside(Place Place, ListChoice Choice, string From, Guid 
         return new Beside(place, ListChoice.Read(One, All).In(place), back, account, id, MailPages.Asked(One("page")), Box: box);
     }
 
-    /// <summary>A search is one answer: no pages, as on the list page.</summary>
-    public bool Numbered => Choice.Search.Length == 0;
-
     /// <summary>The same question the list page asks, with the remembered answer for a search.</summary>
     public MailQuery Query => Choice.Query(Place, Page, Size) with { Remembered = true, Open = new OpenMail(Account, Id, Locate) };
 
     /// <summary>The address of the list without a page: what names it (its scroll place, the id of its rows).</summary>
-    public string ListAddress => Numbered ? MailTable.Address(Place, Choice) : From;
+    public string ListAddress => MailTable.Address(Place, Choice);
 
     private string Part => "/mail/beside?account=" + Account.ToString("D") + "&id=" + Uri.EscapeDataString(Id) + "&from=" + Uri.EscapeDataString(ListAddress);
 
     /// <summary>The address of the live part of this list, for the page shown.</summary>
-    public string PartAddress(int page) => Numbered ? Part + "&size=" + Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "&page=" + page.ToString(System.Globalization.CultureInfo.InvariantCulture) : Part;
+    public string PartAddress(int page) => Part + "&size=" + Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "&page=" + page.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The pager of the list beside the mail (base's numbered pager, without the key "Page x of y"): the rows go on both ways, each further page asked of the live part. Its links without script are this mail's page with
     /// <c>page</c>. It stands after the live part, so new mail never starts it over. Base's <see cref="SplitList"/> takes no page numbers, so the id of its rows is computed here as it does (a stopgap, to base).
     /// </summary>
-    public IComponent? Pager(MailList list) => !Numbered || list.Items.Items.Count == 0 ? null
+    public IComponent? Pager(MailList list) => list.Items.Items.Count == 0 ? null
         : Base.Ui.Pager.Numbered(ListPlace.At("beside", list.Number, Size, list.Total, MailLink.To(Account, Id, ListAddress)), RowsId(ListAddress), Part);
 
     internal static string RowsId(string address) => "rows-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address)))[..12];
@@ -62,7 +59,7 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
             (beside.Choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(beside.Place.Icon, beside.Place.Key + ".empty", MailTable.EmptyText(beside.Place, true))).Write(ref h);
             return;
         }
-        var from = beside.Numbered ? MailTable.Address(beside.Place, beside.Choice, list.Number) : beside.From;
+        var from = MailTable.Address(beside.Place, beside.Choice, list.Number);
         var several = (list.Accounts?.Count ?? 0) > 1 && beside.Place.Account is null;
         var split = new SplitRow[rows.Count];
         Span<char> when = stackalloc char[Format.BufferSize];
@@ -94,7 +91,7 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
             };
         }
         new SplitList(beside.ListAddress, "mail.list", split).Write(ref h);
-        if (beside.Numbered) new MailRows(list.Number).Write(ref h);
+        new MailRows(list.Number).Write(ref h);
     }
 
     /// <summary>One colour per sender, the same on every visit.</summary>

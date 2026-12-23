@@ -155,9 +155,41 @@ public sealed class PagedTests
         Assert.Contains("<mail-rows data-page=\"2\"", part);
         Assert.DoesNotContain("b-pager", part);
 
-        var search = await HtmlAsync(h, mia, "/?q=Word");
-        Assert.DoesNotContain("b-pager", search);
-        Assert.DoesNotContain("pg-key", search);
+        // one page: no "Page 1 of 1"
+        var one = await HtmlAsync(h, mia, "/?from=2027-01-01");
+        Assert.DoesNotContain("pg-key", one);
+    }
+
+    [Fact]
+    public async Task A_search_shows_all_hits_in_pages_up_to_a_thousand_and_says_when_there_are_more()
+    {
+        await using var h = await ToolHarness.StartAsync(background: false);
+        var mia = await h.AddAsync("Mia");
+        // the server's own hits, which Mail's copy does not hold: their heads are read page by page
+        for (var i = 1; i <= 130; i++) h.Server.Add("INBOX", "Ben <ben@example.com>", "Harvest " + i, "words");
+
+        // one of them the copy holds too: the account is known, so the other heads wait for their page
+        await InsertAsync(h, mia, mia.Account, "INBOX", "inbox", 500, 500);
+        await h.Data.Write.ExecAsync("update mail_header set gmail_id = 'g130', subject = 'Harvest 130' where owner_id = $1", Ct, mia.Id);
+        var first = await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 1));
+        var third = await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 3));
+        var oldest = await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 1, Ascending: true));
+
+        Assert.Equal((130L, 1, 50, false), (first.Total, first.Number, first.Items.Items.Count, first.More));
+        Assert.Equal((3, 30), (third.Number, third.Items.Items.Count));
+        Assert.Equal("Harvest 130", first.Items.Items[0].Subject);
+        Assert.Equal("Harvest 1", third.Items.Items[^1].Subject);
+        Assert.Equal("Harvest 1", oldest.Items.Items[0].Subject);
+        var html = await HtmlAsync(h, mia, "/?q=Harvest");
+        Assert.Contains("data-total=\"130\"", html);
+        // rows of the server's hits are told apart, though Mail's copy holds none of them
+        Assert.Equal(50, Regex.Matches(html, "<tr[^>]* data-id=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().Count());
+
+        for (var i = 131; i <= 1010; i++) h.Server.Add("INBOX", "Ben <ben@example.com>", "Harvest " + i, "words");
+        await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 1));          // the first page asks anew, further pages go on from the kept answer
+        var many = await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 99));
+        Assert.Equal((1000L, 20, true), (many.Total, many.Number, many.More));
+        Assert.Contains("1.000", await HtmlAsync(h, mia, "/?q=Harvest"));
     }
 
     [Fact]

@@ -12,7 +12,7 @@ public sealed class SearchStore : IDisposable
 
     private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(1);
 
-    private readonly record struct Entry(Guid Session, string Key, MailList List, DateTimeOffset Until, long Order);
+    private readonly record struct Entry(Guid Session, string Key, SearchAnswer Answer, DateTimeOffset Until, long Order);
 
     private readonly Dictionary<Guid, Entry> _entries = [];
     private readonly Lock _gate = new();
@@ -29,21 +29,21 @@ public sealed class SearchStore : IDisposable
     /// <summary>How many persons have an answer here right now.</summary>
     public int Count { get { lock (_gate) return _entries.Count; } }
 
-    public void Put(Guid owner, Guid session, string key, MailList list)
+    public void Put(Guid owner, Guid session, string key, SearchAnswer answer)
     {
         lock (_gate)
         {
             Sweep();
             _entries.Remove(owner);
             if (_entries.Count >= Persons) _entries.Remove(_entries.MinBy(e => e.Value.Order).Key);
-            _entries[owner] = new Entry(session, key, list, _clock.GetUtcNow() + Keep, ++_order);
+            _entries[owner] = new Entry(session, key, answer, _clock.GetUtcNow() + Keep, ++_order);
         }
     }
 
-    public MailList? Get(Guid owner, Guid session, string key)
+    public SearchAnswer? Get(Guid owner, Guid session, string key)
     {
         lock (_gate)
-            return _entries.TryGetValue(owner, out var e) && e.Session == session && e.Key == key && _clock.GetUtcNow() < e.Until ? e.List : null;
+            return _entries.TryGetValue(owner, out var e) && e.Session == session && e.Key == key && _clock.GetUtcNow() < e.Until ? e.Answer : null;
     }
 
     /// <summary>Mails the person has just read are shown as read in the answer that is kept.</summary>
@@ -52,8 +52,9 @@ public sealed class SearchStore : IDisposable
         lock (_gate)
         {
             if (!_entries.TryGetValue(owner, out var e)) return;
-            var rows = e.List.Items.Items.Select(r => r.AccountId == account && mailIds.Contains(r.GmailId) ? r with { Seen = true } : r).ToList();
-            _entries[owner] = e with { List = e.List with { Items = e.List.Items with { Items = rows } } };
+            // only the heads held here: a mail of Mail's copy is read from the copy again
+            foreach (var hit in e.Answer.Hits)
+                if (hit.Account == account && hit.Row is { } row && mailIds.Contains(hit.GmailId)) hit.Row = row with { Seen = true };
         }
     }
 
