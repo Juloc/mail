@@ -206,7 +206,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         public void Write(ref Html h)
         {
             h.Open(Tag.Div); h.Class("cluster"u8);
-            Badge.OfCategory(Shown.Of(v.AccountName), 6).Write(ref h);
+            // the account in the quiet colour it has in the list (a tag without a mark)
+            h.Gap(); h.Open(Tag.Span); h.Class("badge"); h.Class("cat-soft"); h.Text(Shown.Of(v.AccountName)); h.Close(Tag.Span);
             foreach (var f in v.Folders)
             {
                 Badge.OfCategory(f.Role == "label" ? Shown.Of(f.Name) : h.Plain("nav." + f.Role), 9).Write(ref h);
