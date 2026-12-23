@@ -31,4 +31,22 @@ public sealed class AfterStepTests
         Assert.Equal((1, 0), (await InAsync(h, mia, OrganizeTests.Inbox, m.GmailId), await InAsync(h, mia, OrganizeTests.Trash, m.GmailId)));
         Assert.Contains("Weg damit", await PageAsync(h, mia, "/"));
     }
+
+    [Fact]
+    public async Task A_step_the_mailbox_refuses_leaves_the_person_on_the_list_with_words()
+    {
+        var (h, mia) = await OrganizeTests.StartAsync();
+        await using var _ = h;
+        var m = await OrganizeTests.MailAsync(h, h.Server, mia.Id, mia.Account, OrganizeTests.Inbox, "Bleibt");
+        var row = (await h.Data.Write.QueryAsync("select row_id from mail_header where owner_id = $1 and gmail_id = $2", static r => r.GetGuid(0), Ct, mia.Id, m.GmailId)).Single();
+        h.Server.FailWrites = true;
+
+        var answer = await OrganizeTests.PostFieldsAsync(h, mia, "/mail/act", [new("do", "star"), new("m", row.ToString("D")), new("next", "/")]);
+        Assert.Equal(HttpStatusCode.SeeOther, answer.StatusCode);
+        var page = await PageAsync(h, mia, answer.Headers.Location!.OriginalString);
+        Assert.Contains("antwortet gerade nicht. Es wurde nichts geändert.", page);
+        Assert.Contains("Bleibt", page);
+        // words only for what Mail knows: an address cannot make the page say anything else
+        Assert.DoesNotContain("evil", await PageAsync(h, mia, "/?failed=" + Guid.NewGuid().ToString("D") + "&why=evil"));
+    }
 }

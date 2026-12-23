@@ -17,6 +17,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     private Place _place = place;
     private MailListView _view = new(place, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
+    private FailedStep? _failed;
 
     /// <summary>The place an address names; null when there is none (the page has then said so).</summary>
     protected virtual ValueTask<Place?> PlaceAsync(PageContext c) => ValueTask.FromResult<Place?>(_place);
@@ -27,6 +28,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     {
         if (await PlaceAsync(c) is not { } named) return;
         _place = named;
+        _failed = FailedStep.Read(c);
         var choice = ListChoice.Read(c).In(named);
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
         var result = await c.Run(list, choice.Query(named, _after));
@@ -40,6 +42,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     {
         Title(page);
         page.Add(new ComposeScripts());
+        if (_failed is { } step) page.Add(step.Notice(_view.List.Accounts ?? []));
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));
         page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Choice, _after), "/api/live/mail", MailTable.Build(_view, _after)));

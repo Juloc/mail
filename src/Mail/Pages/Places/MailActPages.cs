@@ -57,7 +57,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         if (action == MailActions.Move) return await AskFolderAsync(c);
         var target = form.Get("target");
         var targets = await TargetsAsync(c, action == MailActions.DeleteForever ? MailActions.DeleteForeverYes : action, target);
-        if (!targets.Ok) return PageResult.From(targets.Error!);
+        // an account or mail that is not the person's stays "not found"; a mailbox that does not answer is said on the list
+        if (!targets.Ok) return targets.Error!.Kind == ErrorKind.NotFound ? PageResult.From(targets.Error) : PageResult.Redirect(Told(_next, Conversation ? _account : Guid.Empty, targets.Error, partly: false));
         if (action == MailActions.DeleteForever)
         {
             _count = Conversation ? targets.Value.Count : _ids.Length;
@@ -80,6 +81,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var failed = false;
         var labels = false;
         Error? gone = null;
+        var stuck = Guid.Empty;
+        Error? why = null;
         foreach (var group in targets.Value.GroupBy(r => (r.Account, r.Folder)))
         {
             var done = await ActAsync(c, action, target, group.Key.Account, group.Key.Folder, [.. group.Select(r => r.Id)]);
@@ -87,8 +90,10 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             {
                 // none of this folder's mails is there any more: they are counted with the others that are gone
                 if (done.Error!.Code == Organizer.MovedOn.Code || done.Error.Code == Organizer.GoneFromTrash.Code) { gone = done.Error; continue; }
-                if (count == 0) return PageResult.From(done.Error);
+                // nothing done yet: the person stays on the list and is told in words, never a page of its own
+                if (count == 0) return done.Error.Kind == ErrorKind.NotFound ? PageResult.From(done.Error) : PageResult.Redirect(Told(_next, group.Key.Account, done.Error, partly: false));
                 failed = true;               // the folders before this one are done: say so and offer their Undo
+                (stuck, why) = (group.Key.Account, done.Error);
                 break;
             }
             undo.AddRange(done.Value.Undo.Where(step => step != Guid.Empty));
@@ -105,8 +110,12 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         (string, int)[] values = missing > 0 ? [("n", count), ("total", total), ("gone", missing)] : [("n", count)];
         // a star stays where the person reads; "unread" leaves the page, which would mark the mails read again
         var next = Conversation && action is MailActions.Star or MailActions.Unstar ? _page : _next;
-        return PageResult.Redirect(next, hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, next), "common.undo", Post: true));
+        return PageResult.Redirect(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, next), "common.undo", Post: true));
     }
+
+    /// <summary>The list again, told that a step did not work (the list draws the words, <see cref="FailedStep"/>).</summary>
+    private static string Told(string next, Guid account, Error error, bool partly) =>
+        next + (next.Contains('?') ? "&" : "?") + "failed=" + account.ToString("D") + "&why=" + Uri.EscapeDataString(error.Code) + (partly ? "&part=1" : "");
 
     private static Error NotThere => Error.NotFound("mail.not_found", "These mails are not there (any more).");
 
