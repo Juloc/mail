@@ -323,22 +323,35 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         var found = new Dictionary<string, uint>(StringComparer.Ordinal);
         var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
         if (wanted.Count == 0 || !(_gmail || _objectId)) return found;
-        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
-        IList<IMessageSummary> summaries;
-        if (_gmail)
+        var selected = (await FolderAsync(folderId, ct)).IsOpen;
+        await LookAsync(await OpenAsync(folderId, FolderAccess.ReadOnly, ct));
+        // a kept connection may still hold the folder as it was before it got new numbers: selected anew, asked once more
+        if (found.Count == 0 && selected)
         {
-            var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
-            var hits = new List<UniqueId>();
-            foreach (var group in numbers.Chunk(20))
-                hits.AddRange(await f.SearchAsync(group.Select<ulong, SearchQuery>(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
-            if (hits.Count == 0) return found;
-            summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
+            var old = await FolderAsync(folderId, ct);
+            try { await old.CloseAsync(false, ct); }
+            catch (Exception e) when (e is ImapCommandException or FolderNotOpenException) { }
+            await LookAsync(await OpenAsync(folderId, FolderAccess.ReadOnly, ct));
         }
-        else if (f.Count == 0) return found;
-        else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
-        foreach (var s in summaries)
-            if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
         return found;
+
+        async Task LookAsync(IMailFolder f)
+        {
+            IList<IMessageSummary> summaries;
+            if (_gmail)
+            {
+                var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
+                var hits = new List<UniqueId>();
+                foreach (var group in numbers.Chunk(20))
+                    hits.AddRange(await f.SearchAsync(group.Select<ulong, SearchQuery>(SearchQuery.GMailMessageId).Aggregate((a, b) => a.Or(b)), ct));
+                if (hits.Count == 0) return;
+                summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
+            }
+            else if (f.Count == 0) return;
+            else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
+            foreach (var s in summaries)
+                if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
+        }
     });
 
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
