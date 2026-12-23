@@ -253,11 +253,15 @@ public sealed partial class WritingWindowTests
         var asked = await rig.PostAsync("/compose?w=discard", Rig.Fields(key, subject: "Wichtig"));
         Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
         var page = WebUtility.HtmlDecode(await asked.Content.ReadAsStringAsync(Ct));
-        Assert.Contains("name=\"sure\"", page);
         Assert.DoesNotContain("<b-window", page);
         Assert.Equal(1, await rig.RowsAsync("mail_writing"));
 
-        await rig.PostAsync("/compose?w=discard", [("sure", "1"), ("wkey", key), ("wnext", "/")]);
+        // what a browser posts with the question's button: the fields inside its form, and nothing beside it
+        var form = Regex.Match(page, "<form[^>]*id=\"confirm-form\".*?</form>", RegexOptions.Singleline).Value;
+        var fields = Regex.Matches(form, "<input[^>]*>").Select(i => (Name: Regex.Match(i.Value, "name=\"([^\"]*)\"").Groups[1].Value, Value: Regex.Match(i.Value, "value=\"([^\"]*)\"").Groups[1].Value))
+            .Where(f => f.Name is "sure" or "wkey" or "wnext").ToArray();
+        Assert.Equal(3, fields.Length);
+        await rig.PostAsync("/compose?w=discard", fields);
         Assert.Equal(0, await rig.RowsAsync("mail_writing"));
         Assert.Empty(rig.H.Server.Drafts);
     }

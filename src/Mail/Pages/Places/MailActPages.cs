@@ -179,7 +179,9 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var all = await c.Run(folders, new FolderQuery(accounts[0]));
         if (!all.Ok) return PageResult.From(all.Error!);
         var here = rows.Value.Select(r => r.Folder).Distinct().ToArray();
-        _choices = [.. all.Value.Where(f => f.Role is "inbox" or "trash" or "junk" or "label" && !(here.Length == 1 && f.Id == here[0]))];
+        _choices = [.. all.Value.Where(f => f.Role is "inbox" or "trash" or "junk" or "label" && !(here.Length == 1 && f.Id == here[0]))
+            // the first one is chosen when the question opens: never the trash or the spam folder by mistake, they stand last (OrderBy keeps the order of the folder list otherwise)
+            .OrderBy(static f => f.Role switch { "trash" => 2, "junk" => 1, _ => 0 })];
         _ask = Ask.Folder;
         return PageResult.Render();
     }

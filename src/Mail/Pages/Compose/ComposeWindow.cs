@@ -151,8 +151,8 @@ internal static class DiscardQuestion
     public static ConfirmDialog Of(FormData form)
     {
         var next = RequestChecks.LocalOrNull(form.GetAll("wnext").FirstOrDefault()) ?? "/";
-        return new ConfirmDialog("compose.discard_title", [new Muted("compose.discard_text"), new HiddenField("sure", "1"), new HiddenField("wkey", form.Get("wkey")), new HiddenField("wnext", next)],
-            "compose.discard", OpenWriting.Address + "?w=discard", next);
+        return new ConfirmDialog("compose.discard_title", [new Muted("compose.discard_text")], "compose.discard", OpenWriting.Address + "?w=discard", next)
+        { Fields = [new HiddenField("sure", "1"), new HiddenField("wkey", form.Get("wkey")), new HiddenField("wnext", next)] };      // inside the question's form: beside it they are never posted
     }
 }
 

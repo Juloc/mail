@@ -83,7 +83,6 @@ public static class MailTable
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
             Unread(ref h, r, true);
-            if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
             // the name alone: the whole address stands on the mail's page, and as a title it weighed 3 kB a page (PERF-04)
             h.Text(SenderName.Of(r.From));
             EndUnread(ref h, r, true);
@@ -101,6 +100,8 @@ public static class MailTable
         };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
+            // here and not beside the sender: the menu of a row takes the sender's cell as its heading
+            if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Text(" "); h.Close(Tag.Span); }
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
