@@ -60,7 +60,8 @@ public sealed partial record NewMail(IReadOnlyList<string> To, string Subject, s
 [Tool(Main = true)]
 public sealed class ProposeSend(IServiceProvider services) : Service<NewMail, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
+    // GoesOut false: it takes addresses, but only stores a proposal in Mail's database; nothing is opened, sent or shown to anyone else (sending is send_proposal)
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal), GoesOut = false };
 
     protected override Error? Validate(NewMail input) => input.Check().Error;
 
@@ -78,7 +79,8 @@ public sealed class ProposeSend(IServiceProvider services) : Service<NewMail, Pr
 [Tool(Main = true)]
 public sealed class ProposeDraft(IServiceProvider services) : Service<NewMail, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
+    // GoesOut false: as propose_send, a row in Mail's database and nothing else
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal), GoesOut = false };
 
     protected override Error? Validate(NewMail input) => input.Check().Error;
 

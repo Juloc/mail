@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Base.Accounts;
 using Base.Data;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
 using Mail.Data.Mailbox;
 using Mail.Logic;
 using Mail.Organize;
@@ -78,6 +80,16 @@ public class ToolTests
         Assert.Equal("anna@example.com", P(moved[0], "from")!.GetValue<string>());
         Assert.Equal("Plan", P(moved[0], "subject")!.GetValue<string>());
         Assert.Equal(Label, P(seen["move_proposal"], "target")!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Every_tool_says_whether_it_goes_out_and_only_sending_does()
+    {
+        await using var h = await ToolHarness.StartAsync(background: false);
+        var services = h.Kit.App.Services.GetServices<IService>().ToList();
+        Assert.Empty(ToolMarks.UnsaidOut(services));
+        var goes = services.Where(s => s.Info.GoesOut == true).Select(s => s.GetType().Name).Order().ToList();
+        Assert.Equal(["SendProposal"], goes);
     }
 
     [Fact]

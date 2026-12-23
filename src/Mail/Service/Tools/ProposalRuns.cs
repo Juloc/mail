@@ -34,7 +34,8 @@ public sealed record QueuedMail(string State);
 [Tool(Main = true)]
 public sealed class SendProposal(TimeProvider clock) : Service<ProposalRun, QueuedMail>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true };
+    // GoesOut true: the mail leaves to addresses the AI chose, so only the person's yes to exactly these values sends it
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true, GoesOut = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 

@@ -7,7 +7,8 @@ namespace Mail.Compose;
 [Tool]
 public sealed class UndoSend(TimeProvider clock) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    // GoesOut false: only takes a waiting mail back out of the person's own outbox; nothing leaves (its name alone says "send")
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await c.Tx.ExecAsync("delete from mail_outbox where id = $1 and owner_id = $2 and state = 'waiting' and attempts = 0 and due_at > $3", c.Ct, c.In, c.UserId, clock.GetUtcNow()) == 1
