@@ -12,6 +12,8 @@
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
     <!-- the files beside a page or a part of the app (Pages/Items/ItemsPage.css, ItemsPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
     <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
+    <!-- the scripts of the app's own parts (Components/MailRows.js): used by name ("m/MailRows.js") -->
+    <EmbeddedResource Include="Components\**\*.js" LogicalName="assets/m/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MailKit" />

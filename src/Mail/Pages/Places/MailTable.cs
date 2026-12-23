@@ -4,7 +4,11 @@ using Mail.Inbox;
 namespace Mail.Places;
 
 /// <summary>What a list of mail needs to be drawn: the place, what the person chose (search and filters), the answer, and whether deleting for good is switched on. The page and its live part draw the same markup from it.</summary>
-public sealed record MailListView(Place Place, ListChoice Choice, MailList List, bool DeleteForever = false);
+public sealed record MailListView(Place Place, ListChoice Choice, MailList List, bool DeleteForever = false)
+{
+    /// <summary>The page shown; 1 for a search.</summary>
+    public int Number => List.Number;
+}
 
 /// <summary>A place of the menu that lists mail: its role (the key of the place for <see cref="ListMail"/>), its address, its text key and its mark.</summary>
 public sealed record Place(string Role, string Path, string Key, string Icon)
@@ -131,19 +135,24 @@ public static class MailTable
         EndUnread(ref h, r, true);
     }
 
-    private static string Join(List<string> parts, ListChoice choice, string? after)
+    private static string Join(List<string> parts, ListChoice choice, int page)
     {
         if (choice.Search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(choice.Search));
         foreach (var (name, value) in choice.Pairs()) parts.Add(name + "=" + Uri.EscapeDataString(value));
-        if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
+        if (page > 1) parts.Add("page=" + page.ToString(System.Globalization.CultureInfo.InvariantCulture));          // always the last part
         return parts.Count == 0 ? "" : "?" + string.Join('&', parts);
     }
 
-    /// <summary>The address of the list with the search, the filters and a cursor kept; an empty value is left out.</summary>
-    public static string Address(Place place, ListChoice choice, string? after = null) => place.Path + Join([], choice, after);
+    /// <summary>The address of the list with the search, the filters and a page kept; an empty value is left out.</summary>
+    public static string Address(Place place, ListChoice choice, int page = 1) => place.Path + Join([], choice, page);
 
-    /// <summary>The address of the live part for this view (what the region asks again when new mail came); the same place, search, filters and cursor.</summary>
-    public static string PartAddress(Place place, ListChoice choice, string? after) => "/mail/list" + Join([place.Account is null ? "place=" + place.Role : "box=" + Uri.EscapeDataString(place.Path)], choice, after);
+    /// <summary>The address of the live part for this view (what the region asks again when new mail came): the same place, search, filters, page and rows of a page.</summary>
+    public static string PartAddress(MailListView v, int? size)
+    {
+        List<string> parts = [v.Place.Account is null ? "place=" + v.Place.Role : "box=" + Uri.EscapeDataString(v.Place.Path)];
+        if (size is { } rows) parts.Add("size=" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return "/mail/list" + Join(parts, v.Choice, v.Number);
+    }
 
     // the bar of the table: base's filter bar. The account filter only when the person has more than one; accounts an address names are kept all the same
     private static FilterBar Filters(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts)
@@ -205,7 +214,7 @@ public static class MailTable
         };
     }
 
-    // the address the headers add their sort to: this list without its order and cursor; "newest" tells a later click on the date that it is the first one (ListChoice.Order)
+    // the address the headers add their sort to: this list without its order and page; "newest" tells a later click on the date that it is the first one (ListChoice.Order)
     private static string SortBase(Place place, ListChoice choice)
     {
         var bare = Address(place, choice with { Sort = MailSort.Date, Ascending = false });
@@ -215,7 +224,7 @@ public static class MailTable
     /// <summary>Under "nothing here": an inbox that is connected says that mail comes by itself, every other place what it is for.</summary>
     internal static string EmptyText(Place place, bool synced) => synced && place.Key == "inbox" ? "mail.empty.text" : place.Key + ".empty.text";
 
-    public static IComponent Build(MailListView v, string? after)
+    public static IComponent Build(MailListView v)
     {
         var (place, choice, list, deleteForever) = v;
         var accounts = list.Accounts ?? [];
@@ -224,8 +233,7 @@ public static class MailTable
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text")
             : new EmptyState(place.Icon, place.Key + ".empty", EmptyText(place, list.Synced));
-        var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
-        var here = Address(place, choice, after);
+        var here = Address(place, choice, v.Number);          // every row knows the page it stands on, for the way back
         // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one
         var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts), place.Role == "drafts", place.Role is "sent" or "drafts"), place.Key + ".empty")
         {
@@ -235,7 +243,6 @@ public static class MailTable
             Sort = new TableSort(choice.Sort, !choice.Ascending, SortBase(place, choice)),
             Head = Filters(place, choice, accounts),
             KeepHeadWhenEmpty = filtered,
-            Foot = foot,
             Empty = empty,
             Selection = Selection(place, here, deleteForever),
             RowMenu = RowMenu(place, deleteForever),

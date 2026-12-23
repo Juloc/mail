@@ -63,5 +63,24 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
     /// <summary>The choice inside a place: a folder of one account has that account, whatever else the address names.</summary>
     public ListChoice In(Place place) => place.Account is null || Accounts.Count == 0 ? this : this with { Accounts = [] };
 
-    public MailQuery Query(Place place, string? after) => new(place.Role, after, PageRequest.DefaultLimit, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending);
+    /// <summary>The question for one numbered page; a search has none (it is one answer).</summary>
+    public MailQuery Query(Place place, int page, int size) =>
+        new(place.Role, null, size, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending, Page: Search.Length > 0 ? 0 : page);
+}
+
+/// <summary>What the numbered pages of the mail lists share (base's page numbers, LIST-01): the address says <c>page</c>, the rows of a page are the person's choice of the list (a cookie).</summary>
+internal static class MailPages
+{
+    /// <summary>Names the list: the cookie of its size and the card of "Page x of y".</summary>
+    public const string Key = "mail";
+
+    /// <summary>The id of the table's rows (set by <c>MailRows.js</c>: base's table gives its body none).</summary>
+    public const string RowsId = "mail-rows";
+
+    /// <summary>The page the address names: 1 when it names none, the last for a number too long to read (as base's <see cref="ListPlace.PageOf"/> answers it).</summary>
+    public static int Asked(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Max(1, n) : text is { Length: > 0 } && text.All(char.IsAsciiDigit) ? int.MaxValue : 1;
+
+    /// <summary>The rows of a page: <c>size</c> of the address, else what the person chose for the mail lists.</summary>
+    public static int Size(PageContext c) => ListPlace.Of(c, Key, 0).Size;          // base reads the address and the cookie; the total does not matter for it
 }

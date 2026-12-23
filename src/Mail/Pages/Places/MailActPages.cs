@@ -231,8 +231,8 @@ public sealed class MailUndoPage(UndoOrganize undo) : Page
         var address = steps + Uri.EscapeDataString(next);
         // base's toast keeps its link in a cookie of 400 characters: a long way back loses its page first, then the search and the filters; the list itself is kept
         if (address.Length <= 300) return address;
-        var cursor = next.IndexOf("after=", StringComparison.Ordinal);
-        var firstPage = cursor > 0 ? steps + Uri.EscapeDataString(next[..(cursor - 1)]) : address;          // the cursor is the last part of a list's address
+        var at = next.IndexOf("page=", StringComparison.Ordinal);
+        var firstPage = at > 0 ? steps + Uri.EscapeDataString(next[..(at - 1)]) : address;          // the page is the last part of a list's address
         return firstPage.Length <= 300 ? firstPage : steps + Uri.EscapeDataString(next.Split('?')[0]);
     }
 

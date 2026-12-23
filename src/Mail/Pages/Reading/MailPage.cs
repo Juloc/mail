@@ -49,7 +49,9 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             c.Respond(_failed.Status);
         }
         // after the mail, so the list shows it as read. A mailbox that just did not answer is not asked again for a search
-        var beside = Beside.Of(c.Caller!.UserId, c.Query("from"), _account, _id);
+        var beside = Beside.Of(c.Caller!.UserId, c.Query("from"), _account, _id) with { Size = MailPages.Size(c) };
+        // "page" is the list's page without script; without it the list starts where the mail was, and follows the mail when new mail has moved it
+        beside = c.Query("page") is { } asked ? beside with { Page = MailPages.Asked(asked) } : beside with { Locate = true };
         if (_conversation is null or { Slow: true } && beside.Choice.Search.Length > 0) return;
         if (beside.Box is { } box) beside = beside with { Place = Place.OfBox(box, texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage)) };
         var list = await c.Run(lists, beside.Query);
@@ -90,7 +92,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     }
 
     private SplitPane? List() => _beside is not { } b || _list is not { } list ? null
-        : new SplitPane(new LiveRegion("mail", b.PartAddress, "/api/live/mail", new BesideRows(b, list)))
+        : new SplitPane(new Stack([new LiveRegion("mail", b.PartAddress(list.Number), "/api/live/mail", new BesideRows(b, list)), .. (b.Pager(list) is { } pager ? [pager] : Array.Empty<IComponent>())]))
         {
             TitleKey = b.Place.Name is null ? b.Place.Key + ".title" : null,
             Title = b.Place.Name,
