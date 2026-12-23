@@ -45,7 +45,7 @@ internal sealed class FakeGroupAi : ITidyAi
 /// </summary>
 internal sealed class GroupKit : IAsyncDisposable
 {
-    public const string Inbox = "INBOX", Sent = "[Gmail]/Sent Mail", Trash = "[Gmail]/Trash", Drafts = "[Gmail]/Drafts", Spam = "[Gmail]/Spam", Label = "Familie";
+    public const string All = "[Gmail]/All Mail", Inbox = "INBOX", Sent = "[Gmail]/Sent Mail", Trash = "[Gmail]/Trash", Drafts = "[Gmail]/Drafts", Spam = "[Gmail]/Spam", Label = "Familie";
 
     public AppKit Kit { get; private set; } = null!;
     public FakeMailServer Server { get; } = new();
@@ -86,13 +86,52 @@ internal sealed class GroupKit : IAsyncDisposable
         var date = DateTimeOffset.UtcNow.AddDays(-days);
         var head = Server.Add(folder, from, subject, snippet, seen, starred, date);
         var id = same ?? head.GmailId;
-        if (unsubscribable) Server.Unsubscribable.Add(head.GmailId);
+        if (same is not null) Server.Mails[^1] = head with { GmailId = same };
+        if (unsubscribable) Server.Unsubscribable.Add(id);
         await Data.Write.ExecAsync("""
             insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size, arrived, to_text)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, 100, $9, $13)
             """, Ct, owner ?? Owner, account ?? Account, folder, (long)head.Uid, id, thread ?? "t" + id, from, subject, date, snippet, seen, starred, to);
-        return head.GmailId;
+        return id;
     }
+
+    /// <summary>Many inbox mails at once (30 days old), of <paramref name="senders"/> mailing lists in turn.</summary>
+    public async Task AddManyAsync(int count, int senders)
+    {
+        var date = DateTimeOffset.UtcNow.AddDays(-30);
+        var heads = new List<MailHeader>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var head = new MailHeader(Inbox, (uint)(i + 1), "many" + i, "many" + i, $"List {i % senders} <list{i % senders}@example.com>", "News " + i, date, "made-up text", false, false, false, 100);
+            heads.Add(head);
+            Server.Unsubscribable.Add(head.GmailId);
+        }
+        Server.Mails.AddRange(heads);
+        await Data.Write.ExecAsync("""
+            insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, size, arrived)
+            select $1, $2, 'INBOX', n.uid, n.id, n.id, n.sender, n.subject, $7, 'made-up text', 100, $7
+            from unnest($3::bigint[], $4::text[], $5::text[], $6::text[]) as n(uid, id, sender, subject)
+            """, Ct, Owner, Account, heads.Select(h => (long)h.Uid).ToArray(), heads.Select(h => h.GmailId).ToArray(), heads.Select(h => h.From).ToArray(), heads.Select(h => h.Subject).ToArray(), date);
+    }
+
+    /// <summary>Starts a run over whole groups and works the queue until nothing is due.</summary>
+    public async Task<RunView> TidyAsync(params CleanChoice[] choices)
+    {
+        var started = await CallAsync<StartTidyRun, CleanInput, RunView>(new CleanInput(choices));
+        Assert.True(started.Ok, started.Error?.Code);
+        await WorkAsync();
+        return await RunViewAsync(started.Value.Id);
+    }
+
+    public async Task WorkAsync()
+    {
+        while (await Jobs.RunOnceAsync(Ct)) { }
+    }
+
+    public async Task<RunView> RunViewAsync(Guid id) => (await CallAsync<ReadTidyRun, RunQuery, RunView>(new RunQuery(id))).Value;
+
+    /// <summary>The folders a mail lies in at the mailbox.</summary>
+    public string[] Where(string id) => [.. Server.Mails.Where(m => m.GmailId == id).Select(m => m.FolderId).Order(StringComparer.Ordinal)];
 
     public async Task<Result<TOut>> RunAsync<TIn, TOut>(Service<TIn, TOut> service, TIn input, string? session = null)
     {

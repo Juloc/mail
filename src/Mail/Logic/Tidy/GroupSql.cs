@@ -10,6 +10,7 @@ namespace Mail.Tidy;
 /// that it is paid; a mail or sender the person said "no" to in that group.</para>
 /// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
 /// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds.</para>
+/// <para><c>free</c> holds the mails past the guards that need no group (rules for a sender read it). Archive and folder targets are for mail in the inbox only: elsewhere it is filed already.</para>
 /// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet (<c>judged_by</c>: rule or ai).</para>
 /// </summary>
 public static class GroupSql
@@ -18,7 +19,12 @@ public static class GroupSql
 
     public static DateTimeOffset Cutoff(TimeProvider clock) => clock.GetUtcNow().AddDays(-Days);
 
+    /// <summary>For rules on new mail: every guard holds but the age.</summary>
+    public static DateTimeOffset AnyAge(TimeProvider clock) => clock.GetUtcNow().AddYears(100);
+
     private static string AddressOf(string line) => "lower(coalesce(substring(" + line + " from '<([^<>]*)>[^<>]*$'), btrim(" + line + ")))";
+
+    private static string TrashByDefault => string.Join(", ", Groups.All.Where(g => Groups.DefaultTarget(g).Target == TargetKind.Trash).Select(g => "('" + g + "')"));
 
     /// <summary>The common start of the statements: it ends before the final <c>select</c>, which reads <c>item</c> (or <c>mail</c>, every mail of the accounts that count).</summary>
     public static readonly string With = string.Create(CultureInfo.InvariantCulture, $"""
@@ -39,22 +45,31 @@ public static class GroupSql
         mail as (
             select h.account_id, h.gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
                    bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
-                   coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id
+                   coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
+                   min(h.folder_id) filter (where (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role = 'inbox')) as inbox_folder,
+                   min(h.folder_id) filter (where (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('label', 'important', 'starred'))) as other_folder
             from mail_header h
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
             group by h.account_id, h.gmail_id),
-        item as materialized (
-            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.from_text, m.row_id, x.grp, x.judged_by
-            from mail m
-            left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
+        free as (
+            select m.* from mail m
             where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.bill <> {SortRules.Open}
               and m.sender not in (select address from written)
-              and m.sender not in (select sender from answered)
-              and (x.grp is null or (x.grp <> '{Groups.Nothing}'
+              and m.sender not in (select sender from answered)),
+        item as materialized (
+            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.from_text, m.row_id, m.inbox_folder, m.other_folder, x.grp, x.judged_by
+            from free m
+            left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
+            where x.grp is null or (x.grp <> '{Groups.Nothing}'
                 and (x.grp <> '{Groups.Bills}' or m.bill = {SortRules.Paid})
                 and (x.judged_by <> '{JudgedBy.Rule}' or x.grp <> '{Groups.Newsletters}' or m.unsub)
+                -- archiving and filing take mail out of the inbox, so a mail that is not in it is tidy already; only the trash takes it from anywhere
+                and (m.inbox_folder is not null or x.grp in (
+                      select t.grp from mail_group_target t where t.owner_id = $1 and t.target = '{TargetKind.Trash}'
+                      union all
+                      select d.grp from (values {TrashByDefault}) as d(grp) where d.grp not in (select grp from mail_group_target where owner_id = $1)))
                 and (x.grp, m.sender) not in (select n.grp, n.sender from mail_sort_no n where n.owner_id = $1 and n.sender <> '')
-                and (x.grp, m.account_id, m.gmail_id) not in (select n.grp, n.account_id, n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.gmail_id <> ''))))
+                and (x.grp, m.account_id, m.gmail_id) not in (select n.grp, n.account_id, n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.gmail_id <> '')))
 
         """);
 }

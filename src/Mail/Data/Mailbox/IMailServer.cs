@@ -121,6 +121,8 @@ public interface IMailServer : IAsyncDisposable
     Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct);
     /// <summary>Which mails with a UID from <paramref name="fromUid"/> to <paramref name="toUid"/> have the header List-Unsubscribe (a mailing list): one question, no mail is read.</summary>
     Task<FolderHits> UnsubscribableAsync(string folderId, uint fromUid, uint toUid, CancellationToken ct);
+    /// <summary>Makes a folder (a label on Gmail) of this name at the top and answers it. Throws when the server does not.</summary>
+    Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct);
     /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>

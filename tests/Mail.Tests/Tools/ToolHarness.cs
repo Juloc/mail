@@ -43,6 +43,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) { calls.Add("Roles"); return s.RolesAsync(ct); }
         public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) { calls.Add($"Marks:{f}"); return s.MarksAsync(f, ct); }
         public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) { calls.Add($"Unsubscribable:{f}"); return s.UnsubscribableAsync(f, from, to, ct); }
+        public Task<MailFolder> CreateFolderAsync(string n, CancellationToken ct) { calls.Add($"CreateFolder:{n}"); return s.CreateFolderAsync(n, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"HeadersOf:{f}"); return s.HeadersOfAsync(f, uids, ct); }
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Labels:{f}"); return s.LabelsAsync(f, uids, ct); }
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) { calls.Add($"AddLabels:{f}"); return s.AddLabelsAsync(f, uids, labels, ct); }

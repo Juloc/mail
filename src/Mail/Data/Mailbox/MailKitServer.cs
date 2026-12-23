@@ -371,6 +371,16 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return new FolderHits(f.UidValidity, [.. found.Select(u => u.Id)]);
     });
 
+    public Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct) => Guard(async () =>
+    {
+        var all = await AllFoldersAsync(ct);
+        var made = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync(name, true, ct)
+            ?? throw new MailServerException("mail.failed", "The mail server did not create the folder.");
+        all.Add(made);
+        _roles![made.FullName] = "label";
+        return new MailFolder(made.FullName, made.Name, "label", 0);
+    });
+
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
     {
         if (uids.Count == 0) return [];

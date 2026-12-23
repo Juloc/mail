@@ -204,6 +204,17 @@ public sealed class FakeMailServer : IMailServer
         return Task.FromResult(new FolderHits(0, [.. In(folderId).Where(m => m.Uid >= fromUid && m.Uid <= toUid && Unsubscribable.Contains(m.GmailId)).Select(m => m.Uid)]));
     }
 
+    /// <summary>A server that does not let a folder be made.</summary>
+    public bool RefuseCreate { get; set; }
+
+    public Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct)
+    {
+        if (RefuseCreate) throw new MailServerException("mail.imap_command", "The mail server refused a command.");
+        var made = new MailFolder(name, name, "label", 0);
+        Folders.Add(made);
+        return Task.FromResult(made);
+    }
+
     /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
     public Dictionary<string, List<string>> Bccs { get; } = [];
 
@@ -350,8 +361,12 @@ public sealed class FakeMailServer : IMailServer
 
     public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Task.FromResult<Stream>(new MemoryStream([1, 2, 3]));
 
-    public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
+    /// <summary>Runs before a move is done, so a test can stop or cut off a run right there.</summary>
+    public Func<Task>? BeforeMove { get; set; }
+
+    public async Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
+        if (BeforeMove is { } hook) await hook();
         FailWrite(folderId);
         if (FailingTargets.Contains(targetFolderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         var shown = In(folderId);
@@ -361,7 +376,6 @@ public sealed class FakeMailServer : IMailServer
             if (shown.FirstOrDefault(m => m.Uid == uid) is { } moved) Move(moved, folderId, targetFolderId);
         }
         LoseAnswer();
-        return Task.CompletedTask;
     }
 
     private void Move(MailHeader moved, string from, string to)
@@ -501,6 +515,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
         public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) => s.MarksAsync(f, ct);
         public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) => s.UnsubscribableAsync(f, from, to, ct);
+        public Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct) => s.CreateFolderAsync(name, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => s.AddLabelsAsync(f, uids, labels, ct);

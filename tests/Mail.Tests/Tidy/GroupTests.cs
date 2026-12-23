@@ -21,7 +21,8 @@ public sealed class GroupTests
         k.Ai.Fails = Error.Invalid(AiCodes.Off, "off");
         await k.AddAsync(Shop, "Weekly news 12", unsubscribable: true);
         await k.AddAsync("Bank <login@example.net>", "884213 is your verification code");
-        await k.AddAsync("Net <notification@facebookmail.com>", "Lena liked your post", folder: GroupKit.Label);
+        await k.AddAsync("Net <notification@facebookmail.com>", "Lena liked your post");
+        await k.AddAsync("Net <notification@facebookmail.com>", "Already filed", folder: GroupKit.Label);          // archiving it would change nothing
         await k.AddAsync(Parcel, "Sendung 4711 zugestellt");
 
         var look = await k.LookAsync();
