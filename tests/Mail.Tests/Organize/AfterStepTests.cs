@@ -1,6 +1,8 @@
 using System.Net;
 using Base.Data;
+using Base.Service;
 using Mail.Organize;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Organize;
 
@@ -48,5 +50,29 @@ public sealed class AfterStepTests
         Assert.Contains("Bleibt", page);
         // words only for what Mail knows: an address cannot make the page say anything else
         Assert.DoesNotContain("evil", await PageAsync(h, mia, "/?failed=" + Guid.NewGuid().ToString("D") + "&why=evil"));
+    }
+
+    [Fact]
+    public async Task A_request_stopped_while_the_new_heads_are_read_leaves_a_working_undo()
+    {
+        var (h, mia) = await OrganizeTests.StartAsync();
+        await using var _ = h;
+        var m = await OrganizeTests.MailAsync(h, h.Server, mia.Id, mia.Account, OrganizeTests.Inbox, "Weg damit");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        h.Server.OnHeadersOf = () => { stop.Cancel(); stop.Token.ThrowIfCancellationRequested(); };
+
+        await using (var scope = h.Kit.App.Services.CreateAsyncScope())
+        {
+            var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            await request.ResolveCallerAsync(mia.Session, Ct);
+            try { await request.Run(h.Svc<TrashMail>(), new MailSelection(mia.Account, OrganizeTests.Inbox, [m.GmailId]), stop.Token); }
+            catch (OperationCanceledException) { }
+        }
+
+        h.Server.OnHeadersOf = null;
+        Assert.Equal(OrganizeTests.Trash, Assert.Single(h.Server.Mails, x => x.GmailId == m.GmailId).FolderId);
+        var step = (await h.Data.Write.QueryAsync("select id from mail_undo where owner_id = $1", static r => r.GetGuid(0), Ct, mia.Id)).Single();
+        Assert.True((await h.RunAsync(mia, h.Svc<UndoOrganize>(), step)).Ok);
+        Assert.Equal(OrganizeTests.Inbox, Assert.Single(h.Server.Mails, x => x.GmailId == m.GmailId).FolderId);
     }
 }

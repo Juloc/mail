@@ -151,7 +151,7 @@ public static class Organizer
         var rest = wanted.Where(i => !found.ContainsKey(i)).ToArray();
         if (rest.Length == 0) return result;
         try { await LookAsync(result, server, r, rest, step, ct); }
-        catch (MailServerException) when (result.Moved.Count > 0) { result.Checked = false; }          // what is moved is written down
+        catch (Exception e) when (result.Moved.Count > 0 && e is MailServerException or OperationCanceledException) { result.Checked = false; }          // what is moved is written down
         return result;
     }
 
@@ -338,22 +338,24 @@ public static class Organizer
         var failed = await OnServerAsync(p, async s => moving = await MoveMailsAsync(s, route, p.Ids, static _ => ListStep, ct), ct);
         if (failed is not null) return failed;
         var done = moving!;
+        // the Undo first, at once and on its own: from here on the mails are moved, whatever becomes of this request (trash_mail runs without a question because it can be taken back)
+        var ours = done.Ours;
+        var id = Guid.Empty;
+        if (ours.Count > 0)
+        {
+            id = Guid.NewGuid();
+            await RememberAsync(db, clock, id, p, "move", from, to, null, [.. ours.Keys], [], ours, CancellationToken.None);
+        }
         if (done.Gone.Count > 0) await db.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, from, done.Gone.ToArray());          // on its own: an error below rolls the transaction back
         var there = done.There;
         if (there.Length == 0) return MovedOn;
         var strips = toRole is "trash" or "junk";
         if (strips) await tx.ExecAsync(ForgetEverywhereSql, ct, p.Owner, p.Account.Id, there);
         else await tx.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, from, there);
-        // the target shows them on the next page load, not only after the next sync: the mailbox says which numbers they got there
-        if (await p.ServerAsync(ct) is { } now) await CacheBackAsync(now, tx, p.Owner, p.Account.Id, from, to, there, ct);
-        var ours = done.Ours;
-        var id = Guid.Empty;
-        if (ours.Count > 0)
-        {
-            id = Guid.NewGuid();
-            await RememberAsync(tx, clock, id, p, "move", from, to, null, [.. ours.Keys], [], ours, ct);
-            await ForgetTriesAsync(tx, route, [.. ours.Keys], ct);
-        }
+        if (ours.Count > 0) await ForgetTriesAsync(tx, route, [.. ours.Keys], ct);
+        // the target shows them on the next page load, not only after the next sync: the mailbox says which numbers they got there. A fault or a stop here fails alone; the next sync writes the rows then
+        try { if (await p.ServerAsync(ct) is { } now) await CacheBackAsync(now, tx, p.Owner, p.Account.Id, from, to, there, ct); }
+        catch (Exception e) when (e is MailServerException or OperationCanceledException) { }
         var missing = p.Ids.Length - there.Length;
         return new Organized(id, there.Length, done.Checked ? missing : done.Gone.Count, done.Already.Count, done.Checked ? 0 : missing - done.Gone.Count, strips && ours.Values.Any(l => l.Any(OwnLabel)));
     }
@@ -484,12 +486,21 @@ public static class Organizer
     private static async Task SetInCacheAsync(SqlTx tx, Guid owner, Guid account, string flag, bool value, string[] ids, CancellationToken ct) =>
         await tx.ExecAsync(flag == "seen" ? SeenSql : StarredSql, ct, owner, account, ids, value);
 
+    private static async Task RememberAsync(NpgsqlDataSource db, TimeProvider clock, Guid id, Prepared p, string kind, string folder, string? target, string? flag, string[] ids, bool[] before, IReadOnlyDictionary<string, string[]>? labels, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await db.ExecAsync(OldUndoSql, ct, p.Owner, now.AddDays(-1));
+        await db.ExecAsync(UndoSql, ct, id, p.Owner, p.Account.Id, kind, folder, target, flag, ids, before, System.Text.Json.JsonSerializer.Serialize(labels ?? new Dictionary<string, string[]>()), now);
+    }
+
+    private const string OldUndoSql = "delete from mail_undo where owner_id = $1 and created < $2";          // an Undo is for the moment after the action
+    private const string UndoSql = "insert into mail_undo (id, owner_id, account_id, kind, folder_id, target_id, flag, gmail_ids, before, labels, created) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::jsonb, $11)";
+
     private static async Task RememberAsync(SqlTx tx, TimeProvider clock, Guid id, Prepared p, string kind, string folder, string? target, string? flag, string[] ids, bool[] before, IReadOnlyDictionary<string, string[]>? labels, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        await tx.ExecAsync("delete from mail_undo where owner_id = $1 and created < $2", ct, p.Owner, now.AddDays(-1));           // an Undo is for the moment after the action
-        await tx.ExecAsync("insert into mail_undo (id, owner_id, account_id, kind, folder_id, target_id, flag, gmail_ids, before, labels, created) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::jsonb, $11)",
-            ct, id, p.Owner, p.Account.Id, kind, folder, target, flag, ids, before, System.Text.Json.JsonSerializer.Serialize(labels ?? new Dictionary<string, string[]>()), now);
+        await tx.ExecAsync(OldUndoSql, ct, p.Owner, now.AddDays(-1));
+        await tx.ExecAsync(UndoSql, ct, id, p.Owner, p.Account.Id, kind, folder, target, flag, ids, before, System.Text.Json.JsonSerializer.Serialize(labels ?? new Dictionary<string, string[]>()), now);
     }
 
     /// <summary>Runs work on the call's mailbox; a fault of the server is <see cref="ServerFailed"/> (its words never leave), no mailbox is <c>mail.not_connected</c>. Null: it worked.</summary>

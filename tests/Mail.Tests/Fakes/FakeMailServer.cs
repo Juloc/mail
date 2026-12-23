@@ -196,8 +196,14 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
     public Dictionary<string, List<string>> Bccs { get; } = [];
 
-    public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<MailHeader>>([.. In(folderId).Where(m => uids.Contains(m.Uid)).OrderBy(m => m.Uid).Select(Stamped)]);
+    /// <summary>Runs when heads are asked for, so a test can stop a request right there.</summary>
+    public Action? OnHeadersOf { get; set; }
+
+    public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct)
+    {
+        OnHeadersOf?.Invoke();
+        return Task.FromResult<IReadOnlyList<MailHeader>>([.. In(folderId).Where(m => uids.Contains(m.Uid)).OrderBy(m => m.Uid).Select(Stamped)]);
+    }
 
     /// <summary>Folders whose search for mail ids fails, so a test can have one of two lookups of a step fail.</summary>
     public HashSet<string> FailingFinds { get; } = [];
