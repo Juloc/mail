@@ -548,6 +548,21 @@ public sealed class PageBody
         return WithoutHead();
     }
 
+    /// <summary>The page's title stands in the phone's bar only (<see cref="HeadInBar"/>): the shell marks it so the stylesheet leaves it out from 900 px.</summary>
+    internal bool BarTitleOnPhoneOnly { get; private set; }
+
+    /// <summary>
+    /// A page whose wide screen starts with its first card: like <see cref="HeadUnseen"/> (no page head, the title once as an unseen <c>h1</c>) and no title in the top row of a wide screen, but a phone's bar shows the page's title,
+    /// also on a place of the menu without a way back (where <see cref="HeadUnseen"/> leaves the app's name). Actions go into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>.
+    /// </summary>
+    public PageBody HeadInBar()
+    {
+        HeadUnseen();
+        NoBarTitle = false;
+        BarTitleOnPhoneOnly = true;
+        return this;
+    }
+
     private sealed class UnseenHeading(PageBody page) : IComponent
     {
         public void Write(ref Html h)

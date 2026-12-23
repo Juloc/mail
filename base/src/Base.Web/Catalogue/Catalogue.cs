@@ -42,7 +42,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks", "Media"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks", "Media", "Updates"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is

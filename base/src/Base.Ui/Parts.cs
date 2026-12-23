@@ -157,6 +157,28 @@ public sealed class Badge : IComponent
     /// <summary>A category badge with a ready text in the soft tint of its colour (<c>cat-soft</c>, no dot); <paramref name="cat"/> is any whole number (taken modulo ten); a guessed category is italic.</summary>
     public static void CategoryText(ref Html h, string text, int cat, bool guess = false) => Write(ref h, null, text ?? throw new ArgumentNullException(nameof(text)), PartWords.Category(cat), null, false, guess, true);
 
+    /// <summary>The warn tone (<c>badge warn</c>) with a chosen icon, for the tags of the update parts: no <see cref="BadgeKind"/> writes this class (the <c>warn</c> of 0.x is <c>gone</c>), and no other badge changes.</summary>
+    internal static void WarnTone(ref Html h, string textKey, string icon)
+    {
+        h.Gap();
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class("warn"u8);
+        Icon.Write(ref h, icon);
+        h.T(textKey);
+        h.Close(Tag.Span);
+        h.Gap();
+    }
+
+    /// <summary>A large tag (<c>badge lg</c>) with a chosen icon, for the facts of an updates page (<see cref="UpdateFacts"/>); <paramref name="n"/> fills <c>{n}</c> of the words.</summary>
+    internal static void Large(ref Html h, string tone, string icon, string textKey, int? n)
+    {
+        h.Gap();
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class("lg"u8); h.Class(tone);
+        Icon.Write(ref h, icon);
+        if (n is { } count) h.T(textKey, ("n", count)); else h.T(textKey);
+        h.Close(Tag.Span);
+        h.Gap();
+    }
+
     private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth, bool guess = false, bool soft = false)
     {
         h.Gap();
