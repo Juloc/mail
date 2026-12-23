@@ -61,6 +61,23 @@ public sealed partial class MailboxTests
     private static async Task<string> Text(AppKit kit, string session, string url) => await (await kit.Client.SendAsync(kit.Get(url, session), Ct)).Content.ReadAsStringAsync(Ct);
 
     [Fact]
+    public async Task A_new_mailbox_shows_both_steps_at_google_before_the_password_and_an_edit_only_the_app_password()
+    {
+        var (kit, _) = await StartAsync();
+        await using var _k = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-steps", "member");
+        var html = System.Net.WebUtility.HtmlDecode(await Text(kit, session, "/settings/mailboxes/new"));
+        var order = new[] { "name=\"address\"", "https://myaccount.google.com/signinoptions/twosv", "https://myaccount.google.com/apppasswords", "ist für Ihr Konto nicht verfügbar", "type=\"password\"", "name=\"cleanup\"" }
+            .Select(s => html.IndexOf(s, StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        var account = await kit.AddAccountAsync(owner, "steps@example.com", "Schritte");
+        var edit = await Text(kit, session, $"/settings/mailboxes/{account.Id}");
+        Assert.Contains("https://myaccount.google.com/apppasswords", edit);
+        Assert.DoesNotContain("twosv", edit);
+    }
+
+    [Fact]
     public async Task Saving_checks_first_stores_the_password_sealed_and_never_gives_it_back()
     {
         var (kit, probe) = await StartAsync();

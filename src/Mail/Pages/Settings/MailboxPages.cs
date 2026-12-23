@@ -41,6 +41,12 @@ internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComp
 internal static class MailboxDialog
 {
     public const string FormId = "mailbox-form";
+    private const string TwoSteps = "https://myaccount.google.com/signinoptions/twosv", AppPasswords = "https://myaccount.google.com/apppasswords";
+
+    private static LinkButton ToGoogle(string href, string key) => new(href, key, ButtonKind.Neutral) { IconName = Ic.External, NewTab = true, Mini = true };
+
+    // the words, and under them the button
+    private static El Step(string textKey, string href, string key) => new(Tag.Span, new T(textKey), new El(Tag.Br), ToGoogle(href, key));
 
     public static void Define(PageBody page, FormState form, MailAccount? account)
     {
@@ -58,8 +64,16 @@ internal static class MailboxDialog
             new FormSwitch("coupon_promos", "mailbox.coupons_promos", form, account?.CouponPromos ?? false, "mailbox.coupons_promos_hint"),
             // never filled back: the field is empty on every visit; on an edit empty keeps the old password
             new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
-            new LinkButton("https://myaccount.google.com/apppasswords", "mailbox.make_app_password", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true },
         };
+        // Google has no app passwords for an account without the confirmation in two steps and only says that the setting is not available: a new mailbox shows both steps and what that message means, before the field, right after the address
+        if (edit) fields.Add(ToGoogle(AppPasswords, "mailbox.make_app_password"));
+        else
+        {
+            var password = fields[^1];
+            fields.RemoveAt(fields.Count - 1);
+            fields.InsertRange(2, [new TextSteps(Step("mailbox.step_two", TwoSteps, "mailbox.step_two_do"), Step("mailbox.step_password", AppPasswords, "mailbox.make_app_password")) { LabelKey = "mailbox.steps" },
+                new Muted("mailbox.step_not_there"), password]);
+        }
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
         body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
         IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];

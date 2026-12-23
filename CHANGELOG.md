@@ -12,4 +12,5 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Archived, trashed, moved and restored mail stands in its new folder at once, with Undo; what cannot be done is said in words.
 - Unread and starred follow Gmail for every mail, also when it was read in another app.
 - Every AI tool says what it does: what can be taken back runs without a question; sending, deleting for good and the mailbox's options ask.
+- Connecting a mailbox shows the two steps at Google (2-Step Verification, then the app password) and what it means when Google says the setting is not available.
 - Made from base 2.0.0 with `new-app.sh`.
