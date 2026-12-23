@@ -78,17 +78,12 @@ public static class MailTable
     private static readonly System.Buffers.SearchValues<char> Invisible = System.Buffers.SearchValues.Create(InvisibleChars);
 
     // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The subject's line is cut with dots (base's OneLine).
-    private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag, bool drafts)
+    private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag, bool drafts, bool recipients)
     {
-        var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
+        // sent mail and drafts say whom they are to, every other list who wrote
+        var from = new Column<MailRow>(recipients ? "mail.col.to" : "mail.col.from", recipients ? To : From)
         {
-            Unread(ref h, r, true);
-            // the name alone: the whole address stands on the mail's page, and as a title it weighed 3 kB a page (PERF-04)
-            h.Text(SenderName.Of(r.From));
-            EndUnread(ref h, r, true);
-        })
-        {
-            SortKey = MailSort.From,
+            SortKey = MailSort.From,      // where the column is "An", ListMail sorts by the recipient
             Width = ColumnWidth.Medium,
             // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
             // the row's title opens the mail; a draft opens to be written on
@@ -116,6 +111,24 @@ public static class MailTable
             if (r.Starred) { Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.starred"); h.Close(Tag.Span); }
         }) { From = ColumnFrom.M, PhoneOrder = 4, Width = ColumnWidth.Small };
         return several ? [from, subject, account, date, marks] : [from, subject, date, marks];
+    }
+
+    // the name alone: the whole address stands on the mail's page, and as a title it weighed 3 kB a page (PERF-04)
+    private static void From(ref Html h, MailRow r)
+    {
+        Unread(ref h, r, true);
+        h.Text(SenderName.Of(r.From));
+        EndUnread(ref h, r, true);
+    }
+
+    private static void To(ref Html h, MailRow r)
+    {
+        var (first, more) = SenderName.Recipients(r.To);
+        if (first.Length == 0) { h.Open(Tag.Span); h.Class("muted"); h.T("mail.no_recipient"); h.Close(Tag.Span); return; }
+        Unread(ref h, r, true);
+        h.Text(first);
+        if (more > 0) { h.Text(" +"); h.Text(more.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        EndUnread(ref h, r, true);
     }
 
     private static string Join(List<string> parts, ListChoice choice, string? after)
@@ -170,7 +183,10 @@ public static class MailTable
         { Choosable = static r => r.RowId != Guid.Empty, Dialog = true };
     }
 
-    /// <summary>The "⋮" of a row (F2): the same single actions, one form post each, the row's id and the page's address filled in by script (one template for all rows, PERF-04).</summary>
+    /// <summary>
+    /// The "⋮" of a row (F2): the same single actions, one form post each, the row's id and the page's address filled in by script (one template for all rows, PERF-04). A row offers only what fits its state ("Gelesen" for an
+    /// unread mail, the star on or off), and on a wide table archive, star and trash stand as icons in the row (base's row menu, the owner's rule of 22 December).
+    /// </summary>
     public static TableMenu<MailRow> RowMenu(Place place, bool deleteForever)
     {
         static MenuItem Act(string key, string action, string icon, bool danger = false) =>
@@ -207,7 +223,7 @@ public static class MailTable
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
         var here = Address(place, choice, after);
         // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one
-        var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts), place.Role == "drafts"), place.Key + ".empty")
+        var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts), place.Role == "drafts", place.Role is "sent" or "drafts"), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,

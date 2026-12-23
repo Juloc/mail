@@ -54,7 +54,10 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
             var zone = h.Context.Zone;
             var today = TimeZoneInfo.ConvertTime(r.Date, zone).Date == TimeZoneInfo.ConvertTime(h.Context.Now, zone).Date;
             var length = today ? Format.Clock(when, r.Date, zone) : Format.ShortDate(when, r.Date, h.Context.Now, zone, h.Texts.Format);
-            var name = Shown.Of(SenderName.Of(r.From));
+            // sent mail and drafts say whom they are to
+            var recipients = beside.Place.Role is "sent" or "drafts";
+            var (first, more) = recipients ? SenderName.Recipients(r.To) : (SenderName.Of(r.From), 0);
+            var name = first.Length == 0 ? h.Plain("mail.no_recipient") : Shown.Of(first) + (more > 0 ? " +" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
             var snippet = Shown.Of(r.Snippet);
             if (several && r.AccountName.Length > 0) snippet = snippet.Length > 0 ? Shown.Of(r.AccountName) + " · " + snippet : Shown.Of(r.AccountName);
             List<SplitMark> marks = [];
@@ -64,7 +67,7 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
             split[i] = new SplitRow(r.AccountId.ToString("N") + "-" + (open ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 open ? MailLink.To(r.AccountId, r.GmailId, beside.From) : beside.From, name, new string(when[..length]))
             {
-                Lead = new Avatar(name) { Cat = SenderColour(r.From), Size = AvatarSize.Row },
+                Lead = new Avatar(name) { Cat = SenderColour(recipients ? SenderName.Lines(r.To).FirstOrDefault() ?? "" : r.From), Size = AvatarSize.Row },
                 Line = r.Subject.Length == 0 ? h.Plain("mail.nosubject") : Shown.Of(r.Subject),
                 Third = snippet.Length > 0 ? snippet : null,
                 Marks = marks,

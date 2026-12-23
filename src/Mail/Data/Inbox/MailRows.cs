@@ -28,10 +28,12 @@ public static class MailSort
     public const string Date = "date", From = "from", Subject = "subject", Account = "account";
     public static readonly string[] All = [Date, From, Subject, Account];
     public const int KeyLength = 60;
+    /// <summary>What <see cref="From"/> means where the list shows whom a mail went to (sent, drafts): the first recipient as the row writes it. Never chosen by a request.</summary>
+    public const string Recipient = "to";
 }
 
 /// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link), the row id is what a selection or a row's menu names it with (a row without one cannot be chosen); the account's name is for the small chip. <c>Date</c> is shown; <c>Arrived</c> (when the server took the mail in, where known) is what the list sorts by.</summary>
-public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null, string SortText = "");
+public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null, string SortText = "", string To = "");
 
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);

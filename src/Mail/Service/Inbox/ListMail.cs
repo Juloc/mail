@@ -17,7 +17,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
 
     // $1 owner, $2 limit + 1, $3 only unread, $4 only starred, $5 only with a file, $6 place, $7 first page, $8..$11 the cursor (date, account, folder, uid), $12 the accounts (null: all),
     // $13 arrived from (null: no limit), $14 arrived before, $15 the cursor's word (only a list sorted by a text). The words of the statements below are fixed: a request picks one of them, it never writes SQL.
-    private const string ListColumns = "select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id, h.row_id, coalesce(h.arrived, h.date)";
+    private const string ListColumns = "select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id, h.row_id, coalesce(h.arrived, h.date), coalesce(h.to_text, '')";
     private const string ListFrom = """
 
         from mail_header h
@@ -36,12 +36,16 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     // the word a text order goes by: the cut and the lower case are the database's, so the order, the cursor and the comparison can never differ
     private static string Word(string sort) => "left(lower(translate(" + sort switch
     {
-        MailSort.From => "case when position('<' in h.from_text) = 0 then trim(both ' \"' from h.from_text) else coalesce(nullif(trim(both ' \"' from split_part(h.from_text, '<', 1)), ''), trim(both ' <>' from h.from_text)) end",
+        MailSort.From => Name("h.from_text"),
         MailSort.Subject => "h.subject",
+        MailSort.Recipient => Name("split_part(coalesce(h.to_text, ''), chr(10), 1)"),
         _ => "coalesce(nullif(a.name, ''), a.address)",
     } + ", chr(31), ' ')), " + MailSort.KeyLength.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
 
-    private static readonly Dictionary<(string Sort, bool Ascending), string> Statements = MailSort.All
+    // a person as a row writes them: the name, else the address (SenderName)
+    private static string Name(string line) => "case when position('<' in " + line + ") = 0 then trim(both ' \"' from " + line + ") else coalesce(nullif(trim(both ' \"' from split_part(" + line + ", '<', 1)), ''), trim(both ' <>' from " + line + ")) end";
+
+    private static readonly Dictionary<(string Sort, bool Ascending), string> Statements = MailSort.All.Append(MailSort.Recipient)
         .SelectMany(sort => new[] { false, true }, (sort, ascending) => (sort, ascending)).ToDictionary(k => k, k => Statement(k.sort, k.ascending));
 
     private static string Statement(string sort, bool ascending)
@@ -113,15 +117,16 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var search = (c.In.Search ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         var sort = MailSort.All.Contains(c.In.Sort) ? c.In.Sort : MailSort.Date;
-        if (search.Length > 0) return await Searched(c, search, chosen, limit, place, sort, c.In.Ascending);
+        if (search.Length > 0) return await Searched(c, search, chosen, limit, place, sort == MailSort.From && place is "sent" or "drafts" ? MailSort.Recipient : sort, c.In.Ascending);
 
+        if (sort == MailSort.From && place is "sent" or "drafts") sort = MailSort.Recipient;          // those lists show whom the mail went to
         var order = Order(sort, c.In.Ascending);
         var first = !TryAfter(c.In.After, order, out var word, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
         var batch = c.Sql.Batch();
         List<object?> values = [c.UserId, limit + 1, chosen.Unread, chosen.Starred, chosen.Attachments, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid,
             chosen.Accounts, chosen.Since, chosen.Before];
         if (sort != MailSort.Date) values.Add(first ? "" : word);
-        var rows = batch.Add(Sql(sort, c.In.Ascending), static r => Held(r) with { SortText = r.GetString(14) }, [.. values]);
+        var rows = batch.Add(Sql(sort, c.In.Ascending), static r => Held(r) with { SortText = r.GetString(15) }, [.. values]);
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, chosen.Accounts);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
@@ -136,7 +141,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     // the rows of Mail's copy for hits of Gmail, by their ids: the copy in the place shown, else the one in the inbox, else any. A hit held this way is not fetched again.
     // $1 owner, $2 account, $3 ids, $4 place
     private const string KnownSql = """
-        select distinct on (h.gmail_id) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '', h.gmail_id, h.row_id, coalesce(h.arrived, h.date)
+        select distinct on (h.gmail_id) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '', h.gmail_id, h.row_id, coalesce(h.arrived, h.date), coalesce(h.to_text, '')
         from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
         where h.owner_id = $1 and h.account_id = $2 and h.gmail_id = any($3)
         order by h.gmail_id, (s.role = $4 or h.folder_id = $4 or '/' || h.folder_id = $4) desc, (s.role = 'inbox') desc, h.folder_id
@@ -145,7 +150,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     // Mail's own copy: sender, subject and first words; every word must be in one of them. $1 owner, $2 accounts, $3 words as patterns, $4 unread, $5 starred, $6 with a file, $7 since, $8 before, $9 how many
     private const string CopySql = """
         select * from (
-          select distinct on (h.account_id, coalesce(nullif(h.gmail_id, ''), h.row_id::text)) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '' as name, h.gmail_id, h.row_id, coalesce(h.arrived, h.date) as arrived
+          select distinct on (h.account_id, coalesce(nullif(h.gmail_id, ''), h.row_id::text)) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '' as name, h.gmail_id, h.row_id, coalesce(h.arrived, h.date) as arrived, coalesce(h.to_text, '') as to_text
           from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
           where h.owner_id = $1 and h.account_id = any($2) and s.role not in ('trash', 'junk')
             and not exists (select 1 from unnest($3::text[]) w where not (h.from_text ilike w or h.subject ilike w or h.snippet ilike w))
@@ -162,7 +167,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var rows = newestFirst.ToList();
         if (sort == MailSort.Date) { if (ascending) rows.Reverse(); return rows; }
         // the app runs without the system's language tables, so an umlaut is put beside its letter here, as the database does for the cache
-        string Key(MailRow r) => (sort == MailSort.From ? Mail.Places.SenderName.Of(r.From) : sort == MailSort.Subject ? r.Subject : r.AccountName).ToLowerInvariant()
+        string Key(MailRow r) => (sort == MailSort.From ? Mail.Places.SenderName.Of(r.From) : sort == MailSort.Recipient ? Mail.Places.SenderName.Of(Mail.Places.SenderName.Lines(r.To).FirstOrDefault()) : sort == MailSort.Subject ? r.Subject : r.AccountName).ToLowerInvariant()
             .Replace('ä', 'a').Replace('ö', 'o').Replace('ü', 'u').Replace("ß", "ss");
         var comparer = StringComparer.Ordinal;
         return [.. ascending ? rows.OrderBy(Key, comparer) : rows.OrderByDescending(Key, comparer)];          // a stable sort: the same word stays newest first
@@ -171,7 +176,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     private static readonly TimeSpan LongestSearch = TimeSpan.FromSeconds(8);
 
     private static MailRow Held(Npgsql.NpgsqlDataReader r) => new(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8),
-        r.GetGuid(9), r.GetString(10), r.GetString(11), r.GetGuid(12), r.GetFieldValue<DateTimeOffset>(13));
+        r.GetGuid(9), r.GetString(10), r.GetString(11), r.GetGuid(12), r.GetFieldValue<DateTimeOffset>(13), To: r.GetString(14));
 
     /// <summary>The person's words as patterns that match themselves only: no wildcard of theirs, no regular expression.</summary>
     private static string[] Patterns(string text) =>
@@ -187,7 +192,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var rows = new List<MailRow>(hits.Count);
         foreach (var group in hits.Where(h => !known.ContainsKey(h.GmailId)).GroupBy(h => h.FolderId))
             foreach (var h in await server.HeadersOfAsync(group.Key, [.. group.Select(x => x.Uid).Order()], ct))
-                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, Arrived: h.Arrived));
+                rows.Add(new MailRow(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, Arrived: h.Arrived, To: h.To));
         rows.AddRange(hits.Where(h => known.ContainsKey(h.GmailId)).Select(h => known[h.GmailId] with { AccountName = account.Label }));
         return (rows, (server as ICountsQuestions)?.Questions ?? 0);
     }
