@@ -54,7 +54,9 @@ public static class MailTable
             EndUnread(ref h, r, true);
         })
         {
+            SortKey = MailSort.From,
             Width = ColumnWidth.Medium,
+            // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
             // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
             Link = (ref Html h, MailRow r) => { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, here)); },
         };
@@ -64,9 +66,9 @@ public static class MailTable
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
             if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
-        }) { OwnLine = true, OneLine = true, PhoneOrder = 1 };
-        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { From = ColumnFrom.L, PhoneOrder = 3, Width = ColumnWidth.Narrow };
-        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { PhoneOrder = 2, Width = ColumnWidth.Narrow };
+        }) { SortKey = MailSort.Subject, OwnLine = true, OneLine = true, PhoneOrder = 1 };
+        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { SortKey = MailSort.Account, From = ColumnFrom.L, PhoneOrder = 3, Width = ColumnWidth.Narrow };
+        var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { SortKey = MailSort.Date, PhoneOrder = 2, Width = ColumnWidth.Narrow };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
         var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
         {
@@ -104,7 +106,7 @@ public static class MailTable
         {
             SearchValue = choice.Search,
             SearchPlaceholderKey = "mail.search",
-            Keep = several ? [] : [.. choice.Accounts.Select(a => ("account", a.ToString("D")))],
+            Keep = [.. several ? [] : choice.Accounts.Select(a => ("account", a.ToString("D"))), .. choice.Ordering()],
         };
     }
 
@@ -143,6 +145,13 @@ public static class MailTable
         return new TableMenu<MailRow>(static r => r.RowId, items);
     }
 
+    // the address the headers add their sort to: this list without its order and cursor; "newest" tells a later click on the date that it is the first one (ListChoice.Order)
+    private static string SortBase(Place place, ListChoice choice)
+    {
+        var bare = Address(place, choice with { Sort = MailSort.Date, Ascending = false });
+        return choice.Sort == MailSort.Date ? bare : bare + (bare.Contains('?') ? "&" : "?") + "newest=1";
+    }
+
     public static IComponent Build(MailListView v, string? after)
     {
         var (place, choice, list, deleteForever) = v;
@@ -159,6 +168,7 @@ public static class MailTable
             LabelKey = "mail.list",
             Explorer = true,
             Key = "mail",
+            Sort = new TableSort(choice.Sort, !choice.Ascending, SortBase(place, choice)),
             Head = Filters(place, choice, accounts),
             KeepHeadWhenEmpty = filtered,
             Foot = foot,

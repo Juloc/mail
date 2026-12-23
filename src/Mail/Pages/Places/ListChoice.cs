@@ -9,7 +9,7 @@ namespace Mail.Places;
 /// The search and the filters of a list of mail as its address says them, so back, reload, the live part and Undo keep them: <c>q</c>, <c>state</c> (once per state), <c>account</c> (once per account),
 /// <c>from</c> and <c>to</c> (days). The old <c>filter=</c> of the chips still works. Every value is checked and an unknown one is left out; whether an account is the person's is the list's to answer (it finds nothing else).
 /// </summary>
-public sealed record ListChoice(string Search, IReadOnlyList<string> States, IReadOnlyList<Guid> Accounts, DateOnly? From, DateOnly? To)
+public sealed record ListChoice(string Search, IReadOnlyList<string> States, IReadOnlyList<Guid> Accounts, DateOnly? From, DateOnly? To, string Sort = MailSort.Date, bool Ascending = false)
 {
     public static readonly ListChoice None = new("", [], [], null, null);
 
@@ -26,8 +26,20 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         string[] asked = [.. all("state"), .. all("filter")];
         var accounts = all("account").Select(a => Guid.TryParse(a, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailQuery.MaxAccounts).ToArray();
-        return new ListChoice(search, [.. MailQuery.AllStates.Where(asked.Contains)], accounts, ReadDay(one("from")), ReadDay(one("to")));
+        var (sort, ascending) = Order(one("sort"), one("dir"), one("newest") == "1");
+        return new ListChoice(search, [.. MailQuery.AllStates.Where(asked.Contains)], accounts, ReadDay(one("from")), ReadDay(one("to")), sort, ascending);
     }
+
+    // base's header link says "asc" at the first click of a column that was not the order. For the date that click means newest first: the address then also says "newest" (MailTable sets it only while another column is the order)
+    private static (string, bool) Order(string? asked, string? dir, bool newest)
+    {
+        var sort = MailSort.All.Contains(asked) ? asked! : MailSort.Date;
+        var ascending = sort == MailSort.Date ? dir == "asc" && !newest : dir != "desc";
+        return (sort, ascending);
+    }
+
+    /// <summary>Whether this is the order a list has without a word about it.</summary>
+    public bool DefaultOrder => Sort == MailSort.Date && !Ascending;
 
     // a day of this time only: a year far away would not survive the step to the day after or into another time zone
     private static DateOnly? ReadDay(string? text) =>
@@ -42,7 +54,11 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
         foreach (var account in Accounts) yield return ("account", account.ToString("D"));
         if (From is not null) yield return ("from", Day(From));
         if (To is not null) yield return ("to", Day(To));
+        foreach (var pair in Ordering()) yield return pair;
     }
 
-    public MailQuery Query(string place, string? after) => new(place, after, PageRequest.DefaultLimit, States, Search, Accounts, From, To);
+    /// <summary>The order as the name and value pairs of the address; none for newest first.</summary>
+    public IEnumerable<(string Name, string Value)> Ordering() => DefaultOrder ? [] : [("sort", Sort), ("dir", Ascending ? "asc" : "desc")];
+
+    public MailQuery Query(string place, string? after) => new(place, after, PageRequest.DefaultLimit, States, Search, Accounts, From, To, Sort: Sort, Ascending: Ascending);
 }

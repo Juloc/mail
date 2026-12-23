@@ -16,9 +16,10 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     public override ServiceInfo Info => new(Op.Read, "mail.read");
 
     // $1 owner, $2 limit + 1, $3 only unread, $4 only starred, $5 only with a file, $6 place, $7 first page, $8..$11 the cursor (date, account, folder, uid), $12 the accounts (null: all),
-    // $13 arrived from (null: no limit), $14 arrived before. The order is the index's: arrival (the Date header while it is unknown), account, folder, uid, all newest first.
-    public const string ListSql = """
-        select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id, h.row_id, coalesce(h.arrived, h.date)
+    // $13 arrived from (null: no limit), $14 arrived before, $15 the cursor's word (only a list sorted by a text). The words of the statements below are fixed: a request picks one of them, it never writes SQL.
+    private const string ListColumns = "select h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, coalesce(nullif(a.name, ''), a.address), h.gmail_id, h.row_id, coalesce(h.arrived, h.date)";
+    private const string ListFrom = """
+
         from mail_header h
           join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
           join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id
@@ -27,24 +28,59 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
           and (($6 = 'starred' and h.starred and s.role in ('inbox', 'sent')) or ($6 <> 'starred' and (s.role = $6 or s.folder_id = $6)))
           and (not $3 or not h.seen) and (not $4 or h.starred) and (not $5 or h.has_attachments)
           and coalesce(h.arrived, h.date) >= coalesce($13::timestamptz, '-infinity'::timestamptz) and coalesce(h.arrived, h.date) < coalesce($14::timestamptz, 'infinity'::timestamptz)
-          and ($7 or (coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid) < ($8, $9, $10, $11))
-        order by coalesce(h.arrived, h.date) desc, h.account_id desc, h.folder_id desc, h.uid desc
-        limit $2
         """;
+
+    private const string Newest = "coalesce(h.arrived, h.date) desc, h.account_id desc, h.folder_id desc, h.uid desc";
+    private const string Older = "(coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid) < ($8, $9, $10, $11)";
+
+    // the word a text order goes by: the cut and the lower case are the database's, so the order, the cursor and the comparison can never differ
+    private static string Word(string sort) => "left(lower(translate(" + sort switch
+    {
+        MailSort.From => "case when position('<' in h.from_text) = 0 then trim(both ' \"' from h.from_text) else coalesce(nullif(trim(both ' \"' from split_part(h.from_text, '<', 1)), ''), trim(both ' <>' from h.from_text)) end",
+        MailSort.Subject => "h.subject",
+        _ => "coalesce(nullif(a.name, ''), a.address)",
+    } + ", chr(31), ' ')), " + MailSort.KeyLength.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+
+    private static readonly Dictionary<(string Sort, bool Ascending), string> Statements = MailSort.All
+        .SelectMany(sort => new[] { false, true }, (sort, ascending) => (sort, ascending)).ToDictionary(k => k, k => Statement(k.sort, k.ascending));
+
+    private static string Statement(string sort, bool ascending)
+    {
+        if (sort == MailSort.Date)
+        {
+            var order = ascending ? "coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid" : Newest;
+            var after = ascending ? "(coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid) > ($8, $9, $10, $11)" : Older;
+            return ListColumns + ", ''" + ListFrom + "\n  and ($7 or " + after + ")\norder by " + order + "\nlimit $2";
+        }
+        var word = Word(sort);
+        return ListColumns + ", " + word + ListFrom + "\n  and ($7 or " + word + (ascending ? " > " : " < ") + "$15 or (" + word + " = $15 and " + Older + "))\norder by " + word + (ascending ? " asc, " : " desc, ") + Newest + "\nlimit $2";
+    }
+
+    /// <summary>The statement of the list for an order (a speed test reads the database's plan of it).</summary>
+    public static string Sql(string sort, bool ascending) => Statements[(sort, ascending)];
+
+    /// <summary>The list as it is without a word about its order: newest first.</summary>
+    public static string ListSql => Sql(MailSort.Date, false);
 
     private const string UnreadSql = "select coalesce(sum(unread), 0)::int from mail_sync where owner_id = $1 and (role = $2 or folder_id = $2) and ($3::uuid[] is null or account_id = any($3))";
     private const string SyncedSql = "select count(*)::int from mail_sync where owner_id = $1";
     private const string AccountsSql = "select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id";
 
-    private static string CursorOf(MailRow r) => Cursor.Encode((r.Arrived ?? r.Date).ToString("O", System.Globalization.CultureInfo.InvariantCulture), r.AccountId.ToString("D"), r.FolderId, r.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    // the order, then the word (empty for the date), then the arrival and the key of the mail
+    private static string Order(string sort, bool ascending) => sort + (ascending ? "+" : "-");
 
-    private static bool TryAfter(string? after, out DateTimeOffset date, out Guid account, out string folder, out long uid)
+    private static string CursorOf(string order, MailRow r) => Cursor.Encode(order, r.SortText, (r.Arrived ?? r.Date).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+        r.AccountId.ToString("D"), r.FolderId, r.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    // a cursor of another order is no cursor: the list starts at its top
+    private static bool TryAfter(string? after, string order, out string word, out DateTimeOffset date, out Guid account, out string folder, out long uid)
     {
-        (date, account, folder, uid) = (default, default, "", 0);
-        return Cursor.TryDecode(after, 4, out var p)
-            && DateTimeOffset.TryParse(p[0], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out date)
-            && Guid.TryParse(p[1], out account)
-            && long.TryParse(p[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uid) && ((folder = p[2]) is not null);
+        (word, date, account, folder, uid) = ("", default, default, "", 0);
+        if (!Cursor.TryDecode(after, 6, out var p) || p[0] != order) return false;
+        (word, folder) = (p[1], p[4]);
+        return DateTimeOffset.TryParse(p[2], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out date)
+            && Guid.TryParse(p[3], out account)
+            && long.TryParse(p[5], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uid);
     }
 
     // what the caller chose, checked: known states only, a bounded set of accounts, days as given
@@ -75,20 +111,23 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var place = string.IsNullOrWhiteSpace(c.In.Place) ? "inbox" : c.In.Place.Trim();
         var search = (c.In.Search ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
-        if (search.Length > 0) return await Searched(c, search, chosen, limit, place);
+        var sort = MailSort.All.Contains(c.In.Sort) ? c.In.Sort : MailSort.Date;
+        if (search.Length > 0) return await Searched(c, search, chosen, limit, place, sort, c.In.Ascending);
 
-        var first = !TryAfter(c.In.After, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
+        var order = Order(sort, c.In.Ascending);
+        var first = !TryAfter(c.In.After, order, out var word, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
         var batch = c.Sql.Batch();
-        var rows = batch.Add(ListSql, static r => new MailRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8), r.GetGuid(9), r.GetString(10), r.GetString(11), r.GetGuid(12), r.GetFieldValue<DateTimeOffset>(13)),
-            c.UserId, limit + 1, chosen.Unread, chosen.Starred, chosen.Attachments, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid,
-            chosen.Accounts, chosen.Since, chosen.Before);
+        List<object?> values = [c.UserId, limit + 1, chosen.Unread, chosen.Starred, chosen.Attachments, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid,
+            chosen.Accounts, chosen.Since, chosen.Before];
+        if (sort != MailSort.Date) values.Add(first ? "" : word);
+        var rows = batch.Add(Sql(sort, c.In.Ascending), static r => Held(r) with { SortText = r.GetString(14) }, [.. values]);
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, chosen.Accounts);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
         (services.GetService(typeof(Mail.Reading.MailWarmup)) as Mail.Reading.MailWarmup)?.Start(c.UserId, accounts.Items.Select(a => a.Id));
-        return new MailList(Page<MailRow>.From(rows.Items, limit, CursorOf), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
+        return new MailList(Page<MailRow>.From(rows.Items, limit, r => CursorOf(order, r)), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
     }
 
     // the rows of Mail's copy for hits of Gmail, by their ids: the copy in the place shown, else the one in the inbox, else any. A hit held this way is not fetched again.
@@ -113,6 +152,16 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         ) one
         order by arrived desc limit $9
         """;
+
+    // the answer of a search is one page: the person's order is laid over it here, by the same words the cache sorts by
+    private static List<MailRow> Sorted(IReadOnlyList<MailRow> newestFirst, string sort, bool ascending)
+    {
+        var rows = newestFirst.ToList();
+        if (sort == MailSort.Date) { if (ascending) rows.Reverse(); return rows; }
+        string Key(MailRow r) => (sort == MailSort.From ? Mail.Places.SenderName.Of(r.From) : sort == MailSort.Subject ? r.Subject : r.AccountName).ToLowerInvariant();
+        var comparer = StringComparer.InvariantCulture;
+        return [.. ascending ? rows.OrderBy(Key, comparer) : rows.OrderByDescending(Key, comparer)];          // a stable sort: the same word stays newest first
+    }
 
     private static readonly TimeSpan LongestSearch = TimeSpan.FromSeconds(8);
 
@@ -139,14 +188,15 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     }
 
     // the search as it is asked, or (Remembered) the person's last answer to the very same question; a list beside a mail is told of a failure instead of breaking
-    private async ValueTask<Result<MailList>> Searched(Call<MailQuery> c, string text, Choice chosen, int limit, string place)
+    private async ValueTask<Result<MailList>> Searched(Call<MailQuery> c, string text, Choice chosen, int limit, string place, string sort, bool ascending)
     {
         var store = services.GetService(typeof(SearchStore)) as SearchStore;
-        var key = string.Join('\u001f', place, text, limit, chosen.Unread, chosen.Starred, chosen.Attachments, string.Join(',', chosen.Accounts ?? []), chosen.Since, chosen.Before);
+        var key = string.Join('\u001f', place, text, limit, chosen.Unread, chosen.Starred, chosen.Attachments, string.Join(',', chosen.Accounts ?? []), chosen.Since, chosen.Before, sort, ascending);
         if (c.In.Remembered && store?.Get(c.UserId, c.Caller.SessionId, key) is { } kept) return kept;
         try
         {
             var found = await Search(c, text, chosen, limit, place, c.Ct);
+            found = found with { Items = new Page<MailRow>(Sorted(found.Items.Items, sort, ascending), null) };
             // beside a mail a list with a hole in it is not shown: the mail stands alone, and the next click asks again
             if (c.In.Remembered && found.Missing is not null) return new Error(ErrorKind.BadGateway, "mail.server_failed", "The mailbox did not answer.");
             store?.Put(c.UserId, c.Caller.SessionId, key, found);

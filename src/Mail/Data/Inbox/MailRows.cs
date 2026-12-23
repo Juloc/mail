@@ -9,15 +9,26 @@ namespace Mail.Inbox;
 /// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page. <paramref name="Remembered"/>: a search may be answered by the person's last answer in memory and, when
 /// it must be asked again, fails as an error after the reading time limit (the list beside an opened mail).
 /// </summary>
-public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false)
+public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false, string Sort = MailSort.Date, bool Ascending = false)
 {
     public const string Unread = "unread", Starred = "starred", Attachments = "attachments";
     public static readonly string[] AllStates = [Unread, Starred, Attachments];
     public const int MaxSearch = 200, MaxAccounts = 20;
 }
 
+/// <summary>
+/// The order of a list: by a header the person clicked. <see cref="Date"/> is the order without any word about it (newest first). A text sorts by its first <see cref="KeyLength"/> letters, lower case, as the row shows it
+/// (the sender's name, else the address); mails with the same word stand newest first, whichever way the words go.
+/// </summary>
+public static class MailSort
+{
+    public const string Date = "date", From = "from", Subject = "subject", Account = "account";
+    public static readonly string[] All = [Date, From, Subject, Account];
+    public const int KeyLength = 60;
+}
+
 /// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link), the row id is what a selection or a row's menu names it with (a row without one cannot be chosen); the account's name is for the small chip. <c>Date</c> is shown; <c>Arrived</c> (when the server took the mail in, where known) is what the list sorts by.</summary>
-public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null);
+public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null, string SortText = "");
 
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);
