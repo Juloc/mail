@@ -46,6 +46,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `menu-b`, from `round-14`):** menu B and round 15 (DECISIONS 57, 58). `base/` is an interim copy of base `feat/row-menu` (with `feat/window-fit`): sync again at the next tag. Open: the long search of the comparison (point 11) was not reproduced.
 
+- **23 Dec (branch `menu-b`):** page numbers on every mail list and endless scrolling (DECISIONS 59). `Components/MailRows.js` is not looked at in a browser; to base: page numbers for `Table` and `SplitList`, and a live part that keeps a numbered list's rows.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
