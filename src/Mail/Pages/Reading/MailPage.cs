@@ -56,6 +56,9 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         if (list.Ok) (_beside, _list) = (beside, list.Value);
     }
 
+    /// <summary>About as many letters as the title of a phone's bar holds beside its keys.</summary>
+    private const int BarHolds = 22;
+
     public override void Define(PageBody page)
     {
         page.Back(_back).Place(MailLink.PlaceOf(_back));
@@ -71,6 +74,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             var subject = Shown.Of(v.Subject);
             if (subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(subject);
             List<IComponent> parts = [new Tags(v)];
+            // a phone's bar cuts a long subject: the whole of it stands above the first mail (a wide screen has it as the title)
+            if (subject.Length > BarHolds) parts.Insert(0, new OnlyPhone(new El(Tag.H2, new Text(subject))));
             if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(_here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
             foreach (var mail in v.Mails) parts.Add(new Card(null, [Head(mail, v.Address), .. Body(mail), .. Files(mail)]));
             if (v.Older > 0) parts.Add(new MoreLink(Older(), "mail.older", Ic.Down));
