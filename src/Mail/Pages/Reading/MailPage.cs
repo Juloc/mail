@@ -58,8 +58,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         if (list.Ok) (_beside, _list) = (beside, list.Value);
     }
 
-    /// <summary>About as many letters as the title of a phone's bar holds beside its keys.</summary>
-    private const int BarHolds = 22;
+    /// <summary>About as many letters as the title of a phone's bar is sure to hold beside its keys: a longer subject also stands whole above the first mail.</summary>
+    private const int BarHolds = 9;
 
     public override void Define(PageBody page)
     {
