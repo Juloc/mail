@@ -90,7 +90,13 @@ function stay(region) {
   const offset = (row) => row.getBoundingClientRect().top - box.getBoundingClientRect().top;
   region.addEventListener('click', (event) => {
     const row = event.target.closest?.('.split-list a.row');
-    if (row) try { sessionStorage.setItem(CHOSEN, JSON.stringify([row.closest('li').id, offset(row)])); } catch { /* storage is off: base's position stays */ }
+    if (!row) return;
+    try {
+      sessionStorage.setItem(CHOSEN, JSON.stringify([row.closest('li').id, offset(row)]));
+      // base's way back keeps the row left from under this mail's address and would put it there again when this mail is opened anew
+      const pager = box.querySelector('b-pager');
+      if (pager) sessionStorage.removeItem('base.back:' + window.baseList.addressOf(pager));
+    } catch { /* storage is off: base's position stays */ }
   }, true);
   let chosen = null;
   try { chosen = JSON.parse(sessionStorage.getItem(CHOSEN)); sessionStorage.removeItem(CHOSEN); } catch { /* as above */ }
