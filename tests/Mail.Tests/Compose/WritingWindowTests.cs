@@ -180,7 +180,7 @@ public sealed partial class WritingWindowTests
         await rig.PostAsync("/compose?w=save", Rig.Fields(key, "ben@example.com", "Re: Frage", "Ja, gern"), save: true);
         var opened = await rig.OpenAsync();
         Assert.Equal("Ja, gern", Assert.Single(rig.H.Server.Drafts).Text);
-        Assert.Contains("die erste Mail liegt", WebUtility.HtmlDecode(await (await rig.GetAsync("/")).Content.ReadAsStringAsync(Ct)).Replace("Die erste", "die erste"), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("angefangene Mail liegt jetzt", WebUtility.HtmlDecode(await (await rig.GetAsync("/")).Content.ReadAsStringAsync(Ct)).Replace("Die erste", "die erste"), StringComparison.OrdinalIgnoreCase);
         Assert.NotEqual(key, await rig.KeyAsync());
         Assert.Equal(1, await rig.RowsAsync("mail_writing"));
     }
@@ -195,7 +195,7 @@ public sealed partial class WritingWindowTests
         // a wrong address: the window stays and says so, nothing goes out
         await rig.PostAsync("/compose?w=send", Rig.Fields(key, "no address", "Hallo", "Text", "/sent"));
         Assert.Equal(0, await rig.RowsAsync("mail_outbox"));
-        Assert.Contains("Bitte prüfe die Adressen.", await rig.PageAsync("/sent"));
+        Assert.Contains("Eine Adresse stimmt nicht.", await rig.PageAsync("/sent"));
 
         var sent = await rig.PostAsync("/compose?w=send", Rig.Fields(key, "anna@example.com", "Hallo", "Ein Gruß", "/sent?sort=from&dir=asc"), [("a.txt", [1, 2, 3])]);
         Assert.Equal(HttpStatusCode.SeeOther, sent.StatusCode);

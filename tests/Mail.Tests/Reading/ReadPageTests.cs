@@ -416,7 +416,7 @@ public sealed partial class ReadPageTests
             var page = Entry(await kit.PageAsync(a, at));
             Assert.Contains($"href=\"{at}\"", page);
             Assert.Contains("the first words", page);
-            Assert.True(page.Contains("Gmail antwortet gerade langsam") || page.Contains("Gmail is answering slowly"), "the page says why it is short");
+            Assert.True(page.Contains("Gmail braucht gerade lange") || page.Contains("Gmail is slow right now"), "the page says why it is short");
             Assert.DoesNotContain("the end of the text", page);          // only what Mail's copy holds
             Assert.False(a.Server.Mails.Single().Seen);
         }
@@ -498,7 +498,7 @@ public sealed partial class ReadPageTests
         {
             var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={other.GmailId}&mode={mode}");
             Assert.Contains("value=\"office@example.net\"", page);
-            Assert.Contains("Antwort geht an office@example.net statt an ben@example.com.", page);
+            Assert.Contains("Die Antwort geht an office@example.net, nicht an ben@example.com.", page);
         }
         var plain = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={same.GmailId}&mode=reply");
         Assert.Contains("value=\"ben@example.com\"", plain);
