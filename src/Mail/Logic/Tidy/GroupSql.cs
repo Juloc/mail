@@ -10,7 +10,7 @@ namespace Mail.Tidy;
 /// mail of the last <see cref="Days"/> days; mail from an address the person wrote to (To and Cc of sent mail) or from the person's own; mail from a sender without List-Unsubscribe whom the person has answered; a bill without a word
 /// that it is paid; a mail or sender the person said "no" to in that group.</para>
 /// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
-/// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds.</para>
+/// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds. The mails are grouped by their id byte by byte (<c>collate "C"</c>): sorting tens of thousands by a language's rules took much longer.</para>
 /// <para><c>free</c> holds the mails past the guards that need no group (rules for a sender read it). Archive and folder targets are for mail in the inbox only: elsewhere it is filed already.</para>
 /// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet (<c>judged_by</c>: rule or ai).</para>
 /// </summary>
@@ -44,13 +44,13 @@ public static class GroupSql
             except
             select sender from mail_header where owner_id = $1 and unsub),
         mail as (
-            select h.account_id, h.gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
+            select h.account_id, h.gmail_id collate "C" as gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
                    bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
                    coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
                    min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder          -- the inbox has this one name (IMAP); what else is left here is a label
             from mail_header h
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
-            group by h.account_id, h.gmail_id),
+            group by h.account_id, h.gmail_id collate "C"),
         free as (
             select m.* from mail m
             where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.bill <> {SortRules.Open}

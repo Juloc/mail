@@ -72,20 +72,30 @@ public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, Se
     public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     private static readonly string Sql = GroupSql.With + $"""
-        , read as (select sender, max(at) as at from mail where seen group by sender)
-        select i.sender, min(i.from_text), count(*)::int, min(read.at), min(u.at)
-        from item i left join read on read.sender = i.sender left join mail_unsubscribe u on u.owner_id = $1 and u.sender = i.sender
+        select i.sender, min(i.from_text), count(*)::int, min(u.at)
+        from item i left join mail_unsubscribe u on u.owner_id = $1 and u.sender = i.sender
         where i.grp = $3
         group by i.sender order by count(*) desc, i.sender limit {Most + 1}
+        """;
+
+    // asked for the listed senders alone, so the mails of all of them are not gone through a second time inside the statement above
+    private const string ReadSql = """
+        select h.sender, max(greatest(h.arrived, h.date)) from mail_header h
+        where h.owner_id = $1 and h.seen and h.sender = any($2)
+          and (h.account_id, h.folder_id) not in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))
+        group by h.sender
         """;
 
     protected override Error? Validate(GroupQuery input) => GroupQuery.Check(input.Group);
 
     protected override async ValueTask<Result<SendersView>> Run(Call<GroupQuery> c)
     {
-        var rows = await c.Sql.QueryAsync(Sql, static r => new SenderRow(r.GetString(0), SenderName.Of(r.GetString(1)), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4)),
+        var rows = await c.Sql.QueryAsync(Sql, static r => new SenderRow(r.GetString(0), SenderName.Of(r.GetString(1)), r.GetInt32(2), null, r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3)),
             c.Ct, c.UserId, GroupSql.Cutoff(clock), c.In.Group);
-        return new SendersView([.. rows.Take(Most)], rows.Count > Most);
+        var listed = rows.Take(Most).ToList();
+        var read = listed.Count == 0 ? [] : (await c.Sql.QueryAsync(ReadSql, static r => (Sender: r.GetString(0), At: r.GetFieldValue<DateTimeOffset>(1)), c.Ct, c.UserId, listed.Select(x => x.Address).ToArray()))
+            .ToDictionary(x => x.Sender, x => (DateTimeOffset?)x.At, StringComparer.Ordinal);
+        return new SendersView([.. listed.Select(x => x with { NewestReadArrived = read.GetValueOrDefault(x.Address) })], rows.Count > Most);
     }
 }
 
@@ -97,14 +107,14 @@ public sealed class ReadTidyMails(TimeProvider clock) : Service<GroupMailQuery, 
 
     private const string Chosen = ", chosen as (select i.row_id, i.at, i.gmail_id from item i where i.grp = $3 and ($4::text is null or i.sender = $4))";
 
+    // one statement, also for a page behind the last one (which is then the last): the total first, the rows of the page from it
     private static readonly string PageSql = GroupSql.With + Chosen + $"""
-
-        select p.total, {GroupRead.Columns}
-        from (select row_id, at, gmail_id, count(*) over () as total from chosen order by at desc, gmail_id limit $5 offset $6) p {GroupRead.Join("p")}
+        , counted as (select count(*)::bigint as total from chosen)
+        select (select total from counted), {GroupRead.Columns}
+        from (select row_id, at, gmail_id from chosen order by at desc, gmail_id
+              limit $5 offset (select (least($6::bigint, greatest(1, (total + $5 - 1) / $5)) - 1) * $5 from counted)) p {GroupRead.Join("p")}
         order by p.at desc, p.gmail_id
         """;
-
-    private static readonly string CountSql = GroupSql.With + Chosen + " select count(*) from chosen";
 
     protected override Error? Validate(GroupMailQuery input) => GroupQuery.Check(input.Group);
 
@@ -113,16 +123,8 @@ public sealed class ReadTidyMails(TimeProvider clock) : Service<GroupMailQuery, 
         var limit = Math.Clamp(c.In.Limit, 1, PageRequest.MaxLimit);                       // a limit is never trusted (LIST-01)
         var number = Math.Clamp(c.In.Page, 1, 100_000);
         var sender = string.IsNullOrWhiteSpace(c.In.Sender) ? null : c.In.Sender.Trim().ToLowerInvariant();
-        var cutoff = GroupSql.Cutoff(clock);
-        async Task<List<(long Total, MailRow Mail)>> Read(int page) =>
-            await c.Sql.QueryAsync(PageSql, static r => (r.GetInt64(0), GroupRead.Row(r, 1)), c.Ct, c.UserId, cutoff, c.In.Group, sender, limit, (page - 1L) * limit);
-        var rows = await Read(number);
-        if (rows.Count == 0 && number > 1)
-        {
-            var count = (await c.Sql.QueryAsync(CountSql, static r => r.GetInt64(0), c.Ct, c.UserId, cutoff, c.In.Group, sender))[0];
-            number = (int)Math.Max(1, (count + limit - 1) / limit);
-            rows = await Read(number);
-        }
-        return new GroupMails([.. rows.Select(r => r.Mail)], rows.Count == 0 ? 0 : rows[0].Total, number);
+        var rows = await c.Sql.QueryAsync(PageSql, static r => (Total: r.GetInt64(0), Mail: GroupRead.Row(r, 1)), c.Ct, c.UserId, GroupSql.Cutoff(clock), c.In.Group, sender, limit, number);
+        var total = rows.Count == 0 ? 0 : rows[0].Total;
+        return new GroupMails([.. rows.Select(r => r.Mail)], total, (int)Math.Min(number, Math.Max(1, (total + limit - 1) / limit)));
     }
 }
