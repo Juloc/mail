@@ -1,2 +1,2 @@
-/* The colour of the app is ONE variable (COLOR-01): the owner's blue as --accent-color (base tokens.css). MailHost.cs has its hue (AccentHue = 206) for the manifest and the icons. The look is the base's. */
-:root { --accent-color: #0078d4; }
+/* The colour of the app is ONE variable (COLOR-01): the owner's baby blue as --accent-color (base tokens.css). MailHost.cs names the same colour (AccentColor) for the manifest and the icons. The look is the base's. */
+:root { --accent-color: #89cff0; }
