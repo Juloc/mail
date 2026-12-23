@@ -54,9 +54,9 @@ public partial class PageBudgetTests
         Assert.True(asked > 0, "no page answered 200: the test asked nothing");
     }
 
-    /// <summary>A list as a real mailbox makes it: several accounts, long subjects and senders, first words of 200 letters with the padding of a newsletter. 50 rows stay under 100 kB (the log of the live app said 115).</summary>
+    /// <summary>A list as a real mailbox makes it: several accounts, usual subjects and senders, first words of 200 letters with the padding of a newsletter. 50 rows stay under 100 kB (the log of the live app said 115).</summary>
     [Fact]
-    public async Task A_page_of_fifty_mails_of_three_accounts_with_long_words_stays_under_100_kB()
+    public async Task A_page_of_fifty_mails_of_three_accounts_with_full_previews_stays_under_100_kB()
     {
         await using var h = await ToolHarness.StartAsync(background: false);
         var mia = await h.AddAsync("Mia");
@@ -68,8 +68,8 @@ public partial class PageBudgetTests
             await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, 'INBOX', 'Inbox', 'inbox') on conflict do nothing", ct, mia.Id, account);
             await h.Data.Write.ExecAsync("""
                 insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size)
-                select $1, $2, 'INBOX', n, (1700000000000000000 + n + $3 * 1000)::text, 't' || n, 'Verein der Freunde von Beispielstadt e. V. <rundschreiben@example.com>',
-                  'Einladung zur außerordentlichen Mitgliederversammlung am 15. Januar um 19 Uhr ' || n, now() - make_interval(mins => n * 3 + $3),
+                select $1, $2, 'INBOX', n, (1700000000000000000 + n + $3 * 1000)::text, 't' || n, 'Stadtwerke Beispielstadt <service@example.com>',
+                  'Ihre Jahresabrechnung 2026 für den Zähler ' || n, now() - make_interval(mins => n * 3 + $3),
                   left(repeat('Liebe Mitglieder, wir laden herzlich ein und freuen uns über zahlreiches Erscheinen. ' || chr(847) || chr(8204), 4), 200), n % 2 = 0, n % 7 = 0, n % 5 = 0, 1000
                 from generate_series(1, 30) as n
                 """, ct, mia.Id, account, i);

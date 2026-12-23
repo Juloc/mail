@@ -178,8 +178,9 @@ public sealed class MailSessions : IAsyncDisposable
         catch (Exception e) { _log.LogInformation("The kept connections could not be looked at: {Kind}", e.GetType().Name); }
     }
 
-    private async Task KeepOneAsync(Guid owner, Guid account, CancellationToken ct)
+    private async Task KeepOneAsync(Guid owner, Guid account, CancellationToken ct, bool again = true)
     {
+        var changed = false;          // the mailbox was changed while this one signed in: what it made is of no use, and the look the change asked for found the place taken
         try
         {
             var sealedAccount = _store is null ? null : await _store.GetSealedAsync(owner, account, ct);
@@ -199,11 +200,16 @@ public sealed class MailSessions : IAsyncDisposable
                 var keep = false;
                 lock (_gate)
                     if (!_closed && session.Generation == slot.Generation) { slot.Waiting.Insert(0, session); keep = true; }
-                if (!keep) await CloseAsync(session.Server);
+                if (!keep) { changed = session.Generation != slot.Generation; await CloseAsync(session.Server); }
             }
             finally { slot.Free.Release(); }
         }
-        catch (Exception e) { _log.LogInformation("No connection to keep for account {Account}: {Code}", account, e is MailServerException m ? m.Code : e.GetType().Name); }
+        catch (Exception e)
+        {
+            _log.LogInformation("No connection to keep for account {Account}: {Code}", account, e is MailServerException m ? m.Code : e.GetType().Name);
+            lock (_gate) changed = _slots.TryGetValue((owner, account), out var now) && now.Failures == 0;          // a failure that was not counted: it was of the mailbox as it was before
+        }
+        if (changed && again && !_closed) await KeepOneAsync(owner, account, ct, again: false);
     }
 
     private async Task<bool> ReadyAsync(Session s, CancellationToken ct)

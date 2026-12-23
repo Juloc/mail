@@ -47,7 +47,7 @@ public sealed class ReadWriting : Service<None, WritingView>
 /// first stays. The same link again keeps the window as it is.
 /// </summary>
 [NoTool("the person's own writing window")]
-public sealed class StartWriting(NpgsqlDataSource db, IServiceProvider services) : Service<StartRequest, WritingStarted>
+public sealed class StartWriting(NpgsqlDataSource db, IServiceProvider services, WritingOwners owners) : Service<StartRequest, WritingStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.write");
 
@@ -70,6 +70,7 @@ public sealed class StartWriting(NpgsqlDataSource db, IServiceProvider services)
         var next = new Writing(Ids.New(), c.In.Origin, c.In.Compose.Mode, d.AccountId, string.Join(", ", d.To), string.Join(", ", d.Cc), string.Join(", ", d.Bcc), d.Subject, Writing.Plain(d.Text), d.InReplyTo,
             d.Files, d.DraftId, null, d.LeftOut, "");
         await (next with { StartHash = next.Hash() }).SaveAsync(db, c.UserId, c.Ct);
+        owners.Add(c.UserId);
         return new WritingStarted(kept);
     }
 }
@@ -247,7 +248,7 @@ public sealed class WritingChanged(NpgsqlDataSource db) : Service<Guid, bool>
 /// keeps its place; then the taken-back mail is gone, as with the plain Undo. True when the window has it again.
 /// </summary>
 [NoTool("the person's own writing window")]
-public sealed class TakeBackSend(TimeProvider clock) : Service<Guid, bool>
+public sealed class TakeBackSend(TimeProvider clock, WritingOwners owners) : Service<Guid, bool>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
 
@@ -261,6 +262,7 @@ public sealed class TakeBackSend(TimeProvider clock) : Service<Guid, bool>
         // no start of its own: everything in it counts as typed
         await new Writing(Ids.New(), "", ComposeRequest.New, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
             mail.Files, "", null, 0, "").SaveAsync(c.Tx, c.UserId, c.Ct);
+        owners.Add(c.UserId);
         return true;
     }
 }

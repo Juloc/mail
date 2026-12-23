@@ -46,7 +46,7 @@ public static class MailTable
     }
 
     /// <summary>The first words of a mail as a row shows them: the line is cut with dots at its width, so no more than a wide screen holds is written (base writes it a second time for the phone, PERF-04), and nothing that shows nothing.</summary>
-    internal const int PreviewLength = 90;
+    internal const int PreviewLength = 80;
 
     private static ReadOnlySpan<char> Preview(string snippet)
     {

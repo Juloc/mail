@@ -101,7 +101,6 @@ public sealed class KeptTests
         await UntilAsync(() => Tries() > 0);
 
         await store.UpdateAsync(s.Owner, s.Accounts[1], new AccountDetails("Box 2", SpeedKit.Addresses[1], "127.0.0.1", s.Imap.Port, "127.0.0.1", 465), GmailImap.Password, null, default);
-        sessions.Drop(s.Accounts[1]);
         await UntilAsync(() => sessions.Ready(s.Owner, s.Accounts[1]) == 1);
     }
 }

@@ -99,6 +99,8 @@ public static class MailHost
         builder.Services.AddHostedService<Mail.Workers.ConnectionKeeper>();
         // the writing window over every page (base's floating window): one question a page while nothing is being written
         builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton<Mail.Compose.WritingOwners>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Compose.WritingOwners>());
         builder.Services.AddScoped<IFloatWindow, Mail.Compose.OpenWriting>();
         builder.Services.AddScoped<Mail.Compose.WindowPosts>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));

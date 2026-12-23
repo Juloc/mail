@@ -11,14 +11,16 @@ namespace Mail.Compose;
 /// <summary>
 /// The writing window over the app (base's floating window, decision 930): while the person has a mail open in it, the server writes it on every page, finished, so it stays through every click. It asks one question a page.
 /// </summary>
-public sealed class OpenWriting(ReadWriting read, IHttpContextAccessor http) : IFloatWindow
+public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpContextAccessor http) : IFloatWindow
 {
     public const string Address = "/compose";
 
     public async ValueTask<FloatWindow?> OpenFor(RequestScope scope, Caller caller, CancellationToken ct)
     {
+        if (!owners.Has(caller.UserId)) return null;          // nothing is being written: no question to the database
         var result = await scope.Run(read, default(None), ct);
-        if (!result.Ok || !result.Value.Open) return null;
+        if (!result.Ok) return null;
+        if (!result.Value.Open) { owners.Remove(caller.UserId); return null; }
         var view = result.Value;
         var request = http.HttpContext?.Request;
         var here = request is null ? "/" : RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/";
