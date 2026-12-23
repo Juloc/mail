@@ -73,3 +73,8 @@
 /* from Components/TickCell/TickCell.css and Styles/legacy.css: places that gave a span in them (the badge too) a look of its own; the badge keeps what they gave it, now in the layer of the part */
 .tick-sub > .badge { gap: 4px; }
 .trio .badge { color: var(--text-2); font-size: 12px; }
+/* A tag that fits its room (Badge.Fit): one line, the whole tag in view, dots at the end of the words. A flex box cannot end its words in dots, so it is an inline block here. */
+.badge.fit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 24px; vertical-align: middle; }
+.badge.fit:not(.cat-soft)::before { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.badge.fit > .icon { margin-right: 6px; vertical-align: middle; }
+.t-sub-m .badge.fit { line-height: inherit; }
