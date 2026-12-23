@@ -187,7 +187,8 @@ public sealed partial class FilterTests
         var row = page[from..page.IndexOf("</td>", from, StringComparison.Ordinal)];
         int At(string what) => row.IndexOf(what, StringComparison.Ordinal);
         Assert.True(At("Mail All") > 0 && At("Mail All") < At("class=\"muted\""), "subject, then the first words, on the line that is cut");
-        Assert.True(At("class=\"muted\"") < At("<time") && At("<time") < At("class=\"badge cat-soft\"") && At("class=\"badge cat-soft\"") < At("#paperclip"), "then date, account, marks");
+        var date = Regex.Match(row, @"\d{1,2}\.? (Dec|Dez)|\d\d:\d\d");
+        Assert.True(date.Success && At("class=\"muted\"") < date.Index && date.Index < At("class=\"badge cat-soft\"") && At("class=\"badge cat-soft\"") < At("#paperclip"), "then date, account, marks: " + row);
     }
 
     [Fact]

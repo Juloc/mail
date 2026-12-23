@@ -100,7 +100,7 @@ public sealed partial class WritingWindowTests
         public async Task<string> KeyAsync() => Key().Match(await PageAsync("/")).Groups[1].Value;
 
         public static (string, string)[] Fields(string key, string to = "", string subject = "", string text = "", string next = "/") =>
-            [("wkey", key), ("next", next), ("wto", to), ("wcc", ""), ("wbcc", ""), ("wsubject", subject), ("wtext", text)];
+            [("wkey", key), ("wnext", next), ("wto", to), ("wcc", ""), ("wbcc", ""), ("wsubject", subject), ("wtext", text)];
 
         public Task<long> RowsAsync(string table) => H.Data.Write.ScalarAsync<long>($"select count(*) from {table} where owner_id = $1", Ct, Mia.Id);
 
@@ -231,7 +231,9 @@ public sealed partial class WritingWindowTests
         Assert.Equal(0, await rig.RowsAsync("mail_writing"));
 
         await rig.OpenAsync();
-        await rig.PostAsync("/compose?w=close", Rig.Fields(await rig.KeyAsync(), subject: "Angefangen"));
+        // the browser's close button sends "next" beside the form's own field: it leads back to that one page
+        var shut = await rig.PostAsync("/compose?w=close", [.. Rig.Fields(await rig.KeyAsync(), subject: "Angefangen", next: "/sent"), ("next", "/sent")]);
+        Assert.Equal("/sent", shut.Headers.Location!.OriginalString);
         Assert.Equal("Angefangen", Assert.Single(rig.H.Server.Drafts).Subject);
         Assert.Equal(0, await rig.RowsAsync("mail_writing"));
         Assert.DoesNotContain("<b-window", await rig.PageAsync("/"));
@@ -255,7 +257,7 @@ public sealed partial class WritingWindowTests
         Assert.DoesNotContain("<b-window", page);
         Assert.Equal(1, await rig.RowsAsync("mail_writing"));
 
-        await rig.PostAsync("/compose?w=discard", [("sure", "1"), ("wkey", key), ("next", "/")]);
+        await rig.PostAsync("/compose?w=discard", [("sure", "1"), ("wkey", key), ("wnext", "/")]);
         Assert.Equal(0, await rig.RowsAsync("mail_writing"));
         Assert.Empty(rig.H.Server.Drafts);
     }

@@ -40,6 +40,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `fast-gmail`, not merged):** ready connections, opening in few questions, memory for texts, marking after the page, a search over all accounts at once with the copy (DECISIONS 47). Measured against the test server only (`Speed/SpeedTests`), not against the real Gmail; not looked at in a browser.
 
+- **23 Dec (branch `round-14`, from `fast-gmail`, not merged):** kept connections per account, sorting by the headers, the account tag, the colour, lighter list pages, the writing window, the tools' `GoesOut` (DECISIONS 48 to 53). Looked at with made-up mail at 375, 1440 and 2560. Not done: a phone shows no headers (base), so no sorting there; the column widths jumping back was not reproduced; the window's first cursor stands in "Von", not in the text. Not run against the real Gmail.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

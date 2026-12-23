@@ -31,11 +31,13 @@ public static class MailTable
         if (on && !r.Seen) h.Open(Tag.Strong);
     }
 
-    // the time for a mail of today, the short day for an older one, so the column is narrow and the subject keeps the room; the full time is the short day's title
+    // the time for a mail of today, the short day for an older one, so the column is narrow and the subject keeps the room. Plain words, no <time> element: nothing reads its machine form, and it is written twice a row (PERF-04)
     private static void When(ref Html h, DateTimeOffset at)
     {
         var zone = h.Context.Zone;
-        if (TimeZoneInfo.ConvertTime(at, zone).Date == TimeZoneInfo.ConvertTime(h.Context.Now, zone).Date) h.Clock(at); else h.ShortDate(at);
+        Span<char> when = stackalloc char[Format.BufferSize];
+        var today = TimeZoneInfo.ConvertTime(at, zone).Date == TimeZoneInfo.ConvertTime(h.Context.Now, zone).Date;
+        h.Text(when[..(today ? Format.Clock(when, at, zone) : Format.ShortDate(when, at, h.Context.Now, zone, h.Texts.Format))]);
     }
 
     private static void EndUnread(ref Html h, MailRow r, bool on)
@@ -44,7 +46,7 @@ public static class MailTable
     }
 
     /// <summary>The first words of a mail as a row shows them: the line is cut with dots at its width, so no more than a wide screen holds is written (base writes it a second time for the phone, PERF-04), and nothing that shows nothing.</summary>
-    internal const int PreviewLength = 120;
+    internal const int PreviewLength = 90;
 
     private static ReadOnlySpan<char> Preview(string snippet)
     {

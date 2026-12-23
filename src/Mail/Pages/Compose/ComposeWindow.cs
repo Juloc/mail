@@ -52,7 +52,7 @@ internal sealed class WindowBody(WritingView view, string here) : IComponent
         if (view.LeftOut > 0) Notice.Warn(new LeftOutText(view.LeftOut)).Write(ref h);
         var fields = ComposeFields.Of(FormState.Empty, "w", view.Accounts, view.AccountId, view.To, view.Cc, view.Bcc, view.Subject, view.Text);
         fields.Insert(0, new HiddenField("wkey", view.Key.ToString("D")));
-        fields.Insert(1, new HiddenField("next", here));
+        fields.Insert(1, new HiddenField("wnext", here));          // not "next": base's close button posts that name with the same form
         if (view.Files.Count > 0)
         {
             fields.Add(new HiddenField("wkept", "1"));
@@ -69,7 +69,8 @@ public sealed class WindowPosts(SaveWriting save, SendWriting send, CloseWriting
 {
     public async ValueTask<PageResult> PostAsync(PageContext c, FormData form, string step)
     {
-        var next = RequestChecks.LocalOrNull(form.Get("next")) ?? "/";
+        // the window's buttons carry the form's "wnext"; the question before "Verwerfen" and base's close button send "next"
+        var next = RequestChecks.LocalOrNull(form.GetAll("wnext").FirstOrDefault() ?? form.GetAll("next").FirstOrDefault()) ?? "/";
         if (!Guid.TryParse(form.Get("wkey"), out var key)) return PageResult.Redirect(next);
         if (step == "discard" && form.Get("sure") == "1") return await DiscardAsync(c, key, next);
 
@@ -134,8 +135,8 @@ internal static class DiscardQuestion
 {
     public static ConfirmDialog Of(FormData form)
     {
-        var next = RequestChecks.LocalOrNull(form.Get("next")) ?? "/";
-        return new ConfirmDialog("compose.discard_title", [new Muted("compose.discard_text"), new HiddenField("sure", "1"), new HiddenField("wkey", form.Get("wkey")), new HiddenField("next", next)],
+        var next = RequestChecks.LocalOrNull(form.GetAll("wnext").FirstOrDefault()) ?? "/";
+        return new ConfirmDialog("compose.discard_title", [new Muted("compose.discard_text"), new HiddenField("sure", "1"), new HiddenField("wkey", form.Get("wkey")), new HiddenField("wnext", next)],
             "compose.discard", OpenWriting.Address + "?w=discard", next);
     }
 }
