@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Base.Data;
 using Base.Ui;
 using Mail.Compose;
@@ -177,7 +178,7 @@ public sealed partial class WritingWindowTests
         await rig.OpenAsync($"/compose?account={rig.Mia.Account:D}&draft={draft.GmailId}");
         const string written = "\"Muster, Lena\" <lena@example.com>, friend@example.com";
         var page = await rig.PageAsync("/");
-        foreach (var field in new[] { "wto", "wcc", "wbcc" }) Assert.Contains($"name=\"{field}\" value=\"{written}\"", page);
+        foreach (var field in new[] { "wto", "wcc", "wbcc" }) Assert.Matches($"name=\"{field}\"[^>]* value=\"{Regex.Escape(written)}\"", page);
         await rig.PostAsync("/compose?w=send", [("wkey", await rig.KeyAsync()), ("wnext", "/"), ("wto", written), ("wcc", written), ("wbcc", written), ("wsubject", "Halb"), ("wtext", "Text")]);
         Assert.Equal(1, await rig.H.SendDueAsync());
         var sent = Assert.Single(rig.H.Server.Sent);
