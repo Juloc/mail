@@ -56,12 +56,15 @@ public sealed record FromChoice(Guid Id, string Label);
 /// </summary>
 public static class ComposeChecks
 {
+    /// <summary>The code of an empty "An": it has words of its own.</summary>
+    public const string ToMissing = "to_missing";
+
     public const int MaxRecipients = 100, MaxText = 200_000, MaxFiles = 10, MaxFileBytes = 20 * 1024 * 1024;
 
     public static Validator Check(ComposeInput mail, bool requireTo)
     {
         var v = new Validator();
-        if (requireTo && mail.To.Count == 0) v.Fail("to", Validator.Required);
+        if (requireTo && mail.To.Count == 0) v.Fail("to", ToMissing);
         Addresses(v, "to", mail.To);
         Addresses(v, "cc", mail.Cc);
         Addresses(v, "bcc", mail.Bcc);

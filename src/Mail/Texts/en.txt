@@ -100,6 +100,7 @@ compose.discard = Discard
 hint.sending = Sent
 hint.send_undone = Not sent. The mail is discarded.
 compose.title.draft = Draft
+form.error.to_missing = Enter a recipient.
 compose.problem.address = Please check the addresses.
 compose.problem.failed = That did not work. Please try again.
 err.mail.writing_gone = This mail is not open any more.

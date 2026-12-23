@@ -140,6 +140,23 @@ public sealed partial class WritingWindowTests
     }
 
     [Fact]
+    public async Task Taking_back_a_forward_opens_it_as_one_again_where_the_person_wrote_and_an_empty_To_has_its_own_words()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        await rig.OpenAsync(reply.Replace("mode=reply", "mode=forward"));
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "", "Fwd: Treffen", "Schau mal"));
+        Assert.Contains("Trag einen Empfänger ein.", await rig.PageAsync("/"));
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "lena@example.com", "Fwd: Treffen", "Schau mal"));
+        var id = await rig.H.Data.Write.ScalarAsync<Guid>("select id from mail_outbox where owner_id = $1", Ct, rig.Mia.Id);
+
+        var back = await rig.PostAsync($"/compose/{id:D}/undo?next=%2Fsent", []);
+
+        Assert.Equal("/sent", back.Headers.Location!.OriginalString);
+        Assert.Contains("Weiterleiten", await rig.PageAsync("/"));
+    }
+
+    [Fact]
     public void Bare_addresses_split_as_before_and_a_line_that_cannot_be_read_is_refused()
     {
         Assert.Equal(["a@example.com", "b@example.com", "c@example.com"], ComposeChecks.Split("a@example.com; b@example.com c@example.com"));

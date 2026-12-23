@@ -100,6 +100,7 @@ compose.discard = Verwerfen
 hint.sending = Gesendet
 hint.send_undone = Nicht gesendet. Die Mail ist verworfen.
 compose.title.draft = Entwurf
+form.error.to_missing = Trag einen Empfänger ein.
 compose.problem.address = Eine Adresse stimmt nicht.
 compose.problem.failed = Das hat nicht geklappt. Versuch es nochmal.
 err.mail.writing_gone = Diese Mail ist nicht mehr offen.

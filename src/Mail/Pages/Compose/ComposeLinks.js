@@ -63,6 +63,18 @@
     post('/compose?w=save', new FormData(form)).then((ok) => { if (ok) location.reload(); else busy = false; }, () => { busy = false; });
   });
 
+  // what was said about the recipients goes as soon as one of them is changed: the window's notice, and on the page the red of the field
+  document.addEventListener('input', (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) || !/^w?(to|cc|bcc)$/.test(field.name)) return;
+    (field.closest('b-window') ?? field.closest('form'))?.querySelector('.notice.danger')?.remove();
+    const wrong = field.closest('.field.invalid');
+    if (!wrong) return;
+    wrong.classList.remove('invalid');
+    wrong.querySelector('.field-error')?.remove();
+    field.removeAttribute('aria-invalid');
+  });
+
   // people of the own mail for the address fields
   const ADDRESS = /^w?(to|cc|bcc)$/;
   let timer = 0, list = null;

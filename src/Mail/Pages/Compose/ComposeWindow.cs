@@ -140,6 +140,7 @@ public sealed class WindowPosts(SaveWriting save, SendWriting send, CloseWriting
 
     private static string Problem(Error error)
     {
+        if (error.Fields is { } empty && empty.GetValueOrDefault("to") == ComposeChecks.ToMissing) return "form.error." + ComposeChecks.ToMissing;
         if (error.Fields is { } fields && (fields.ContainsKey("to") || fields.ContainsKey("cc") || fields.ContainsKey("bcc"))) return "compose.problem.address";
         return error.Code is "mail.files_invalid" or "mail.server_failed" or "mail.not_connected" or "mail.writing_not_kept" ? "err." + error.Code : "compose.problem.failed";
     }
