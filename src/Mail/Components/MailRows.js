@@ -4,6 +4,7 @@
 // 2. The region writes what the server's page holds now, so new mail pushes the last rows of that page out, although the rows after them are on the screen: they are put back.
 // 3. A mail the pager had added and the server now holds in its page stands once.
 // 4. A person who has scrolled keeps the row under their eyes where it was.
+// 5. A mail chosen from the list beside a mail stays where it was chosen: base's SplitList puts back a scroll position, but the new page's list starts with another page of rows, so the row moved.
 const rowsOf = (region) => region.querySelector('b-table tbody, ul.split-list');
 const keyOf = (row) => window.baseList.rowKey(row);
 
@@ -81,11 +82,38 @@ function watch(region, start) {
   addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (region.isConnected) look(); }); }, { capture: true, passive: true });
 }
 
+const CHOSEN = 'mail.beside';
+
+function stay(region) {
+  const box = region.closest('.split-scroll');
+  if (!box) return;          // the table of a list page
+  const offset = (row) => row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  region.addEventListener('click', (event) => {
+    const row = event.target.closest?.('.split-list a.row');
+    if (row) try { sessionStorage.setItem(CHOSEN, JSON.stringify([row.closest('li').id, offset(row)])); } catch { /* storage is off: base's position stays */ }
+  }, true);
+  let chosen = null;
+  try { chosen = JSON.parse(sessionStorage.getItem(CHOSEN)); sessionStorage.removeItem(CHOSEN); } catch { /* as above */ }
+  const current = box.querySelector('.split-list [aria-current]');
+  if (!chosen || !current || !box.clientHeight || current.closest('li').id !== chosen[0]) return;
+  const place = () => {
+    box.scrollTop += offset(current) - chosen[1];
+    current.style.scrollMarginTop = chosen[1] + 'px';          // the browser may still go to the row's anchor in the address
+  };
+  place();
+  customElements.whenDefined('b-pager').then(async () => {
+    place();
+    // too few rows above to put it there: the page before comes first
+    if (offset(current) < chosen[1] - 2) { await box.querySelector('b-pager')?.load?.(true); place(); }
+  });
+}
+
 customElements.define('mail-rows', class extends HTMLElement {
   connectedCallback() {
     const region = this.closest('b-region');
     if (!region || region.mailRows) return;
     region.mailRows = true;
     watch(region, this.dataset.page);
+    stay(region);
   }
 });

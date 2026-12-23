@@ -1,2 +1,5 @@
 /* The colour of the app is ONE variable (COLOR-01): the owner's baby blue as --accent-color (base tokens.css). MailHost.cs names the same colour (AccentColor) for the manifest and the icons. The look is the base's. */
 :root { --accent-color: #89cff0; }
+
+/* The list beside an opened mail takes its own care of the place when rows come (base's pager, MailRows.js). Left to itself the browser holds on to what stands after the list and stays at the end for good, page after page. */
+.split-side .split-scroll { overflow-anchor: none; }
