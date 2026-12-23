@@ -187,8 +187,8 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                 refreshed += filled;
                 backfilling |= more;
 
-                // 4. whom sent mail went to, for the rows cached before Mail kept it: a batch a round
-                if (folder.Role == "sent")
+                // 4. whom sent mail and drafts are to, for the rows cached before Mail kept it: a batch a round
+                if (folder.Role is "sent" or "drafts")
                 {
                     step = "recipients";
                     backfilling |= await FillRecipientsAsync(owner, account, folder.Id, server, ct);
@@ -242,7 +242,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         return (filled, uids.Count == MaxNew);
     }
 
-    /// <summary>Asks for the heads of up to <see cref="MaxNew"/> sent mails whose recipients are unknown and keeps them; answers whether there is more. A mail the server does not give again gets an empty line, so it is not asked for twice.</summary>
+    /// <summary>Asks for the heads of up to <see cref="MaxNew"/> mails (sent, drafts) whose recipients are unknown and keeps them; answers whether there is more. A mail the server does not give again gets an empty line, so it is not asked for twice.</summary>
     private async Task<bool> FillRecipientsAsync(Guid owner, Guid account, string folder, IMailServer server, CancellationToken ct)
     {
         var uids = await db.QueryAsync("select uid from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and to_text is null order by uid desc limit $4",
