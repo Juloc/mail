@@ -52,6 +52,8 @@ public static class BoxMenu
     public static void Set(Guid owner, IReadOnlyList<Box> boxes)
     {
         if (boxes.Count == 0) { Persons.TryRemove(owner, out _); return; }
+        // the folders of one kind by name as a person counts (Projekt 2 before Projekt 10); the accounts and the kinds keep the statement's order
+        boxes = [.. boxes.GroupBy(b => (b.AccountId, b.IsMain ? b.Role : b.Role == "junk" ? "junk" : "own")).SelectMany(g => g.OrderBy(b => b.Name, NaturalOrder.Instance))];
         Persons[owner] = new Kept(boxes, [.. boxes.GroupBy(b => b.AccountId).Select(Fold)], boxes.Where(b => b.Role == "inbox").Sum(b => b.Count));
     }
 

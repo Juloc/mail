@@ -17,5 +17,7 @@ public sealed class ListFolders : Service<FolderQuery, IReadOnlyList<FolderRow>>
         """;
 
     protected override async ValueTask<Result<IReadOnlyList<FolderRow>>> Run(Call<FolderQuery> c) =>
-        await c.Sql.QueryAsync(Sql, static r => new FolderRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetGuid(4), r.GetString(5)), c.Ct, c.UserId, c.In?.Account);
+        (await c.Sql.QueryAsync(Sql, static r => new FolderRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetGuid(4), r.GetString(5)), c.Ct, c.UserId, c.In?.Account))
+            // within an account and a kind of folder by name as a person counts (Projekt 2 before Projekt 10)
+            .GroupBy(f => (f.AccountId, f.Role is "inbox" or "drafts" or "sent" or "starred" or "trash" ? f.Role : "other")).SelectMany(g => g.OrderBy(f => f.Name, NaturalOrder.Instance)).ToList();
 }

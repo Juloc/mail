@@ -205,6 +205,20 @@ public sealed class PagedTests
     }
 
     [Fact]
+    public async Task Folders_stand_as_a_person_counts_them_in_the_move_question_and_in_the_menu()
+    {
+        await using var h = await ToolHarness.StartAsync(background: false);
+        var mia = await h.AddAsync("Mia");
+        foreach (var name in new[] { "Projekt 10", "Projekt 2", "Äpfel", "Projekt 1" }) await InsertAsync(h, mia, mia.Account, name, "label", 1, 1);
+        string[] wanted = ["Äpfel", "Projekt 1", "Projekt 2", "Projekt 10"];
+
+        var asked = (await h.RunAsync(mia, h.Svc<ListFolders>(), new FolderQuery(mia.Account))).Value;
+        Assert.Equal(wanted, asked.Where(f => f.Role == "label").Select(f => f.Name));
+        await HtmlAsync(h, mia, "/");          // the list reads the menu anew
+        Assert.Equal(wanted, BoxMenu.Folds(mia.Id).Single().Inner!.Entries.Select(e => e.Text));
+    }
+
+    [Fact]
     public async Task Only_a_starred_row_shows_a_filled_star_and_an_unread_row_has_one_span_on_its_own_line()
     {
         await using var h = await ToolHarness.StartAsync(background: false);
