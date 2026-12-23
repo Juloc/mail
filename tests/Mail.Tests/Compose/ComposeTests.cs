@@ -169,7 +169,7 @@ public sealed class ComposeTests
         await using var _services = sp;
         var reply = await RunAs(kit, token, model, new ComposeRequest(ComposeRequest.Reply, "INBOX", 1));
         Assert.True(reply.Ok);
-        Assert.Equal(new[] { "anna@example.com" }, reply.Value.To.ToArray());
+        Assert.Equal(new[] { "Anna Beispiel <anna@example.com>" }, reply.Value.To.ToArray());
         Assert.Empty(reply.Value.Cc);
         Assert.Equal("Re: Sommerfest", reply.Value.Subject);
         Assert.Matches(@"Am \d\d\.\d\d\.\d{4} um \d\d:\d\d schrieb Anna Beispiel:", reply.Value.Text);

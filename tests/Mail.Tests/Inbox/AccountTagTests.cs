@@ -21,6 +21,7 @@ public sealed class AccountTagTests
     [Theory]
     [InlineData("Arbeit", "c-w-n")]
     [InlineData("Familienkonto", "c-w-m")]
+    [InlineData("Vereinsvorstand Musterstadt", "c-w-w")]
     public async Task The_column_is_as_wide_as_the_longest_name(string name, string width)
     {
         await using var h = await ToolHarness.StartAsync(background: false);

@@ -158,8 +158,8 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
         h.Open(Tag.P); h.Class("cw-saved"u8); h.Set(Attr.Role, "status"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("cw-ctl"u8);
         StateButton(ref h, "small", "window.shrink", "cw-shrink", Ic.Minus, Ic.Down);
-        StateButton(ref h, "full", "window.full", "cw-tofull", Ic.External, null);
-        StateButton(ref h, "open", "window.restore", "cw-toopen", Ic.Copy, null);
+        StateButton(ref h, "full", "window.full", "cw-tofull", Ic.Expand, null);
+        StateButton(ref h, "open", "window.restore", "cw-toopen", Ic.Collapse, null);
         if (w.CloseHref is not null) CloseButton(ref h, w);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("cw-body"u8); h.Class("stack"u8); w.Body.Write(ref h); h.Close(Tag.Div);

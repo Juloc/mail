@@ -51,8 +51,8 @@ public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpCon
         string Text(string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(key)));
         var to = ComposeChecks.Split(view.To);
         if (to.Count == 0) return Text("compose.title");
-        var named = view.ToName.Length > 0 && string.Equals(ComposeChecks.AddressOf(view.ToName), to[0], StringComparison.OrdinalIgnoreCase);
-        return Text("compose.bar").Replace("{name}", named ? Mail.Places.SenderName.Of(view.ToName) : to[0]);
+        // the first recipient's name as the field holds it, else the address
+        return Text("compose.bar").Replace("{name}", MimeKit.MailboxAddress.TryParse(to[0], out var first) && !string.IsNullOrEmpty(first.Name) ? first.Name : ComposeChecks.AddressOf(to[0]));
     }
 }
 

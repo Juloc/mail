@@ -225,17 +225,21 @@ public static class MailTable
     }
 
     /// <summary>
-    /// The account of a row as a tag without a dot (base's badge without one) that fits its column (base's <c>fit</c>: a name too long ends in dots inside the whole tag and shows in full in a wider column), in a column narrow, or
-    /// medium when a name is longer than about eleven letters; such a name is also the tag's title. The width is counted in letters, a wide letter as more than one.
+    /// The account of a row as a tag without a dot (base's badge without one) that fits its column (base's <c>fit</c>: a name too long ends in dots inside the whole tag and shows in full in a wider column). The column is narrow,
+    /// medium when a name is longer than about eleven letters, and base's wide one (medium on a narrow table) when a name does not fit medium; a long name is also the tag's title. The width is counted in letters, a wide
+    /// letter as more than one.
     /// </summary>
     private sealed class AccountTag(ColumnWidth width)
     {
-        private const double Narrow = 11;
+        private const double Narrow = 11, Medium = 20;
 
         public ColumnWidth Width => width;
 
-        public static AccountTag For(IReadOnlyList<AccountChip> accounts) =>
-            new(accounts.Count == 0 || accounts.Max(a => Measure(a.Label)) <= Narrow ? ColumnWidth.Narrow : ColumnWidth.Medium);
+        public static AccountTag For(IReadOnlyList<AccountChip> accounts)
+        {
+            var longest = accounts.Count == 0 ? 0 : accounts.Max(a => Measure(a.Label));
+            return new(longest <= Narrow ? ColumnWidth.Narrow : longest <= Medium ? ColumnWidth.Medium : ColumnWidth.Wide);
+        }
 
         private static double Wide(char c) => c is 'i' or 'j' or 'l' or 'I' or '.' or ',' or '\'' or ' ' or ':' or '-' ? 0.6 : c is 'm' or 'w' or 'M' or 'W' or '@' ? 1.6 : char.IsUpper(c) ? 1.25 : 1;
 

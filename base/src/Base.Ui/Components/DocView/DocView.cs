@@ -20,14 +20,14 @@ public readonly record struct DocOutline(string Title, int Page, int Level = 1);
 /// a foot bar with an "Outline" button that opens the outline as a <see cref="BottomSheet"/> (by its address), "Page n of m", previous and next.</item>
 /// </list>
 /// Without script (PAGE-01) the pages are stacked pictures with ids (<c>&lt;id&gt;-p&lt;n&gt;</c>), the outline and the thumbnails are anchors to them, the full-screen link is a link to the app's full page; the zoom and
-/// the previous/next keys are not shown. <see cref="Marks"/> are drawn over the pages as a soft tint (without script too) and <see cref="Beside"/> puts two whole pages side by side where the box is wide enough. With script (<c>DocView.js</c>): zoom in steps (fit width, 50 to 400 %), ctrl+wheel, pinch, the keys + - 0 and PageUp/PageDown, the current page follows the scroll. Nothing moves on load.
+/// the previous/next keys are not shown. <see cref="Marks"/> are drawn over the pages as a soft tint (without script too) and <see cref="Beside"/> puts two whole pages side by side where the box is wide enough. With script (<c>DocView.js</c>): zoom in steps (fit width, 50 to 400 %), ctrl+wheel, pinch, the keys + - 0 and PageUp/PageDown, the current page follows the scroll, a document with a <see cref="Current"/> page stands at it. Nothing moves after load.
 /// </summary>
 public sealed class DocView : IComponent
 {
     /// <summary>The most pages one document shows; more is an <see cref="ArgumentException"/> (a longer one is a page of its own).</summary>
     public const int MaxPages = 60;
 
-    private static readonly Attr Loading = Attr.Of("loading"), Decoding = Attr.Of("decoding"), DataOf = Attr.Data("of"), DataFit = Attr.Data("fit"), DataPercent = Attr.Data("percent"), DataPage = Attr.Data("page"), DataAct = Attr.Data("act"), DataMark = Attr.Data("mark");
+    private static readonly Attr Loading = Attr.Of("loading"), Decoding = Attr.Of("decoding"), DataOf = Attr.Data("of"), DataFit = Attr.Data("fit"), DataPercent = Attr.Data("percent"), DataPage = Attr.Data("page"), DataAt = Attr.Data("at"), DataAct = Attr.Data("act"), DataMark = Attr.Data("mark");
     private readonly string _id, _title;
     private readonly DocPage[] _pages;
     private readonly DocOutline[] _outline;
@@ -80,7 +80,8 @@ public sealed class DocView : IComponent
     /// <summary>Two whole pages side by side where the box is wide enough for them (from 900 px of window); off by default.</summary>
     public bool Beside { get; init; }
 
-    /// <summary>The page shown as the current one when it is written (1 to the number of pages); the script follows the scroll from there.</summary>
+    /// <summary>The page the document opens at and shows as the current one (1 to the number of pages). With script the box of the pages stands at it as soon as the part is ready, without a scroll to see; without script the app's link
+    /// carries the page's anchor (<c>#&lt;id&gt;-p&lt;n&gt;</c>). Only the box of the pages is moved, never the window.</summary>
     public int Current { get; init; } = 1;
 
     /// <summary>The address of the download (a path of this server); null: no download link.</summary>
@@ -198,7 +199,10 @@ public sealed class DocView : IComponent
             h.Open(Tag.Img); h.Class("dv-img"u8); h.Set(Attr.Id, _id + "-p" + (i + 1)); h.Set(Attr.Src, _pages[i].Src);
             h.AttrT(Attr.Alt, "docview.of", [("n", i + 1), ("m", _pages.Length)]);
             h.Set(Attr.Width, _pages[i].Width.ToString()); h.Set(Attr.Height, _pages[i].Height.ToString());
-            h.Set(Loading, i == 0 ? "eager" : "lazy"); h.Set(Decoding, "async");
+            // the page the document opens at is the one the script shows first: marked for it, and fetched at once like the first
+            var opensHere = Current > 1 && i + 1 == Current;
+            if (opensHere) h.Set(DataAt, (i + 1).ToString());
+            h.Set(Loading, i == 0 || opensHere ? "eager" : "lazy"); h.Set(Decoding, "async");
             h.Close(Tag.Img);
             if (marked) { PageMarks(ref h, i + 1); h.Close(Tag.Div); }
         }

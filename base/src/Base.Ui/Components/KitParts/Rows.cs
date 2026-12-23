@@ -88,6 +88,20 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
 }
 
 /// <summary>
+/// The keys at the end of a <see cref="ListRow"/> (two answers of a request): at the right of the row where it has the room, on a line of their own under the text where the text would have less than 10rem (a phone).
+/// Give it as the row's one end.
+/// </summary>
+public sealed class RowEnd(params IComponent[] children) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Span); h.Class("row-end"u8);
+        foreach (var c in children) c.Write(ref h);
+        h.Close(Tag.Span);
+    }
+}
+
+/// <summary>
 /// A list in a card without padding of its own: its rows (<see cref="ListRow"/>, <see cref="AddRow"/>) are lines. <see cref="Variant"/> names this list's own look (<see cref="ListVariant"/>, written as the class <c>v-dense</c> and
 /// so on, decision 387): <c>Dense</c> low rows with a status dot and every second row tinted, <c>Group</c> for a list of <see cref="RowGroup"/>, <c>Tiles</c> one tile per row; null leaves it to the app's default (<c>data-lists</c> on the page).
 /// </summary>

@@ -37,6 +37,8 @@ public sealed partial class WritingWindowTests
         // taken back into the window and sent again: still the same conversation
         var id = await rig.H.Data.Write.ScalarAsync<Guid>("select id from mail_outbox where owner_id = $1", Ct, rig.Mia.Id);
         await rig.PostAsync($"/compose/{id:D}/undo", []);
+        // still a reply: the person goes on in the text
+        Assert.Matches("name=\"wtext\"[^>]*data-first", await rig.PageAsync("/"));
         await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "lena@example.com", "Re: Treffen", "Ja, passt"));
         Assert.Equal(1, await rig.H.SendDueAsync());
         var sent = Assert.Single(rig.H.Server.Sent);
@@ -112,5 +114,53 @@ public sealed partial class WritingWindowTests
         var old = OutboxPayload.Read("""{"To":["a@example.com"],"Cc":[],"Bcc":[],"Subject":"s","Text":"t","InReplyTo":null,"Files":[],"MessageId":null}""");
         Assert.NotNull(old);
         Assert.Null(old.References);
+    }
+
+    [Theory]
+    [InlineData("Lena Muster")]
+    [InlineData("Muster, Lena")]
+    [InlineData("Lena \"die Muster\"")]
+    [InlineData("x\" <evil@example.net>, \"y")]
+    [InlineData("evil@example.net, Lena")]
+    [InlineData("<evil@example.net>")]
+    [InlineData("a; evil@example.net")]
+    [InlineData("=?utf-8?q?=3Cevil=40example.net=3E=2C?=")]
+    [InlineData("back\\slash\\")]
+    [InlineData("group: evil@example.net;")]
+    public void A_strangers_name_stays_one_recipient_with_its_own_address(string name)
+    {
+        var written = ComposeChecks.Recipient(name, "lena@example.com");
+        var read = ComposeChecks.Split(written + ", ben@example.com");
+        Assert.Equal(2, read.Count);
+        Assert.Equal(["lena@example.com", "ben@example.com"], read.Select(ComposeChecks.AddressOf));
+        Assert.All(read, r => Assert.True(ComposeChecks.IsRecipient(r), r));
+        var message = new ComposeInput([.. read], [], [], "s", "t", null, []);
+        Assert.True(ComposeChecks.Check(message, requireTo: true).Ok, written);
+    }
+
+    [Fact]
+    public void Bare_addresses_split_as_before_and_a_line_that_cannot_be_read_is_refused()
+    {
+        Assert.Equal(["a@example.com", "b@example.com", "c@example.com"], ComposeChecks.Split("a@example.com; b@example.com c@example.com"));
+        Assert.False(ComposeChecks.Check(new ComposeInput([.. ComposeChecks.Split("Lena <lena>")], [], [], "s", "t", null, []), requireTo: true).Ok);
+        Assert.False(ComposeChecks.IsRecipient("A <a@example.com>, B <b@example.com>"));
+    }
+
+    [Fact]
+    public async Task A_reply_writes_the_name_and_keeps_it_through_send_and_undo_and_the_page_shows_it_too()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        Assert.Contains("value=\"Lena Muster <lena@example.com>\"", await rig.PageAsync(reply));
+        await rig.OpenAsync(reply);
+        var page = await rig.PageAsync("/");
+        Assert.Contains("value=\"Lena Muster <lena@example.com>\"", page);
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "Lena Muster <lena@example.com>", "Re: Treffen", "Ja"));
+        var id = await rig.H.Data.Write.ScalarAsync<Guid>("select id from mail_outbox where owner_id = $1", Ct, rig.Mia.Id);
+        await rig.PostAsync($"/compose/{id:D}/undo", []);
+        Assert.Contains("<b>Entwurf an Lena Muster</b>", await rig.PageAsync("/"));
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "Lena Muster <lena@example.com>", "Re: Treffen", "Ja"));
+        Assert.Equal(1, await rig.H.SendDueAsync());
+        Assert.Equal(["Lena Muster <lena@example.com>"], Assert.Single(rig.H.Server.Sent).To);
     }
 }

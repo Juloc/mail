@@ -146,7 +146,7 @@ public enum ColumnFrom { Always, M, L, Xl }
 public enum ColumnPriority { None, Medium, Low }
 
 /// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Small"/> 5.5rem for one or two marks (icons), <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
-public enum ColumnWidth { Auto, Narrow, Medium, Small }
+public enum ColumnWidth { Auto, Narrow, Medium, Small, Wide }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
@@ -174,7 +174,10 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
     public bool State { get; init; }
 
-    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column.</summary>
+    /// <summary>Opt-in, with <see cref="State"/> or any last column of a phone row: it stands at the right end of the second line instead of after the other facts with a dot (a state badge at the right, as the lists of rows show it). Wide, nothing changes.</summary>
+    public bool PhoneEnd { get; init; }
+
+    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column. <see cref="ColumnWidth.Wide"/> is <c>Medium</c> (12rem) on a narrow table and 18rem on a wide one (from 90rem of table).</summary>
     public ColumnWidth Width { get; init; }
 
     /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
@@ -474,6 +477,8 @@ public sealed class Table<TRow> : IComponent
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null && _under is null) h.Use("c/SidePanel.js");
         if (Explorer && Pinned) h.Use("c/TablePinned.css");
+        if (Explorer && columns.Any(c => c.Width == ColumnWidth.Wide)) h.Use("c/TableWide.css");
+        if (columns.Any(static c => c.PhoneEnd)) h.Use("c/TableEnd.css");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
         if (Explorer) { h.Class("t-explorer"u8); }
@@ -527,7 +532,7 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
-            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8);
+            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8); else if (col.Width == ColumnWidth.Wide) h.Class("c-w-w"u8);
             if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
@@ -925,6 +930,7 @@ public sealed class Table<TRow> : IComponent
             if (!opened) { h.Open(Tag.Div); h.Class("t-sub-m"u8); opened = true; }
             h.Open(Tag.Span);
             if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
+            if (columns[c].PhoneEnd) h.Class("c-end"u8);
             if (Live is not null && columns[c].LiveKey is { } subKey) h.Set(DataLive, subKey);
             WriteSecondCell(ref h, columns[c], row);
             h.Close(Tag.Span);

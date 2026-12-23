@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="jt-caddy" role="img" width="1024" height="1024" viewBox="0 0 160 160"><title>Caddy</title><style>@media(prefers-color-scheme:dark){#jt-caddy [data-stop-color="0"]{stop-color:#1c414b}#jt-caddy [data-stop-color="2"]{stop-color:#02252b}#jt-caddy [data-stop-color="1"]{stop-color:#011114}#jt-caddy [data-stop-color="3"]{stop-color:#2f5762}#jt-caddy [data-stop-opacity="13"]{stop-opacity:0.5}#jt-caddy [data-stop-opacity="14"]{stop-opacity:0.12}#jt-caddy [data-stop-opacity="15"]{stop-opacity:0.19}#jt-caddy [data-stop-color="4"]{stop-color:#3a798f}#jt-caddy [data-stop-color="5"]{stop-color:#57cde4}#jt-caddy [data-stop-color="6"]{stop-color:#27607a}#jt-caddy [data-stop-color="7"]{stop-color:#92e2f2}#jt-caddy [data-stop-color="8"]{stop-color:#52c7e0}#jt-caddy [data-stop-color="9"]{stop-color:#3392b2}#jt-caddy [data-stop-opacity="16"]{stop-opacity:0.28}#jt-caddy [data-stop-color="12"]{stop-color:#d0f2f8}#jt-caddy [data-flood-color="10"]{flood-color:#010d0f}#jt-caddy [data-fill="11"]{fill:#023841}#jt-caddy [data-stroke="12"]{stroke:#d0f2f8}}</style>
+
+<defs>
+<linearGradient id="jt-caddy-rim" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="white" stop-opacity="0.96" data-stop-opacity="13" /><stop offset="0.42" stop-color="white" stop-opacity="0.25" data-stop-opacity="14" /><stop offset="0.72" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="white" stop-opacity="0.44" data-stop-opacity="15" /></linearGradient>
+<linearGradient id="jt-caddy-plateColor" x1="1" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#d1f3fb" data-stop-color="2" stop-opacity="1" /><stop offset="0.55" stop-color="#6ed5ea" data-stop-color="4" stop-opacity="0.72" /><stop offset="1" stop-color="#a5e8f7" data-stop-color="1" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-caddy-edge" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="#aeeaf8" data-stop-color="5" stop-opacity="1" /><stop offset="0.95" stop-color="#34799d" data-stop-color="6" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-caddy-face" x1=".74" y1="0" x2=".27" y2="1"><stop offset="0" stop-color="#9de5f5" data-stop-color="7" stop-opacity="1" /><stop offset="0.49" stop-color="#57cde4" data-stop-color="8" stop-opacity="1" /><stop offset="1" stop-color="#36aaca" data-stop-color="9" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-caddy-sheen" x1="0" y1="0" x2=".85" y2=".92"><stop offset="0" stop-color="white" stop-opacity="0.37" data-stop-opacity="16" /><stop offset="0.38" stop-color="white" stop-opacity="0" /><stop offset="0.88" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="#aeeaf8" data-stop-color="5" stop-opacity="0.24" /></linearGradient>
+<filter id="jt-caddy-float" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.17" dy="6.5" stdDeviation="5.1" flood-color="#03434e" data-flood-color="10" flood-opacity="0.38" /></filter>
+<filter id="jt-caddy-lift" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.08" dy="6" stdDeviation="4.4" flood-color="#03434e" data-flood-color="10" flood-opacity="0.53" /></filter>
+<filter id="jt-caddy-contact" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-0.432" dy="2.4" stdDeviation="1.8" flood-color="#03434e" data-flood-color="10" flood-opacity="0.52" /></filter>
+<g id="jt-caddy-inset" transform="scale(1.6)"><g transform="translate(0 4.2)"><path d="M50 13L80 25V47Q80 72 50 87Q20 72 20 47V25Z" /></g></g>
+<g id="jt-caddy-shape" transform="scale(1.6)"><path d="M50 13L80 25V47Q80 72 50 87Q20 72 20 47V25Z" /></g>
+
+</defs>
+
+<g id="jt-caddy-foreground">
+<g id="jt-caddy-plate" data-layer="plate" opacity=".70" filter="url(#jt-caddy-float)"><use href="#jt-caddy-inset" y="2" fill="#05778b" data-fill="11" opacity=".4" /><use href="#jt-caddy-inset" fill="url(#jt-caddy-plateColor)" stroke="url(#jt-caddy-rim)" stroke-width="1.2" /></g>
+<g data-layer="motif" filter="url(#jt-caddy-lift)">
+  <use href="#jt-caddy-shape" y="2.3" fill="url(#jt-caddy-edge)" />
+  <use href="#jt-caddy-shape" fill="url(#jt-caddy-face)" stroke="url(#jt-caddy-rim)" stroke-width="1.35" />
+  <use href="#jt-caddy-shape" fill="url(#jt-caddy-sheen)" />
+</g>
+<g data-layer="detail" filter="url(#jt-caddy-contact)">
+  <g data-part="caddy" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 1.6)"><g transform="scale(1.6)"><path d="M34 59V46A16 16 0 0 1 66 46V59" fill="none" stroke="#f2fcfe" stroke-width="6" /><g transform="translate(50 50) scale(0.39) translate(-50 -50)"><path d="M25 51 42 68 76 32" fill="none" stroke="#f2fcfe" stroke-width="13" /></g></g></g><g transform="scale(1.6)"><path d="M34 59V46A16 16 0 0 1 66 46V59" fill="none" stroke="#fff" stroke-width="6" /><g transform="translate(50 50) scale(0.39) translate(-50 -50)"><path d="M25 51 42 68 76 32" fill="none" stroke="#fff" stroke-width="13" /></g></g></g>
+</g>
+</g></svg>

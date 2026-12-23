@@ -483,7 +483,7 @@ class BTable extends HTMLElement {
     const heads = [...this.querySelectorAll('thead th')];
     const own = (th) => !th.matches('.c-sel, .c-act, .c-active');
     const pinned = () => this.classList.contains('t-pinned');
-    const fixed = (th) => th.matches('.c-w-n, .c-w-m, .c-w-s, .c-state');
+    const fixed = (th) => th.matches('.c-w-n, .c-w-m, .c-w-w, .c-w-s, .c-state');
     const width = (th) => th.getBoundingClientRect().width;
     const seen = () => heads.filter((th) => own(th) && th.offsetWidth > 0);
     let saved = {};

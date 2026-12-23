@@ -2645,6 +2645,12 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                 await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = "Enter", ["code"] = "Enter", ["windowsVirtualKeyCode"] = 13 });
                 await Settle();
                 break;
+            case "press if there":
+                if (!await Find("button", name, optional: true)) break;
+                inflight.Clear(); Touch();
+                await FlowClick();
+                await Settle();
+                break;
             case "press":
                 await Find("button", name);
                 inflight.Clear(); Touch();
@@ -2708,7 +2714,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
     }
 
     // marks the first visible field or button with that name (data-flow-target), an open dialog first; waits for it, and for a button until nothing lies over it
-    async Task Find(string kind, string name)
+    // optional: the step is left out when the thing is not there (a key that only one width has, such as the "⋮" of a phone); true when it was found
+    async Task<bool> Find(string kind, string name, bool optional = false)
     {
         var script = $$"""
             ((kind, wanted) => {
@@ -2744,10 +2751,11 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         {
             // a navigation that is under way can take the page away from under the script: ask again
             try { found = await Eval(script); } catch (InvalidOperationException e) { found = e.Message; }
-            if (found == "ok") return;
+            if (found == "ok") return true;
             await Task.Delay(100);
         }
-        while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(10));
+        while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(optional ? 1 : 10));
+        if (optional) return false;
         throw new InvalidOperationException(found);
     }
 
@@ -2830,8 +2838,8 @@ static Flow ReadFlow(string name, IEnumerable<string> lines)
         number++;
         var line = raw.Trim();
         if (line.Length == 0 || line == "#" || line.StartsWith("# ", StringComparison.Ordinal)) continue;
-        var verb = new[] { "open", "fill", "press key", "press", "expect text", "expect no text", "expect url" }.FirstOrDefault(v => line.StartsWith(v + " ", StringComparison.Ordinal))
-            ?? throw new FormatException($"line {number} is no step (open, fill, press, press key, expect text, expect no text, expect url): {line}");
+        var verb = new[] { "open", "fill", "press key", "press if there", "press", "expect text", "expect no text", "expect url" }.FirstOrDefault(v => line.StartsWith(v + " ", StringComparison.Ordinal))
+            ?? throw new FormatException($"line {number} is no step (open, fill, press, press if there, press key, expect text, expect no text, expect url): {line}");
         var rest = line[(verb.Length + 1)..].Trim();
         var value = "";
         if (verb == "fill")

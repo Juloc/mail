@@ -28,6 +28,51 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Icons and marks", "Document cards", "Documents that wait, as cards: the whole first page at the top left (about 82 px wide on a phone, 148 px on a laptop, 250 px from 1600 px), beside it the title, one badge, at most six facts and a muted note, at the bottom at most three actions in one row (on a phone across the card). One column on a phone, about 430 px a card on a laptop, 620 px from 1600 px; the cards of a row are equally high. The picture and the title are links, the card is not. No script.", typeof(DocCards), typeof(DocCard), Wide = true)]
+    private static IComponent DocCardsExample()
+    {
+        // show
+        return new DocCards(
+            new DocCard("/base/catalog", "Invoice, furniture shop")
+            {
+                Picture = "/base/catalog/sample/doc-1.svg",
+                Tag = Badge.Ok("catalog.docs.sure"),
+                Facts = [("catalog.docs.from", "Moebelhaus Eiche (made up)"), ("catalog.docs.date", "3 December"), ("catalog.docs.amount", "385,00")],
+                Actions = [new PostButton("/base/catalog", "catalog.docs.confirm") { Kind = ButtonKind.Primary }, new LinkButton("/base/catalog", "catalog.docs.change") { Mini = true }],
+            },
+            new DocCard("/base/catalog", "Annual statement of the household contents insurance with all changes to the tariff and Hausratversicherungsbedingungen")
+            {
+                Picture = "/base/catalog/sample/receipt-1.svg",
+                Tag = Badge.Wait("catalog.docs.unsure"),
+                Facts = [("catalog.docs.from", "Versicherungsgemeinschaft Hausratversicherungsbedingungen (made up)"), ("catalog.docs.date", "20 November")],
+                Actions = [new PostButton("/base/catalog", "catalog.docs.confirm") { Kind = ButtonKind.Primary }, new LinkButton("/base/catalog", "catalog.docs.change") { Mini = true }, new PostButton("/base/catalog", "catalog.docs.discard")],
+            },
+            new DocCard("/base/catalog", "Scan 0007")
+            {
+                Note = "The page is too dark to read (made up).",
+                Actions = [new LinkButton("/base/catalog", "catalog.docs.change") { Mini = true }],
+            });
+        // end
+    }
+
+    [Example("Frame", "Document beside its facts, with the waiting list", "The same as below with Rail: from 1600 px of window a list of the waiting documents stands at the left (300 px, scrolls by itself), the current one raised with aria-current, then the facts (520 px) and the document, which opens at page 2 (Current). Below 1600 px the list is not there. No script.", typeof(DocRail), typeof(DocRailItem), Wide = true)]
+    private static IComponent DocRailExample()
+    {
+        // show
+        return new DocBeside(
+            new Card("catalog.docs.state", new Facts(
+                ("catalog.docs.from", new Text("Moebelhaus Eiche (made up)")),
+                ("catalog.docs.date", new Text("3 December")))),
+            new DocView("doc-rail", "Invoice (made up)", [new DocPage("/base/catalog/sample/doc-1.svg", 600, 849), new DocPage("/base/catalog/sample/doc-2.svg", 600, 849)]) { Current = 2 })
+        {
+            Rail = new DocRail("catalog.docs.waiting",
+                new DocRailItem("/base/catalog", "Invoice, furniture shop") { Picture = "/base/catalog/sample/doc-1.svg", Line = "Moebelhaus Eiche (made up)", Current = true },
+                new DocRailItem("/base/catalog", "Annual statement of the household contents insurance with all changes to the tariff") { Picture = "/base/catalog/sample/doc-2.svg", Line = "Versicherungsgemeinschaft Hausratversicherungsbedingungen (made up)" },
+                new DocRailItem("/base/catalog", "Scan 0007") { Line = "Sender missing" }),
+        };
+        // end
+    }
+
     [Example("Frame", "Document beside its facts", "The page of one document: from 900 px of window the facts at the left (320 px or more, 480 px from 1600 px) and the document at the right, staying in view while the facts scroll, as high as the window lets it above the action pill; a document view scrolls its pages inside that height. On a phone the document first (at most 62 % of the window), then the facts. It holds any two parts. No script.", typeof(DocBeside), Wide = true)]
     private static IComponent DocBesideExample()
     {

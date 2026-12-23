@@ -18,6 +18,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Actions that fit their card, and the keys at a row's end", "FitActions: the actions of one thing as keys side by side; below 560 px of the card one \"⋮\" holds them all, so a phone shows one key. RowEnd: the keys at the end of a list row (two answers of a request), at the right where there is room and on a line of their own under the text on a phone. Without script both work (a menu is a details element).", typeof(FitActions), typeof(RowEnd))]
+    private static IComponent KitFitActionsExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new Card(null, new FitActions("bar.more",
+                new FitAction("/base/catalog", "common.edit", Ic.Edit),
+                new FitAction("/base/catalog", "common.delete", Ic.Trash, Danger: true))),
+            new Card(null, new RowList(new ListRow(new Avatar("Alex"), new Text("Alex asks for Calendar"), new Text("today 09:12"),
+                new RowEnd(new LinkButton("/base/catalog", "common.save", ButtonKind.Primary), new LinkButton("/base/catalog", "common.cancel", ButtonKind.Outline)))))).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date picker (with script: the day in the page's language with a calendar icon, a month calendar as a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
     private static IComponent KitPickersExample()
     {

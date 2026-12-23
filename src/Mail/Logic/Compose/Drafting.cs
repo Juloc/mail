@@ -93,20 +93,22 @@ public static class Drafting
         var subject = body.Header.Subject;
         // a draft opened again keeps what it answers
         if (draftMode)
-            return new ComposeDraft([.. body.To.Select(ComposeChecks.AddressOf)], [.. body.Cc.Select(ComposeChecks.AddressOf)], subject, body.Text ?? "", ThreadIds.Clean(body.InReplyTo), choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, FileSizes = sizes, Files = contents, DraftId = request.MailId!, References = ThreadIds.Cut(body.References), ToName = NameOf(body.To.FirstOrDefault(), body) };
+            return new ComposeDraft([.. body.To.Select(Named)], [.. body.Cc.Select(Named)], subject, body.Text ?? "", ThreadIds.Clean(body.InReplyTo), choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, FileSizes = sizes, Files = contents, DraftId = request.MailId!, References = ThreadIds.Cut(body.References) };
         var quote = Quote(body, request.Words, request.Zone);
         if (request.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: leftOut) { FileNames = names, FileSizes = sizes, Files = contents };
 
         var (to, cc, instead) = Recipients(body, own, request.Mode == ComposeRequest.ReplyAll, from.Value.Address);
         // a mail without In-Reply-To in its references is answered with what it named itself
         var (answered, references) = ThreadIds.Reply(body.MessageId, body.References is { Count: > 0 } so ? so : ThreadIds.Clean(body.InReplyTo) is { } one ? [one] : []);
-        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, answered, choices, from.Value.Id, instead) { References = references, ToName = NameOf(to.FirstOrDefault(), body) };
+        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, answered, choices, from.Value.Id, instead) { References = references };
     }
 
-    // how the mail itself names the address a reply goes to: "Lena Muster <lena@example.com>"
-    private static string NameOf(string? to, MailBody body) =>
-        to is null ? "" : new[] { body.Header.From }.Concat(body.ReplyTo ?? []).Concat(body.To)
-            .FirstOrDefault(l => l.Contains('<') && string.Equals(ComposeChecks.AddressOf(l), ComposeChecks.AddressOf(to), StringComparison.OrdinalIgnoreCase)) ?? "";
+    // a line of a mail ("Name <address>", the name not quoted) as a recipient: the name is taken apart from the address and written again by MailKit
+    private static string Named(string line)
+    {
+        var address = ComposeChecks.AddressOf(line);
+        return line.Contains('<') ? ComposeChecks.Recipient(SenderName.Of(line), address) : address;
+    }
 
     // the first files that fit into a mail, by the sizes the server names (they are counted again when read)
     private static List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> Fitting(List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> files)
@@ -132,29 +134,32 @@ public static class Drafting
     /// <summary>Whom a reply goes to, and the sender it does not go to when the mail's Reply-To names someone else.</summary>
     private static (List<string> To, List<string> Cc, string? InsteadOf) Recipients(MailBody body, bool own, bool all, string mine)
     {
-        bool Mine(string a) => string.Equals(a, mine, StringComparison.OrdinalIgnoreCase);
+        bool Mine(string a) => string.Equals(ComposeChecks.AddressOf(a), mine, StringComparison.OrdinalIgnoreCase);
 
-        // only what is one address: a crafted line must not fall apart into several in the form
+        // only what is one address: a crafted line must not fall apart into several in the form; with its name when the mail gives one
         static List<string> Addresses(IEnumerable<string> lines) =>
-            [.. lines.Select(ComposeChecks.AddressOf).Where(ComposeChecks.IsAddress).Distinct(StringComparer.OrdinalIgnoreCase).Take(ComposeChecks.MaxRecipients)];
+            [.. lines.Where(l => ComposeChecks.IsAddress(ComposeChecks.AddressOf(l))).DistinctBy(ComposeChecks.AddressOf, StringComparer.OrdinalIgnoreCase).Take(ComposeChecks.MaxRecipients).Select(Named)];
+
+        // whether the address of a recipient is one of these
+        static bool Has(IEnumerable<string> list, string recipient) => list.Any(x => string.Equals(ComposeChecks.AddressOf(x), ComposeChecks.AddressOf(recipient), StringComparison.OrdinalIgnoreCase));
 
         // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
         if (own)
         {
             var went = Addresses(body.To).Where(a => !Mine(a)).ToList();
-            var copy = all ? Addresses(body.Cc).Where(a => !Mine(a) && !went.Contains(a, StringComparer.OrdinalIgnoreCase)).ToList() : [];
+            var copy = all ? Addresses(body.Cc).Where(a => !Mine(a) && !Has(went, a)).ToList() : [];
             if (went.Count > 0) return (went, copy, null);
             if (copy.Count > 0) return (copy, [], null);
         }
 
         var sender = ComposeChecks.AddressOf(body.Header.From);
         var asked = Addresses(body.ReplyTo ?? []);
-        var elsewhere = !own && asked.Count > 0 && !(asked.Count == 1 && string.Equals(asked[0], sender, StringComparison.OrdinalIgnoreCase));
+        var elsewhere = !own && asked.Count > 0 && !(asked.Count == 1 && string.Equals(ComposeChecks.AddressOf(asked[0]), sender, StringComparison.OrdinalIgnoreCase));
         var to = elsewhere ? asked : Addresses([body.Header.From]);
         var instead = elsewhere ? sender : null;
         if (!all) return (to, [], instead);
 
-        var others = Addresses(body.To.Concat(body.Cc)).Where(a => !Mine(a) && !to.Contains(a, StringComparer.OrdinalIgnoreCase) && !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).ToList();
+        var others = Addresses(body.To.Concat(body.Cc)).Where(a => !Mine(a) && !Has(to, a) && !string.Equals(ComposeChecks.AddressOf(a), sender, StringComparison.OrdinalIgnoreCase)).ToList();
         var first = to.Where(a => !Mine(a)).ToList();
         if (first.Count > 0) return (first, others, instead);
         return others.Count > 0 ? (others, [], instead) : (to, [], instead);          // a note to oneself alone still has somewhere to go

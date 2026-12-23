@@ -460,12 +460,12 @@ public sealed partial class ReadPageTests
 
         Assert.DoesNotContain("(du)", await kit.PageAsync(a, ReadingKit.Address(a, forged.GmailId)));
         var reply = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={forged.GmailId}&mode=reply");
-        Assert.Contains("value=\"me@example.com\"", reply);
-        Assert.DoesNotContain("value=\"victim@example.com\"", reply);
+        Assert.Contains("value=\"Anna <me@example.com>\"", reply);
+        Assert.DoesNotContain("victim@example.com\"", reply);
 
         // Gmail's label "\Sent" says it too, wherever the mail is read from
         Assert.Contains("(du)", await kit.PageAsync(a, ReadingKit.Address(a, archived.GmailId)));
-        Assert.Contains("value=\"ben@example.com\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={archived.GmailId}&mode=reply"));
+        Assert.Contains("value=\"Ben Muster <ben@example.com>\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={archived.GmailId}&mode=reply"));
     }
 
     [Fact]
@@ -478,7 +478,7 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
 
         var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={mail.GmailId}&mode=all");
-        Assert.Contains("value=\"ben@example.com\"", page);
+        Assert.Contains("value=\"Ben Muster <ben@example.com>\"", page);
         Assert.Contains("value=\"cleo@example.com, dora@example.com\"", page);
         Assert.DoesNotContain("me@example.com", page, StringComparison.OrdinalIgnoreCase);
     }
@@ -497,11 +497,11 @@ public sealed partial class ReadPageTests
         foreach (var mode in new[] { "reply", "all" })
         {
             var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={other.GmailId}&mode={mode}");
-            Assert.Contains("value=\"office@example.net\"", page);
-            Assert.Contains("Die Antwort geht an office@example.net, nicht an ben@example.com.", page);
+            Assert.Contains("value=\"Office <office@example.net>\"", page);
+            Assert.Contains("Die Antwort geht an Office <office@example.net>, nicht an ben@example.com.", page);
         }
         var plain = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={same.GmailId}&mode=reply");
-        Assert.Contains("value=\"ben@example.com\"", plain);
+        Assert.Contains("value=\"Ben Muster <ben@example.com>\"", plain);
         Assert.DoesNotContain("Antwort geht an", plain);
     }
 
@@ -544,10 +544,10 @@ public sealed partial class ReadPageTests
         a.Server.Renumber("INBOX");          // the copy's number now names the other mail
 
         var reply = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={theirs.GmailId}&mode=reply");
-        Assert.Contains("value=\"ben@example.com\"", reply);
+        Assert.Contains("value=\"Ben Muster <ben@example.com>\"", reply);
         Assert.Contains("> which day?", reply);
         var after = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={own.GmailId}&mode=reply");
-        Assert.Contains("value=\"ben@example.com\"", after);          // answering one's own mail goes to whom it went
+        Assert.Contains("value=\"Ben Muster <ben@example.com>\"", after);          // answering one's own mail goes to whom it went
         Assert.Contains("> tuesday", after);
 
         var b = await kit.PersonAsync("Bert Reply", address: "bert@example.com");

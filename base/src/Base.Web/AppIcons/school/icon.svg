@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="jt-school" role="img" width="1024" height="1024" viewBox="0 0 160 160"><title>Schule</title><style>@media(prefers-color-scheme:dark){#jt-school [data-stop-color="0"]{stop-color:#504125}#jt-school [data-stop-color="2"]{stop-color:#332607}#jt-school [data-stop-color="1"]{stop-color:#171103}#jt-school [data-stop-color="3"]{stop-color:#685738}#jt-school [data-stop-opacity="13"]{stop-opacity:0.5}#jt-school [data-stop-opacity="14"]{stop-opacity:0.12}#jt-school [data-stop-opacity="15"]{stop-opacity:0.19}#jt-school [data-stop-color="4"]{stop-color:#947948}#jt-school [data-stop-color="5"]{stop-color:#ffcd61}#jt-school [data-stop-color="6"]{stop-color:#7f5d34}#jt-school [data-stop-color="7"]{stop-color:#ffde8c}#jt-school [data-stop-color="8"]{stop-color:#f5b421}#jt-school [data-stop-color="9"]{stop-color:#c98d3a}#jt-school [data-stop-opacity="16"]{stop-opacity:0.28}#jt-school [data-stop-color="12"]{stop-color:#fff2d5}#jt-school [data-flood-color="10"]{flood-color:#120d02}#jt-school [data-fill="11"]{fill:#4d380a}#jt-school [data-stroke="12"]{stroke:#fff2d5}}</style>
+
+<defs>
+<linearGradient id="jt-school-rim" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="white" stop-opacity="0.96" data-stop-opacity="13" /><stop offset="0.42" stop-color="white" stop-opacity="0.25" data-stop-opacity="14" /><stop offset="0.72" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="white" stop-opacity="0.44" data-stop-opacity="15" /></linearGradient>
+<linearGradient id="jt-school-plateColor" x1="1" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#ffedc3" data-stop-color="2" stop-opacity="1" /><stop offset="0.55" stop-color="#ffd372" data-stop-color="4" stop-opacity="0.72" /><stop offset="1" stop-color="#ffe39a" data-stop-color="1" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-school-edge" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="#ffe6a4" data-stop-color="5" stop-opacity="1" /><stop offset="0.95" stop-color="#a9763f" data-stop-color="6" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-school-face" x1=".74" y1="0" x2=".27" y2="1"><stop offset="0" stop-color="#ffe194" data-stop-color="7" stop-opacity="1" /><stop offset="0.49" stop-color="#ffbc22" data-stop-color="8" stop-opacity="1" /><stop offset="1" stop-color="#eda438" data-stop-color="9" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-school-sheen" x1="0" y1="0" x2=".85" y2=".92"><stop offset="0" stop-color="white" stop-opacity="0.37" data-stop-opacity="16" /><stop offset="0.38" stop-color="white" stop-opacity="0" /><stop offset="0.88" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="#ffe6a4" data-stop-color="5" stop-opacity="0.24" /></linearGradient>
+<filter id="jt-school-float" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.17" dy="6.5" stdDeviation="5.1" flood-color="#5c440c" data-flood-color="10" flood-opacity="0.38" /></filter>
+<filter id="jt-school-lift" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.08" dy="6" stdDeviation="4.4" flood-color="#5c440c" data-flood-color="10" flood-opacity="0.53" /></filter>
+<filter id="jt-school-contact" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-0.432" dy="2.4" stdDeviation="1.8" flood-color="#5c440c" data-flood-color="10" flood-opacity="0.52" /></filter>
+<g id="jt-school-inset" transform="scale(1.6)"><g transform="translate(0 4.2)"><rect x="20" y="17" width="54" height="66" rx="13" /></g></g>
+<g id="jt-school-shape" transform="scale(1.6)"><rect x="20" y="17" width="54" height="66" rx="13" /></g>
+
+</defs>
+
+<g id="jt-school-foreground">
+<g id="jt-school-plate" data-layer="plate" opacity=".70" filter="url(#jt-school-float)"><use href="#jt-school-inset" y="2" fill="#a37816" data-fill="11" opacity=".4" /><use href="#jt-school-inset" fill="url(#jt-school-plateColor)" stroke="url(#jt-school-rim)" stroke-width="1.2" /></g>
+<g data-layer="motif" filter="url(#jt-school-lift)">
+  <use href="#jt-school-shape" y="2.3" fill="url(#jt-school-edge)" />
+  <use href="#jt-school-shape" fill="url(#jt-school-face)" stroke="url(#jt-school-rim)" stroke-width="1.35" />
+  <use href="#jt-school-shape" fill="url(#jt-school-sheen)" />
+</g>
+<g data-layer="detail" filter="url(#jt-school-contact)">
+  <g data-part="school" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 1.6)"><g transform="scale(1.6)"><rect x="31" y="34" width="25" height="5" rx="2.5" fill="#fffbf0" /><rect x="31" y="45" width="16.0" height="5" rx="2.5" fill="#fffbf0" /><g transform="rotate(24 68 48)"><rect x="62" y="21" width="11" height="44" rx="4" fill="#fffbf0" /><path d="M62 64H73L68 76Q67 77 66 76Z" fill="#fffbf0" /></g></g></g><g transform="scale(1.6)"><rect x="31" y="34" width="25" height="5" rx="2.5" fill="#fff" /><rect x="31" y="45" width="16.0" height="5" rx="2.5" fill="#fff" /><g transform="rotate(24 68 48)"><rect x="62" y="21" width="11" height="44" rx="4" fill="#fff" /><path d="M62 64H73L68 76Q67 77 66 76Z" fill="#fff" /></g></g></g>
+</g>
+</g></svg>

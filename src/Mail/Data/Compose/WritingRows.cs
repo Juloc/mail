@@ -6,7 +6,6 @@ namespace Mail.Compose;
 public sealed record WritingView(Guid Key, string Mode, Guid? AccountId, string To, string Cc, string Bcc, string Subject, string Text, IReadOnlyList<WritingFile> Files, string? Problem, int LeftOut, bool Changed,
     IReadOnlyList<FromChoice> Accounts)
 {
-    public string ToName { get; init; } = "";
     public static readonly WritingView None = new(Guid.Empty, "", null, "", "", "", "", "", [], null, 0, false, []);
     public bool Open => Key != Guid.Empty;
 }

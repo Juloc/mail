@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="jt-salary" role="img" width="1024" height="1024" viewBox="0 0 160 160"><title>Gehalt</title><style>@media(prefers-color-scheme:dark){#jt-salary [data-stop-color="0"]{stop-color:#224543}#jt-salary [data-stop-color="2"]{stop-color:#082923}#jt-salary [data-stop-color="1"]{stop-color:#031210}#jt-salary [data-stop-color="3"]{stop-color:#365b59}#jt-salary [data-stop-opacity="13"]{stop-opacity:0.5}#jt-salary [data-stop-opacity="14"]{stop-opacity:0.12}#jt-salary [data-stop-opacity="15"]{stop-opacity:0.19}#jt-salary [data-stop-color="4"]{stop-color:#42807c}#jt-salary [data-stop-color="5"]{stop-color:#66dac1}#jt-salary [data-stop-color="6"]{stop-color:#27696c}#jt-salary [data-stop-color="7"]{stop-color:#97e8d4}#jt-salary [data-stop-color="8"]{stop-color:#5ed5be}#jt-salary [data-stop-color="9"]{stop-color:#33a19a}#jt-salary [data-stop-opacity="16"]{stop-opacity:0.28}#jt-salary [data-stop-color="12"]{stop-color:#d6f6f0}#jt-salary [data-flood-color="10"]{flood-color:#030e0c}#jt-salary [data-fill="11"]{fill:#0b3e35}#jt-salary [data-stroke="12"]{stroke:#d6f6f0}}</style>
+
+<defs>
+<linearGradient id="jt-salary-rim" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="white" stop-opacity="0.96" data-stop-opacity="13" /><stop offset="0.42" stop-color="white" stop-opacity="0.25" data-stop-opacity="14" /><stop offset="0.72" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="white" stop-opacity="0.44" data-stop-opacity="15" /></linearGradient>
+<linearGradient id="jt-salary-plateColor" x1="1" y1="0" x2=".1" y2="1"><stop offset="0" stop-color="#d2f6ec" data-stop-color="2" stop-opacity="1" /><stop offset="0.55" stop-color="#79e0c8" data-stop-color="4" stop-opacity="0.72" /><stop offset="1" stop-color="#a6edda" data-stop-color="1" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-salary-edge" x1="0" y1="0" x2=".76" y2="1"><stop offset="0" stop-color="#afefde" data-stop-color="5" stop-opacity="1" /><stop offset="0.95" stop-color="#34858a" data-stop-color="6" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-salary-face" x1=".74" y1="0" x2=".27" y2="1"><stop offset="0" stop-color="#a0ebd8" data-stop-color="7" stop-opacity="1" /><stop offset="0.49" stop-color="#66dac1" data-stop-color="8" stop-opacity="1" /><stop offset="1" stop-color="#36bcad" data-stop-color="9" stop-opacity="1" /></linearGradient>
+<linearGradient id="jt-salary-sheen" x1="0" y1="0" x2=".85" y2=".92"><stop offset="0" stop-color="white" stop-opacity="0.37" data-stop-opacity="16" /><stop offset="0.38" stop-color="white" stop-opacity="0" /><stop offset="0.88" stop-color="white" stop-opacity="0" /><stop offset="1" stop-color="#afefde" data-stop-color="5" stop-opacity="0.24" /></linearGradient>
+<filter id="jt-salary-float" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.17" dy="6.5" stdDeviation="5.1" flood-color="#0e4a3f" data-flood-color="10" flood-opacity="0.38" /></filter>
+<filter id="jt-salary-lift" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-1.08" dy="6" stdDeviation="4.4" flood-color="#0e4a3f" data-flood-color="10" flood-opacity="0.53" /></filter>
+<filter id="jt-salary-contact" x="-60%" y="-60%" width="220%" height="240%" color-interpolation-filters="sRGB"><feDropShadow dx="-0.432" dy="2.4" stdDeviation="1.8" flood-color="#0e4a3f" data-flood-color="10" flood-opacity="0.52" /></filter>
+<g id="jt-salary-inset" transform="scale(1.6)"><g transform="translate(0 4.2)"><rect x="20" y="18" width="51" height="63" rx="12" /></g></g>
+<g id="jt-salary-shape" transform="scale(1.6)"><rect x="20" y="18" width="51" height="63" rx="12" /></g>
+
+</defs>
+
+<g id="jt-salary-foreground">
+<g id="jt-salary-plate" data-layer="plate" opacity=".70" filter="url(#jt-salary-float)"><use href="#jt-salary-inset" y="2" fill="#188371" data-fill="11" opacity=".4" /><use href="#jt-salary-inset" fill="url(#jt-salary-plateColor)" stroke="url(#jt-salary-rim)" stroke-width="1.2" /></g>
+<g data-layer="motif" filter="url(#jt-salary-lift)">
+  <use href="#jt-salary-shape" y="2.3" fill="url(#jt-salary-edge)" />
+  <use href="#jt-salary-shape" fill="url(#jt-salary-face)" stroke="url(#jt-salary-rim)" stroke-width="1.35" />
+  <use href="#jt-salary-shape" fill="url(#jt-salary-sheen)" />
+</g>
+<g data-layer="detail" filter="url(#jt-salary-contact)">
+  <g data-part="salary" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 1.6)"><g transform="scale(1.6)"><rect x="30" y="32" width="29" height="5" rx="2.5" fill="#f2fcf9" /><rect x="30" y="42" width="18.56" height="5" rx="2.5" fill="#f2fcf9" /><circle cx="65" cy="63" r="18" fill="#f2fcf9" /><g transform="translate(65 63) scale(0.36) translate(-50 -50)"><path d="M65 26C32 9 23 90 65 74M26 44H56M26 56H53" fill="none" stroke="#38c89e" stroke-width="8" /></g></g></g><g transform="scale(1.6)"><rect x="30" y="32" width="29" height="5" rx="2.5" fill="#fff" /><rect x="30" y="42" width="18.56" height="5" rx="2.5" fill="#fff" /><circle cx="65" cy="63" r="18" fill="#fff" /><g transform="translate(65 63) scale(0.36) translate(-50 -50)"><path d="M65 26C32 9 23 90 65 74M26 44H56M26 56H53" fill="none" stroke="#38c89e" stroke-width="8" /></g></g></g>
+</g>
+</g></svg>

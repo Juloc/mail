@@ -76,6 +76,13 @@ b-pillsel.top-sel .pill-sel-count { flex: 1 1 auto; min-width: 0; padding-inline
 @media (max-width: 600px) {
   .list.v-tiles, :root[data-lists="tiles"] .list:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* tiles with buttons (a store): wide enough for the lead, two tags and the buttons in one line; as many as fit, one on a phone */
+.list.v-tiles:has(> li > .row > .g > :is(.btn, form)) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.list.v-tiles > li > .row:has(> .g > :is(.btn, form)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.list.v-tiles > li > .row > .g:has(> :is(.btn, form)) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.list.v-tiles > li > .row > .g > :is(.rn, .rm, .muted) { flex: 1 0 100%; }
+.list.v-tiles > li > .row > .g:has(> :is(.btn, form)) + :last-child { grid-column: 2 / -1; }
+.list.v-tiles > li > .row > .g + * + * { grid-column: 3; }      /* the second tag stands beside the first, not on it */
 
 /* table (zebra): every second row is tinted instead of a line between rows; a chosen or opened row keeps its own colour. On a phone the row is the block, so the tint goes on it */
 .table-panel.v-table .table.rich td, .table-panel.v-dense .table.rich td, :root[data-lists="table"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td, :root[data-lists="dense"] .table-panel:not(.v-rows, .v-dense, .v-group, .v-table, .v-tiles) .table.rich td { border-top: 0; }
