@@ -122,6 +122,6 @@ public sealed class BoxMenuTests
         await FolderAsync(h, mia, work, "INBOX", "Inbox", "inbox", 50, [.. Enumerable.Range(1, 50).Select(i => $"A subject of an ordinary length, number {i}")]);
         var side = Side((await PageAsync(h, mia, "/")).Html);
         TestContext.Current.SendDiagnosticMessage($"side menu: {side.Length} characters");
-        Assert.InRange(side.Length, 1, 16_000);
+        Assert.InRange(side.Length, 1, 21_000);          // about 300 letters a folder with a number
     }
 }

@@ -54,7 +54,7 @@ public static class MailTable
     }
 
     /// <summary>The first words of a mail as a row shows them: the line is cut with dots at its width, so no more than a wide screen holds is written (base writes it a second time for the phone, PERF-04), and nothing that shows nothing.</summary>
-    internal const int PreviewLength = 80;
+    internal const int PreviewLength = 140;
 
     private static ReadOnlySpan<char> Preview(string snippet)
     {
@@ -96,7 +96,7 @@ public static class MailTable
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
-            if (Preview(r.Snippet) is { Length: > 0 } start) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(start); h.Close(Tag.Span); }
+            if (Preview(r.Snippet) is { Length: > 0 } start) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(start); if (start.Length >= PreviewLength - 1) h.Text("…"); h.Close(Tag.Span); }
         }) { SortKey = MailSort.Subject, OwnLine = true, OneLine = true, PhoneOrder = 1 };
         var account = new Column<MailRow>("mail.col.account", tag.Write) { SortKey = MailSort.Account, From = ColumnFrom.L, PhoneOrder = 3, Width = tag.Width };
         var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { SortKey = MailSort.Date, PhoneOrder = 2, Width = ColumnWidth.Narrow };

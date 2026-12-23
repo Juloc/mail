@@ -53,12 +53,12 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     }
 }
 
-// Budget(Trips = 4) on the five places: the list and the outbox are three trips with the session's, and while the person writes a mail the writing window asks its one question beside them (base decision 930).
-[Page("/", "mail.read"), Budget(Trips = 4)] public sealed class InboxPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Inbox);
-[Page("/drafts", "mail.read"), Budget(Trips = 4)] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Drafts);
-[Page("/sent", "mail.read"), Budget(Trips = 4)] public sealed class SentPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Sent);
-[Page("/starred", "mail.read"), Budget(Trips = 4)] public sealed class StarredPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Starred);
-[Page("/trash", "mail.read"), Budget(Trips = 4)] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Trash);
+// Budget: 140 kB for fifty mails with first words that use a wide screen, beside a menu of fifty folders (measured 23 Dec; the wire carries a tenth of it). Trips = 4 on the five places: the list and the outbox are three trips with the session's, and while the person writes a mail the writing window asks its one question beside them (base decision 930).
+[Page("/", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class InboxPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Inbox);
+[Page("/drafts", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Drafts);
+[Page("/sent", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class SentPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Sent);
+[Page("/starred", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class StarredPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Starred);
+[Page("/trash", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches) : MailPlacePage(list, outbox, switches, Place.Trash);
 
 /// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, search, filters and cursor are in its address.</summary>
 [Part("/mail/list", "mail.read")]

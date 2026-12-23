@@ -10,7 +10,7 @@ namespace Mail.Places;
 /// One folder of one account (menu B): the same list as the places, without the column and the filter "Konto", which would say the same on every row. The address names the account and the folder; whose they are is decided by the
 /// person's own memory of folders and again by every statement of the list (DATA-01). A folder that is not the person's, or is gone, is "not found".
 /// </summary>
-[Page("/box/{account}/{folder}", "mail.read"), Budget(Trips = 5, Calls = 4, Kb = 110)]
+[Page("/box/{account}/{folder}", "mail.read"), Budget(Trips = 5, Calls = 4, Kb = 140)]
 public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes boxes, Mail.Organize.OrganizeSwitches switches, TextCatalog texts) : MailPlacePage(list, outbox, switches, Place.Inbox)
 {
     private string _title = "";

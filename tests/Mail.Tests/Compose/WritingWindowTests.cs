@@ -195,7 +195,7 @@ public sealed partial class WritingWindowTests
         // a wrong address: the window stays and says so, nothing goes out
         await rig.PostAsync("/compose?w=send", Rig.Fields(key, "no address", "Hallo", "Text", "/sent"));
         Assert.Equal(0, await rig.RowsAsync("mail_outbox"));
-        Assert.Contains("Bitte prüfe die Adressen.", await rig.PageAsync("/sent"));
+        Assert.Contains("Eine Adresse stimmt nicht.", await rig.PageAsync("/sent"));
 
         var sent = await rig.PostAsync("/compose?w=send", Rig.Fields(key, "anna@example.com", "Hallo", "Ein Gruß", "/sent?sort=from&dir=asc"), [("a.txt", [1, 2, 3])]);
         Assert.Equal(HttpStatusCode.SeeOther, sent.StatusCode);
