@@ -96,7 +96,8 @@ internal static partial class MailAccess
 
     /// <summary>A ready connection to one account of the person (<see cref="MailSessions"/>), or null when there is none like it (or the app has no factory yet). It cannot send.</summary>
     public static async ValueTask<IMailServer?> OpenAsync(IServiceProvider services, Guid ownerId, Guid accountId, CancellationToken ct) =>
-        services.GetService(typeof(IMailServerFactory)) is null ? null : services.GetService(typeof(MailSessions)) is MailSessions sessions ? await sessions.OpenAsync(ownerId, accountId, ct) : null;
+        services.GetService(typeof(MailSessions)) is MailSessions sessions ? await sessions.OpenAsync(ownerId, accountId, ct)
+        : services.GetService(typeof(IMailServerFactory)) is IMailServerFactory factory ? await factory.OpenAsync(ownerId, accountId, ct) : null;
 
     /// <summary>The header of one mail, or null when the folder holds no mail with that UID (asked for just this one: the list since the UID before it, one entry).</summary>
     public static async Task<MailHeader?> FindAsync(IMailServer server, string folderId, uint uid, CancellationToken ct)

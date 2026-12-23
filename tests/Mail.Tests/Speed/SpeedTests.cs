@@ -123,6 +123,12 @@ public sealed class SpeedTests
         Assert.Equal(50, found.Value.Items.Items.Count);
         Assert.All(found.Value.Items.Items, r => Assert.False(r.Seen));
         lock (s.Imap.Log) Assert.Contains(s.Imap.Log, l => l.Contains("X-GM-RAW") && l.Contains("is:unread"));
+
+        // Mail's own copy takes the words as words: a "%" finds no mail, and every word has to be in one of them
+        var none = await s.RunAsync(sp => sp.GetRequiredService<ListMail>(), new MailQuery("inbox", Search: "%", Accounts: [s.Accounts[0]]));
+        Assert.Empty(none.Value.Items.Items);
+        var both = await s.RunAsync(sp => sp.GetRequiredService<ListMail>(), new MailQuery("inbox", Search: "meeting answer", Accounts: [s.Accounts[0]]));
+        Assert.Equal([s.Thread[1].MsgId.ToString()], both.Value.Items.Items.Select(r => r.GmailId));
     }
 
     [Fact]
@@ -169,13 +175,16 @@ public sealed class SpeedTests
     public async Task Two_openings_of_one_account_at_once_share_at_most_two_connections()
     {
         await using var s = await SpeedKit.StartAsync();
+        await ReadyAsync(s);
         var inbox = s.Imap.Boxes[SpeedKit.Addresses[0]].Folders["INBOX"].Mails.Values.Take(4).ToList();
 
         var opened = await Task.WhenAll(inbox.Select(m => OpenAsync(s, m)));
 
-        Assert.All(opened, o => Assert.True(o.Ok && !o.Value.Slow));
+        Assert.All(opened, o => Assert.True(o.Ok, o.Ok ? "" : o.Error!.Code));
+        Assert.All(opened, o => Assert.False(o.Value.Slow, "a page showed Mail's copy"));
         for (var i = 0; i < inbox.Count; i++) Assert.Contains($"mail {inbox[i].Text.Split(' ')[4]} ", opened[i].Value.Mails.Single().Text + " ");
-        Assert.InRange(s.Imap.SignIns, 1, 2);
+        Assert.InRange(s.Imap.SignIns, 0, 1);          // the one ready and at most one more
+        Assert.InRange(s.Imap.Open, 1, MailSessions.PerAccount);
     }
 
     [Fact]

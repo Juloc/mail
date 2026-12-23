@@ -11,7 +11,7 @@ public interface ICountsQuestions
 /// <summary>
 /// Signed-in connections kept ready for what a person waits for (opening a mail, its files, organizing, searching), so no page signs in anew. At most <see cref="PerAccount"/> per account, never lent to two requests at once.
 /// <see cref="OpenAsync"/> checks at every lease that the account still belongs to this person and has the same address, server and password; a removed or changed mailbox loses its connections at once. A kept connection forgets
-/// the password (it cannot send), is asked a cheap question every few minutes, is closed after <see cref="Idle"/> without use, and one that turns out broken is replaced once without the caller noticing. The sync, the inbox
+/// the password (it cannot send), is asked a cheap question every few minutes, is closed after <see cref="Idle"/> without use, and one found broken by a read is replaced once without the caller noticing. The sync, the inbox
 /// watcher and the outbox open their own connections through <see cref="IMailServerFactory"/>.
 /// </summary>
 public sealed class MailSessions : IAsyncDisposable
@@ -220,7 +220,7 @@ public sealed class MailSessions : IAsyncDisposable
         foreach (var s in all) await CloseAsync(s.Server);
     }
 
-    /// <summary>A lent connection: every call goes to the kept one; a connection found dead is replaced once and the call asked again.</summary>
+    /// <summary>A lent connection: every call goes to the kept one; a connection found dead is replaced once and a read asked again.</summary>
     private sealed class Lent(MailSessions pool, Slot slot, Session session, Guid owner, Guid account, bool fresh) : IMailServer, ICountsQuestions
     {
         private Session _s = session;
@@ -277,15 +277,15 @@ public sealed class MailSessions : IAsyncDisposable
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Ask(s => s.RolesAsync(ct), ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.HeadersOfAsync(folderId, uids, ct), ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.LabelsAsync(folderId, uids, ct), ct);
-        public Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => Ask(s => s.AddLabelsAsync(folderId, uids, labels, ct), ct);
+        public Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => Ask(s => s.AddLabelsAsync(folderId, uids, labels, ct), ct, again: false);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null) => Ask(s => s.SearchAsync(query, max, ct, days), ct);
         public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => Ask(s => s.SearchHitsAsync(query, max, filter, ct), ct);
         public Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct) => Ask(s => s.BodyAsync(folderId, uid, markSeen, ct), ct);
         public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Ask(s => s.AttachmentAsync(folderId, uid, partId, ct), ct);
-        public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct) => Ask(s => s.MoveAsync(folderId, uids, targetFolderId, ct), ct);
-        public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => Ask(s => s.SetFlagsAsync(folderId, uids, seen, starred, ct), ct);
-        public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.DeleteAsync(folderId, uids, ct), ct);
-        // a draft or a mail must not go twice, so these are never asked again
+        // a draft must not go twice, and a change whose answer was lost is for its own step to look up (DECISIONS 36): none of the changes is asked again
+        public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct) => Ask(s => s.MoveAsync(folderId, uids, targetFolderId, ct), ct, again: false);
+        public Task SetFlagsAsync(string folderId, IReadOnlyList<uint> uids, bool? seen, bool? starred, CancellationToken ct) => Ask(s => s.SetFlagsAsync(folderId, uids, seen, starred, ct), ct, again: false);
+        public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.DeleteAsync(folderId, uids, ct), ct, again: false);
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => Ask(s => s.SaveDraftAsync(mail, ct), ct, again: false);
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) => throw new MailServerException("mail.failed", "A kept connection does not send.");
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => Ask(s => s.WasSentAsync(messageId, ct), ct);
