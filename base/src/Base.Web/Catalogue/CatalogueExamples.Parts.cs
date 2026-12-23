@@ -309,6 +309,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Check list with colours and sparks", "Rich rows with an icon in a category colour and a small line at the end, to choose what an import brings; the second line says in words what the line shows.", typeof(CheckList), typeof(CheckRow))]
+    private static IComponent CheckListSparkExample()
+    {
+        // show
+        return new Form(Here, new CheckList("kinds", "catalog.kinds.label", FormState.Empty,
+            [
+                new("weight", "catalog.kinds.weight", true, Sub: "212", Icon: Ic.Activity) { Cat = 1, Spark = [84, 83.5, 83, 83.4, 82.4] },
+                new("sleep", "catalog.kinds.sleep", true, Sub: "640", Icon: Ic.Moon) { Cat = 6, Spark = [6.5, 7.2, 6.1, 7.8, 7.0] },
+                new("water", "catalog.kinds.water", false, Sub: "3", Icon: Ic.Refresh) { Cat = 0, Spark = [1, 1.2, 0.8, 1.5] },
+            ]), Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Two forms on a page", "A page of several forms: each Form has an Id and posts it (hidden _form). After a failed post of the second form the first keeps its own values, and the error stands in the form that was sent.", typeof(Form))]
     private static IComponent TwoFormsExample()
     {
@@ -442,6 +455,20 @@ internal static partial class CatalogueExamples
                 new Tile("weekly", "catalog.p7a.tiles.weekly", "catalog.p7a.tiles.weekly_line"),
                 new Tile("never", "catalog.p7a.tiles.never", "catalog.p7a.tiles.never_line"),
             ], start: "weekly");
+        // end
+    }
+
+    [Example("Forms", "Choice tiles of kinds", "Up to twelve small tiles with an icon in its category colour over the name, the chosen one raised: what kind of thing is being added. As many in a row as have room, four on a phone; a long name breaks. Real radio buttons.", typeof(ChoiceTiles), typeof(Tile))]
+    private static IComponent ChoiceKindsExample()
+    {
+        // show
+        (string Value, string Icon, int Cat)[] kinds =
+        [
+            ("weight", Ic.Activity, 1), ("sleep", Ic.Moon, 6), ("pulse", Ic.Bolt, 3), ("steps", Ic.TrendUp, 2), ("water", Ic.Refresh, 0), ("food", Ic.Coin, 5),
+            ("sport", Ic.Clock, 4), ("mood", Ic.Sun, 7), ("medicine", Ic.Shield, 8), ("note", Ic.Edit, 9), ("photo", Ic.Image, 0), ("other", Ic.More, 6),
+        ];
+        return new ChoiceTiles("kind", "catalog.kinds.label", FormState.Empty,
+            [.. kinds.Select(k => new Tile(k.Value, "catalog.kinds." + k.Value) { Icon = k.Icon, Cat = k.Cat })], start: "weight");
         // end
     }
 

@@ -34,6 +34,9 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     /// <summary>The answer opens in a new tab: the form gets <c>target="_blank"</c> and <c>rel="noopener noreferrer"</c> (the link of <see cref="ConfirmHref"/> too). For a post whose answer is another place (the preview of a page, a one-time link). Works without script.</summary>
     public bool NewTab { get; init; }
 
+    /// <summary>Words of a person or an app instead of the text key (written encoded, SEC-05): the buttons of a notification.</summary>
+    internal string? Text { get; init; }
+
     /// <summary>A round icon key on a phone (the words stay for a screen reader and as its tooltip), a key with words on a computer (<c>phone-round</c>, the rows of an updates page).</summary>
     internal bool PhoneRound { get; init; }
 
@@ -49,7 +52,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         Form.Begin(ref h, action, "", newTab: NewTab);
         if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
         foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value, PhoneRound, TitleKey, ShortKey);
+        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value, PhoneRound, TitleKey, ShortKey, Text);
         h.Close(Tag.Form);
     }
 
@@ -116,20 +119,24 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
     }
 
-    private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value, bool phoneRound = false, string? titleKey = null, string? shortKey = null)
+    private static void Button(ref Html h, string labelKey, ButtonKind kind, bool mini, string? icon, bool iconOnly, string? name, string? value, bool phoneRound = false, string? titleKey = null, string? shortKey = null, string? text = null)
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8);
         if (phoneRound) h.Class("phone-round"u8);
         if (!iconOnly && (phoneRound || titleKey is not null || shortKey is not null)) { h.AttrT(Attr.AriaLabel, titleKey ?? labelKey); h.AttrT(Attr.Title, titleKey ?? labelKey); }
         h.Set(Attr.Type, "submit");
         if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }
-        ButtonLook.Content(ref h, labelKey, icon, iconOnly);
-        if (shortKey is null) ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        if (text is not null) { if (icon is not null) Icon.Write(ref h, icon); h.Text(text); }
         else
         {
-            if (icon is not null) Icon.Write(ref h, icon);
-            h.Open(Tag.Span); h.Class("ur-full"u8); h.T(labelKey); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("ur-cut"u8); h.T(shortKey); h.Close(Tag.Span);
+            ButtonLook.Content(ref h, labelKey, icon, iconOnly);
+            if (shortKey is null) ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+            else
+            {
+                if (icon is not null) Icon.Write(ref h, icon);
+                h.Open(Tag.Span); h.Class("ur-full"u8); h.T(labelKey); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("ur-cut"u8); h.T(shortKey); h.Close(Tag.Span);
+            }
         }
         h.Close(Tag.Button);
     }

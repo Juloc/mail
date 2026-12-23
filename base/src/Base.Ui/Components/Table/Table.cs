@@ -116,6 +116,12 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
 
     /// <summary>Whether script puts a "⋯" button at the end of every row (default: yes). Set it to false when every action of the row is visible in its fixed place (<see cref="RowAction"/>, <see cref="RowAction.Gap"/>): the row still has its menu, opened by a right click, a long press or the menu key.</summary>
     public bool Button { get; init; } = true;
+
+    /// <summary>
+    /// The "⋯" stands only where the row's quiet buttons do not (a phone, a narrow table): a wide table shows the actions as icons in the row (<see cref="Table{TRow}.Actions"/>, the red one last), a phone shows one "⋯" with the same actions
+    /// (the owner's rule of 22 December 2026 for rows with actions). The menu still opens on a right click, a long press or the menu key at every width. Give both <c>Actions</c> and this menu the same actions.
+    /// </summary>
+    public bool PhoneOnly { get; init; }
 }
 
 /// <summary>
@@ -140,7 +146,7 @@ public enum ColumnFrom { Always, M, L, Xl }
 public enum ColumnPriority { None, Medium, Low }
 
 /// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Small"/> 5.5rem for one or two marks (icons), <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
-public enum ColumnWidth { Auto, Narrow, Medium, Small }
+public enum ColumnWidth { Auto, Narrow, Medium, Small, Wide }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
@@ -168,7 +174,10 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
     public bool State { get; init; }
 
-    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column.</summary>
+    /// <summary>Opt-in, with <see cref="State"/> or any last column of a phone row: it stands at the right end of the second line instead of after the other facts with a dot (a state badge at the right, as the lists of rows show it). Wide, nothing changes.</summary>
+    public bool PhoneEnd { get; init; }
+
+    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column. <see cref="ColumnWidth.Wide"/> is <c>Medium</c> (12rem) on a narrow table and 18rem on a wide one (from 90rem of table).</summary>
     public ColumnWidth Width { get; init; }
 
     /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
@@ -468,6 +477,8 @@ public sealed class Table<TRow> : IComponent
         if (scripted) h.Use("c/Table.js");
         if (Panel is not null && _under is null) h.Use("c/SidePanel.js");
         if (Explorer && Pinned) h.Use("c/TablePinned.css");
+        if (Explorer && columns.Any(c => c.Width == ColumnWidth.Wide)) h.Use("c/TableWide.css");
+        if (columns.Any(static c => c.PhoneEnd)) h.Use("c/TableEnd.css");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
         if (Explorer) { h.Class("t-explorer"u8); }
@@ -521,7 +532,7 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
-            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8);
+            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8); else if (col.Width == ColumnWidth.Wide) h.Class("c-w-w"u8);
             if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
@@ -845,8 +856,8 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Td); h.Class("c-act"u8);
             h.Open(Tag.Div); h.Class("t-acts"u8);
             Actions?.Invoke(ref h, row);
-            // the place of the "⋯", which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
-            if (RowMenu is { Button: true }) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }
+            // the place of the "⋯" (of no width on a wide table with PhoneOnly, before and after script alike), which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
+            if (RowMenu is { Button: true } more) { h.Open(Tag.Span); h.Class("t-more"u8); if (more.PhoneOnly) h.Class("t-narrow"u8); h.Close(Tag.Span); }
             h.Close(Tag.Div);
             h.Close(Tag.Td);
         }
@@ -919,6 +930,7 @@ public sealed class Table<TRow> : IComponent
             if (!opened) { h.Open(Tag.Div); h.Class("t-sub-m"u8); opened = true; }
             h.Open(Tag.Span);
             if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
+            if (columns[c].PhoneEnd) h.Class("c-end"u8);
             if (Live is not null && columns[c].LiveKey is { } subKey) h.Set(DataLive, subKey);
             WriteSecondCell(ref h, columns[c], row);
             h.Close(Tag.Span);
