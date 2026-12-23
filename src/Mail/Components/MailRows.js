@@ -31,6 +31,17 @@ function watch(region, start) {
     anchor = row ? { row, box, top: row.getBoundingClientRect().top } : null;
   };
 
+  // the row as it stands now: the region may have written it anew; when its mail is gone, the next one that is still there takes its place
+  const still = (row) => {
+    if (row.isConnected) return row;
+    const now = new Map(rows().map((r) => [keyOf(r), r]));
+    for (let i = order.indexOf(row); i >= 0 && i < order.length; i++) {
+      const r = order[i].isConnected ? order[i] : now.get(keyOf(order[i]));
+      if (r) return r;
+    }
+    return null;
+  };
+
   const changed = () => {
     const now = rows();
     const known = new Set(order);
@@ -53,8 +64,9 @@ function watch(region, start) {
         for (const r of back) list.insertBefore(r, next ?? null);
         list.dispatchEvent(new CustomEvent('b-updated', { bubbles: true }));
       }
-      if (anchor?.row.isConnected) {
-        const by = anchor.row.getBoundingClientRect().top - anchor.top;
+      const held = anchor && still(anchor.row);
+      if (held) {
+        const by = held.getBoundingClientRect().top - anchor.top;
         if (by && anchor.box) anchor.box.scrollTop += by; else if (by) scrollBy({ top: by, behavior: 'instant' });
       }
     }
