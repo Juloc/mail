@@ -158,6 +158,24 @@ public sealed class PagedTests
     }
 
     [Fact]
+    public async Task Only_a_starred_row_shows_a_filled_star_and_an_unread_row_has_one_span_on_its_own_line()
+    {
+        await using var h = await ToolHarness.StartAsync(background: false);
+        var mia = await h.AddAsync("Mia");
+        await InsertAsync(h, mia, mia.Account, "INBOX", "inbox", 1, 1);          // one unread mail without a star
+
+        var page = await HtmlAsync(h, mia, "/");
+
+        var row = Regex.Match(page, "<tr[^>]* data-id=\".*?</tr>", RegexOptions.Singleline).Value;
+        Assert.DoesNotContain("#star\"", row);
+        Assert.Contains("<b class=\"sr-only\">", row);
+        Assert.DoesNotContain("<span class=\"sr-only\">", row);
+        // "star this" is the outline, "remove the star" the filled one
+        Assert.Matches("value=\"star\"[^>]*>(?:(?!</button>).)*#star-line\"", page);
+        Assert.Matches("value=\"unstar\"[^>]*>(?:(?!</button>).)*#star\"", page);
+    }
+
+    [Fact]
     public async Task With_38563_rows_page_1_and_page_700_answer_within_300_ms()
     {
         await using var h = await ToolHarness.StartAsync(background: false);

@@ -99,8 +99,8 @@ public static class MailTable
         };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
-            // here and not beside the sender: the menu of a row takes the sender's cell as its heading
-            if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Text(" "); h.Close(Tag.Span); }
+            // here and not beside the sender: the menu of a row takes the sender's cell as its heading. A <b> and no span: base writes a "·" between two spans of a phone's own line
+            if (!r.Seen) { h.Open(Tag.B); h.Class("sr-only"); h.T("mail.unread"); h.Text(" "); h.Close(Tag.B); }
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
@@ -185,7 +185,7 @@ public static class MailTable
             ? deleteForever ? [new BulkAction("org.restore", MailActions.Restore, Ic.Refresh), new BulkAction("org.delete_forever", MailActions.DeleteForever, Ic.Trash, ButtonKind.QuietDanger)]
                 : [new BulkAction("org.restore", MailActions.Restore, Ic.Refresh)]
             : [new BulkAction("org.move", MailActions.Move, Ic.Folder), new BulkAction("org.read", MailActions.Read, Ic.Eye),
-               new BulkAction("org.unread", MailActions.Unread, Ic.EyeOff), new BulkAction("org.star", MailActions.Star, Ic.Star), new BulkAction("org.unstar", MailActions.Unstar, Ic.Minus),
+               new BulkAction("org.unread", MailActions.Unread, Ic.EyeOff), new BulkAction("org.star", MailActions.Star, Ic.StarLine), new BulkAction("org.unstar", MailActions.Unstar, Ic.Star),
                new BulkAction("org.trash", MailActions.Trash, Ic.Trash, ButtonKind.QuietDanger)];
         if (place.Role == "inbox") actions = [new BulkAction("org.archive", MailActions.Archive, Ic.Archive), .. actions];     // archive takes a mail out of the inbox, so it stands only there
         return new TableSelection<MailRow>(ActAddress + "?next=" + Uri.EscapeDataString(here), "m", static (ref Html h, MailRow r) => h.SetValue(Attr.Value, r.RowId), actions)
@@ -205,7 +205,7 @@ public static class MailTable
                 : [Act("org.restore", MailActions.Restore, Ic.Refresh)]
             : [Act("org.move", MailActions.Move, Ic.Folder), MenuItem.Separator(),
                Act("org.read", MailActions.Read, Ic.Eye).Only("unread"), Act("org.unread", MailActions.Unread, Ic.EyeOff).Not("unread"),
-               Act("org.star", MailActions.Star, Ic.Star).Not("star").Icon(), Act("org.unstar", MailActions.Unstar, Ic.Star).Only("star").Icon(), MenuItem.Separator(),
+               Act("org.star", MailActions.Star, Ic.StarLine).Not("star").Icon(), Act("org.unstar", MailActions.Unstar, Ic.Star).Only("star").Icon(), MenuItem.Separator(),
                Act("org.trash", MailActions.Trash, Ic.Trash, danger: true).Icon()];
         if (place.Role == "inbox") items = [Act("org.archive", MailActions.Archive, Ic.Archive).Icon(), .. items];
         return new TableMenu<MailRow>(static r => r.RowId, items)

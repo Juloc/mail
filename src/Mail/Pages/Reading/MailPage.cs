@@ -188,7 +188,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             if (v.InInbox) actions.Add(Step("org.archive", MailActions.Archive, Ic.Archive));
             actions.Add(Step("org.move", MailActions.Move, Ic.Folder, inMenu: true));
             actions.Add(Step("mail.mark_unread", MailActions.Unread, Ic.EyeOff, inMenu: true));
-            actions.Add(v.Starred ? Step("org.unstar", MailActions.Unstar, Ic.Minus, inMenu: true) : Step("org.star", MailActions.Star, Ic.Star, inMenu: true));
+            actions.Add(v.Starred ? Step("org.unstar", MailActions.Unstar, Ic.Star, inMenu: true) : Step("org.star", MailActions.Star, Ic.StarLine, inMenu: true));
             actions.Add(Step("mail.to_trash", MailActions.Trash, Ic.Trash, ButtonKind.QuietDanger));
         }
         return new ActionBar(null, null, [.. actions]) { Pill = true };
