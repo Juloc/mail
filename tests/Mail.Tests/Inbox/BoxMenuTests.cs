@@ -80,8 +80,9 @@ public sealed class BoxMenuTests
     {
         await using var h = await ToolHarness.StartAsync(background: false);
         var mia = await h.AddAsync("Mia");
-        var (work, _) = await h.AddAccountAsync(mia, "mia.work@example.com", "Arbeit");
-        await FolderAsync(h, mia, work, "INBOX", "Inbox", "inbox", 1, "Work mail");
+        var (work, server) = await h.AddAccountAsync(mia, "mia.work@example.com", "Arbeit");
+        server.Add("INBOX", "Ben <ben@example.com>", "Work mail", "text", seen: false);
+        await using (var open = (await h.Fake.OpenAsync(mia.Id, work, Ct))!) await h.Svc<Mail.Sync.SyncRound>().RunAsync(mia.Id, work, open, Ct);
         await FolderAsync(h, mia, mia.Account, "INBOX", "Inbox", "inbox", 1, "Home mail");
         var path = "/box/" + Box.KeyOf(work) + "/inbox";
         var page = (await PageAsync(h, mia, path + "?state=unread&account=" + mia.Account.ToString("D"))).Html;
