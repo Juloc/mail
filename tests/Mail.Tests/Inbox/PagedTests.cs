@@ -136,6 +136,9 @@ public sealed class PagedTests
         Assert.Contains("<mail-rows data-page=\"1\"", first);
         Assert.Contains("\"/mail/list?place=inbox\"", first);
         Assert.Equal(50, Rows(first));
+        // the script that gives the table's rows their id runs before the pager's (modules run in the order they are linked)
+        var mine = first.IndexOf("/m/MailRows.js", StringComparison.Ordinal);
+        Assert.InRange(mine, 1, first.IndexOf("/c/Pager.js", StringComparison.Ordinal) - 1);
 
         var old = await HtmlAsync(h, mia, "/?after=abc");
         Assert.Contains("data-page=\"1\"", old);
