@@ -118,3 +118,19 @@ remove_mailbox = Disconnects a mailbox: its stored app password, Mail's copy of 
 remove_mailbox.account = The mailbox's address, as list_folders gives it.
 undo_move_proposal = Moves the mails of a move proposal that move_proposal moved back to the folders they came from, with the labels they had. Works from the proposal's id; each mail is found by its Gmail id; mails that are not in the target folder any more are left alone. Answers how many are back (count of total) and says when some failed: call it again for those. Refused when nothing can be taken back.
 undo_move_proposal.id = The id of the proposal, as propose_move returned it.
+
+# Aufräumen step 1: groups of old mail (DECISIONS 60)
+read_tidy_groups = Lists the eight groups of old mail that could be tidied away (newsletters, offers, parcels, bills that are paid, codes, appointments, reviews, networks): per group how many mails, where they would go (archive, trash or a folder), aiNeeded (the group is only complete after a look-through with the AI) and the newest nine as examples, plus how far the last look-through is. Nothing is moved by any of these tools. Mail from people, starred, recent or open bills are never in a group.
+read_tidy_senders = Lists the senders of one group, the one with the most mails first: address, name, how many mails are in the group, and lastRead (when the newest read mail of that sender arrived).
+read_tidy_senders.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.
+read_tidy_mails = Lists the mails of one group, or of one sender in it, newest first, by page number with the total.
+read_tidy_mails.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.
+read_tidy_mails.sender = The sender's address as read_tidy_senders gives it. Every sender when left out.
+read_tidy_mails.page = The page, from 1. 1 when left out.
+read_tidy_mails.limit = How many mails a page. The usual page size when left out.
+read_tidy_look = How far the person's last look-through for old mail is: running, done, stopped or failed, and how many kinds of mail are not judged yet. Only the person starts one.
+refuse_tidy = Remembers the person's "no": a sender (all its mail) or one mail does not belong in a group and is never proposed there again. Use it only when the person says so. Give either sender, or account and id.
+refuse_tidy.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.
+refuse_tidy.sender = The sender's address. Leave out when you give account and id.
+refuse_tidy.account = The account id of the mail, as read_tidy_mails gives it.
+refuse_tidy.id = The mail's id (gmailId), as read_tidy_mails gives it.

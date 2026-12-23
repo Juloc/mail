@@ -1,0 +1,135 @@
+using System.Text.Json.Nodes;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Web;
+using Mail.Data.Mailbox;
+using Mail.Tests.Fakes;
+using Mail.Tidy;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Mail.Tests.Tidy;
+
+/// <summary>A made-up AI of the look-through: it answers each kind by its first subject, remembers what it was sent and may run a hook while it "thinks".</summary>
+internal sealed class FakeGroupAi : ITidyAi
+{
+    public int Calls { get; private set; }
+    public List<string> Texts { get; } = [];
+    public List<string> Systems { get; } = [];
+    public Func<string, string> Choose { get; set; } = _ => "none";
+    public string? Raw { get; set; }
+    public Error? Fails { get; set; }
+    public Func<Task>? WhileThinking { get; set; }
+
+    /// <summary>The first subjects of everything that was asked about.</summary>
+    public List<string> Asked => [.. Texts.SelectMany(t => JsonNode.Parse(t)!["mails"]!.AsArray()).Select(m => m!["subjects"]![0]!.GetValue<string>())];
+
+    public async Task<Result<string>> AskAsync(Guid userId, string system, string text, int maxTokens, CancellationToken ct)
+    {
+        Calls++;
+        Systems.Add(system);
+        Texts.Add(text);
+        if (WhileThinking is not null) await WhileThinking();
+        if (Fails is not null) return Fails;
+        if (Raw is not null) return Raw;
+        var answer = new JsonObject();
+        foreach (var m in JsonNode.Parse(text)!["mails"]!.AsArray()) answer[m!["n"]!.ToString()] = Choose(m["subjects"]![0]!.GetValue<string>());
+        return answer.ToJsonString();
+    }
+}
+
+/// <summary>
+/// The app with the fake mailbox and the fake AI and one person with one mailbox whose folders are copied to their end. <see cref="AddAsync"/> puts a made-up mail into the copy and the fake mailbox;
+/// <see cref="LookAsync"/> starts a look-through and runs its job.
+/// </summary>
+internal sealed class GroupKit : IAsyncDisposable
+{
+    public const string Inbox = "INBOX", Sent = "[Gmail]/Sent Mail", Trash = "[Gmail]/Trash", Drafts = "[Gmail]/Drafts", Spam = "[Gmail]/Spam", Label = "Familie";
+
+    public AppKit Kit { get; private set; } = null!;
+    public FakeMailServer Server { get; } = new();
+    public FakeMailServerFactory Factory { get; }
+    public FakeGroupAi Ai { get; } = new();
+    public Guid Owner { get; private set; }
+    public string Session { get; private set; } = "";
+    public Guid Account { get; private set; }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    public DataSources Data => Kit.App.Services.GetRequiredService<DataSources>();
+    public JobWorker Jobs => Kit.App.Services.GetRequiredService<JobWorker>();
+
+    private GroupKit() { Factory = new FakeMailServerFactory(Server); }
+
+    public static async Task<GroupKit> StartAsync()
+    {
+        var k = new GroupKit();
+        k.Kit = await AppKit.StartAsync(background: false, services: s => { s.AddSingleton<IMailServerFactory>(k.Factory); s.AddSingleton<ITidyAi>(k.Ai); });
+        (k.Owner, k.Session) = await k.Kit.AddPersonAsync("Anna Test", "member");
+        k.Account = await k.AccountAsync(k.Owner, "me@example.com");
+        return k;
+    }
+
+    public async Task<Guid> AccountAsync(Guid owner, string address)
+    {
+        var account = (await Kit.AddAccountAsync(owner, address, "Privat", "off")).Id;
+        Factory.Connect(owner, account);
+        foreach (var (folder, role) in new[] { (Inbox, "inbox"), (Sent, "sent"), (Trash, "trash"), (Drafts, "drafts"), (Spam, "junk"), (Label, "label") })
+            await Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, complete, synced_at) values ($1, $2, $3, $3, $4, true, now())", Ct, owner, account, folder, role);
+        return account;
+    }
+
+    /// <summary>A mail 30 days old unless said otherwise. <paramref name="same"/>: the id of a mail that is also in this folder (Gmail's labels). Returns its id.</summary>
+    public async Task<string> AddAsync(string from, string subject, string snippet = "made-up text", string folder = Inbox, int days = 30, bool starred = false, bool seen = false,
+        bool unsubscribable = false, string to = "", string? thread = null, string? same = null, Guid? owner = null, Guid? account = null)
+    {
+        var date = DateTimeOffset.UtcNow.AddDays(-days);
+        var head = Server.Add(folder, from, subject, snippet, seen, starred, date);
+        var id = same ?? head.GmailId;
+        if (unsubscribable) Server.Unsubscribable.Add(head.GmailId);
+        await Data.Write.ExecAsync("""
+            insert into mail_header (owner_id, account_id, folder_id, uid, gmail_id, thread_id, from_text, subject, date, snippet, seen, starred, has_attachments, size, arrived, to_text)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, 100, $9, $13)
+            """, Ct, owner ?? Owner, account ?? Account, folder, (long)head.Uid, id, thread ?? "t" + id, from, subject, date, snippet, seen, starred, to);
+        return head.GmailId;
+    }
+
+    public async Task<Result<TOut>> RunAsync<TIn, TOut>(Service<TIn, TOut> service, TIn input, string? session = null)
+    {
+        await using var scope = Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        await request.ResolveCallerAsync(session ?? Session, Ct);
+        return await request.Run(service, input, Ct);
+    }
+
+    public async Task<Result<TOut>> CallAsync<TService, TIn, TOut>(TIn input, string? session = null) where TService : Service<TIn, TOut>
+    {
+        await using var scope = Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        await request.ResolveCallerAsync(session ?? Session, Ct);
+        return await request.Run(ActivatorUtilities.CreateInstance<TService>(scope.ServiceProvider), input, Ct);
+    }
+
+    public async Task<LookProgress> LookAsync(string? session = null)
+    {
+        Assert.True((await CallAsync<StartTidyLook, None, LookProgress>(new None(), session)).Ok);
+        await Jobs.RunOnceAsync(Ct);
+        return (await CallAsync<ReadTidyLook, None, LookProgress>(new None(), session)).Value;
+    }
+
+    public async Task<GroupsView> GroupsAsync(string? session = null) => (await CallAsync<ReadTidyGroups, None, GroupsView>(new None(), session)).Value;
+
+    /// <summary>The subjects proposed in each group that holds anything.</summary>
+    public async Task<Dictionary<string, List<string>>> ProposedAsync(string? session = null)
+    {
+        var found = new Dictionary<string, List<string>>();
+        foreach (var group in (await GroupsAsync(session)).Groups.Where(g => g.Count > 0))
+        {
+            var mails = (await CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(group.Group, Limit: 100), session)).Value;
+            Assert.Equal(group.Count, mails.Total);
+            found[group.Group] = [.. mails.Items.Select(m => m.Subject).Order(StringComparer.Ordinal)];
+        }
+        return found;
+    }
+
+    public ValueTask DisposeAsync() => Kit.DisposeAsync();
+}
