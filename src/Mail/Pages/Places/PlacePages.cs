@@ -14,23 +14,31 @@ namespace Mail.Places;
 public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, Place place) : Page
 {
     private OutboxState _outbox = new(0, null, 0, null);
+    private Place _place = place;
     private MailListView _view = new(place, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private string? _after;
 
+    /// <summary>The place an address names; null when there is none (the page has then said so).</summary>
+    protected virtual ValueTask<Place?> PlaceAsync(PageContext c) => ValueTask.FromResult<Place?>(_place);
+
+    protected virtual void Title(PageBody page) => page.Title(_place.Key + ".title");
+
     public override async ValueTask Load(PageContext c)
     {
-        var choice = ListChoice.Read(c);
+        if (await PlaceAsync(c) is not { } named) return;
+        _place = named;
+        var choice = ListChoice.Read(c).In(named);
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        var result = await c.Run(list, choice.Query(place.Role, _after));
+        var result = await c.Run(list, choice.Query(named, _after));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = new MailListView(place, choice, result.Value, switches.DeleteForever);
+        _view = new MailListView(named, choice, result.Value, switches.DeleteForever);
         var waiting = await c.Run(outbox, default);
         if (waiting.Ok) _outbox = waiting.Value;
     }
 
     public override void Define(PageBody page)
     {
-        page.Title(place.Key + ".title");
+        Title(page);
         page.Add(new ComposeScripts());
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));
@@ -40,7 +48,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         // mails that wait after a failed try: Mail goes on by itself, so this is only a hint behind the dots
         if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
         // F2: ticked rows turn the pill into "N chosen" with the actions of the place (base's selection in the pill)
-        var sel = MailTable.Selection(place, MailTable.Address(_view.Place, _view.Choice, _after), _view.DeleteForever);
+        var sel = MailTable.Selection(_place, MailTable.Address(_view.Place, _view.Choice, _after), _view.DeleteForever);
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, InHeadWide = true, SelectionForm = sel.FormId, SelectionActions = sel.PillActions() });
     }
 }
@@ -61,42 +69,13 @@ public sealed class MailListPart(ListMail list, Mail.Organize.OrganizeSwitches s
 
     public override async ValueTask Load(PageContext c)
     {
-        var place = Place.Of(c.Query("place"));
-        var choice = ListChoice.Read(c);
+        var place = c.Query("box") is { } path && BoxMenu.Find(c.Caller!.UserId, path) is { } box ? Place.OfBox(box) : Place.Of(c.Query("place"));
+        var choice = ListChoice.Read(c).In(place);
         _after = string.IsNullOrEmpty(c.Query("after")) ? null : c.Query("after");
-        var result = await c.Run(list, choice.Query(place.Role, _after));
+        var result = await c.Run(list, choice.Query(place, _after));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = new MailListView(place, choice, result.Value, switches.DeleteForever);
     }
 
     public override IComponent Define() => MailTable.Build(_view, _after);
-}
-
-/// <summary>The folders of the mailbox with their unread numbers, as the last sync saw them. The five places show their menu name, the others the name of the label.</summary>
-[Page("/folders", "mail.read")]
-public sealed class FoldersPage(ListFolders folders) : Page
-{
-    private IReadOnlyList<FolderRow> _folders = [];
-
-    private static readonly Column<FolderRow>[] Columns =
-    [
-        new("mail.col.folder", static (ref Html h, FolderRow r) => { if (Roles.Contains(r.Role)) h.T("nav." + r.Role); else h.Text(r.Name); }),
-        new("mail.col.account", static (ref Html h, FolderRow r) => h.Text(r.AccountName)),
-        new("mail.col.unread", static (ref Html h, FolderRow r) => { if (r.Unread > 0) h.Text(r.Unread.ToString(System.Globalization.CultureInfo.InvariantCulture)); }) { End = true, Width = ColumnWidth.Narrow },
-    ];
-
-    private static readonly string[] Roles = ["inbox", "drafts", "sent", "starred", "trash"];
-
-    public override async ValueTask Load(PageContext c)
-    {
-        var result = await c.Run(folders, new FolderQuery(Guid.TryParse(c.Query("account"), out var account) ? account : null));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _folders = result.Value;
-    }
-
-    public override void Define(PageBody page)
-    {
-        page.Title("folders.title");
-        page.Add(new Table<FolderRow>(_folders, Columns, "folders.empty") { LabelKey = "folders.title", Empty = new EmptyState(Ic.Folder, "folders.empty", "folders.empty.text") });
-    }
 }

@@ -48,7 +48,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             c.Respond(_failed.Status);
         }
         // after the mail, so the list shows it as read. A mailbox that just did not answer is not asked again for a search
-        var beside = Beside.Of(c.Query("from"), _account, _id);
+        var beside = Beside.Of(c.Caller!.UserId, c.Query("from"), _account, _id);
         if (_conversation is null or { Slow: true } && beside.Choice.Search.Length > 0) return;
         var list = await c.Run(lists, beside.Query);
         if (list.Ok) (_beside, _list) = (beside, list.Value);

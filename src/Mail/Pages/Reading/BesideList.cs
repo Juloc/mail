@@ -14,20 +14,20 @@ namespace Mail.Reading;
 /// </summary>
 internal sealed record Beside(Place Place, ListChoice Choice, string? After, string From, Guid Account, string Id)
 {
-    public static Beside Of(string? from, Guid account, string id)
+    public static Beside Of(Guid owner, string? from, Guid account, string id)
     {
         var back = MailLink.Back(from);
         var parts = back.Split('?', 2);
-        if (Place.All.FirstOrDefault(p => p.Path == parts[0]) is not { } place) return new Beside(Place.Inbox, ListChoice.None, null, back, account, id);
+        if ((Place.All.FirstOrDefault(p => p.Path == parts[0]) ?? (BoxMenu.Find(owner, parts[0]) is { } box ? Place.OfBox(box) : null)) is not { } place) return new Beside(Place.Inbox, ListChoice.None, null, back, account, id);
         var query = QueryHelpers.ParseQuery(parts.Length > 1 ? parts[1] : "");
         string? One(string name) => query.TryGetValue(name, out var v) ? v.FirstOrDefault() : null;
         IEnumerable<string> All(string name) => query.TryGetValue(name, out var v) ? v.OfType<string>() : [];
         var after = One("after");
-        return new Beside(place, ListChoice.Read(One, All), string.IsNullOrEmpty(after) ? null : after, back, account, id);
+        return new Beside(place, ListChoice.Read(One, All).In(place), string.IsNullOrEmpty(after) ? null : after, back, account, id);
     }
 
     /// <summary>The same question the list page asks, with the remembered answer for a search.</summary>
-    public MailQuery Query => Choice.Query(Place.Role, After) with { Remembered = true };
+    public MailQuery Query => Choice.Query(Place, After) with { Remembered = true };
 
     /// <summary>The address of the live part of this list.</summary>
     public string PartAddress => "/mail/beside?account=" + Account.ToString("D") + "&id=" + Uri.EscapeDataString(Id) + "&from=" + Uri.EscapeDataString(From);
@@ -44,7 +44,7 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
             (beside.Choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(beside.Place.Icon, beside.Place.Key + ".empty", "mail.empty.text")).Write(ref h);
             return;
         }
-        var several = (list.Accounts?.Count ?? 0) > 1;
+        var several = (list.Accounts?.Count ?? 0) > 1 && beside.Place.Account is null;
         var split = new SplitRow[rows.Count];
         Span<char> when = stackalloc char[Format.BufferSize];
         for (var i = 0; i < split.Length; i++)
@@ -85,12 +85,12 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
 [Part("/mail/beside", "mail.read")]
 public sealed class MailBesidePart(ListMail list) : Part
 {
-    private Beside _beside = Beside.Of(null, Guid.Empty, "");
+    private Beside _beside = Beside.Of(Guid.Empty, null, Guid.Empty, "");
     private MailList _list = new(new Base.Core.Page<MailRow>([], null), false, null);
 
     public override async ValueTask Load(PageContext c)
     {
-        _beside = Beside.Of(c.Query("from"), Guid.TryParse(c.Query("account"), out var account) ? account : Guid.Empty, c.Query("id") ?? "");
+        _beside = Beside.Of(c.Caller!.UserId, c.Query("from"), Guid.TryParse(c.Query("account"), out var account) ? account : Guid.Empty, c.Query("id") ?? "");
         var result = await c.Run(list, _beside.Query);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;

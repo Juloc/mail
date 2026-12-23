@@ -1,4 +1,11 @@
 # The texts of Mail. The same keys stand in de.txt (I18N-01).
+nav.all = All inboxes
+nav.accounts = Accounts
+nav.tools = Tools
+nav.junk = Spam
+folder.empty = The folder is empty
+folder.empty.text = There is no mail here yet.
+err.mail.folder_not_found = This folder does not exist any more.
 nav.inbox = Inbox
 nav.drafts = Drafts
 nav.sent = Sent
@@ -14,9 +21,6 @@ drafts.empty.text = Mails you started end up here.
 sent.title = Sent
 sent.empty = Nothing sent
 sent.empty.text = Here you see what you have sent.
-folders.title = Folders
-folders.empty = No folders yet
-folders.empty.text = All folders of your mailbox stand here.
 starred.title = Starred
 starred.empty = Nothing starred
 starred.empty.text = The star keeps a mail in mind.

@@ -25,7 +25,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
           join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id
         where h.owner_id = $1
           and ($12::uuid[] is null or h.account_id = any($12))
-          and (($6 = 'starred' and h.starred and s.role in ('inbox', 'sent')) or ($6 <> 'starred' and (s.role = $6 or s.folder_id = $6)))
+          and (($6 = 'starred' and h.starred and s.role in ('inbox', 'sent')) or ($6 <> 'starred' and (s.role = $6 or s.folder_id = $6 or '/' || s.folder_id = $6)))
           and (not $3 or not h.seen) and (not $4 or h.starred) and (not $5 or h.has_attachments)
           and coalesce(h.arrived, h.date) >= coalesce($13::timestamptz, '-infinity'::timestamptz) and coalesce(h.arrived, h.date) < coalesce($14::timestamptz, 'infinity'::timestamptz)
         """;
@@ -62,7 +62,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     /// <summary>The list as it is without a word about its order: newest first.</summary>
     public static string ListSql => Sql(MailSort.Date, false);
 
-    private const string UnreadSql = "select coalesce(sum(unread), 0)::int from mail_sync where owner_id = $1 and (role = $2 or folder_id = $2) and ($3::uuid[] is null or account_id = any($3))";
+    private const string UnreadSql = "select coalesce(sum(unread), 0)::int from mail_sync where owner_id = $1 and (role = $2 or folder_id = $2 or '/' || folder_id = $2) and ($3::uuid[] is null or account_id = any($3))";
     private const string SyncedSql = "select count(*)::int from mail_sync where owner_id = $1";
     private const string AccountsSql = "select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id";
 
@@ -124,7 +124,9 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, chosen.Accounts);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
+        var boxes = batch.Add(BoxMenu.Sql, BoxMenu.Read, c.UserId);          // the menu beside the list, in the same trip
         await batch.RunAsync(c.Ct);
+        BoxMenu.Set(c.UserId, boxes.Items);
         // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
         (services.GetService(typeof(Mail.Reading.MailWarmup)) as Mail.Reading.MailWarmup)?.Start(c.UserId, accounts.Items.Select(a => a.Id));
         return new MailList(Page<MailRow>.From(rows.Items, limit, r => CursorOf(order, r)), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
@@ -136,7 +138,7 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         select distinct on (h.gmail_id) h.folder_id, h.uid, h.from_text, h.subject, h.date, h.snippet, h.seen, h.starred, h.has_attachments, h.account_id, '', h.gmail_id, h.row_id, coalesce(h.arrived, h.date)
         from mail_header h join mail_sync s on s.account_id = h.account_id and s.folder_id = h.folder_id and s.owner_id = h.owner_id
         where h.owner_id = $1 and h.account_id = $2 and h.gmail_id = any($3)
-        order by h.gmail_id, (s.role = $4 or h.folder_id = $4) desc, (s.role = 'inbox') desc, h.folder_id
+        order by h.gmail_id, (s.role = $4 or h.folder_id = $4 or '/' || h.folder_id = $4) desc, (s.role = 'inbox') desc, h.folder_id
         """;
 
     // Mail's own copy: sender, subject and first words; every word must be in one of them. $1 owner, $2 accounts, $3 words as patterns, $4 unread, $5 starred, $6 with a file, $7 since, $8 before, $9 how many

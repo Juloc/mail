@@ -14,6 +14,14 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
 
     public static readonly Place[] All = [Inbox, Drafts, Sent, Starred, Trash];
 
+    /// <summary>The one account whose folder this is; null: the place holds the mail of every account.</summary>
+    public Guid? Account { get; init; }
+
+    /// <summary>A folder of one account. An own folder is named by its id behind a slash, which no role is, so a label called "sent" is not the place "sent".</summary>
+    public static Place OfBox(Box box) => All.FirstOrDefault(p => p.Role == box.Role && box.IsMain) is { } known
+        ? known with { Path = box.Path, Account = box.AccountId }
+        : new Place(MailQuery.Folder(box.FolderId), box.Path, "folder", Ic.Folder) { Account = box.AccountId };
+
     /// <summary>The place of a role; the inbox for anything that is no place (a query is never trusted).</summary>
     public static Place Of(string? role) => All.FirstOrDefault(p => p.Role == role) ?? Inbox;
 }
@@ -113,7 +121,7 @@ public static class MailTable
     public static string Address(Place place, ListChoice choice, string? after = null) => place.Path + Join([], choice, after);
 
     /// <summary>The address of the live part for this view (what the region asks again when new mail came); the same place, search, filters and cursor.</summary>
-    public static string PartAddress(Place place, ListChoice choice, string? after) => "/mail/list" + Join(["place=" + place.Role], choice, after);
+    public static string PartAddress(Place place, ListChoice choice, string? after) => "/mail/list" + Join([place.Account is null ? "place=" + place.Role : "box=" + Uri.EscapeDataString(place.Path)], choice, after);
 
     // the bar of the table: base's filter bar. The account filter only when the person has more than one; accounts an address names are kept all the same
     private static FilterBar Filters(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts)
@@ -122,7 +130,7 @@ public static class MailTable
         {
             FilterItem.Multi("state", "mail.state", [.. MailQuery.AllStates.Select(s => new CheckRow(s, "mail.filter." + s, choice.States.Contains(s)))]),
         };
-        var several = accounts.Count > 1;
+        var several = accounts.Count > 1 && place.Account is null;
         if (several) filters.Add(FilterItem.Multi("account", "mail.col.account", [.. accounts.Select(a => new CheckRow(a.Id.ToString("D"), null, choice.Accounts.Contains(a.Id), a.Label))]));
         filters.Add(FilterItem.Range("from", "to", "mail.col.date", ListChoice.Day(choice.From), ListChoice.Day(choice.To)));
         return new FilterBar("mail.filter", place.Path, [.. filters])
@@ -179,7 +187,7 @@ public static class MailTable
     {
         var (place, choice, list, deleteForever) = v;
         var accounts = list.Accounts ?? [];
-        var several = accounts.Count > 1;
+        var several = accounts.Count > 1 && place.Account is null;
         var filtered = choice.Filtered;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text")

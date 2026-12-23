@@ -13,7 +13,10 @@ public static class MailLink
 
     /// <summary>The way back from a page's <c>from</c>: only a list of this app, with its filter, search and place in it; anything else is the inbox (a query is never trusted).</summary>
     public static string Back(string? from) =>
-        from is { Length: > 0 and <= 1000 } && RequestChecks.IsLocalPath(from) && Lists.Contains(from.Split('?')[0]) ? from : "/";
+        from is { Length: > 0 and <= 1000 } && RequestChecks.IsLocalPath(from) && (Lists.Contains(from.Split('?')[0]) || IsBox(from.Split('?')[0])) ? from : "/";
+
+    // the shape of a folder's address; whether there is such a folder, and whose it is, the list says
+    private static bool IsBox(string path) => path.Split('/') is ["", "box", { Length: > 0 }, { Length: > 0 }];
 
     /// <summary>The menu's place of a way back.</summary>
     public static string PlaceOf(string back) => back.Split('?')[0];

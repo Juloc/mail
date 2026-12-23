@@ -133,6 +133,7 @@ media-preview
 media-row
 menu
 menu-badge
+menu-with-the-person-s-own-entries
 meter-with-a-threshold-mark
 money
 monotext

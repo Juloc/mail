@@ -50,7 +50,7 @@
 /settings/mailboxes/new
 /settings/mailboxes/00000000-0000-7000-8000-0000000000f1
 /settings/mailboxes/00000000-0000-7000-8000-0000000000f1/remove
-/folders
+/accounts
 /?filter=unread
 /?state=unread&state=attachments&from=2026-01-01&to=2026-12-31
 /tidy

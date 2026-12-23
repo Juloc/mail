@@ -28,19 +28,17 @@ public static class MailHost
         AccentColor = "#89cff0",          // the same colour as --accent-color in Assets/app.css (COLOR-01): a baby blue, as Caddy's
         FilePick = new FilePickOptions(),
         Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
-        // the menu (PC side menu), and with six places the phone's pill shows four and "More" (decision 477); the settings at the foot
+        // the menu: all inboxes, the starred mails, the person's accounts, the tools; the settings at the foot
         Places =
         [
-            new("/", "nav.inbox", Ic.Inbox, "mail.read"),
-            new("/drafts", "nav.drafts", Ic.Edit, "mail.read"),
-            new("/sent", "nav.sent", Ic.Share, "mail.read"),
-            new("/folders", "nav.folders", Ic.Folder, "mail.read"),
+            new("/", "nav.all", Ic.Inbox, "mail.read", Also: ["/drafts", "/sent", "/trash"]) { BarKey = "nav.inbox" },
             new("/starred", "nav.starred", Ic.Star, "mail.read"),
-            new("/trash", "nav.trash", Ic.Trash, "mail.read"),
+            // menu B: each person's accounts with their folders stand here in the side menu (MailMenu, base's IPersonMenu); a phone opens them as a page
+            new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts" },
             // S2: only for a person with a mailbox on review or auto (asked from memory, TidyMenu); the page itself checks its permission
-            new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows),
+            new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows) { NavGroup = "nav.tools" },
             // S3: only for a person with a mailbox that has a coupon source (asked from memory, CouponMenu)
-            new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows),
+            new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows) { NavGroup = "nav.tools" },
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
@@ -102,6 +100,11 @@ public static class MailHost
         builder.Services.AddSingleton<Mail.Compose.WritingOwners>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Compose.WritingOwners>());
         builder.Services.AddScoped<IFloatWindow, Mail.Compose.OpenWriting>();
+        // the accounts of the menu, from memory
+        builder.Services.AddSingleton<Mail.Inbox.MailMenu>();
+        builder.Services.AddSingleton<IPersonMenu>(sp => sp.GetRequiredService<Mail.Inbox.MailMenu>());
+        builder.Services.AddSingleton<IMenuBadges>(sp => sp.GetRequiredService<Mail.Inbox.MailMenu>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Inbox.MailMenu>());
         builder.Services.AddScoped<Mail.Compose.WindowPosts>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
         builder.Services.TryAddSingleton<Mail.Reading.MailReader>();

@@ -114,7 +114,7 @@ public sealed partial class WritingWindowTests
         Assert.DoesNotContain("<b-window", await rig.PageAsync("/"));
         Assert.Equal(HttpStatusCode.SeeOther, (await rig.OpenAsync(next: "/sent")).StatusCode);
 
-        foreach (var url in new[] { "/", "/sent", "/trash", "/folders", "/settings", "/?sort=from&dir=asc" })
+        foreach (var url in new[] { "/", "/sent", "/trash", "/accounts", "/settings", "/?sort=from&dir=asc" })
         {
             var page = await rig.PageAsync(url);
             Assert.True(page.Contains("<b-window", StringComparison.Ordinal) && page.Contains("id=\"compose-window\"", StringComparison.Ordinal), url);
@@ -347,7 +347,7 @@ public sealed partial class WritingWindowTests
     {
         await using var rig = await Rig.StartAsync();
         await rig.OpenAsync();
-        foreach (var url in new[] { "/", "/sent", "/folders" })
+        foreach (var url in new[] { "/", "/sent", "/accounts" })
         {
             var response = await rig.GetAsync(url);
             var counts = response.Headers.GetValues("X-Base-Counts").Single();

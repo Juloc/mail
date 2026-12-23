@@ -1,4 +1,11 @@
 # Die Texte von Mail. Dieselben Schlüssel stehen in en.txt (I18N-01).
+nav.all = Alle Posteingänge
+nav.accounts = Konten
+nav.tools = Werkzeuge
+nav.junk = Spam
+folder.empty = Ordner ist leer
+folder.empty.text = Hier ist noch keine Mail.
+err.mail.folder_not_found = Diesen Ordner gibt es nicht mehr.
 nav.inbox = Posteingang
 nav.drafts = Entwürfe
 nav.sent = Gesendet
@@ -14,9 +21,6 @@ drafts.empty.text = Angefangene Mails landen hier.
 sent.title = Gesendet
 sent.empty = Nichts gesendet
 sent.empty.text = Hier siehst du, was du verschickt hast.
-folders.title = Ordner
-folders.empty = Noch keine Ordner
-folders.empty.text = Hier stehen alle Ordner deines Postfachs.
 starred.title = Markiert
 starred.empty = Nichts markiert
 starred.empty.text = Mit dem Stern merkst du dir Mails.

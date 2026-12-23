@@ -60,5 +60,8 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
     /// <summary>The order as the name and value pairs of the address; none for newest first.</summary>
     public IEnumerable<(string Name, string Value)> Ordering() => DefaultOrder ? [] : [("sort", Sort), ("dir", Ascending ? "asc" : "desc")];
 
-    public MailQuery Query(string place, string? after) => new(place, after, PageRequest.DefaultLimit, States, Search, Accounts, From, To, Sort: Sort, Ascending: Ascending);
+    /// <summary>The choice inside a place: a folder of one account has that account, whatever else the address names.</summary>
+    public ListChoice In(Place place) => place.Account is null || Accounts.Count == 0 ? this : this with { Accounts = [] };
+
+    public MailQuery Query(Place place, string? after) => new(place.Role, after, PageRequest.DefaultLimit, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending);
 }

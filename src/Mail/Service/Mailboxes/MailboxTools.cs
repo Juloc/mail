@@ -13,13 +13,22 @@ internal static class MailboxMenus
 {
     public static void Set(Guid owner, IReadOnlyList<MailAccount> accounts)
     {
+        Tools(owner, accounts);
+        Mail.Inbox.BoxMenu.Keep(owner, accounts);
+    }
+
+    private static void Tools(Guid owner, IReadOnlyList<MailAccount> accounts)
+    {
         Mail.Tidy.TidyMenu.Set(owner, accounts.Any(a => a.Cleanup != Cleanup.Off));
         Mail.Coupons.CouponMenu.Set(owner, accounts.Any(a => a.CouponFolder.Length > 0 || a.CouponPromos));
     }
 
-    /// <summary>The same, read inside the caller's transaction, so a change not committed yet counts.</summary>
-    public static async ValueTask SetAsync(Base.Data.SqlTx tx, Guid owner, CancellationToken ct) =>
-        Set(owner, await tx.QueryAsync("select cleanup, coupon_folder, coupon_promos from mail_account where owner_id = $1", static r => new MailAccount(Guid.Empty, Guid.Empty, "", "", "", 0, "", 0, null, Cleanup: r.GetString(0), CouponFolder: r.GetString(1), CouponPromos: r.GetBoolean(2)), ct, owner));
+    /// <summary>The same, read inside the caller's transaction, so a change not committed yet counts; the accounts of the menu too.</summary>
+    public static async ValueTask SetAsync(Base.Data.SqlTx tx, Guid owner, CancellationToken ct)
+    {
+        Tools(owner, await tx.QueryAsync("select cleanup, coupon_folder, coupon_promos from mail_account where owner_id = $1", static r => new MailAccount(Guid.Empty, Guid.Empty, "", "", "", 0, "", 0, null, Cleanup: r.GetString(0), CouponFolder: r.GetString(1), CouponPromos: r.GetBoolean(2)), ct, owner));
+        Mail.Inbox.BoxMenu.Set(owner, await tx.QueryAsync(Mail.Inbox.BoxMenu.Sql, Mail.Inbox.BoxMenu.Read, ct, owner));
+    }
 }
 
 /// <param name="Account">The mailbox's address or id, as list_folders gives it. Left out when the person has only one.</param>

@@ -191,7 +191,7 @@ public sealed partial class InboxTests
         var (kit, _) = await StartAsync();
         await using var _kit = kit;
         var a = await kit.AddPersonAsync("Anna Test", "member");
-        foreach (var url in new[] { "/", "/drafts", "/sent", "/starred", "/trash", "/folders", "/mail/list?place=inbox" })
+        foreach (var url in new[] { "/", "/drafts", "/sent", "/starred", "/trash", "/accounts", "/mail/list?place=inbox" })
         {
             var html = await PageAsync(kit, url, a.Token);
             Assert.Equal(0, Senders().Count(html));
@@ -221,7 +221,7 @@ public sealed partial class InboxTests
         var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
         Assert.Contains("Work mail", onlyWork);
         Assert.DoesNotContain("Home mail", onlyWork);
-        Assert.Contains("Arbeit", await PageAsync(kit, "/folders", a.Token));
+        Assert.Contains("Arbeit", await PageAsync(kit, "/accounts", a.Token));
 
         // a second person sees none of it, even asking for the account by id
         Assert.DoesNotContain("Work mail", await PageAsync(kit, "/?account=" + work.Id, b.Token));

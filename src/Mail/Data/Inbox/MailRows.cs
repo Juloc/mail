@@ -13,6 +13,9 @@ public sealed record MailQuery(string Place, string? After = null, int Limit = P
 {
     public const string Unread = "unread", Starred = "starred", Attachments = "attachments";
     public static readonly string[] AllStates = [Unread, Starred, Attachments];
+    /// <summary>The place that is a folder and never a role: its id behind a slash.</summary>
+    public static string Folder(string id) => "/" + id;
+
     public const int MaxSearch = 200, MaxAccounts = 20;
 }
 
@@ -36,7 +39,7 @@ public sealed record AccountChip(Guid Id, string Label);
 /// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter.</summary>
 public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null);
 
-/// <summary>A folder as the folders page shows it.</summary>
+/// <summary>A folder as the question "Verschieben nach" shows it.</summary>
 public sealed record FolderRow(string Id, string Name, string Role, int Unread, Guid AccountId = default, string AccountName = "");
 
 /// <summary>Which folders: all accounts' together, or those of one account.</summary>
