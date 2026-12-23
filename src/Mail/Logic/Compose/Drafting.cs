@@ -1,0 +1,162 @@
+using System.Globalization;
+using Base.Core;
+using Mail.Data.Mailbox;
+using Mail.Reading;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Mail.Compose;
+
+/// <summary>
+/// What a mail to be written starts with (from the account of the mail answered, else the first by name; the accounts to choose from come along): nothing, or the answer to a mail, its forward, or an opened draft, filled from
+/// the mail read with <c>markSeen: false</c> (opening it does not mark it). Reply: the sender, "Re: " and the quoted text; reply to all adds the other recipients as Cc and leaves the person's own address out; a Reply-To that
+/// is not the sender takes the sender's place, and the draft says so. A mail the person wrote (it lies in the sent folder) is answered to whom it went; forward: "Fwd: " and the quoted text, with the files of the mail.
+/// Only the caller's own accounts and mails are looked at.
+/// </summary>
+public static class Drafting
+{
+    private const int MaxQuote = 20_000;
+
+    public static async ValueTask<Result<ComposeDraft>> ReadAsync(IServiceProvider services, Guid owner, ComposeRequest request, CancellationToken ct)
+    {
+        var store = services.GetService<AccountStore>();
+        var from = await ComposeAccounts.PickAsync(store, owner, request.AccountId, ct);
+        if (!from.Ok) return from.Error!;
+        var choices = (await store!.ListAsync(owner, ct)).Select(a => new FromChoice(a.Id, a.Label)).ToList();
+        if (request.Mode == ComposeRequest.New) return new ComposeDraft([], [], "", "", null, choices, from.Value.Id);
+        if (services.GetService<IMailServerFactory>() is null) return ComposeAccounts.NotConnected;
+        await using var server = await Mail.Tools.MailAccess.OpenAsync(services, owner, from.Value.Id, ct);
+        if (server is null) return ComposeAccounts.NotConnected;
+        MailBody body;
+        IReadOnlyList<string> bcc = [];
+        var own = false;          // the person wrote it: it lies in the sent folder
+        List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> files = [];          // what goes along with a forward or a draft
+        if (request.MailId is { Length: > 0 } mailId)
+        {
+            // by the lasting id, as the reading page names a mail: never by a remembered number (DECISIONS 36)
+            if (!ConversationQuery.IsId(mailId) || services.GetService<NpgsqlDataSource>() is not { } db || await CachedMail.OfAsync(db, owner, from.Value.Id, mailId, ct) is not { } cached) return NotFound;
+            var where = CachedMail.RefOf(cached.Copies, mailId);
+            IReadOnlyList<ThreadMail> read;
+            try { read = await server.ReadThreadAsync([where], ct); }
+            catch (MailServerException e) { return ReadConversation.Failed(e); }
+            if (read.Count == 0) return NotFound;
+            var mail = read[0];
+            own = mail.Sent || CachedMail.SentOf(cached.Copies).Contains(mailId);
+            var framed = MailShape.NeedsFrame(mail.Text, mail.Html);
+            foreach (var f in mail.Files.Where(f => !framed || !f.Inline))
+                files.Add((f.Name, f.ContentType, f.Size, async c => (await server.FileAsync(where, f.PartId, c))?.Data));
+            body = new MailBody(mail.Header, mail.To, mail.Cc, MailShape.TextOf(mail).Text, null, [], mail.ReplyTo);
+            bcc = mail.Bcc ?? [];
+        }
+        else
+        {
+            if (request.Mode == ComposeRequest.Draft) return NotFound;
+            try { body = await server.BodyAsync(request.FolderId!, request.Uid, markSeen: false, ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { return NotFound; }
+
+            // the page names the mail by its number: when Mail's copy knows another mail under it than the server does (a folder with new numbers), no answer is written to the wrong person (DECISIONS 36)
+            var known = await store.CachedGmailIdAsync(owner, from.Value.Id, request.FolderId!, request.Uid, ct);
+            if (known is { Length: > 0 } && known != body.Header.GmailId) return NotFound;
+            foreach (var a in body.Attachments)
+                files.Add((a.Name, a.ContentType, a.Size, async c =>
+                {
+                    await using var stream = await server.AttachmentAsync(request.FolderId!, request.Uid, a.PartId, c);
+                    var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer, c);
+                    return buffer.ToArray();
+                }));
+        }
+
+        var draftMode = request.Mode == ComposeRequest.Draft;
+        var goes = request.Mode == ComposeRequest.Forward || draftMode ? Fitting(files) : [];
+        var leftOut = request.Mode == ComposeRequest.Forward || draftMode ? files.Count - goes.Count : 0;
+        List<OutgoingFile> contents = [];
+        if (request.WithFiles)
+        {
+            long total = 0;
+            foreach (var f in goes)
+            {
+                byte[]? data;
+                try { data = await f.Read(ct); }
+                catch (MailServerException e) { return ReadConversation.Failed(e); }
+                if (data is null || (total += data.Length) > ComposeChecks.MaxFileBytes) return Error.Conflict("mail.files_unread", "A file of the mail could not be read.");
+                contents.Add(new OutgoingFile(CleanName(f.Name), string.IsNullOrWhiteSpace(f.Type) ? "application/octet-stream" : f.Type, data));
+            }
+        }
+        string[] names = [.. goes.Select(f => CleanName(f.Name))];
+
+        var subject = body.Header.Subject;
+        if (draftMode)
+            return new ComposeDraft(body.To, body.Cc, subject, body.Text ?? "", null, choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, Files = contents, DraftId = request.MailId! };
+        var quote = Quote(body);
+        if (request.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: leftOut) { FileNames = names, Files = contents };
+
+        // the mail's own message id is not part of the contract (IMailServer), so the reply is not threaded by header yet
+        var (to, cc, instead) = Recipients(body, own, request.Mode == ComposeRequest.ReplyAll, from.Value.Address);
+        return new ComposeDraft(to, cc, Prefix("Re: ", subject), "\n\n" + quote, null, choices, from.Value.Id, instead);
+    }
+
+    // the first files that fit into a mail, by the sizes the server names (they are counted again when read)
+    private static List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> Fitting(List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)> files)
+    {
+        var fits = new List<(string Name, string Type, long Size, Func<CancellationToken, Task<byte[]?>> Read)>();
+        long total = 0;
+        foreach (var f in files)
+        {
+            if (fits.Count == ComposeChecks.MaxFiles || total + f.Size > ComposeChecks.MaxFileBytes) continue;
+            total += f.Size;
+            fits.Add(f);
+        }
+        return fits;
+    }
+
+    /// <summary>The name of a file without a path or a control character, at most 200 characters.</summary>
+    public static string CleanName(string? name)
+    {
+        var n = new string([.. Path.GetFileName(name ?? "").Where(ch => !char.IsControl(ch))]).Trim();
+        return n.Length == 0 ? "file" : n.Length > 200 ? n[..200] : n;
+    }
+
+    /// <summary>Whom a reply goes to, and the sender it does not go to when the mail's Reply-To names someone else.</summary>
+    private static (List<string> To, List<string> Cc, string? InsteadOf) Recipients(MailBody body, bool own, bool all, string mine)
+    {
+        bool Mine(string a) => string.Equals(a, mine, StringComparison.OrdinalIgnoreCase);
+
+        // only what is one address: a crafted line must not fall apart into several in the form
+        static List<string> Addresses(IEnumerable<string> lines) =>
+            [.. lines.Select(ComposeChecks.AddressOf).Where(ComposeChecks.IsAddress).Distinct(StringComparer.OrdinalIgnoreCase).Take(ComposeChecks.MaxRecipients)];
+
+        // answering a mail the person wrote (the newest of a conversation is often their own) goes to whom it went, not to themselves
+        if (own)
+        {
+            var went = Addresses(body.To).Where(a => !Mine(a)).ToList();
+            var copy = all ? Addresses(body.Cc).Where(a => !Mine(a) && !went.Contains(a, StringComparer.OrdinalIgnoreCase)).ToList() : [];
+            if (went.Count > 0) return (went, copy, null);
+            if (copy.Count > 0) return (copy, [], null);
+        }
+
+        var sender = ComposeChecks.AddressOf(body.Header.From);
+        var asked = Addresses(body.ReplyTo ?? []);
+        var elsewhere = !own && asked.Count > 0 && !(asked.Count == 1 && string.Equals(asked[0], sender, StringComparison.OrdinalIgnoreCase));
+        var to = elsewhere ? asked : Addresses([body.Header.From]);
+        var instead = elsewhere ? sender : null;
+        if (!all) return (to, [], instead);
+
+        var others = Addresses(body.To.Concat(body.Cc)).Where(a => !Mine(a) && !to.Contains(a, StringComparer.OrdinalIgnoreCase) && !string.Equals(a, sender, StringComparison.OrdinalIgnoreCase)).ToList();
+        var first = to.Where(a => !Mine(a)).ToList();
+        if (first.Count > 0) return (first, others, instead);
+        return others.Count > 0 ? (others, [], instead) : (to, [], instead);          // a note to oneself alone still has somewhere to go
+    }
+
+    private static Error NotFound => Error.NotFound("mail.not_found", "The mail was not found.");
+
+    private static string Prefix(string prefix, string subject) => subject.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? subject : prefix + subject;
+
+    private static string Quote(MailBody body)
+    {
+        var text = body.Text ?? "";
+        if (text.Length > MaxQuote) text = text[..MaxQuote];
+        var lines = text.Replace("\r\n", "\n").Split('\n').Select(l => l.Length == 0 ? ">" : "> " + l);
+        return $"Am {body.Header.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} schrieb {body.Header.From}:\n" + string.Join('\n', lines);
+    }
+}

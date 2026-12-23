@@ -7,7 +7,7 @@ public sealed record MailFolder(string Id, string Name, string Role, int Unread,
 /// <summary>The head of one mail, as the list and the cache keep it: no text beyond a short snippet (DECISIONS 5). <see cref="Date"/> is what the sender wrote; <see cref="Arrived"/> is when the server took the mail in
 /// (IMAP INTERNALDATE, null when not asked): lists and conversations sort by that.</summary>
 public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,
-    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size, DateTimeOffset? Arrived = null);
+    DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size, DateTimeOffset? Arrived = null, string To = "");
 
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
@@ -69,7 +69,7 @@ public sealed record InlinePicture(string ContentId, string ContentType, byte[] 
 /// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
 /// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
 public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null);
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null, IReadOnlyList<string>? Bcc = null);
 
 /// <summary>One file read for a download.</summary>
 public sealed record MailFile(string Name, string ContentType, byte[] Data);

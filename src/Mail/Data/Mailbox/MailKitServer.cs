@@ -268,7 +268,9 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
         return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
-            attachments ?? s.Attachments?.Any() == true, s.Size ?? 0, s.InternalDate);
+            attachments ?? s.Attachments?.Any() == true, s.Size ?? 0, s.InternalDate,
+            // the recipients, one a line: what Mail suggests addresses from (never shown in a list)
+            env is null ? "" : string.Join('\n', env.To.Mailboxes.Concat(env.Cc.Mailboxes).Take(20).Select(Address)));
     }
 
     private async Task<List<MailHeader>> FetchHeadersAsync(IMailFolder f, IList<UniqueId> uids, CancellationToken ct)

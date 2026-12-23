@@ -44,7 +44,7 @@ public static class MailTable
     }
 
     // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The subject's line is cut with dots (base's OneLine).
-    private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag)
+    private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag, bool drafts)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
@@ -57,8 +57,12 @@ public static class MailTable
             SortKey = MailSort.From,
             Width = ColumnWidth.Medium,
             // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
-            // the row's title opens the mail; a mail without a lasting id has no address of its own, so no link
-            Link = (ref Html h, MailRow r) => { if (Mail.Reading.MailLink.CanOpen(r.GmailId)) h.Set(Attr.Href, Mail.Reading.MailLink.To(r.AccountId, r.GmailId, here)); },
+            // the row's title opens the mail; a draft opens to be written on
+            Link = (ref Html h, MailRow r) =>
+            {
+                if (!Mail.Reading.MailLink.CanOpen(r.GmailId)) return;
+                h.Set(Attr.Href, drafts ? "/compose?account=" + r.AccountId.ToString("D") + "&draft=" + Uri.EscapeDataString(r.GmailId) : Mail.Reading.MailLink.To(r.AccountId, r.GmailId, here));
+            },
         };
         var subject = new Column<MailRow>("mail.col.subject", static (ref Html h, MailRow r) =>
         {
@@ -164,7 +168,7 @@ public static class MailTable
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
         var here = Address(place, choice, after);
         // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one
-        var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts)), place.Key + ".empty")
+        var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts), place.Role == "drafts"), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,

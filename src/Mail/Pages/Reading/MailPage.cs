@@ -57,6 +57,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     public override void Define(PageBody page)
     {
         page.Back(_back).Place(MailLink.PlaceOf(_back));
+        page.Add(new Mail.Compose.ComposeScripts());
         SplitPane entry;
         if (_conversation is not { } v)
         {

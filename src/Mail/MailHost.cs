@@ -26,6 +26,7 @@ public static class MailHost
         Description = new Localized("Your own mail app: read, find and write your mail in one calm place.", "Deine eigene Mail-App: Mails lesen, finden und schreiben an einem ruhigen Ort."),
         Icon = "inbox",
         AccentColor = "#89cff0",          // the same colour as --accent-color in Assets/app.css (COLOR-01): a baby blue, as Caddy's
+        FilePick = new FilePickOptions(),
         Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
         // the menu (PC side menu), and with six places the phone's pill shows four and "More" (decision 477); the settings at the foot
         Places =
@@ -96,6 +97,10 @@ public static class MailHost
         builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));
         builder.Services.AddHostedService<Mail.Workers.ConnectionKeeper>();
+        // the writing window over every page (base's floating window): one question a page while nothing is being written
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<IFloatWindow, Mail.Compose.OpenWriting>();
+        builder.Services.AddScoped<Mail.Compose.WindowPosts>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
         builder.Services.TryAddSingleton<Mail.Reading.MailReader>();
         builder.Services.TryAddSingleton<Mail.Reading.ReadMarks>();

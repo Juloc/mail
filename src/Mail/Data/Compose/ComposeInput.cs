@@ -18,13 +18,23 @@ public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string
 /// </summary>
 public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null, string? MailId = null)
 {
-    public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward";
+    public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward", Draft = "draft";
+
+    /// <summary>Also read the contents of the files that go along (a forward, a draft); without it only their names are read.</summary>
+    public bool WithFiles { get; init; }
 }
 
 /// <summary>The fields a compose page starts with. <see cref="InsteadOf"/>: the answer goes to the mail's Reply-To, not to this sender; the page says so.
-/// <see cref="LeftOut"/>: how many files the forwarded mail has that are not taken along.</summary>
+/// <see cref="FileNames"/>: the files that go along (a forwarded mail's, a draft's), <see cref="Files"/> with their contents when they were asked for; <see cref="LeftOut"/>: how many are too many or too large to go.
+/// <see cref="Bcc"/> and <see cref="DraftId"/> (the mail's lasting id) are those of a draft that was opened.</summary>
 public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string> Cc, string Subject, string Text, string? InReplyTo, IReadOnlyList<FromChoice>? Accounts = null, Guid? AccountId = null,
-    string? InsteadOf = null, int LeftOut = 0);
+    string? InsteadOf = null, int LeftOut = 0)
+{
+    public IReadOnlyList<string> Bcc { get; init; } = [];
+    public IReadOnlyList<string> FileNames { get; init; } = [];
+    public IReadOnlyList<OutgoingFile> Files { get; init; } = [];
+    public string DraftId { get; init; } = "";
+}
 
 /// <summary>An account to write from: its id and the name it is shown with.</summary>
 public sealed record FromChoice(Guid Id, string Label);

@@ -31,6 +31,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     public override void Define(PageBody page)
     {
         page.Title(place.Key + ".title");
+        page.Add(new ComposeScripts());
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));
         page.Add(new LiveRegion("mail", MailTable.PartAddress(_view.Place, _view.Choice, _after), "/api/live/mail", MailTable.Build(_view, _after)));
