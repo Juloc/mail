@@ -231,7 +231,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         }
         const string id = "move-form";
         hidden.Insert(0, new HiddenField("do", MailActions.MoveTo));
-        hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : ""));
+        hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : "") { Search = _choices.Count >= 8 });          // a long list is searched by typing
         page.Title("org.move_title").AddDialog(new DialogCard("org.move_title", cancel,
             [new Muted("org.move_text"), new Form(MailTable.ActAddress, [.. hidden]) { Id = id, Layout = "stack" }],
             [],

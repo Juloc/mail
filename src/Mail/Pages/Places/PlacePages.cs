@@ -42,6 +42,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     {
         Title(page);
         page.Add(new ComposeScripts());
+        page.Add(new MailMove());
         if (_failed is { } step) page.Add(step.Notice(_view.List.Accounts ?? []));
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));

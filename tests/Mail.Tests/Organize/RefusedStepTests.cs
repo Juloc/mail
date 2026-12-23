@@ -66,4 +66,19 @@ public sealed class RefusedStepTests
         var plain = await ActAsync(h, mia, dialog: false, new("do", "archive"), new("m", row), new("next", "/"));
         Assert.Contains("why=organize.no_archive", plain.Location);
     }
+
+    [Fact]
+    public async Task The_question_for_a_folder_is_searched_by_typing_when_the_list_is_long_and_lists_and_mails_open_it_over_the_page()
+    {
+        var (h, mia) = await OrganizeTests.StartAsync();
+        await using var _ = h;
+        var m = await OrganizeTests.MailAsync(h, h.Server, mia.Id, mia.Account, OrganizeTests.Inbox, "Here");
+        for (var i = 1; i <= 8; i++) await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role) values ($1, $2, $3, $3, 'label')", Ct, mia.Id, mia.Account, "Projekt " + i);
+
+        var ask = await ActAsync(h, mia, dialog: true, new("do", "move"), new("m", (await RowAsync(h, mia, m.GmailId)).ToString("D")), new("next", "/"));
+
+        Assert.Contains("data-search", ask.Body);
+        foreach (var page in new[] { "/", $"/mail/{mia.Account:D}/{m.GmailId}" })
+            Assert.Contains("/m/MailMove.js", await (await h.Kit.Client.SendAsync(h.Kit.Get(page, mia.Session), Ct)).Content.ReadAsStringAsync(Ct));
+    }
 }
