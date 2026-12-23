@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Mail.Inbox;
 
 /// <summary>
-/// One page of a person's mail from the cache, newest first, by cursor (LIST-01): the place (role or folder), the filters (states, accounts, days), 50 a page. With a search text it asks the server's own search (Gmail's, over all mail) instead
+/// One page of a person's mail from the cache, newest first, by cursor (LIST-01) or by page number with the total (the lists a person reads): the place (role or folder), the filters (states, accounts, days), 50 a page. With a search text it asks the server's own search (Gmail's, over all mail) instead
 /// of the cache; that answer is one page without a next one. Only the caller's rows: every statement names the owner (DATA-01, DATA-03), and the search opens the caller's own mailbox. Statements of a place that is no
 /// place of the person answer an empty list. The starred place is the starred mail of the inbox and of sent mail (a label would show a mail a second time).
 /// </summary>
@@ -52,12 +52,40 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     {
         if (sort == MailSort.Date)
         {
-            var order = ascending ? "coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid" : Newest;
             var after = ascending ? "(coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid) > ($8, $9, $10, $11)" : Older;
-            return ListColumns + ", ''" + ListFrom + "\n  and ($7 or " + after + ")\norder by " + order + "\nlimit $2";
+            return ListColumns + ", ''" + ListFrom + "\n  and ($7 or " + after + ")\norder by " + OrderBy(sort, ascending) + "\nlimit $2";
         }
         var word = Word(sort);
-        return ListColumns + ", " + word + ListFrom + "\n  and ($7 or " + word + (ascending ? " > " : " < ") + "$15 or (" + word + " = $15 and " + Older + "))\norder by " + word + (ascending ? " asc, " : " desc, ") + Newest + "\nlimit $2";
+        return ListColumns + ", " + word + ListFrom + "\n  and ($7 or " + word + (ascending ? " > " : " < ") + "$15 or (" + word + " = $15 and " + Older + "))\norder by " + OrderBy(sort, ascending) + "\nlimit $2";
+    }
+
+    // the numbered page: the same rows and filters, counted or numbered. The words keep only the parameters they name, so they are numbered anew:
+    // $1 owner, $2 only unread, $3 only starred, $4 only with a file, $5 place, $6 the accounts, $7 arrived from, $8 arrived before
+    private static readonly string CountFrom = System.Text.RegularExpressions.Regex.Replace(ListFrom, @"\$(\d+)", static m => m.Value switch
+    {
+        "$3" => "$2", "$4" => "$3", "$5" => "$4", "$6" => "$5", "$12" => "$6", "$13" => "$7", "$14" => "$8", var same => same,
+    });
+
+    // a numbered page in two steps: the order runs over the keys alone, then only the rows of the page are read whole (with 38,563 mails a late page of a text order took 440 ms otherwise)
+    private static string NumberedRows(string sort, bool ascending, string keys, int size, int offset) =>
+        ListColumns + ", " + (sort == MailSort.Date ? "''" : Word(sort)) + " from (select h.row_id as id" + keys + " order by " + OrderBy(sort, ascending) + " limit $" + size + " offset $" + offset + """
+            ) p
+              join mail_header h on h.owner_id = $1 and h.row_id = p.id
+              join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id
+            order by 
+            """ + OrderBy(sort, ascending);
+
+    private static string OrderBy(string sort, bool ascending) => sort == MailSort.Date
+        ? ascending ? "coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid" : Newest
+        : Word(sort) + (ascending ? " asc, " : " desc, ") + Newest;
+
+    // the opened mail stays in a list of unread mails: opening it has just marked it read
+    private static string Keeping(string statement, List<object?> values, OpenMail? open, Choice chosen)
+    {
+        if (open is null || !chosen.Unread) return statement;
+        values.Add(open.Account);
+        values.Add(open.Id);
+        return statement.Replace("or not h.seen)", "or not h.seen or (h.account_id = $" + (values.Count - 1) + " and h.gmail_id = $" + values.Count + "))", StringComparison.Ordinal);
     }
 
     /// <summary>The statement of the list for an order (a speed test reads the database's plan of it).</summary>
@@ -124,12 +152,40 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
 
         if (sort == MailSort.From && place is "sent" or "drafts") sort = MailSort.Recipient;          // those lists show whom the mail went to
         var order = Order(sort, c.In.Ascending);
-        var first = !TryAfter(c.In.After, order, out var word, out var date, out var cursorAccount, out var folder, out var uid);     // a text that is no cursor is the start of the list
+        var numbered = c.In.Page > 0;
+        var (word, date, cursorAccount, folder, uid) = ("", default(DateTimeOffset), Guid.Empty, "", 0L);
+        var first = !TryAfter(c.In.After, order, out word, out date, out cursorAccount, out folder, out uid);     // a text that is no cursor is the start of the list
+
+        List<object?> Filtered() => [c.UserId, chosen.Unread, chosen.Starred, chosen.Attachments, place, chosen.Accounts, chosen.Since, chosen.Before];
+
+        // the rows of one numbered page, or of the list from a cursor
+        (string Sql, object?[] Values) Rows(int page)
+        {
+            if (numbered)
+            {
+                var chosenValues = Filtered();
+                var keys = Keeping(CountFrom, chosenValues, c.In.Open, chosen);
+                chosenValues.Add(limit);
+                chosenValues.Add((page - 1L) * limit);
+                return (NumberedRows(sort, c.In.Ascending, keys, chosenValues.Count - 1, chosenValues.Count), [.. chosenValues]);
+            }
+            List<object?> values = [c.UserId, limit + 1, chosen.Unread, chosen.Starred, chosen.Attachments, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid,
+                chosen.Accounts, chosen.Since, chosen.Before];
+            if (sort != MailSort.Date) values.Add(first ? "" : word);
+            return (Sql(sort, c.In.Ascending), [.. values]);
+        }
+        static MailRow Read(Npgsql.NpgsqlDataReader r) => Held(r) with { SortText = r.GetString(15) };
+
         var batch = c.Sql.Batch();
-        List<object?> values = [c.UserId, limit + 1, chosen.Unread, chosen.Starred, chosen.Attachments, place, first, first ? DateTimeOffset.UnixEpoch : date, first ? Guid.Empty : cursorAccount, first ? "" : folder, first ? 0L : uid,
-            chosen.Accounts, chosen.Since, chosen.Before];
-        if (sort != MailSort.Date) values.Add(first ? "" : word);
-        var rows = batch.Add(Sql(sort, c.In.Ascending), static r => Held(r) with { SortText = r.GetString(15) }, [.. values]);
+        var statement = Rows(Math.Max(1, c.In.Page));
+        var rows = batch.Add(statement.Sql, Read, statement.Values);
+        Func<long>? total = null;
+        if (numbered)
+        {
+            var values = Filtered();
+            var counted = batch.Add(Keeping("select count(*)" + CountFrom, values, c.In.Open, chosen), static r => r.GetInt64(0), [.. values]);
+            total = () => counted.Items[0];
+        }
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, chosen.Accounts);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
@@ -138,7 +194,37 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
         BoxMenu.Set(c.UserId, boxes.Items);
         // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
         (services.GetService(typeof(Mail.Reading.MailWarmup)) as Mail.Reading.MailWarmup)?.Start(c.UserId, accounts.Items.Select(a => a.Id));
-        return new MailList(Page<MailRow>.From(rows.Items, limit, r => CursorOf(order, r)), synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items);
+
+        var found = rows.Items;
+        var number = 1;
+        var count = total?.Invoke() ?? 0;
+        if (numbered)
+        {
+            var pages = (int)Math.Clamp((count + limit - 1) / limit, 1, int.MaxValue);
+            number = Math.Min(c.In.Page, pages);
+            var again = found.Count == 0 && number != c.In.Page && count > 0;          // behind the end: the last page, in one more trip
+            if (c.In.Open is { Locate: true } open && count > 0 && !found.Any(r => r.AccountId == open.Account && r.GmailId == open.Id))
+            {
+                var values = Filtered();
+                var kept = Keeping("select x.n from (select row_number() over (order by " + OrderBy(sort, c.In.Ascending) + ") as n, h.account_id as a, h.gmail_id as g" + CountFrom, values, open, chosen);
+                values.Add(open.Account);
+                values.Add(open.Id);
+                var at = await c.Sql.QueryAsync(kept + ") x where x.a = $" + (values.Count - 1) + " and x.g = $" + values.Count + " order by x.n limit 1", static r => r.GetInt64(0), c.Ct, [.. values]);
+                if (at is [var n])
+                {
+                    var its = (int)((n - 1) / limit) + 1;
+                    again |= its != number;
+                    number = its;
+                }
+            }
+            if (again)
+            {
+                var other = Rows(number);
+                found = await c.Sql.QueryAsync(other.Sql, Read, c.Ct, other.Values);
+            }
+        }
+        var answer = numbered ? new Page<MailRow>(found, null) : Page<MailRow>.From(found, limit, r => CursorOf(order, r));
+        return new MailList(answer, synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items, Total: count, Number: number);
     }
 
     // the rows of Mail's copy for hits of Gmail, by their ids: the copy in the place shown, else the one in the inbox, else any. A hit held this way is not fetched again.

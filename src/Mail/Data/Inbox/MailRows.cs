@@ -6,10 +6,11 @@ namespace Mail.Inbox;
 /// What a list of mail asks for. <paramref name="Place"/> is a role (<c>inbox</c>, <c>drafts</c>, <c>sent</c>, <c>trash</c>, <c>starred</c>) or the id of a folder. <paramref name="States"/> are of
 /// <see cref="States"/>: every one named narrows the list (unread AND starred). <paramref name="Accounts"/> limits the list to these of the person's accounts (several widen it; all when null or empty; an id that is not
 /// the person's finds nothing). <paramref name="From"/> and <paramref name="To"/> are days of the person's time zone, both inclusive, by the arrival at the server. <paramref name="Search"/> is Gmail's search over all
-/// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page. <paramref name="Remembered"/>: a search may be answered by the person's last answer in memory and, when
+/// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page. <paramref name="Page"/> from 1 asks for that numbered page of <c>Limit</c> rows with the total of the
+/// list instead (the cursor is not read; a page behind the last one is the last one); 0 is the cursor. <paramref name="Open"/> is the mail shown beside the list, for a numbered page only. <paramref name="Remembered"/>: a search may be answered by the person's last answer in memory and, when
 /// it must be asked again, fails as an error after the reading time limit (the list beside an opened mail).
 /// </summary>
-public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false, string Sort = MailSort.Date, bool Ascending = false)
+public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false, string Sort = MailSort.Date, bool Ascending = false, int Page = 0, OpenMail? Open = null)
 {
     public const string Unread = "unread", Starred = "starred", Attachments = "attachments";
     public static readonly string[] AllStates = [Unread, Starred, Attachments];
@@ -18,6 +19,11 @@ public sealed record MailQuery(string Place, string? After = null, int Limit = P
 
     public const int MaxSearch = 200, MaxAccounts = 20;
 }
+
+/// <summary>
+/// The mail opened beside a numbered list: reading it must not take it out of a list of unread mails. <paramref name="Locate"/>: when the page asked does not hold it, the answer is the page that does.
+/// </summary>
+public sealed record OpenMail(Guid Account, string Id, bool Locate);
 
 /// <summary>
 /// The order of a list: by a header the person clicked. <see cref="Date"/> is the order without any word about it (newest first). A text sorts by its first <see cref="KeyLength"/> letters, lower case, as the row shows it
@@ -38,8 +44,8 @@ public sealed record MailRow(string FolderId, long Uid, string From, string Subj
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);
 
-/// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter.</summary>
-public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null);
+/// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter. A numbered page also has the <c>Total</c> of rows with the filters and its page <c>Number</c>.</summary>
+public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null, long Total = 0, int Number = 1);
 
 /// <summary>A folder as the question "Verschieben nach" shows it.</summary>
 public sealed record FolderRow(string Id, string Name, string Role, int Unread, Guid AccountId = default, string AccountName = "");
