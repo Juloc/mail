@@ -362,6 +362,15 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return new FolderMarks(f.UidValidity, [.. unseen.Select(u => u.Id)], [.. starred.Select(u => u.Id)]);
     });
 
+    public Task<FolderHits> UnsubscribableAsync(string folderId, uint fromUid, uint toUid, CancellationToken ct) => Guard(async () =>
+    {
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        if (f.Count == 0 || fromUid > toUid) return new FolderHits(f.UidValidity, []);
+        // an empty text means "has this header at all" (RFC 3501, SEARCH HEADER)
+        var found = await f.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(fromUid), new UniqueId(toUid))).And(SearchQuery.HeaderContains("List-Unsubscribe", "")), ct);
+        return new FolderHits(f.UidValidity, [.. found.Select(u => u.Id)]);
+    });
+
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
     {
         if (uids.Count == 0) return [];

@@ -20,6 +20,21 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
     private static async Task<MailFolder> RoleAsync(IMailServer server, string role) => (await server.FoldersAsync(Ct)).Single(f => f.Role == role);
 
     [Fact]
+    public async Task The_search_finds_the_mails_with_the_header_List_Unsubscribe_alone()
+    {
+        var (account, server) = await PersonAsync();
+        await using var _ = server;
+        await gm.DeliverAsync(account, "plain", "text");
+        await gm.DeliverListAsync(account, "list");
+        var inbox = (await RoleAsync(server, "inbox")).Id;
+        var mails = await server.HeadersAsync(inbox, 0, 10, Ct);
+
+        var hits = await server.UnsubscribableAsync(inbox, 1, mails.Max(m => m.Uid), Ct);
+        Assert.Equal([mails.Single(m => m.Subject == "list").Uid], hits.Uids);
+        Assert.Empty((await server.UnsubscribableAsync(inbox, 1, mails.Min(m => m.Uid), Ct)).Uids);
+    }
+
+    [Fact]
     public async Task Folders_get_their_roles_and_the_unread_count()
     {
         var (account, server) = await PersonAsync("Drafts", "Sent", "Trash", "Receipts");

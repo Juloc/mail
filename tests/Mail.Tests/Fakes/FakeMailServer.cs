@@ -193,6 +193,17 @@ public sealed class FakeMailServer : IMailServer
         return Task.FromResult(new FolderMarks(0, [.. mails.Where(m => !m.Seen).Select(m => m.Uid)], [.. mails.Where(m => m.Starred).Select(m => m.Uid)]));
     }
 
+    /// <summary>The ids of mails with the header List-Unsubscribe.</summary>
+    public HashSet<string> Unsubscribable { get; } = [];
+    public List<(string Folder, uint From, uint To)> UnsubscribeAsked { get; } = [];
+
+    public Task<FolderHits> UnsubscribableAsync(string folderId, uint fromUid, uint toUid, CancellationToken ct)
+    {
+        if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        UnsubscribeAsked.Add((folderId, fromUid, toUid));
+        return Task.FromResult(new FolderHits(0, [.. In(folderId).Where(m => m.Uid >= fromUid && m.Uid <= toUid && Unsubscribable.Contains(m.GmailId)).Select(m => m.Uid)]));
+    }
+
     /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
     public Dictionary<string, List<string>> Bccs { get; } = [];
 
@@ -489,6 +500,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => SearchHits.Of(SearchAsync(query, max, ct, filter.Days));
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
         public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) => s.MarksAsync(f, ct);
+        public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) => s.UnsubscribableAsync(f, from, to, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => s.AddLabelsAsync(f, uids, labels, ct);

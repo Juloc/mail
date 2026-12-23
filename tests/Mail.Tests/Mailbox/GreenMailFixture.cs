@@ -112,6 +112,21 @@ public sealed class GreenMailFixture : IAsyncLifetime
         return message.MessageId ?? throw new InvalidOperationException("The test mail has no Message-Id.");
     }
 
+    /// <summary>Delivers a mail of a mailing list: it has the header List-Unsubscribe.</summary>
+    public async Task DeliverListAsync(MailAccount to, string subject)
+    {
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress("Shop", "shop@example.com"));
+        message.To.Add(MailboxAddress.Parse(to.Address));
+        message.Subject = subject;
+        message.Headers.Add("List-Unsubscribe", "<mailto:leave@example.com>");
+        message.Body = new TextPart("plain") { Text = "made-up offers" };
+        using var smtp = new SmtpClient { ServerCertificateValidationCallback = AcceptAll };
+        await smtp.ConnectAsync("127.0.0.1", SmtpPort, SecureSocketOptions.SslOnConnect);
+        await smtp.SendAsync(new MailKit.SendRequest(message));
+        await smtp.DisconnectAsync(true);
+    }
+
     /// <summary>Makes folders (a fresh GreenMail user has only the inbox).</summary>
     public async Task CreateFoldersAsync(MailAccount account, params string[] names)
     {

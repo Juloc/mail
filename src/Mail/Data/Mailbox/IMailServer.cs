@@ -12,6 +12,9 @@ public sealed record MailHeader(string FolderId, uint Uid, string GmailId, strin
 /// <summary>The UIDs of the unread and of the starred mails of a folder, with the folder's UIDVALIDITY they belong to.</summary>
 public sealed record FolderMarks(uint Validity, IReadOnlyList<uint> Unseen, IReadOnlyList<uint> Starred);
 
+/// <summary>The UIDs of a folder a search found, with the folder's UIDVALIDITY they belong to.</summary>
+public sealed record FolderHits(uint Validity, IReadOnlyList<uint> Uids);
+
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
     IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
@@ -116,6 +119,8 @@ public interface IMailServer : IAsyncDisposable
     Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct);
     /// <summary>Which mails of a folder are unread and which are starred now, by the folder's current numbers: two questions, however large the folder is.</summary>
     Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct);
+    /// <summary>Which mails with a UID from <paramref name="fromUid"/> to <paramref name="toUid"/> have the header List-Unsubscribe (a mailing list): one question, no mail is read.</summary>
+    Task<FolderHits> UnsubscribableAsync(string folderId, uint fromUid, uint toUid, CancellationToken ct);
     /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>
