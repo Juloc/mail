@@ -13,6 +13,10 @@ public interface ICountsQuestions
 /// <see cref="OpenAsync"/> checks at every lease that the account still belongs to this person and has the same address, server and password; a removed or changed mailbox loses its connections at once. A kept connection forgets
 /// the password (it cannot send), is asked a cheap question every few minutes, is closed after <see cref="Idle"/> without use, and one found broken by a read is replaced once without the caller noticing. The sync, the inbox
 /// watcher and the outbox open their own connections through <see cref="IMailServerFactory"/>.
+///
+/// Once <see cref="Keep"/> is called (at the start of the app) every connected account has ONE signed-in connection all the time, so the first opening of the day is as fast as the others: that one never closes for being idle
+/// (only the second one does), and one found lost is replaced by the next look (every minute). A failed sign-in is tried again after a pause that grows (1 minute doubling to 30; a refused password or a switched-off
+/// IMAP 15 minutes doubling to 6 hours), and a refused one is not asked again for a minute by a person's click either. A change of the mailbox forgets all of that.
 /// </summary>
 public sealed class MailSessions : IAsyncDisposable
 {
@@ -23,6 +27,9 @@ public sealed class MailSessions : IAsyncDisposable
     private static readonly TimeSpan FolderAge = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SignInLimit = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan LongestPause = TimeSpan.FromMinutes(30), LongestRefused = TimeSpan.FromHours(6);
+    private static readonly TimeSpan RefusedHold = TimeSpan.FromMinutes(1);      // a refused sign-in is not repeated for a click within this time
 
     private sealed class Session
     {
@@ -38,6 +45,9 @@ public sealed class MailSessions : IAsyncDisposable
         public int Generation;                               // a change of the mailbox raises it: what is older is closed
         public MailAccount? Account;
         public byte[] Secret = [];
+        public int Failures;                                  // failed sign-ins in a row
+        public DateTimeOffset NextTry, RefusedUntil;          // when the keeper tries again; until when a click is answered with the refusal
+        public string? Refused;                               // the code of a refused sign-in
     }
 
     private readonly Dictionary<(Guid Owner, Guid Account), Slot> _slots = [];
@@ -47,13 +57,20 @@ public sealed class MailSessions : IAsyncDisposable
     private readonly TimeProvider _clock;
     private readonly ILogger<MailSessions> _log;
     private readonly ITimer _sweep;
-    private bool _closed;
+    private bool _closed, _keeping;
 
     public MailSessions(IMailServerFactory factory, AccountStore? store, TimeProvider clock, ILogger<MailSessions> log)
     {
         (_factory, _store, _clock, _log) = (factory, store, clock, log);
         if (store is not null) store.Changed += Drop;
         _sweep = clock.CreateTimer(_ => _ = SweepAsync(), null, SweepEvery, SweepEvery);
+    }
+
+    /// <summary>From now on every connected account keeps one ready connection; the first ones are made at once, beside the start.</summary>
+    public void Keep()
+    {
+        _keeping = true;
+        _ = Task.Run(KeepAsync);
     }
 
     /// <summary>How many connections wait ready for this person's account.</summary>
@@ -80,6 +97,8 @@ public sealed class MailSessions : IAsyncDisposable
             (slot.Account, slot.Secret) = (sealedAccount?.Account, sealedAccount?.Secret ?? []);
         }
         if (_store is not null && sealedAccount is null) return null;
+        lock (_gate)
+            if (slot.Refused is { } code && _clock.GetUtcNow() < slot.RefusedUntil) throw new MailServerException(code, "The mail server did not accept the sign-in a moment ago.");
 
         await slot.Free.WaitAsync(ct);
         try
@@ -113,10 +132,78 @@ public sealed class MailSessions : IAsyncDisposable
     {
         int generation;
         lock (_gate) generation = slot.Generation;
-        if (await _factory.OpenAsync(owner, account, ct) is not { } server) return null;
+        IMailServer? server;
+        try { server = await _factory.OpenAsync(owner, account, ct); }
+        catch (MailServerException e)
+        {
+            lock (_gate) Failed(slot, e.Code, generation);
+            throw;
+        }
+        if (server is null) return null;
+        lock (_gate) if (generation == slot.Generation) (slot.Failures, slot.Refused, slot.NextTry) = (0, null, default);
         (server as IPooledServer)?.ForgetPassword();
         var now = _clock.GetUtcNow();
         return new Session { Server = server, Generation = generation, Used = now, Talked = now, Folders = now };
+    }
+
+    private static bool IsRefusal(string code) => code is "mail.auth_failed" or "mail.imap_disabled" or "mail.secret_unreadable";
+
+    // under _gate
+    private void Failed(Slot slot, string code, int generation)
+    {
+        if (generation != slot.Generation) return;          // the mailbox was changed while it was asked
+        var now = _clock.GetUtcNow();
+        slot.Failures = Math.Min(slot.Failures + 1, 20);
+        var refused = IsRefusal(code);
+        var pause = TimeSpan.FromTicks((refused ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(1)).Ticks << Math.Min(slot.Failures - 1, 10));
+        var longest = refused ? LongestRefused : LongestPause;
+        slot.NextTry = now + (pause < longest ? pause : longest);
+        (slot.Refused, slot.RefusedUntil) = refused ? (code, now + RefusedHold) : (null, default);
+    }
+
+    /// <summary>One look of the keeper: every connected account without a connection gets one, unless it is in its pause; connections of accounts that are gone are closed. The accounts are asked at the same time.</summary>
+    public async Task KeepAsync()
+    {
+        if (_closed) return;
+        try
+        {
+            using var limit = new CancellationTokenSource(SignInLimit);
+            var accounts = await _factory.ConnectedAccountsAsync(limit.Token);
+            var wanted = accounts.Select(a => (a.OwnerId, a.AccountId)).ToHashSet();
+            lock (_gate)
+                foreach (var (key, slot) in _slots)
+                    if (!wanted.Contains(key)) Empty(slot);
+            await Task.WhenAll(accounts.Select(a => KeepOneAsync(a.OwnerId, a.AccountId, limit.Token)));
+        }
+        catch (Exception e) { _log.LogInformation("The kept connections could not be looked at: {Kind}", e.GetType().Name); }
+    }
+
+    private async Task KeepOneAsync(Guid owner, Guid account, CancellationToken ct)
+    {
+        try
+        {
+            var sealedAccount = _store is null ? null : await _store.GetSealedAsync(owner, account, ct);
+            if (_store is not null && sealedAccount is null) return;
+            Slot slot;
+            lock (_gate)
+            {
+                if (!_slots.TryGetValue((owner, account), out slot!)) _slots[(owner, account)] = slot = new Slot();
+                if (slot.Account is null) (slot.Account, slot.Secret) = (sealedAccount?.Account, sealedAccount?.Secret ?? []);
+                // one that waits or is lent is enough
+                if (slot.Waiting.Count > 0 || slot.Free.CurrentCount < PerAccount || _clock.GetUtcNow() < slot.NextTry || !slot.Free.Wait(0)) return;
+            }
+            try
+            {
+                if (await NewAsync(slot, owner, account, ct) is not { } session) return;
+                if (session.Server is IPooledServer server) await server.PrepareAsync(ct);
+                var keep = false;
+                lock (_gate)
+                    if (!_closed && session.Generation == slot.Generation) { slot.Waiting.Insert(0, session); keep = true; }
+                if (!keep) await CloseAsync(session.Server);
+            }
+            finally { slot.Free.Release(); }
+        }
+        catch (Exception e) { _log.LogInformation("No connection to keep for account {Account}: {Code}", account, e is MailServerException m ? m.Code : e.GetType().Name); }
     }
 
     private async Task<bool> ReadyAsync(Session s, CancellationToken ct)
@@ -158,13 +245,15 @@ public sealed class MailSessions : IAsyncDisposable
     {
         lock (_gate)
             foreach (var (key, slot) in _slots)
-                if (key.Account == account) Empty(slot);
+                if (key.Account == account) { Empty(slot); slot.Account = null; slot.Secret = []; }
+        if (_keeping && !_closed) _ = Task.Run(KeepAsync);          // an added or changed mailbox gets its connection at once
     }
 
     // under _gate
     private void Empty(Slot slot)
     {
         slot.Generation++;
+        (slot.Failures, slot.Refused, slot.NextTry) = (0, null, default);
         foreach (var s in slot.Waiting) _ = CloseAsync(s.Server);
         slot.Waiting.Clear();
     }
@@ -177,7 +266,7 @@ public sealed class MailSessions : IAsyncDisposable
             foreach (var slot in _slots.Values)
                 foreach (var s in slot.Waiting.ToList())
                 {
-                    if (now - s.Used >= Idle) { slot.Waiting.Remove(s); _ = CloseAsync(s.Server); }
+                    if (now - s.Used >= Idle && (!_keeping || slot.Waiting.Count + PerAccount - slot.Free.CurrentCount > 1)) { slot.Waiting.Remove(s); _ = CloseAsync(s.Server); }
                     // asked with its place taken, so it is never lent while it answers
                     else if (now - s.Talked >= Quiet && s.Server is IPooledServer && slot.Free.Wait(0)) { slot.Waiting.Remove(s); ask.Add((slot, s)); }
                 }
@@ -198,6 +287,7 @@ public sealed class MailSessions : IAsyncDisposable
             }
             slot.Free.Release();
         }
+        if (_keeping) await KeepAsync();
     }
 
     private static async Task CloseAsync(IMailServer server)

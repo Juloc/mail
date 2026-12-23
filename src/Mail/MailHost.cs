@@ -95,6 +95,7 @@ public static class MailHost
         // ready connections for what a person waits for, the texts of mails opened a moment ago (memory only), reading, marking read and what is made ready beside a list (DECISIONS 51)
         builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));
+        builder.Services.AddHostedService<Mail.Workers.ConnectionKeeper>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
         builder.Services.TryAddSingleton<Mail.Reading.MailReader>();
         builder.Services.TryAddSingleton<Mail.Reading.ReadMarks>();

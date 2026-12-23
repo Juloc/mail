@@ -33,6 +33,9 @@ internal sealed class AppKit : IAsyncDisposable
     /// <summary>The inbox watcher acts at once on every account a test adds (the store tells it), so it would write the cache under the test's feet: no app of a test hosts it unless the test asks.</summary>
     private static readonly Type[] Watcher = [typeof(Mail.Sync.InboxWatcher)];
 
+    /// <summary>The keeper signs in to every account a test adds (the store tells it): off unless the test asks.</summary>
+    private static readonly Type[] Keeper = [typeof(Mail.Workers.ConnectionKeeper)];
+
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
 
@@ -44,7 +47,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <param name="configure">Changes the host before it is built: a test registers its own <c>IMailServerFactory</c> (the fake) here.</param>
     /// <param name="services">Lets a test put its own services into the container (slice D: a fake mailbox factory).</param>
     /// <param name="watcher">Hosts the inbox watcher, as the app does.</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null, bool watcher = false)
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null, bool watcher = false, bool keeper = false)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -61,7 +64,7 @@ internal sealed class AppKit : IAsyncDisposable
             services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
-            Type[] off = [.. background ? [] : BackgroundWork, .. watcher ? [] : Watcher];
+            Type[] off = [.. background ? [] : BackgroundWork, .. watcher ? [] : Watcher, .. keeper ? [] : Keeper];
             if (off.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
         });
         await MailHost.StartAsync(kit.App);
