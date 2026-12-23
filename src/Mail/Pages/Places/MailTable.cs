@@ -43,6 +43,22 @@ public static class MailTable
         if (on && !r.Seen) h.Close(Tag.Strong);
     }
 
+    /// <summary>The first words of a mail as a row shows them: the line is cut with dots at its width, so no more than a wide screen holds is written (base writes it a second time for the phone, PERF-04), and nothing that shows nothing.</summary>
+    internal const int PreviewLength = 120;
+
+    private static ReadOnlySpan<char> Preview(string snippet)
+    {
+        // what newsletters pad their first words with to push text out of the preview: invisible characters, which only weigh
+        if (snippet.AsSpan().IndexOfAny(Invisible) >= 0) snippet = string.Join(' ', string.Concat(snippet.Split(InvisibleChars)).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (snippet.Length <= PreviewLength) return snippet;
+        var cut = PreviewLength;
+        if (char.IsHighSurrogate(snippet[cut - 1])) cut--;
+        return snippet.AsSpan(0, cut);
+    }
+
+    private static readonly char[] InvisibleChars = ['\u00AD', '\u034F', '\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u180E', '\u2007'];
+    private static readonly System.Buffers.SearchValues<char> Invisible = System.Buffers.SearchValues.Create(InvisibleChars);
+
     // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The subject's line is cut with dots (base's OneLine).
     private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag, bool drafts)
     {
@@ -50,7 +66,9 @@ public static class MailTable
         {
             Unread(ref h, r, true);
             if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
-            h.Open(Tag.Span); h.Set(Attr.Title, r.From); h.Text(SenderName.Of(r.From)); h.Close(Tag.Span);
+            // the full sender is the title only where it says more than the name (a page of 50 rows pays for every letter twice, once for the phone's line)
+            var name = SenderName.Of(r.From);
+            h.Open(Tag.Span); if (!string.Equals(name, r.From, StringComparison.Ordinal)) h.Set(Attr.Title, r.From); h.Text(name); h.Close(Tag.Span);
             EndUnread(ref h, r, true);
         })
         {
@@ -69,7 +87,7 @@ public static class MailTable
             Unread(ref h, r, true);
             if (r.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(r.Subject);
             EndUnread(ref h, r, true);
-            if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
+            if (Preview(r.Snippet) is { Length: > 0 } start) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(start); h.Close(Tag.Span); }
         }) { SortKey = MailSort.Subject, OwnLine = true, OneLine = true, PhoneOrder = 1 };
         var account = new Column<MailRow>("mail.col.account", tag.Write) { SortKey = MailSort.Account, From = ColumnFrom.L, PhoneOrder = 3, Width = tag.Width };
         var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { SortKey = MailSort.Date, PhoneOrder = 2, Width = ColumnWidth.Narrow };

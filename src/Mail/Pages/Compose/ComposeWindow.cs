@@ -114,7 +114,9 @@ public sealed class WindowPosts(SaveWriting save, SendWriting send, CloseWriting
     // the window stays, open, and says why
     private async ValueTask<PageResult> FailAsync(PageContext c, Guid key, Error error, string next, string step)
     {
-        if (error.Code == "mail.writing_gone") return step == "save" ? PageResult.Fail(error) : PageResult.Redirect(next);
+        // the background save wants to know that nothing was kept, so the window says so
+        if (step == "save" && c.Request.Headers.ContainsKey(FloatWindows.SaveHeader)) return PageResult.Fail(error);
+        if (error.Code == "mail.writing_gone") return PageResult.Redirect(next);
         await c.Run(note, (key, Problem(error)));
         c.ShowWindow();
         return PageResult.Redirect(next);
