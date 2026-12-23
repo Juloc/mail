@@ -23,7 +23,7 @@ public sealed record MailServerOptions(RemoteCertificateValidationCallback? Serv
 /// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
 /// One instance is one open IMAP connection for one request, one sync round or one inbox watcher (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
 /// </summary>
-public sealed partial class MailKitServer : IMailServer
+public sealed partial class MailKitServer : IMailServer, IPooledServer
 {
     private const int MaxSnippet = 200;
     private const int MaxFolders = 500;
@@ -31,7 +31,7 @@ public sealed partial class MailKitServer : IMailServer
 
     private readonly ImapClient _imap;
     private readonly MailAccount _account;
-    private readonly string _password;
+    private string? _password;          // needed for the SMTP sign-in only; a connection that is kept ready forgets it
     private readonly MailServerOptions? _options;
     private readonly bool _gmail, _objectId;
     private List<IMailFolder>? _folders;
@@ -50,7 +50,8 @@ public sealed partial class MailKitServer : IMailServer
     /// <summary>Connects and signs in over IMAP. Throws <see cref="MailServerException"/> with a stable code and a message without the password.</summary>
     public static async Task<MailKitServer> ConnectAsync(MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
     {
-        var imap = options?.Protocol is { } record ? new ImapClient(record) : new ImapClient();
+        var questions = new QuestionCounter(options?.Protocol);
+        var imap = new ImapClient(questions);
         imap.Timeout = Timeout;
         if (options?.ServerCertificateValidation is { } check) imap.ServerCertificateValidationCallback = check;
         try
@@ -70,7 +71,7 @@ public sealed partial class MailKitServer : IMailServer
             imap.Dispose();
             throw;
         }
-        return new MailKitServer(imap, account, password, options);
+        return new MailKitServer(imap, account, password, options) { _counter = questions };
     }
 
     /// <summary>Turns what MailKit and the network throw into the one exception of the app. The text names no secret; for a refused login the server's own words are left out altogether.</summary>
@@ -100,21 +101,11 @@ public sealed partial class MailKitServer : IMailServer
 
     // ---- folders ----
 
-    /// <summary>All folders of the personal namespace, walked down level by level (a server that says "no children" is not asked again).</summary>
+    /// <summary>All folders of the personal namespace, asked for with one LIST command.</summary>
     private async Task<List<IMailFolder>> AllFoldersAsync(CancellationToken ct)
     {
         if (_folders is not null) return _folders;
-        var result = new List<IMailFolder>();
-        var queue = new Queue<IMailFolder>();
-        queue.Enqueue(_imap.GetFolder(_imap.PersonalNamespaces[0]));
-        while (queue.Count > 0 && result.Count < MaxFolders)
-        {
-            foreach (var sub in await queue.Dequeue().GetSubfoldersAsync(false, ct))
-            {
-                result.Add(sub);
-                if ((sub.Attributes & (FolderAttributes.HasNoChildren | FolderAttributes.NoInferiors)) == 0) queue.Enqueue(sub);
-            }
-        }
+        var result = (await _imap.GetFoldersAsync(_imap.PersonalNamespaces[0], false, ct)).Where(f => f.FullName.Length > 0).Take(MaxFolders).ToList();
         _folders = result;
         _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail);
         return result;
@@ -331,7 +322,6 @@ public sealed partial class MailKitServer : IMailServer
         var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
         if (wanted.Count == 0 || !(_gmail || _objectId)) return found;
         var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
-        if (f.Count == 0) return found;
         IList<IMessageSummary> summaries;
         if (_gmail)
         {
@@ -342,6 +332,7 @@ public sealed partial class MailKitServer : IMailServer
             if (hits.Count == 0) return found;
             summaries = await f.FetchAsync(hits, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
         }
+        else if (f.Count == 0) return found;
         else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
         foreach (var s in summaries)
             if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
@@ -398,6 +389,21 @@ public sealed partial class MailKitServer : IMailServer
         foreach (var f in all.Where(f => _roles!.GetValueOrDefault(f.FullName) is { } role && role is not ("trash" or "all")))
             results.AddRange(await SearchFolderAsync(f, plain, max, ct));
         return results.OrderByDescending(h => h.Arrived ?? h.Date).Take(max).ToList();
+    });
+
+    /// <summary>The hits of a search by their ids alone, so only what Mail's copy does not hold is fetched. The filters are part of Gmail's own question, so the newest hits are hits that fit.</summary>
+    public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => Guard<IReadOnlyList<SearchHit>>(async () =>
+    {
+        if (max <= 0 || string.IsNullOrWhiteSpace(query)) return [];
+        if (!_gmail) return [.. (await SearchAsync(query, max, ct, filter.Days)).Select(h => new SearchHit(h.FolderId, h.Uid, h.GmailId))];
+        var all = await AllFoldersAsync(ct);
+        var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all") ?? all.First(f => _roles!.GetValueOrDefault(f.FullName) == "inbox");
+        var folder = await OpenAsync(home.FullName, FolderAccess.ReadOnly, ct);
+        var found = await folder.SearchAsync(SearchQuery.GMailRawSearch(filter.Added(query)), ct);
+        var newest = found.OrderByDescending(u => u.Id).Take(max).ToList();
+        if (newest.Count == 0) return [];
+        var ids = await folder.FetchAsync(newest, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId), ct);
+        return [.. ids.OrderByDescending(s => s.UniqueId.Id).Select(s => new SearchHit(folder.FullName, s.UniqueId.Id, IdOf(s)))];
     });
 
     // SINCE and BEFORE compare the server's own day of the arrival, so a day is added at each end: the caller cuts exactly
@@ -548,7 +554,7 @@ public sealed partial class MailKitServer : IMailServer
         {
             var stream = await Outbound.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _options?.Outbound ?? new OutboundRules(), ct);
             await smtp.ConnectAsync(stream, _account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
-            await smtp.AuthenticateAsync(_account.Address, _password, ct);
+            await smtp.AuthenticateAsync(_account.Address, _password ?? throw new MailServerException("mail.failed", "This connection cannot send."), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException) { throw MailSendException.BeforeHandOver(e); }
         try { await smtp.SendAsync(new SendRequest(message), ct); }

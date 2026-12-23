@@ -18,6 +18,42 @@ public sealed record MailAttachment(string PartId, string Name, string ContentTy
 /// <summary>The days a search is limited to, both inclusive, by the arrival at the server. The server may answer a little more (its days are in another time zone): the caller cuts exactly.</summary>
 public sealed record SearchDays(DateOnly? From, DateOnly? To);
 
+/// <summary>A hit of a search: where it was found and its lasting id.</summary>
+public sealed record SearchHit(string FolderId, uint Uid, string GmailId);
+
+/// <summary>What a search is narrowed to. <see cref="Days"/> are the server's days (a day wider, cut exactly by the caller); <see cref="Since"/> and <see cref="Before"/> are the exact instants, which Gmail's own question takes.</summary>
+public sealed record SearchFilter(SearchDays? Days = null, DateTimeOffset? Since = null, DateTimeOffset? Before = null, bool Unread = false, bool Starred = false, bool Attachments = false)
+{
+    /// <summary>The person's words with the filters in Gmail's language; the words stay in brackets, so an "OR" of theirs does not loosen a filter.</summary>
+    public string Added(string query)
+    {
+        var terms = new List<string>();
+        if (Unread) terms.Add("is:unread");
+        if (Starred) terms.Add("is:starred");
+        if (Attachments) terms.Add("has:attachment");
+        if (Since is { } since) terms.Add("after:" + (since.ToUnixTimeSeconds() - 1));
+        if (Before is { } before) terms.Add("before:" + before.ToUnixTimeSeconds());
+        return terms.Count == 0 ? query : "(" + query + ") " + string.Join(' ', terms);
+    }
+}
+
+/// <summary>What the pool of ready connections needs of a connection besides the mailbox itself.</summary>
+public interface IPooledServer : IMailServer
+{
+    /// <summary>Whether the connection still looks open (nothing is asked of the server).</summary>
+    bool Usable { get; }
+    /// <summary>How many commands this connection has sent since it was made.</summary>
+    int Questions { get; }
+    /// <summary>A cheap question that keeps the connection alive and shows that it still answers.</summary>
+    Task NoopAsync(CancellationToken ct);
+    /// <summary>Learns the folders, so the first question of a person finds them ready.</summary>
+    Task PrepareAsync(CancellationToken ct);
+    /// <summary>The folders are asked again at the next need.</summary>
+    void ForgetFolders();
+    /// <summary>Drops the password from memory; a connection without it cannot send.</summary>
+    void ForgetPassword();
+}
+
 /// <summary>A mail to read, by its lasting id (<see cref="MailHeader.GmailId"/>): the folder and the UID say where Mail's copy saw it last and are only a hint. An empty folder means "wherever all mail lies".</summary>
 public sealed record ThreadRef(string FolderId, uint Uid, string GmailId);
 
@@ -82,6 +118,8 @@ public interface IMailServer : IAsyncDisposable
     Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct);
     /// <summary>Gmail's own search (X-GM-RAW) over all mail, limited to the days when given.</summary>
     Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null);
+    /// <summary>A search as <see cref="SearchAsync"/> asks it, with the filters in the question, answered by the ids of the hits alone (newest first).</summary>
+    Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct);
     Task<MailBody> BodyAsync(string folderId, uint uid, bool markSeen, CancellationToken ct);
     Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct);
     Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct);

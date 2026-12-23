@@ -300,6 +300,8 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>Every search fails as a mail server fault; reading goes on.</summary>
     public bool FailSearches { get; set; }
 
+    public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => SearchHits.Of(SearchAsync(query, max, ct, filter.Days));
+
     public Task<IReadOnlyList<MailHeader>> SearchAsync(string query, int max, CancellationToken ct, SearchDays? days = null)
     {
         Searches.Add(query);
@@ -468,6 +470,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<MailFile?> FileAsync(ThreadRef m, string part, CancellationToken ct) => s.FileAsync(m, part, ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string t, CancellationToken ct) => s.ThreadMembersAsync(t, ct);
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct, SearchDays? days = null) => s.SearchAsync(q, max, ct, days);
+        public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => SearchHits.Of(SearchAsync(query, max, ct, filter.Days));
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);
@@ -482,4 +485,9 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => s.WasSentAsync(messageId, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+}
+
+internal static class SearchHits
+{
+    public static async Task<IReadOnlyList<SearchHit>> Of(Task<IReadOnlyList<MailHeader>> search) => [.. (await search).Select(h => new SearchHit(h.FolderId, h.Uid, h.GmailId))];
 }

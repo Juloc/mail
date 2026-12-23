@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using MailKit;
+using MailKit.Net.Imap;
 using MailKit.Search;
 using MimeKit;
 
@@ -24,6 +25,12 @@ public sealed partial class MailKitServer
     /// <summary>A multipart that holds only the mail's text and pictures is read in one command up to this size (as it is sent).</summary>
     private const long MaxTogetherBytes = MaxPartBytes + 2L * MaxPictureBytes;
 
+    /// <summary>A mail up to this size that has no file of its own is fetched whole, together with the other such mails of the request, in one command.</summary>
+    private const long SmallMail = 256 * 1024;
+
+    /// <summary>A conversation of at most this many mails is asked for with its heads at once; a longer one only for ids and times, the heads of the shown mails follow.</summary>
+    private const int HeadsAtOnce = 30;
+
     private static readonly string[] PictureTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
     [GeneratedRegex(@"cid:([^""'<>\s()]{1,250})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
@@ -39,25 +46,72 @@ public sealed partial class MailKitServer
         return items;
     }
 
+    /// <summary>The heads of the conversation asked last, by id, as they were found in all mail: the reading of the same conversation right after needs no second question for them.</summary>
+    private Dictionary<string, (IMailFolder Folder, IMessageSummary Summary)> _heads = new(StringComparer.Ordinal);
+
     /// <summary>Gmail keeps every mail but trash and spam under all mail, also an archived one without a label, and knows its conversation there. At most the newest 500; drafts are left out.</summary>
     public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Guard<IReadOnlyList<ThreadMember>>(async () =>
     {
+        _heads.Clear();
         if (!_gmail || !ulong.TryParse(threadId, NumberStyles.None, CultureInfo.InvariantCulture, out var thread)) return [];
         if ((await AllFoldersAsync(ct)).FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all") is not { } all) return [];
         var home = await OpenAsync(all.FullName, FolderAccess.ReadOnly, ct);
         var found = await home.SearchAsync(SearchQuery.GMailThreadId(thread).And(SearchQuery.NotDraft), ct);
         if (found.Count == 0) return [];
         var newest = found.OrderByDescending(u => u.Id).Take(500).ToList();
-        var heads = await home.FetchAsync(newest, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId | MessageSummaryItems.InternalDate), ct);
-        return [.. heads.Where(h => h.GMailMessageId is not null).Select(h => new ThreadMember(h.GMailMessageId!.Value.ToString(CultureInfo.InvariantCulture), h.InternalDate ?? default))];
+        var whole = newest.Count <= HeadsAtOnce;
+        var heads = await home.FetchAsync(newest, new FetchRequest(whole ? ReadItems() : MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId | MessageSummaryItems.InternalDate), ct);
+        if (whole)
+            foreach (var h in heads.Where(h => h.GMailMessageId is not null)) _heads[IdOf(h)] = (home, h);
+        return [.. heads.Where(h => h.GMailMessageId is not null).Select(h => new ThreadMember(IdOf(h), h.InternalDate ?? default))];
     });
 
     public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => Guard<IReadOnlyList<ThreadMail>>(async () =>
     {
+        var found = new List<(IMailFolder Folder, IMessageSummary Summary)>();
+        var rest = new List<ThreadRef>();
+        foreach (var m in mails.DistinctBy(m => m.GmailId))
+            if (_heads.TryGetValue(m.GmailId, out var known)) found.Add(known);
+            else rest.Add(m);
+        _heads.Clear();
+        if (rest.Count > 0) await LocateAsync(rest, (folder, summary) => { found.Add((folder, summary)); return Task.CompletedTask; }, ct);
+
         var result = new List<ThreadMail>();
-        await LocateAsync(mails, async (folder, summary) => result.Add(await PartsAsync(folder, summary, ct)), ct);
+        foreach (var group in found.GroupBy(x => x.Folder.FullName))
+        {
+            var f = await OpenAsync(group.Key, FolderAccess.ReadOnly, ct);
+            var whole = group.Where(x => IsSmall(x.Summary)).ToDictionary(x => x.Summary.UniqueId, x => x.Summary);
+            var messages = new Dictionary<UniqueId, MimeMessage>();
+            if (whole.Count > 0)
+                await ((IImapFolder)f).GetStreamsAsync(whole.Keys.ToList(), async (folder, index, uid, stream, token) => messages[uid] = await MimeMessage.LoadAsync(stream, token), ct);
+            foreach (var (_, summary) in group)
+                result.Add(await PartsAsync(f, summary, messages.TryGetValue(summary.UniqueId, out var message) ? message : null, ct));
+        }
         return result;
     });
+
+    // small, within the limits of parts, and with nothing that is a file: fetching it whole then reads no attachment
+    private static bool IsSmall(IMessageSummary s)
+    {
+        if (s.Size is not { } size || size > SmallMail || Leaves(s.Body) is not { } leaves) return false;
+        var html = s.HtmlBody?.PartSpecifier;
+        return leaves.All(p => p.PartSpecifier == html || p.PartSpecifier == s.TextBody?.PartSpecifier
+            || (p is not BodyPartMessage && !p.IsAttachment && p.ContentId is { Length: > 0 } && PictureTypes.Contains(p.ContentType.MimeType.ToLowerInvariant())));
+    }
+
+    /// <summary>The part of a fetched message at this section of its structure.</summary>
+    private static MimeEntity? PartOf(MimeMessage message, string section)
+    {
+        var entity = message.Body;
+        if (section.Length == 0 || section == "TEXT") return entity;
+        foreach (var word in section.Split('.'))
+        {
+            if (entity is not Multipart many) break;
+            if (!int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || n > many.Count) return null;
+            entity = many[n - 1];
+        }
+        return entity;
+    }
 
     public Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct) => Guard<MailFile?>(async () =>
     {
@@ -66,7 +120,7 @@ public sealed partial class MailKitServer
         {
             if (Leaves(summary.Body) is not { } leaves) return;
             var (part, found) = FilesOf(summary, leaves, []).FirstOrDefault(x => x.File.PartId == partId);
-            if (part is not null) file = new MailFile(found.Name, found.ContentType, await BytesAsync(folder, summary.UniqueId, part, ct));
+            if (part is not null) file = new MailFile(found.Name, found.ContentType, await BytesAsync(folder, summary.UniqueId, part, null, ct));
         }, ct);
         return file;
     });
@@ -78,7 +132,7 @@ public sealed partial class MailKitServer
     {
         var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
         var summary = (await f.FetchAsync(new List<UniqueId> { new(uid) }, new FetchRequest(ReadItems()), ct)).FirstOrDefault();
-        return summary is null ? null : await PartsAsync(f, summary, ct);
+        return summary is null ? null : await PartsAsync(f, summary, null, ct);
     });
 
     /// <summary>
@@ -104,7 +158,6 @@ public sealed partial class MailKitServer
     private async Task InFolderAsync(string folderId, IReadOnlyList<ThreadRef> mails, HashSet<string> found, Func<IMailFolder, IMessageSummary, Task> take, CancellationToken ct)
     {
         var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
-        if (f.Count == 0) return;
         var summaries = new List<IMessageSummary>();
         var hints = mails.Where(m => m.Uid > 0).Select(m => new UniqueId(m.Uid)).ToList();
         if (hints.Count > 0)
@@ -117,7 +170,8 @@ public sealed partial class MailKitServer
         foreach (var s in summaries) await take(f, s);
     }
 
-    private async Task<ThreadMail> PartsAsync(IMailFolder f, IMessageSummary s, CancellationToken ct)
+    // whole: the mail as it was fetched in one piece, else its parts are asked for one by one
+    private async Task<ThreadMail> PartsAsync(IMailFolder f, IMessageSummary s, MimeMessage? whole, CancellationToken ct)
     {
         var env = s.Envelope;
         List<string> to = env?.To.Mailboxes.Select(Address).ToList() ?? [], cc = env?.Cc.Mailboxes.Select(Address).ToList() ?? [];
@@ -129,8 +183,8 @@ public sealed partial class MailKitServer
 
         BodyPartText? textPart = s.TextBody, htmlPart = s.HtmlBody;
         var tooBig = textPart?.Octets > MaxPartBytes || htmlPart?.Octets > MaxPartBytes;
-        var text = await TextOfAsync(f, s.UniqueId, textPart, ct);
-        var html = await TextOfAsync(f, s.UniqueId, htmlPart, ct);
+        var text = await TextOfAsync(f, s.UniqueId, textPart, whole, ct);
+        var html = await TextOfAsync(f, s.UniqueId, htmlPart, whole, ct);
         HashSet<string> named = html is null ? [] : ContentIds().Matches(html).Select(m => Uri.UnescapeDataString(m.Groups[1].Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = FilesOf(s, leaves, named).ToList();
 
@@ -147,7 +201,7 @@ public sealed partial class MailKitServer
         HashSet<string> shown = [.. files.Where(x => x.File.Inline).Select(x => x.File.PartId)];
         if (textPart is not null) shown.Add(textPart.PartSpecifier);
         if (htmlPart is not null) shown.Add(htmlPart.PartSpecifier);
-        var pictures = await PicturesAsync(f, s, wanted, shown, ct);
+        var pictures = await PicturesAsync(f, s, wanted, shown, whole, ct);
 
         return new ThreadMail(ToHeader(f.FullName, s), to, cc, text, html, [.. files.Select(x => x.File)], pictures, tooBig, sent, replyTo, s.InternalDate);
     }
@@ -156,10 +210,10 @@ public sealed partial class MailKitServer
     /// The bytes of these pictures. MailKit asks for one part with one command, never for several; when the pictures lie together in a multipart that holds nothing but them and the text of the mail (the usual
     /// multipart/related), that whole multipart is asked for once and they are taken out of the answer.
     /// </summary>
-    private static async Task<List<InlinePicture>> PicturesAsync(IMailFolder f, IMessageSummary s, IReadOnlyList<(BodyPartBasic Part, ThreadFile File)> wanted, HashSet<string> shown, CancellationToken ct)
+    private static async Task<List<InlinePicture>> PicturesAsync(IMailFolder f, IMessageSummary s, IReadOnlyList<(BodyPartBasic Part, ThreadFile File)> wanted, HashSet<string> shown, MimeMessage? whole, CancellationToken ct)
     {
         var together = new Dictionary<string, MimePart>(StringComparer.OrdinalIgnoreCase);
-        if (wanted.Count > 1 && Holding(s.Body, [.. wanted.Select(x => x.Part.PartSpecifier)]) is { } holder && Leaves(holder) is { } under
+        if (whole is null && wanted.Count > 1 && Holding(s.Body, [.. wanted.Select(x => x.Part.PartSpecifier)]) is { } holder && Leaves(holder) is { } under
             && under.All(p => shown.Contains(p.PartSpecifier)) && under.Sum(p => (long)p.Octets) <= MaxTogetherBytes)
         {
             var open = new Stack<MimeEntity>([await f.GetBodyPartAsync(s.UniqueId, holder, ct)]);
@@ -172,7 +226,7 @@ public sealed partial class MailKitServer
         long used = 0;
         foreach (var (part, file) in wanted)
         {
-            var data = together.TryGetValue(Cid(part), out var read) ? await DecodedAsync(read, ct) : await BytesAsync(f, s.UniqueId, part, ct);
+            var data = together.TryGetValue(Cid(part), out var read) ? await DecodedAsync(read, ct) : await BytesAsync(f, s.UniqueId, part, whole, ct);
             if (used + data.Length > MaxPictureBytes) continue;
             used += data.Length;
             pictures.Add(new InlinePicture(Cid(part), file.ContentType, data));
@@ -188,11 +242,14 @@ public sealed partial class MailKitServer
         return holder;
     }
 
-    private static async Task<string?> TextOfAsync(IMailFolder f, UniqueId uid, BodyPartText? part, CancellationToken ct) =>
-        part is not null && part.Octets <= MaxPartBytes && await f.GetBodyPartAsync(uid, part, ct) is TextPart text ? text.Text : null;
+    private static async Task<MimeEntity?> EntityAsync(IMailFolder f, UniqueId uid, BodyPartBasic part, MimeMessage? whole, CancellationToken ct) =>
+        whole is null ? await f.GetBodyPartAsync(uid, part, ct) : PartOf(whole, part.PartSpecifier);
 
-    private static async Task<byte[]> BytesAsync(IMailFolder f, UniqueId uid, BodyPartBasic part, CancellationToken ct) =>
-        await DecodedAsync(await f.GetBodyPartAsync(uid, part, ct), ct);
+    private static async Task<string?> TextOfAsync(IMailFolder f, UniqueId uid, BodyPartText? part, MimeMessage? whole, CancellationToken ct) =>
+        part is not null && part.Octets <= MaxPartBytes && await EntityAsync(f, uid, part, whole, ct) is TextPart text ? text.Text : null;
+
+    private static async Task<byte[]> BytesAsync(IMailFolder f, UniqueId uid, BodyPartBasic part, MimeMessage? whole, CancellationToken ct) =>
+        await EntityAsync(f, uid, part, whole, ct) is { } entity ? await DecodedAsync(entity, ct) : [];
 
     private static async Task<byte[]> DecodedAsync(MimeEntity entity, CancellationToken ct)
     {
