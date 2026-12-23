@@ -55,5 +55,5 @@ public sealed record Writing(Guid Key, string Origin, string Mode, Guid? Account
 
     public Task SaveAsync(NpgsqlDataSource db, Guid owner, CancellationToken ct) => db.ExecAsync(SaveSql, ct, Args(owner));
 
-    public Task SaveAsync(SqlTx tx, Guid owner, CancellationToken ct) => tx.ExecAsync(SaveSql, ct, Args(owner));
+    public async Task SaveAsync(SqlTx tx, Guid owner, CancellationToken ct) => await tx.ExecAsync(SaveSql, ct, Args(owner));
 }
