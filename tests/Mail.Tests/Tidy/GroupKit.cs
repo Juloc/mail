@@ -61,10 +61,10 @@ internal sealed class GroupKit : IAsyncDisposable
 
     private GroupKit() { Factory = new FakeMailServerFactory(Server); }
 
-    public static async Task<GroupKit> StartAsync()
+    public static async Task<GroupKit> StartAsync(Action<IServiceCollection>? more = null)
     {
         var k = new GroupKit();
-        k.Kit = await AppKit.StartAsync(background: false, services: s => { s.AddSingleton<IMailServerFactory>(k.Factory); s.AddSingleton<ITidyAi>(k.Ai); });
+        k.Kit = await AppKit.StartAsync(background: false, services: s => { s.AddSingleton<IMailServerFactory>(k.Factory); s.AddSingleton<ITidyAi>(k.Ai); more?.Invoke(s); });
         (k.Owner, k.Session) = await k.Kit.AddPersonAsync("Anna Test", "member");
         k.Account = await k.AccountAsync(k.Owner, "me@example.com");
         return k;

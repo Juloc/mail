@@ -15,6 +15,9 @@ public sealed record FolderMarks(uint Validity, IReadOnlyList<uint> Unseen, IRea
 /// <summary>The UIDs of a folder a search found, with the folder's UIDVALIDITY they belong to.</summary>
 public sealed record FolderHits(uint Validity, IReadOnlyList<uint> Uids);
 
+/// <summary>What a mail says about leaving its mailing list: the headers List-Unsubscribe and List-Unsubscribe-Post as they stand, or null.</summary>
+public sealed record ListHeaders(string? Unsubscribe, string? Post);
+
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
     IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
@@ -123,6 +126,8 @@ public interface IMailServer : IAsyncDisposable
     Task<FolderHits> UnsubscribableAsync(string folderId, uint fromUid, uint toUid, CancellationToken ct);
     /// <summary>Makes a folder (a label on Gmail) of this name at the top and answers it. Throws when the server does not.</summary>
     Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct);
+    /// <summary>The list headers of one mail; nothing else of it is read.</summary>
+    Task<ListHeaders> ListHeadersAsync(string folderId, uint uid, CancellationToken ct);
     /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>

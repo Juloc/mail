@@ -73,8 +73,8 @@ public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, Se
 
     private static readonly string Sql = GroupSql.With + $"""
         , read as (select sender, max(at) as at from mail where seen group by sender)
-        select i.sender, min(i.from_text), count(*)::int, min(read.at)
-        from item i left join read on read.sender = i.sender
+        select i.sender, min(i.from_text), count(*)::int, min(read.at), min(u.at)
+        from item i left join read on read.sender = i.sender left join mail_unsubscribe u on u.owner_id = $1 and u.sender = i.sender
         where i.grp = $3
         group by i.sender order by count(*) desc, i.sender limit {Most + 1}
         """;
@@ -83,7 +83,7 @@ public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, Se
 
     protected override async ValueTask<Result<SendersView>> Run(Call<GroupQuery> c)
     {
-        var rows = await c.Sql.QueryAsync(Sql, static r => new SenderRow(r.GetString(0), SenderName.Of(r.GetString(1)), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3)),
+        var rows = await c.Sql.QueryAsync(Sql, static r => new SenderRow(r.GetString(0), SenderName.Of(r.GetString(1)), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4)),
             c.Ct, c.UserId, GroupSql.Cutoff(clock), c.In.Group);
         return new SendersView([.. rows.Take(Most)], rows.Count > Most);
     }

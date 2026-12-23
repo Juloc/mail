@@ -1,0 +1,113 @@
+using System.Net;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Mail.Data.Mailbox;
+using Mail.Integrations;
+using Mail.Tidy;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Mail.Tests.Tidy;
+
+/// <summary>Unsubscribing (DECISIONS 61): one click over https and nowhere private, else a mail, else the link; only what a stranger's headers may safely ask for.</summary>
+public sealed class UnsubscribeTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private const string Sender = "news@example.com";
+
+    private sealed class Answer(HttpStatusCode status, List<string> asked) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            asked.Add($"{request.Method} {request.RequestUri} {await request.Content!.ReadAsStringAsync(ct)}");
+            var answer = new HttpResponseMessage(status);
+            answer.Headers.Location = new Uri("https://elsewhere.example.com/");
+            return answer;
+        }
+    }
+
+    [Theory]
+    [InlineData("<https://example.com/u?x=1>, <mailto:leave@example.com?subject=stop%20it&body=bye>", "List-Unsubscribe=One-Click", "https://example.com/u?x=1", true, "leave@example.com", "stop it", "bye")]
+    [InlineData("<http://example.com/u>", "List-Unsubscribe=One-Click", null, false, null, null, null)]
+    [InlineData("<https://user@example.com/u>", null, null, false, null, null, null)]
+    [InlineData("<mailto:a@example.com,b@example.com>", null, null, false, null, null, null)]
+    [InlineData("<mailto:leave@example.com?bcc=other@example.com&subject=a%0D%0ABcc:%20x@example.com>", null, null, false, "leave@example.com", "a  Bcc: x@example.com", "unsubscribe")]
+    [InlineData("https://example.com/u", null, null, false, null, null, null)]
+    public void Only_safe_ways_are_read(string header, string? post, string? link, bool oneClick, string? to, string? subject, string? text)
+    {
+        var ways = UnsubscribeHeader.Read(header, post);
+        Assert.Equal((link, oneClick), (ways.Link?.AbsoluteUri, ways.OneClick));
+        Assert.Equal((to, subject, text), (ways.Mail?.To, ways.Mail?.Subject, ways.Mail?.Text));
+    }
+
+    [Fact]
+    public async Task A_one_click_request_is_refused_over_http_and_to_private_addresses_and_a_redirect_is_no_yes()
+    {
+        var real = new UnsubscribePost();
+        Assert.False(await real.SendAsync(new Uri("http://example.com/u"), Ct));
+        foreach (var address in new[] { "https://127.0.0.1/u", "https://[::1]/u", "https://192.168.1.1/u", "https://10.0.0.1/u", "https://localhost/u" })
+            Assert.False(await real.SendAsync(new Uri(address), Ct), address);
+        var asked = new List<string>();
+        Assert.False(await new UnsubscribePost(() => new Answer(HttpStatusCode.Found, asked)).SendAsync(new Uri("https://example.com/u"), Ct));
+        Assert.Equal(["POST https://example.com/u List-Unsubscribe=One-Click"], asked);          // once: the redirect is not followed
+    }
+
+    private static async Task<(GroupKit Kit, List<string> Asked, string Id)> StartAsync(string? unsubscribe, string? post, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        var asked = new List<string>();
+        var k = await GroupKit.StartAsync(s => s.AddSingleton(new UnsubscribePost(() => new Answer(status, asked))));
+        var id = await k.AddAsync($"Shop <{Sender}>", "News", unsubscribable: true);
+        k.Server.ListHeadersOf[id] = new ListHeaders(unsubscribe, post);
+        return (k, asked, id);
+    }
+
+    private static Task<Result<UnsubscribeResult>> UnsubscribeAsync(GroupKit k, string sender = Sender, string? session = null) =>
+        k.CallAsync<UnsubscribeSender, SenderInput, UnsubscribeResult>(new SenderInput(sender), session);
+
+    private static Task<long> OutboxAsync(GroupKit k) => k.Data.Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", Ct, k.Owner);
+
+    [Fact]
+    public async Task One_click_is_used_where_offered_and_kept_for_the_page()
+    {
+        var (k, asked, _) = await StartAsync("<https://example.com/u>, <mailto:leave@example.com>", "List-Unsubscribe=One-Click");
+        await using var _k = k;
+        var done = await UnsubscribeAsync(k, "News@Example.com");
+        Assert.Equal((Unsubscribed.OneClick, null), (done.Value.How, done.Value.Link));
+        Assert.NotNull(done.Value.At);
+        Assert.Single(asked);
+        Assert.Equal(0, await OutboxAsync(k));
+        await k.LookAsync();
+        var senders = (await k.CallAsync<ReadTidySenders, GroupQuery, SendersView>(new GroupQuery(Groups.Newsletters))).Value.Senders;
+        Assert.NotNull(Assert.Single(senders).Unsubscribed);
+    }
+
+    [Fact]
+    public async Task A_refused_click_falls_back_to_the_mail_and_without_one_to_the_link()
+    {
+        var (k, asked, id) = await StartAsync("<https://example.com/u>, <mailto:leave@example.com?subject=stop>", "List-Unsubscribe=One-Click", HttpStatusCode.Found);
+        await using var _k = k;
+        Assert.Equal(Unsubscribed.Mail, (await UnsubscribeAsync(k)).Value.How);
+        Assert.Single(asked);
+        Assert.Equal(1, await OutboxAsync(k));
+
+        k.Server.ListHeadersOf[id] = new ListHeaders("<https://example.com/page>", null);
+        var link = (await UnsubscribeAsync(k)).Value;
+        Assert.Equal((Unsubscribed.Link, "https://example.com/page", null), (link.How, link.Link, link.At));
+        Assert.Single(asked);          // a link without one click is never asked by Mail
+
+        k.Server.ListHeadersOf[id] = new ListHeaders("<http://example.com/page>", null);
+        Assert.Equal("tidy.no_unsubscribe", (await UnsubscribeAsync(k)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task Spam_is_never_answered_and_another_persons_sender_is_unknown()
+    {
+        var (k, asked, _) = await StartAsync("<https://example.com/u>", "List-Unsubscribe=One-Click");
+        await using var _k = k;
+        var (_, session) = await k.Kit.AddPersonAsync("Ben Test", "member");
+        Assert.Equal("tidy.sender_not_found", (await UnsubscribeAsync(k, session: session)).Error!.Code);
+        await k.AddAsync("Bad <bad@example.net>", "Win", folder: GroupKit.Spam);
+        Assert.Equal("tidy.sender_not_found", (await UnsubscribeAsync(k, "bad@example.net")).Error!.Code);
+        Assert.Empty(asked);
+    }
+}

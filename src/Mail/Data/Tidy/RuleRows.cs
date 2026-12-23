@@ -39,3 +39,25 @@ public sealed record RuleTargetInput(Guid Id, string Target, string? Folder = nu
 public sealed record RuleSenderInput(Guid Id, string Sender, bool Out);
 
 public sealed record RuleSaved(Guid Id);
+
+/// <summary>A sender by its address.</summary>
+public sealed record SenderInput(string Sender)
+{
+    public string Address => Sender.Trim().ToLowerInvariant();
+
+    public Error? Check()
+    {
+        var v = new Validator();
+        v.Text("sender", Sender, 320);
+        return v.Error;
+    }
+}
+
+/// <summary>How a sender was unsubscribed: by one click, by a mail, or not by Mail: a link for the person.</summary>
+public static class Unsubscribed
+{
+    public const string OneClick = "oneclick", Mail = "mail", Link = "link";
+}
+
+/// <summary><paramref name="Link"/> only when the person has to open it; <paramref name="At"/> only when Mail did it.</summary>
+public sealed record UnsubscribeResult(string How, string? Link, DateTimeOffset? At);

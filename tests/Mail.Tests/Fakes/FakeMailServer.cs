@@ -215,6 +215,12 @@ public sealed class FakeMailServer : IMailServer
         return Task.FromResult(made);
     }
 
+    /// <summary>The list headers of mails, by their id.</summary>
+    public Dictionary<string, ListHeaders> ListHeadersOf { get; } = [];
+
+    public Task<ListHeaders> ListHeadersAsync(string folderId, uint uid, CancellationToken ct) =>
+        Task.FromResult(In(folderId).FirstOrDefault(m => m.Uid == uid) is { } m && ListHeadersOf.TryGetValue(m.GmailId, out var h) ? h : new ListHeaders(null, null));
+
     /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
     public Dictionary<string, List<string>> Bccs { get; } = [];
 
@@ -516,6 +522,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) => s.MarksAsync(f, ct);
         public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) => s.UnsubscribableAsync(f, from, to, ct);
         public Task<MailFolder> CreateFolderAsync(string name, CancellationToken ct) => s.CreateFolderAsync(name, ct);
+        public Task<ListHeaders> ListHeadersAsync(string f, uint uid, CancellationToken ct) => s.ListHeadersAsync(f, uid, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => s.AddLabelsAsync(f, uids, labels, ct);

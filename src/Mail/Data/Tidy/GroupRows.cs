@@ -72,7 +72,7 @@ public sealed record GroupQuery(string Group)
 }
 
 /// <summary>A sender of a group. <paramref name="NewestReadArrived"/>: when the newest mail of this sender that is read arrived at the server; when the person read it is not known.</summary>
-public sealed record SenderRow(string Address, string Name, int Count, DateTimeOffset? NewestReadArrived);
+public sealed record SenderRow(string Address, string Name, int Count, DateTimeOffset? NewestReadArrived, DateTimeOffset? Unsubscribed = null);
 
 public sealed record SendersView(IReadOnlyList<SenderRow> Senders, bool More);
 

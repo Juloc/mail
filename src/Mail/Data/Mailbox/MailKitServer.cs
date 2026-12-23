@@ -381,6 +381,14 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return new MailFolder(made.FullName, made.Name, "label", 0);
     });
 
+    public Task<ListHeaders> ListHeadersAsync(string folderId, uint uid, CancellationToken ct) => Guard(async () =>
+    {
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var found = await f.FetchAsync([new UniqueId(uid)], new FetchRequest(MessageSummaryItems.UniqueId, ["List-Unsubscribe", "List-Unsubscribe-Post"]), ct);
+        var headers = found.FirstOrDefault()?.Headers;
+        return new ListHeaders(headers?["List-Unsubscribe"], headers?["List-Unsubscribe-Post"]);
+    });
+
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
     {
         if (uids.Count == 0) return [];

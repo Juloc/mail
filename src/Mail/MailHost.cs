@@ -128,6 +128,8 @@ public static class MailHost
         // and tidying them away (DECISIONS 61): a job too, and taken back by one
         builder.Services.AddSingleton<Mail.Tidy.CleanRound>();
         builder.Services.AddSingleton<Base.Web.IJobHandler, Mail.Workers.CleanJob>();
+        builder.Services.AddSingleton<Mail.Tidy.Unsubscriber>();
+        builder.Services.TryAddSingleton(_ => new Mail.Integrations.UnsubscribePost());          // a test puts its own handler in
         builder.Services.AddSingleton<Mail.Tidy.RuleRunner>();          // "Ab jetzt immer": the sync and the inbox watcher call it when new mail is in the copy
         // S3: the AI makes a coupon list from offer mails of a chosen label and the Gmail tab "Werbung", once an hour; a test puts its own ICouponAi in
         builder.Services.TryAddSingleton<Mail.Coupons.ICouponAi>(sp => new Mail.Coupons.HubCouponAi(sp.GetRequiredService<HubAi>()));
