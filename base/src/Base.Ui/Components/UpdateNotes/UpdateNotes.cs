@@ -46,10 +46,10 @@ public sealed class UpdateNotes(string title, IReadOnlyList<UpdateNoteLine> line
         h.Use("c/UpdateNotes.css");
         h.Open(Tag.Button); h.Class("nt-key"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, id);
         h.AttrT(Attr.AriaLabel, "updatenotes.open", ("title", title)); h.AttrT(Attr.Title, "updatenotes.whats_new");
-        Icon.Write(ref h, Ic.Clipboard);
+        Icon.WriteSmall(ref h, Ic.Clipboard);
         h.Close(Tag.Button);
         h.Open(Tag.A); h.Class("nt-link"u8); h.Set(Attr.Href, detailHref.Split('#')[0] + "#notes"); h.AttrT(Attr.AriaLabel, "updatenotes.open", ("title", title)); h.AttrT(Attr.Title, "updatenotes.whats_new");
-        Icon.Write(ref h, Ic.Clipboard);
+        Icon.WriteSmall(ref h, Ic.Clipboard);
         h.Close(Tag.A);
     }
 

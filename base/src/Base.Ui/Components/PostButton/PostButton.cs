@@ -133,7 +133,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
             if (shortKey is null) ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
             else
             {
-                if (icon is not null) Icon.Write(ref h, icon);
+                if (icon is not null) Icon.WriteSmall(ref h, icon);
                 h.Open(Tag.Span); h.Class("ur-full"u8); h.T(labelKey); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Class("ur-cut"u8); h.T(shortKey); h.Close(Tag.Span);
             }
@@ -145,7 +145,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     {
         h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8); h.Set(Attr.Href, href); if (newTab) h.NewTab();
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
-        ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, icon, iconOnly, large: iconOnly && !mini);
         h.Close(Tag.A);
     }
 }

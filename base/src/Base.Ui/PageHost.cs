@@ -642,7 +642,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             ctx.Request.Cookies.TryGetValue(fromName, out var fromCookie);
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body));
             if (body.Large || body.SearchStays || body.FitTitle) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
@@ -683,7 +683,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             if (frames.Count > 0) { ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = frames; Base.Service.SecurityHeaders.Apply(ctx); }
         }
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
-            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme);
+            shell is { Dock: true } && caller is not null ? ctx.Items[Base.Service.SecurityHeaders.FrameKey] as string : null, shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;
@@ -704,6 +704,15 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         writer.Write(head.WrittenSpan);
         writer.Write(content.WrittenSpan);
         await writer.FlushAsync(ctx.RequestAborted);
+    }
+
+    /// <summary>See <see cref="PageMarks"/>: asked of the parts that stand directly in the page (a table asks its head).</summary>
+    private static PageMarks MarksOf(PageBody body)
+    {
+        var marks = body is { NoHead: false, KeepsTitle: true } ? PageMarks.KeepsTitle : PageMarks.None;
+        foreach (var c in body.Children)
+            if (c is IMarksFrame part) marks |= part.Marks;
+        return marks;
     }
 
     /// <summary>

@@ -22,6 +22,8 @@ bottom-sheet
 buttons
 buttons-in-every-place
 calendar-bar
+calendar-in-the-frame
+calendar-list
 capsule-and-tabs
 card
 card-variants
@@ -134,6 +136,8 @@ live-table--list-changed
 live-terminal
 locked-frame
 log
+long-list-in-an-area
+long-list-with-page-numbers
 main-and-side-column
 mark-choice
 mark-of-an-app
@@ -212,6 +216,7 @@ side-menu-with-groups
 side-panel
 single-choice-list
 small-bars
+small-month
 sortable-list
 sound
 span-chooser
@@ -229,6 +234,7 @@ state-tiles-and-a-row-of-panels
 step-card
 step-timeline
 suggestion-card
+swipe-to-the-next-page
 table
 table-as-a-tree
 table-with-a-line-of-its-own-on-a-phone

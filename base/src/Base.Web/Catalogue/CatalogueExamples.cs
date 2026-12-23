@@ -683,7 +683,7 @@ internal static partial class CatalogueExamples
 
     // ---- Icons and marks ----
 
-    [Example("Icons and marks", "Icons", "One icon per name from the sprite, in two packs (outline and filled); an app picks one for the whole app. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
+    [Example("Icons and marks", "Icons", "One icon per name from the sprite, drawn in two sizes: the 24 px drawing and one for 18 px and less. Larger with the class l. Names are checked: an unknown one stops the start.", typeof(Icon), typeof(Ic), typeof(IconSprite), typeof(IconSet))]
     private static IComponent IconsExample()
     {
         // show
@@ -811,20 +811,20 @@ internal sealed class CatalogueNumbersPart : Part
             new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"));
 }
 
-/// <summary>Every icon of the sprite with its name, in the outline pack and in the filled one. A part of the catalogue, not of the kit.</summary>
+/// <summary>Every icon of the sprite with its name, as the 24 px drawing and as the small one. A part of the catalogue, not of the kit.</summary>
 internal sealed class IconGrid : IComponent
 {
     public void Write(ref Html h)
     {
         var names = IconSprite.Names.Where(n => !n.EndsWith("-filled", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
-        foreach (var filled in new[] { false, true })
+        foreach (var small in new[] { false, true })
         {
-            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(filled ? "catalog.icons.filled" : "catalog.icons.outline"); h.Close(Tag.H3);
+            h.Open(Tag.H3); h.Class("cat-sub"u8); h.T(small ? "catalog.icons.small" : "catalog.icons.large"); h.Close(Tag.H3);
             h.Open(Tag.Div); h.Class("icon-grid"u8);
             foreach (var name in names)
             {
                 h.Open(Tag.Div); h.Class("icon-cell"u8);
-                Icon.Write(ref h, name, "l", filled);
+                if (small) Icon.WriteSmall(ref h, name, "s16"); else Icon.Write(ref h, name, "l");
                 h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span);
                 h.Close(Tag.Div);
             }

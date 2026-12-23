@@ -41,7 +41,7 @@ img, svg { display: block; max-width: 100%; }
 
 /* ---------- icons ---------- */
 .icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.icon .d { fill: currentColor; stroke: none; }
+.icon .d { fill: currentColor; fill-rule: evenodd; stroke: none; }
 .icon.duo .f { fill: color-mix(in oklab, currentColor 16%, transparent); }
 .icon.filled .f { fill: currentColor; }                 /* the pack "filled" (0.5.1, KIT-01): the lines inside an area are cut out by a mask in icons.js */
 .icon.brand { fill: currentColor; stroke: none; }        /* a brand logo is a filled shape in one colour */
@@ -606,7 +606,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 
 /* the tick of a row (Lavender crisp): a 26 px circle with a crisp ring, 44 px to press; done is a soft tint with the accent ring and a glow, and the tick is drawn in (the icon's stroke is dashed and the dash runs in) */
 .tick-button { flex: none; display: grid; place-items: center; width: var(--touch); height: var(--touch); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-ink); cursor: pointer; }
-.tick-button .icon { grid-area: 1 / 1; width: 18px; height: 18px; stroke-width: 2.2; color: var(--accent-ink); stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 0.22s var(--ease-soft); }
+.tick-button .icon { grid-area: 1 / 1; width: 18px; height: 18px; stroke-width: 2.2; color: var(--accent-ink); stroke-dasharray: 32; stroke-dashoffset: 32; transition: stroke-dashoffset 0.22s var(--ease-soft); }
 @media (hover: hover) { .tick-button:not(.done):hover .icon { stroke-dashoffset: 0; opacity: 0.35; } }
 .tick-button.done .icon, .tick-button.done:hover .icon { stroke-dashoffset: 0; opacity: 1; transition-delay: 0.05s; }
 .tick-button:disabled { cursor: progress; }

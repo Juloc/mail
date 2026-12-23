@@ -196,8 +196,8 @@ public static class TimeGrid
     /// <summary>The small icons before a title: the mark of the entry, and a check when it is done.</summary>
     internal static void Marks(ref Html h, string? mark, BlockState state)
     {
-        if (!string.IsNullOrEmpty(mark)) Icon.Write(ref h, mark, "bm");
-        if (state == BlockState.Done) Icon.Write(ref h, Ic.Check, "bm");
+        if (!string.IsNullOrEmpty(mark)) Icon.WriteSmall(ref h, mark, "bm");
+        if (state == BlockState.Done) Icon.WriteSmall(ref h, Ic.Check, "bm");
     }
 
     /// <summary>The state in words for a screen reader (the colour and the icon say it to the eye).</summary>
@@ -238,7 +238,7 @@ public static class TimeGrid
             h.Open(Tag.Button); h.Class("ad-tick"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.AriaPressed, item.Done ? "true" : "false");
             var tickKey = "time.tick"; if (item.Done) tickKey = "time.untick";
             h.AttrT(Attr.AriaLabel, tickKey, ("title", item.Title));
-            if (item.Done) Icon.Write(ref h, Ic.Check);
+            if (item.Done) Icon.WriteSmall(ref h, Ic.Check);
             h.Close(Tag.Button);
             h.Close(Tag.Form);
             h.Open(item.Href is null ? Tag.Span : Tag.A); h.Class("ad-t"u8); if (item.Href is not null) h.Set(Attr.Href, item.Href);

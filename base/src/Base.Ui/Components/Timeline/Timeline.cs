@@ -111,7 +111,7 @@ public sealed class Timeline(string labelKey, IReadOnlyList<TimelineEntry> entri
             _ => throw new ArgumentException("A timeline entry has no state '" + e.State + "' (ok, warn or danger)."),
         };
         h.Open(Tag.Li); h.Class("timeline-item"u8); h.Class(e.State);
-        h.Open(Tag.Span); h.Class("timeline-node"u8); Icon.Write(ref h, e.IconName ?? icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("timeline-node"u8); Icon.WriteSmall(ref h, e.IconName ?? icon); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("timeline-card"u8);
         h.Open(Tag.Div); h.Class("timeline-top"u8);
         h.Open(Tag.Strong);
@@ -138,7 +138,7 @@ public sealed class Timeline(string labelKey, IReadOnlyList<TimelineEntry> entri
         if (e.Detail is { } detail)
         {
             h.Open(Tag.Details); h.Class("timeline-fold"u8); if (e.DetailOpen) h.Flag(Attr.Open);
-            h.Open(Tag.Summary); Icon.Write(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.T(e.DetailKey ?? "timeline.details"); h.Close(Tag.Span); h.Close(Tag.Summary);
+            h.Open(Tag.Summary); Icon.WriteSmall(ref h, Ic.Down, "fold-chevron"); h.Open(Tag.Span); h.T(e.DetailKey ?? "timeline.details"); h.Close(Tag.Span); h.Close(Tag.Summary);
             h.Open(Tag.Div); h.Class("timeline-fold-body"u8); detail.Write(ref h); h.Close(Tag.Div);
             h.Close(Tag.Details);
         }

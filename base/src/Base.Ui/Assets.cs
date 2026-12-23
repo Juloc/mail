@@ -69,7 +69,8 @@ public sealed class Assets
 
         // the app's own symbols join the one sprite (KIT-01, decision 677); the app's file is never served alone
         if (raw.Remove("icons.app.svg", out var appIcons))
-            raw["icons.svg"] = IconSprite.Merge(raw.TryGetValue("icons.svg", out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
+            foreach (var sprite in new[] { "icons.svg", "icons-16.svg" })
+                raw[sprite] = IconSprite.Merge(raw.TryGetValue(sprite, out var kitIcons) ? kitIcons : throw new InvalidOperationException("The app has icons.app.svg but the base's icon file is missing."), appIcons);
 
         // every relative reference inside a script or stylesheet (an import, a url()) is written as the absolute address of the file it names, so a module is one module
         // whoever imports it and a font or icon file is versioned by its own bytes; the importer's hash then includes what it imports

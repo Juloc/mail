@@ -32,7 +32,7 @@ public sealed class Chips(string labelKey, params Chip[] items) : IComponent
             h.Gap(); h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8); if (c.Add) h.Class("add"u8);
             if (c.Tone is not null) h.Class(c.Tone is "ok" or "warn" or "danger" ? c.Tone : throw new ArgumentException("A chip has no tone '" + c.Tone + "' (ok, warn or danger).", nameof(c.Tone)));
             if (c.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
-            if (c.IconName is not null) Icon.Write(ref h, c.IconName);
+            if (c.IconName is not null) Icon.WriteSmall(ref h, c.IconName);
             PartWords.Put(ref h, c.TextKey, c.Text);
             if (c.Count is { } n) { h.Gap(); h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
             h.Close(Tag.A);

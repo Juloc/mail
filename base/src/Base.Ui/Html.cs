@@ -204,17 +204,16 @@ public ref struct Html
     }
 
     /// <summary>
-    /// The address of one icon of the sprite: the file, <c>#</c>, the name (and <c>-filled</c> in the filled pack). Written piece by piece, so an icon in a row of a list allocates nothing.
+    /// The address of one icon of the sprite: the file (the small drawing when asked), <c>#</c>, the id of the name (<see cref="IconSprite.IdOf"/>). Written piece by piece, so an icon in a row of a list allocates nothing.
     /// The name must be one of the sprite (the icons of the components are constants, the places of the app are checked at start).
     /// </summary>
-    internal void IconHref(IconSet icons, string name)
+    internal void IconHref(IconSet icons, string name, bool small = false)
     {
         BeforeAttr();
         Put(Attr.Href.Prefix);
-        EncodeText(icons.File);
+        EncodeText(small ? icons.Small : icons.File);
         Put("#"u8);
-        EncodeText(name);
-        if (icons.Filled) Put("-filled"u8);
+        EncodeText(IconSprite.IdOf(name, icons.Filled));
         Put("\""u8);
     }
 

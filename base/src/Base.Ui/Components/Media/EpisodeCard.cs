@@ -96,11 +96,11 @@ public sealed class EpisodeCard(string label, string title) : IComponent
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("episode-tick"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.AriaPressed, seen ? "true" : "false");
             var key = seen ? "media.episode.unmark" : "media.episode.mark";
             h.AttrT(Attr.AriaLabel, key, ("title", title)); h.AttrT(Attr.Title, key, ("title", title));
-            Icon.Write(ref h, Ic.Check);
+            Icon.WriteSmall(ref h, Ic.Check);
             h.Close(Tag.Button);
             h.Close(Tag.Form);
         }
-        else if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Class("mark"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "media.episode.seen"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
+        else if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Class("mark"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "media.episode.seen"); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
 }
@@ -129,7 +129,7 @@ internal sealed class PlayWords(bool on, string? at) : IComponent
     {
         if (!on) return;
         h.Open(Tag.Span); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8);
-        Icon.Write(ref h, "play");
+        Icon.WriteSmall(ref h, "play");
         h.Open(Tag.Span); if (at is null) h.T("media.play"); else h.T("media.resume", ("at", at)); h.Close(Tag.Span);
         h.Close(Tag.Span); h.Close(Tag.Span);
     }

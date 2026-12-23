@@ -95,12 +95,12 @@ public sealed class El(Tag tag, params IComponent[] children) : IComponent
 /// </summary>
 public sealed partial class Glyph : IComponent
 {
-    private static readonly Dictionary<string, Attr> Allowed = new[] { "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height" }.ToDictionary(n => n, Attr.Of, StringComparer.Ordinal);
+    private static readonly Dictionary<string, Attr> Allowed = new[] { "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "stroke-width", "opacity" }.ToDictionary(n => n, Attr.Of, StringComparer.Ordinal);
 
     [System.Text.RegularExpressions.GeneratedRegex("""<(?<tag>path|circle|ellipse|rect)\b(?<attrs>[^>]*?)/?>""")]
     private static partial System.Text.RegularExpressions.Regex Element();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<name>[a-z]+)=""(?<value>[^""]*)""")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<name>[a-z-]+)=""(?<value>[^""]*)""")]
     private static partial System.Text.RegularExpressions.Regex Attribute();
 
     private readonly (Tag Tag, string? Class, (Attr Attr, string Value)[] Attrs)[] _parts;

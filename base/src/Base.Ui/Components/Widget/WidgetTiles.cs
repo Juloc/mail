@@ -59,7 +59,7 @@ internal static class WidgetTiles
             }
             // the pencil that starts the editing of the widgets (Widgets.js; only the script shows it): the frame itself takes every press, so a tile is moved and sized in the editing, where a cover lies over it (the owner, 21 Dec)
             w.Open(Tag.Button); w.Class("wg-grip"u8); w.Set(Attr.Type, "button"); w.Set(Attr.Data("act"), "edit"); w.AttrT(Attr.AriaLabel, "desk.widgets_edit"); w.AttrT(Attr.Title, "desk.widgets_edit");
-            Icon.Write(ref w, Ic.Edit);
+            Icon.WriteSmall(ref w, Ic.Edit);
             w.Close(Tag.Button);
             // what the editing needs to keep a change: the app, the widget and the sizes it has
             w.Open(Tag.Span); w.Class("wg-meta"u8); w.Flag(Attr.Hidden); w.Set(Attr.Data("app"), entry.AppId); w.Set(Attr.Data("wid"), entry.Id); w.Set(Attr.Data("sizes"), string.Join(' ', entry.Sizes)); w.Set(Attr.Data("cells"), cells); if (place is { Page: > 0 }) w.Set(Attr.Data("p"), place.Page.ToString(System.Globalization.CultureInfo.InvariantCulture)); w.Set(Attr.Data("src"), entry.IsOwn || DeskFrames.Framable(entry.Src, origins) ? entry.Src : ""); w.Close(Tag.Span);

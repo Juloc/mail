@@ -83,7 +83,7 @@ public sealed class NumberBox : IComponent
         {
             if (c.Tone is not ("" or "ok" or "warn" or "danger")) throw new ArgumentException("A change has no tone '" + c.Tone + "' (empty, ok, warn or danger).", nameof(Change));
             h.Open(Tag.Span); h.Class("number-change"u8); h.Class(c.Direction switch { ChangeDirection.Up => "up"u8, ChangeDirection.Down => "down"u8, _ => "flat"u8 }); if (c.Tone.Length > 0) h.Class(c.Tone);
-            Icon.Write(ref h, c.Direction switch { ChangeDirection.Up => "up", ChangeDirection.Down => "down", _ => "minus" });
+            Icon.WriteSmall(ref h, c.Direction switch { ChangeDirection.Up => "up", ChangeDirection.Down => "down", _ => "minus" });
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T(c.Direction switch { ChangeDirection.Up => "number.up", ChangeDirection.Down => "number.down", _ => "number.flat" }); h.Close(Tag.Span);
             h.Text(c.Text);
             h.Close(Tag.Span);

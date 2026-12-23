@@ -47,7 +47,7 @@ public sealed class UpdateHero(UpdateHeroState state, int count) : IComponent
             h.Open(Tag.Span); h.Class("ur-hero-sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(Symbol) ? Symbol : "upload"); h.Close(Tag.Span);
         }
         h.Open(Tag.Span); h.Class("ur-hero-n"u8); h.Set(Attr.AriaHidden, "true");
-        if (state == UpdateHeroState.Done) Icon.Write(ref h, Ic.Check); else h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (state == UpdateHeroState.Done) Icon.WriteSmall(ref h, Ic.Check); else h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Close(Tag.Span);
         h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("ur-hero-text"u8);

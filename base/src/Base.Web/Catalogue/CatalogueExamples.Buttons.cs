@@ -28,7 +28,7 @@ internal static partial class CatalogueExamples
         h.Set(Attr.Type, "button"); h.Set(Attr.Data("state"), state);
         if (state == "disabled") h.Flag(Attr.Disabled);
         if (!label) { h.AttrT(Attr.AriaLabel, "common.edit"); h.AttrT(Attr.Title, "common.edit"); }
-        if (icon) Icon.Write(ref h, Ic.Check);
+        if (icon) { if (!label && !classes.Split(' ').Any(c => c is "sm" or "cmp" or "tbl")) Icon.Write(ref h, Ic.Check); else Icon.WriteSmall(ref h, Ic.Check); }
         if (label) h.T("catalog.btn.primary");
         h.Close(Tag.Button);
     }

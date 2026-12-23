@@ -60,7 +60,7 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
         h.Open(Tag.Span); h.Class("fr-l"u8); h.T(labelKey);
         if (wrong)
         {
-            h.Open(Tag.Span); h.Class("fr-bad"u8); Base.Ui.Icon.Write(ref h, Ic.Alert); h.T("foldrow.check"); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("fr-bad"u8); Base.Ui.Icon.WriteSmall(ref h, Ic.Alert); h.T("foldrow.check"); h.Close(Tag.Span);
         }
         h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("fr-v"u8);
@@ -68,7 +68,7 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
         else h.Text(Value);
         h.Close(Tag.Span);
         h.Close(Tag.Span);
-        Base.Ui.Icon.Write(ref h, Ic.Down, "fr-c");
+        Base.Ui.Icon.WriteSmall(ref h, Ic.Down, "fr-c");
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("fr-b"u8);
         foreach (var field in fields) field.Write(ref h);

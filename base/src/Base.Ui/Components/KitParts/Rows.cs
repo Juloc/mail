@@ -5,7 +5,7 @@ public sealed class Lead(string icon, string? tone = null) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); if (!string.IsNullOrEmpty(tone)) h.Class(tone); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
     }
 }
 
@@ -115,9 +115,12 @@ public sealed class RowList : IComponent
 
     public ListVariant? Variant { get; init; }
 
+    /// <summary>The id an endless pager finds the list by (<see cref="Pager.Endless"/>).</summary>
+    internal string? Id { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
+        h.Open(Tag.Ul); h.Class("list"u8); if (Variant is { } v) h.Class(Look.ListClasses[(int)v]); if (Id is not null) h.Set(Attr.Id, Id);
         foreach (var r in _rows) r.Write(ref h);
         h.Close(Tag.Ul);
     }
@@ -144,7 +147,7 @@ public sealed class AddRow(string href, string textKey, string icon = Ic.Plus) :
     {
         h.Open(Tag.Li);
         h.Open(Tag.A); h.Class("addrow"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
         h.T(textKey);
         h.Close(Tag.A);
         h.Close(Tag.Li);
@@ -157,12 +160,12 @@ public sealed class DeleteRow(string href, string titleKey, string? subKey = nul
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("card"u8); h.Class("delrow"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, Ic.Trash); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, Ic.Trash); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("g"u8);
         h.Open(Tag.Span); h.Class("rn"u8); h.T(titleKey); h.Close(Tag.Span);
         if (subKey is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.T(subKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Right, "chev");
+        Icon.WriteSmall(ref h, Ic.Right, "chev");
         h.Close(Tag.A);
     }
 }

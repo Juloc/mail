@@ -151,7 +151,7 @@ public sealed class StepTimeline(StepTimelineView view, string pollAddress) : IC
             foreach (var l in s.Lines ?? [])
             {
                 h.Open(Tag.Li); h.Class(l.State == "failed" ? "fail" : l.State == "done" ? "ok" : "wait");
-                h.Open(Tag.Span); h.Class("ud-lm"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); Icon.Write(ref h, Ic.X); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("ud-lm"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Check); Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Text(l.Text); h.Close(Tag.Span);
                 h.Close(Tag.Li);
             }

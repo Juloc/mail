@@ -80,7 +80,7 @@ internal static class Profile
         if (kind == "run") { ActivityRing.Write(ref h, s.Running); return; }
         h.Use("c/ActivityRing.css");
         h.Open(Tag.Span); h.Class("av-sign"u8); h.Class(kind);
-        Icon.Write(ref h, kind == "err" ? Ic.Bang : Ic.Check, "sg", false);
+        Icon.WriteSmall(ref h, kind == "err" ? Ic.Bang : Ic.Check, "sg");
         h.Close(Tag.Span);
     }
 
@@ -151,9 +151,9 @@ internal static class Profile
     private static void Entry(ref Html h, string href, string icon, string textKey, bool chev = false)
     {
         h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, href);
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
-        if (chev) Icon.Write(ref h, Ic.Right, "chev", false);
+        if (chev) Icon.WriteSmall(ref h, Ic.Right, "chev");
         h.Close(Tag.A);
     }
 
@@ -191,7 +191,7 @@ internal static class Profile
         h.Open(Tag.Span); h.Class("pr-name"u8); h.Text(name); h.Close(Tag.Span);
         if (role.Length > 0) { h.Open(Tag.Span); h.Class("pr-line"u8); h.Text(role); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Right, "chev", false);
+        Icon.WriteSmall(ref h, Ic.Right, "chev");
         h.Close(Tag.A);
         Running(ref h, s);
         Entry(ref h, ActivitiesAt, Ic.Activity, "profile.all", chev: true);
@@ -201,7 +201,7 @@ internal static class Profile
         h.Open(Tag.Div); h.Class("menu-sep"u8); h.Close(Tag.Div);
         Form.Begin(ref h, "/sign-out", "");
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Class("danger"u8); h.Set(Attr.Type, "submit");
-        Icon.Write(ref h, Ic.Logout);
+        Icon.WriteSmall(ref h, Ic.Logout);
         h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.sign_out"); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Close(Tag.Form);
@@ -216,7 +216,7 @@ internal static class Profile
         h.Open(Tag.Form); h.Class("pop-theme"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, ShellFrame.PreferencesPath); AutoSave.Mark(ref h, "");
         if (h.FormToken is { } token) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, RequestChecks.TokenField); h.Set(Attr.Value, token); }
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
-        Icon.Write(ref h, Ic.Moon);
+        Icon.WriteSmall(ref h, Ic.Moon);
         h.Open(Tag.Span); h.Class("grow"u8); h.T("settings.appearance"); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Class("mini"u8); h.Class("sm"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "settings.appearance");
         h.Open(Tag.Span); h.Class("thumb"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
@@ -225,7 +225,7 @@ internal static class Profile
         {
             h.Open(Tag.Label); h.AttrT(Attr.Title, textKey);
             h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "scheme"); h.Set(Attr.Value, value); h.AttrT(Attr.AriaLabel, textKey); if (value == chosen) h.Flag(Attr.Checked);
-            h.Open(Tag.Span); Icon.Write(ref h, icon); h.Close(Tag.Span);
+            h.Open(Tag.Span); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);

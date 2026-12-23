@@ -114,6 +114,11 @@ public static class SecurityHeaders
 
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
+    /// <summary>Set by the middleware from <c>BaseAppOptions.Microphone</c>, never from a request: the app's own pages may ask for the microphone (the browser still asks the person). Camera and the rest stay forbidden.</summary>
+    public const string MicrophoneKey = "base.microphone";
+
+    private const string PermissionsWithMicrophone = "camera=(), microphone=(self), geolocation=(), payment=(), usb=()";
+
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
     public const string FrameKey = "base.frame-ancestor";
 
@@ -150,7 +155,7 @@ public static class SecurityHeaders
         if (ctx.Items.ContainsKey(WasmKey)) csp = csp.Replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", StringComparison.Ordinal);
         if (ctx.Items.TryGetValue(ConnectKey, out var connect) && connect is IReadOnlyList<string> { Count: > 0 } extra) csp = csp.Replace("connect-src 'self';", "connect-src 'self' " + string.Join(' ', extra) + ";", StringComparison.Ordinal);
         h["Content-Security-Policy"] = csp;
-        h["Permissions-Policy"] = Permissions;
+        h["Permissions-Policy"] = ctx.Items.ContainsKey(MicrophoneKey) ? PermissionsWithMicrophone : Permissions;
         h["Cross-Origin-Opener-Policy"] = ctx.Items.TryGetValue(OpenerKey, out var opener) && opener is string o && OpenerAllowed(o) ? o : "same-origin";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
         if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";

@@ -34,7 +34,7 @@ internal static partial class CatalogueExamples
                 Actions = static (ref Html h) =>
                 {
                     h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
-                    Icon.Write(ref h, Ic.Plus);
+                    Icon.WriteSmall(ref h, Ic.Plus);
                     h.Close(Tag.A);
                 },
                 Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"),

@@ -92,6 +92,8 @@
   .btn.dock-act:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: nowrap; }
   .actions-dock.short .btn.dock-act:not(.no-icon) { padding: 0;}
   .actions-dock.short .btn.dock-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .action-pill b-pillsel.short > .btn.lg:has(> .icon):not(.pill-sel-clear) { width: 46px; padding: 0; }     /* the pill of chosen rows with too little room: icon keys, as the dock's */
+  .action-pill b-pillsel.short > .btn.lg:has(> .icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   .btn.page-more-btn.dock-act { height: 46px; min-height: 0; padding: 0; border-radius: var(--r-btn);}
 }
 @media (pointer: coarse), (max-width: 899px) {

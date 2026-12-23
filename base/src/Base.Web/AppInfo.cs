@@ -270,6 +270,18 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool AllowWasm { get; init; }
 
     /// <summary>
+    /// The app records with the microphone (a remote session, dictation): every answer then has <c>microphone=(self)</c> in its <c>Permissions-Policy</c>, so its own pages may ask; the browser still asks the person each time it has no answer. Camera, place,
+    /// payment and USB stay forbidden. Inside a window of the hub the window must pass it on too. Off by default.
+    /// </summary>
+    public bool Microphone { get; init; }
+
+    /// <summary>
+    /// The page gets smaller when the keyboard of a phone opens, instead of being covered by it (<c>interactive-widget=resizes-content</c> in the viewport): for an app whose lower edge is worked with while the person types (a remote session, a desk that
+    /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
+    /// </summary>
+    public bool KeyboardResizes { get; init; }
+
+    /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
     /// holds in memory (cached from its settings), never one that does I/O. Each entry goes through <see cref="Base.Service.SecurityHeaders.ConnectOrigin"/>: an absolute <c>https</c> origin (a single <c>/</c> after it is fine), no user, no path, query or fragment,
     /// no wildcard; written lower case, the default port left out, an international host in punycode. What is not such an origin is dropped, none twice, at most <see cref="Base.Service.SecurityHeaders.MaxConnectOrigins"/> (10). The function is the app's own code

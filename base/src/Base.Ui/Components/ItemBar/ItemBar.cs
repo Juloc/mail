@@ -35,7 +35,7 @@ public sealed class ItemBar : IComponent
         else if (Name is { } name)
         {
             h.Open(Tag.Span); h.Class("ib-name"u8);
-            if (NameIcon is not null) Icon.Write(ref h, NameIcon);
+            if (NameIcon is not null) Icon.WriteSmall(ref h, NameIcon);
             Put(ref h, name);
             h.Close(Tag.Span);
         }
@@ -55,7 +55,7 @@ public sealed class ItemBar : IComponent
             {
                 h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8);
                 h.Set(Attr.Href, b.Href); h.AttrT(Attr.AriaLabel, b.LabelKey); h.AttrT(Attr.Title, b.LabelKey);
-                Icon.Write(ref h, b.Icon);
+                Icon.WriteSmall(ref h, b.Icon);
                 h.Close(Tag.A);
             }
             h.Close(Tag.Span);

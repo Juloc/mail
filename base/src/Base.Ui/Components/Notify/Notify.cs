@@ -174,7 +174,7 @@ public static class Bell
     public static void Write(ref Html h, int unread, string extraClass)
     {
         h.Open(Tag.A); h.Class("bell"u8); h.Class(extraClass); h.Set(Attr.Href, Address); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
-        Icon.Write(ref h, Ic.Bell);
+        Icon.WriteSmall(ref h, Ic.Bell);
         Count(ref h, unread);
         h.Close(Tag.A);
     }

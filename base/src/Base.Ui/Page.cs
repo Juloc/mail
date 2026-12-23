@@ -179,6 +179,9 @@ public sealed class PageContext
     /// <summary>Whether the caller has this permission (in memory). A page uses it to show or hide what only some people may do; the service still checks.</summary>
     public bool Allows(string permission) => _scope.Allows(permission);
 
+    /// <summary>The name of a cookie of this app; null outside an app (a test).</summary>
+    internal string? CookieName(string kind) => _app is { } app ? Cookies.Name(app, kind, _request.IsHttps) : null;
+
     /// <summary>Set by <see cref="Fail"/>: the answer is then this error and nothing is rendered.</summary>
     public Error? Error { get; private set; }
 
@@ -365,6 +368,19 @@ public sealed class PageBody
     public PageBody HeadMenuSlot()
     {
         HeadSlotWanted = true;
+        return this;
+    }
+
+    /// <summary>The page's own part of the side menu (<see cref="SideSlot"/>).</summary>
+    internal IComponent? SidePart { get; private set; }
+
+    /// <summary>
+    /// The page's own part in the side menu of a wide screen (decision 910), below the places and above the foot: a small month, the calendars. The places and the part scroll together; without it the menu is as ever.
+    /// A phone has no side menu, so what the part holds must be reachable there another way (a calendar: <see cref="CalendarBar.InTopBar"/>). Under the settings the menu holds the areas and the part is not drawn.
+    /// </summary>
+    public PageBody SideSlot(IComponent part)
+    {
+        SidePart = part;
         return this;
     }
 
@@ -602,6 +618,7 @@ public sealed class PageBody
     public PageBody Add(IComponent component)
     {
         Children.Add(component);
+        if (component is CalendarBar { InTopBar: true } bar) TopSlot = bar.Top;      // the bar's phone form (decision 910)
         return this;
     }
 }

@@ -79,7 +79,7 @@ public sealed class CheckList(string name, string labelKey, FormState state, Che
             if (!rich) { h.Open(Tag.Span); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span); }
             else
             {
-                if (r.Icon is not null) { h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, r.Icon); h.Close(Tag.Span); }
+                if (r.Icon is not null) { h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, r.Icon); h.Close(Tag.Span); }
                 h.Open(Tag.Span); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); PartWords.Put(ref h, r.TextKey, r.Text); h.Close(Tag.Span);
                 if (r.Sub is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(r.Sub); h.Close(Tag.Span); }

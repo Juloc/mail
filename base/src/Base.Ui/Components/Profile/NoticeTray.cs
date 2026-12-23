@@ -8,8 +8,10 @@ namespace Base.Ui;
 /// known = one fill, unknown = Material's linear motion), then what ended and was not seen (red before green), then the notifications by day; nothing at all is the existing empty state. A card is at least 64 px high and its title is two lines at most.
 /// Titles, labels and bodies are text of other people: they are written encoded only. <c>b-notify</c> swaps the tray (<c>data-np</c>, <see cref="NotifyHost.TrayAt"/>) when the live channel says something changed.
 /// </summary>
-public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyList<ActivityResult> results, IReadOnlyList<NoticeEntry> entries) : IComponent
+public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyList<ActivityResult> results, IReadOnlyList<NoticeEntry> entries) : IComponent, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => PageMarks.Tray;
+
     private static readonly string[] Width = PartWords.Steps("meter-w");
 
     /// <summary>The part the live swap asks for instead of the notifications' tray (the page of all actions, which shows jobs only); null: the notifications page.</summary>
@@ -62,12 +64,12 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
 
     private static void Tile(ref Html h, string tone, string icon)
     {
-        h.Open(Tag.Span); h.Class("dot"u8); h.Class("tone"u8); h.Class(tone); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dot"u8); h.Class("tone"u8); h.Class(tone); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span);
     }
 
     private static void Tag_(ref Html h, string kind, string icon, string textKey, bool turn = false)
     {
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); Icon.Write(ref h, icon, turn ? "turn" : null); h.T(textKey); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(kind); Icon.WriteSmall(ref h, icon, turn ? "turn" : null); h.T(textKey); h.Close(Tag.Span);
     }
 
     private static void Job(ref Html h, ActivityView a)

@@ -29,7 +29,7 @@ public sealed partial class SpeakButton(string text, string lang) : IComponent
         h.Set(Attr.Type, "button"); h.Set(DataSpeak, text); h.Set(DataLang, lang);
         h.Set(DataRate, Math.Clamp(double.IsNaN(Rate) ? 1 : Rate, 0.5, 1.5).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         h.AttrT(Attr.AriaLabel, "speak.label"); h.AttrT(Attr.Title, "speak.label");
-        Icon.Write(ref h, Ic.Volume);
+        Icon.WriteSmall(ref h, Ic.Volume);
         h.Close(Tag.Button);
         h.Open(Tag.Span); h.Class("speak-hint"u8); h.Class("muted"u8); h.Flag(Attr.Hidden); h.Set(Attr.Role, "status"); h.T("speak.no_voice"); h.Close(Tag.Span);
         h.Close(Tag.BSpeak);

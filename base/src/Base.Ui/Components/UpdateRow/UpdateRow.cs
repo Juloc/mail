@@ -18,7 +18,7 @@ internal static class UpdatePicture
         }
         else
         {
-            h.Class("sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, IconSprite.Has(symbol) ? symbol : "upload");
+            h.Class("sym"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, IconSprite.Has(symbol) ? symbol : "upload");
         }
         h.Close(Tag.Span);
     }

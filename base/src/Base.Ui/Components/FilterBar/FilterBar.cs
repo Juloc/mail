@@ -80,8 +80,10 @@ public sealed class FilterItem
 /// <param name="labelKey">The name of the bar for a screen reader (a text key).</param>
 /// <param name="path">Where the form asks: the path of the list page.</param>
 /// <param name="filters">The filters, in the order they stand.</param>
-public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent, IFilterHead
+public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent, IFilterHead, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => PageMarks.Search;
+
     private const string SheetId = "filter-sheet";
 
     /// <summary>From this many options a list of several choices has a search field on top.</summary>
@@ -184,7 +186,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     {
         var n = ActiveCount();
         h.Open(Tag.A); h.Class("btn"u8); h.Class("field-h"u8); h.Class("fb-open"u8); h.Set(Attr.Href, href);
-        Icon.Write(ref h, Ic.Sliders);
+        Icon.WriteSmall(ref h, Ic.Sliders);
         h.Open(Tag.Span); h.T("filterbar.title"); h.Close(Tag.Span);
         if (n > 0) { h.Open(Tag.Span); h.Class("list-bar-count"u8); h.Number(n); h.Close(Tag.Span); }
         h.Close(Tag.A);
@@ -214,7 +216,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     {
         h.Open(Tag.A); h.Class("fb-x"u8); h.Set(Attr.Href, href);
         h.Set(Attr.AriaLabel, h.Plain("filterbar.clear").Replace("{name}", h.Plain(labelKey), StringComparison.Ordinal));
-        Icon.Write(ref h, Ic.X);
+        Icon.WriteSmall(ref h, Ic.X);
         h.Close(Tag.A);
     }
 

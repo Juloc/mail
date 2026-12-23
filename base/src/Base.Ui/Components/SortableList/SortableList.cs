@@ -60,7 +60,7 @@ public sealed class SortableList(string orderName, string shownName, string move
             h.Open(Tag.Li); h.Class("sort-row"u8); h.Set(DataKey, it.Key);
             h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
             h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, orderName); h.Set(Attr.Value, it.Key); h.Close(Tag.Input);
-            h.Open(Tag.Span); h.Class("sort-grip"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Sort); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("sort-grip"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Grip); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("sort-n"u8); h.Set(Attr.AriaHidden, "true"); h.Number(i + 1); h.Close(Tag.Span);
             h.Open(Tag.Div); h.Class("g"u8);
             h.Open(Tag.Span); h.Class("rn"u8); PartWords.Put(ref h, it.TextKey, it.Text); h.Close(Tag.Span);

@@ -170,12 +170,12 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
         h.Close(Tag.Section);
 
         h.Open(Tag.Button); h.Class("cw-bar"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, StateForm); h.Set(Attr.NameOf, "state"); h.Set(Attr.Value, "open");
-        Icon.Write(ref h, w.Icon);
+        Icon.WriteSmall(ref h, w.Icon);
         h.Open(Tag.Span); h.Class("cw-bar-text"u8);
         h.Open(Tag.B); if (w.BarTitle is not null) h.Text(w.BarTitle); else Title(ref h); h.Close(Tag.B);
         if (w.Subtitle is not null) { h.Open(Tag.Span); h.Text(w.Subtitle); h.Close(Tag.Span); }
         h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Up);
+        Icon.WriteSmall(ref h, Ic.Up);
         h.Close(Tag.Button);
         h.Close(Tag.BWindow);
     }
@@ -276,7 +276,7 @@ public sealed class FloatWindowView(FloatWindow window, FloatState state) : ICom
             if (a.Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         }
         if (!menu) ButtonLook.Content(ref h, a.LabelKey, a.Icon, quiet);
-        Icon.Write(ref h, a.Icon);
+        if (quiet && !menu) Icon.Write(ref h, a.Icon); else Icon.WriteSmall(ref h, a.Icon);
         if (menu) { h.Open(Tag.Span); h.T(a.LabelKey); h.Close(Tag.Span); }
         else if (!quiet) { h.Open(Tag.Span); h.Class("cw-label"u8); h.T(a.LabelKey); h.Close(Tag.Span); }
         h.Close(tag);

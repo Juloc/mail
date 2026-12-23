@@ -455,6 +455,7 @@ class BTable extends HTMLElement {
     if (under) { e.preventDefault(); this.#toggleUnder(row, link?.href); return; }
     if (!link) { row.querySelector('input.t-fold-in')?.click(); return; }                        // a row with a detail and no link: a click opens the detail
     if (e.ctrlKey || e.metaKey || e.shiftKey || link.target === '_blank') window.open(link.href, '_blank', 'noopener');
+    else if (link.hasAttribute('data-dialog')) link.click();                 // the title's link opens a dialog over the list (DialogHost.js): so does its row
     else location.assign(link.href);
   }
 
