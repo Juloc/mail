@@ -27,6 +27,7 @@ public static class MailHost
         Icon = "inbox",
         AccentColor = "#89cff0",          // the same colour as --accent-color in Assets/app.css (COLOR-01): a baby blue, as Caddy's
         FilePick = new FilePickOptions(),
+        UsesJobs = true,                  // the look-through of Aufräumen (DECISIONS 60) runs on base's job queue, so it goes on after a restart
         Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
         // the menu: all inboxes, the starred mails, the person's accounts, the tools; the settings at the foot
         Places =
@@ -120,6 +121,10 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
         builder.Services.AddHostedService<Mail.Workers.TidyWorker>();
+        // Aufräumen (DECISIONS 60): finding groups of old mail, started by the person, run as a job
+        builder.Services.AddSingleton<Mail.Tidy.LookSteps>();
+        builder.Services.AddSingleton<Mail.Tidy.LookRound>();
+        builder.Services.AddSingleton<Base.Web.IJobHandler, Mail.Workers.LookJob>();
         // S3: the AI makes a coupon list from offer mails of a chosen label and the Gmail tab "Werbung", once an hour; a test puts its own ICouponAi in
         builder.Services.TryAddSingleton<Mail.Coupons.ICouponAi>(sp => new Mail.Coupons.HubCouponAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Coupons.CouponRound>();
