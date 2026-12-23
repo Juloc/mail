@@ -326,7 +326,7 @@ public static class Organizer
     }
 
     /// <summary>
-    /// Moves the mails of a call from <paramref name="from"/> into <paramref name="to"/>, drops them from the cache (the sync brings them in the target) and remembers the Undo of what this step moved, with the labels it had.
+    /// Moves the mails of a call from <paramref name="from"/> into <paramref name="to"/>, moves them in the cache (their heads in the target are asked right away; the next sync writes the same rows) and remembers the Undo of what this step moved, with the labels it had.
     /// Mails that are in the target already count as done (a first try whose answer was lost keeps its Undo); mails in neither folder are counted as gone. When none is there at all the answer is <see cref="MovedOn"/>.
     /// </summary>
     public static async ValueTask<Result<Organized>> MoveAsync(IServiceProvider services, SqlTx tx, Prepared p, string from, string to, string toRole, TimeProvider clock, CancellationToken ct)
@@ -344,6 +344,8 @@ public static class Organizer
         var strips = toRole is "trash" or "junk";
         if (strips) await tx.ExecAsync(ForgetEverywhereSql, ct, p.Owner, p.Account.Id, there);
         else await tx.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, from, there);
+        // the target shows them on the next page load, not only after the next sync: the mailbox says which numbers they got there
+        if (await p.ServerAsync(ct) is { } now) await CacheBackAsync(now, tx, p.Owner, p.Account.Id, from, to, there, ct);
         var ours = done.Ours;
         var id = Guid.Empty;
         if (ours.Count > 0)

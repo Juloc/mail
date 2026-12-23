@@ -71,7 +71,7 @@ public class OrganizeTests
         var inTrash = await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "T");
         Assert.True((await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Trash, [inTrash.GmailId]))).Ok);
         Assert.Contains((Trash, inTrash.Uid, Inbox), h.Server.Moves);
-        Assert.Equal(0, await CountAsync(h, mia.Id, mia.Account, Trash));
+        Assert.Equal(1, await CountAsync(h, mia.Id, mia.Account, Trash));          // the restored one has left it; the one trashed above stands there at once
         var d = await MailAsync(h, h.Server, mia.Id, mia.Account, Inbox, "D");
         Assert.Equal("organize.not_in_trash", (await h.RunAsync(mia, h.Svc<RestoreMail>(), new MailSelection(mia.Account, Inbox, [d.GmailId]))).Error!.Code);
         Assert.Equal("organize.not_here", (await h.RunAsync(mia, h.Svc<ArchiveMail>(), new MailSelection(mia.Account, Trash, [(await MailAsync(h, h.Server, mia.Id, mia.Account, Trash, "E")).GmailId]))).Error!.Code);
