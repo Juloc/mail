@@ -66,7 +66,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
+    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen, or, where the app marks a day as done, a check in place of the dots; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
     private static IComponent KitWeekExample()
     {
         // show
@@ -75,6 +75,9 @@ internal static partial class CatalogueExamples
             new WeekStrip("catalog.kp2.week", [
                 new StripDay(days[0], 0, false, "/base/catalog"), new StripDay(days[1], 2, false, "/base/catalog"), new StripDay(days[2], 1, false, "/base/catalog"),
                 new StripDay(days[3], 3, true, "/base/catalog"), new StripDay(days[4], 5, false, "/base/catalog"), new StripDay(days[5], 0, false, "/base/catalog"), new StripDay(days[6], 1, false, "/base/catalog")]),
+            new WeekStrip("catalog.kp2.week", [
+                new StripDay(days[0]) { Done = true }, new StripDay(days[1]) { Done = true }, new StripDay(days[2]), new StripDay(days[3], Chosen: true) { Done = true },
+                new StripDay(days[4]), new StripDay(days[5]), new StripDay(days[6])]),
             new WeekGrid("catalog.kp2.week", days, [
                 (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
                 (2, new TimeBlock("Mail check", 9 * 60 + 15, 15, 4)), (2, new TimeBlock("Pay rent", 9 * 60 + 30, 15, 1)),

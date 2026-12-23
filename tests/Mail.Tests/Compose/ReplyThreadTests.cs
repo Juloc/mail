@@ -1,0 +1,116 @@
+using Base.Data;
+using Base.Ui;
+using Mail.Compose;
+using Mail.Data.Mailbox;
+using Mail.Outbox;
+using Mail.Reading;
+
+namespace Mail.Tests.Compose;
+
+/// <summary>A reply stays in its conversation (In-Reply-To, References), the window starts where the person writes, and its bar says whom the mail is for. Made-up mail only (SEC-06).</summary>
+public sealed partial class WritingWindowTests
+{
+    private static async Task<(Rig Rig, string Link)> AnswerableAsync()
+    {
+        var rig = await Rig.StartAsync();
+        rig.H.Server.Add("INBOX", "Lena Muster <lena@example.com>", "Treffen", "Passt Donnerstag?");
+        rig.H.Server.Bodies[("INBOX", 1)] = rig.H.Server.Bodies[("INBOX", 1)] with { MessageId = "second@example.com", References = ["first@example.com"] };
+        await rig.SyncAsync(rig.Mia.Id, rig.Mia.Account);
+        return (rig, $"/compose?account={rig.Mia.Account:D}&mail={rig.H.Server.Mails[0].GmailId}&mode=reply");
+    }
+
+    [Fact]
+    public async Task A_reply_names_the_mail_it_answers_and_the_conversation_and_a_draft_and_the_outbox_keep_it()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        await rig.OpenAsync(reply);
+        var key = await rig.KeyAsync();
+        await rig.PostAsync("/compose?w=save", Rig.Fields(key, "lena@example.com", "Re: Treffen", "Ja"), save: true);
+        await rig.PostAsync("/compose?w=close", Rig.Fields(key, "lena@example.com", "Re: Treffen", "Ja"));
+        var draft = Assert.Single(rig.H.Server.Drafts);
+        Assert.Equal("second@example.com", draft.InReplyTo);
+        Assert.Equal(["first@example.com", "second@example.com"], draft.References);
+
+        await rig.OpenAsync(reply);
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "lena@example.com", "Re: Treffen", "Ja, passt"));
+        // taken back into the window and sent again: still the same conversation
+        var id = await rig.H.Data.Write.ScalarAsync<Guid>("select id from mail_outbox where owner_id = $1", Ct, rig.Mia.Id);
+        await rig.PostAsync($"/compose/{id:D}/undo", []);
+        await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "lena@example.com", "Re: Treffen", "Ja, passt"));
+        Assert.Equal(1, await rig.H.SendDueAsync());
+        var sent = Assert.Single(rig.H.Server.Sent);
+        Assert.Equal("second@example.com", sent.InReplyTo);
+        Assert.Equal(["first@example.com", "second@example.com"], sent.References);
+    }
+
+    [Fact]
+    public async Task The_page_without_the_window_keeps_the_conversation_too()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        var page = await rig.PageAsync(reply);
+        Assert.Contains("name=\"irt\" value=\"second@example.com\"", page);
+        Assert.Contains("name=\"refs\" value=\"first@example.com second@example.com\"", page);
+        await rig.PostAsync(reply, [("act", "send"), ("to", "lena@example.com"), ("subject", "Re: Treffen"), ("text", "Ja"), ("irt", "second@example.com"), ("refs", "first@example.com second@example.com")]);
+        Assert.Equal(1, await rig.H.SendDueAsync());
+        Assert.Equal(["first@example.com", "second@example.com"], Assert.Single(rig.H.Server.Sent).References);
+    }
+
+    [Fact]
+    public async Task A_reply_starts_in_the_text_a_new_mail_in_To_and_the_bar_names_the_recipient()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        await rig.OpenAsync();
+        var page = await rig.PageAsync("/");
+        Assert.Matches("name=\"wto\"[^>]*data-first", page);
+        Assert.Contains("<b>Neue Mail</b>", page);
+        Assert.DoesNotContain("Mehrere mit Komma trennen", page);
+        Assert.Contains("data-pick=\"pick-wfiles\"", page);
+        Assert.Contains("class=\"more-toggle fold-quiet\"", page);
+
+        await rig.OpenAsync(reply);
+        page = await rig.PageAsync("/");
+        Assert.Matches("name=\"wtext\"[^>]*data-first", page);
+        Assert.Contains("<b>Entwurf an Lena Muster</b><span>Re: Treffen</span>", page);
+        Assert.Contains("schrieb Lena Muster:", page);
+    }
+
+    [Fact]
+    public void The_line_over_a_quote_is_in_the_persons_language_and_time_and_is_known_as_a_quote()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        var when = new DateTimeOffset(2026, 12, 22, 13, 30, 0, TimeSpan.Zero);
+        var catalog = new TextCatalog(Texts.Load(Texts.Languages, [typeof(Page).Assembly, typeof(ComposePage).Assembly]));
+        var de = Drafting.QuoteLine(catalog.For("de"), zone, when, "Lena Muster <lena@example.com>");
+        var en = Drafting.QuoteLine(catalog.For("en"), zone, when, "Lena Muster <lena@example.com>");
+        Assert.Equal("Am 22.12.2026 um 14:30 schrieb Lena Muster:", de);
+        Assert.Equal("On 22 Dec 2026 at 14:30 Lena Muster wrote:", en);
+        foreach (var line in new[] { de, en })
+            Assert.True(QuoteSplit.Split("Ja.\n\n" + line + "\n> Passt?")[1] is { Quote: true } run && run.Text.StartsWith(line, StringComparison.Ordinal), line);
+    }
+
+    [Fact]
+    public void Only_plain_ids_are_taken_and_a_long_conversation_keeps_its_first_and_last_twenty()
+    {
+        Assert.Null(ThreadIds.Clean("a@example.com\r\nBcc: x@example.com"));
+        Assert.Null(ThreadIds.Clean("two ids"));
+        Assert.Equal("a@example.com", ThreadIds.Clean(" <a@example.com> "));
+        var many = Enumerable.Range(1, 40).Select(i => $"m{i}@example.com").ToList();
+        var cut = ThreadIds.Cut(many);
+        Assert.Equal(ThreadIds.Most, cut.Count);
+        Assert.Equal(["m1@example.com", "m21@example.com"], cut.Take(2));
+        Assert.Equal("m40@example.com", cut[^1]);
+        var bad = new ComposeInput(["a@example.com"], [], [], "s", "t", null, []) { References = ["x\ny"] };
+        Assert.False(ComposeChecks.Check(bad, requireTo: true).Ok);
+    }
+
+    [Fact]
+    public void An_outbox_row_from_before_the_references_still_reads()
+    {
+        var old = OutboxPayload.Read("""{"To":["a@example.com"],"Cc":[],"Bcc":[],"Subject":"s","Text":"t","InReplyTo":null,"Files":[],"MessageId":null}""");
+        Assert.NotNull(old);
+        Assert.Null(old.References);
+    }
+}

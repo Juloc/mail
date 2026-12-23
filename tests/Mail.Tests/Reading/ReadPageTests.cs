@@ -527,8 +527,8 @@ public sealed partial class ReadPageTests
         Assert.True(page.IndexOf("Die 2 Anhänge", StringComparison.Ordinal) < page.IndexOf("id=\"compose\"", StringComparison.Ordinal), "above the form");
         Assert.Contains("small.pdf", page);
         Assert.DoesNotContain("huge.bin", page);
-        Assert.DoesNotContain("name=\"carry\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={none.GmailId}&mode=forward"));
-        Assert.DoesNotContain("name=\"carry\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={two.GmailId}&mode=reply"));
+        Assert.DoesNotContain("name=\"files.keep\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={none.GmailId}&mode=forward"));
+        Assert.DoesNotContain("name=\"files.keep\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={two.GmailId}&mode=reply"));
     }
 
     [Fact]

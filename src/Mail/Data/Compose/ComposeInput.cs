@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Ui;
 using Mail.Data.Mailbox;
 
 namespace Mail.Compose;
@@ -9,7 +10,10 @@ public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string
     /// <summary>The id the form was given when it was shown: the same form sent twice (a double click) is one mail.</summary>
     public Guid? Key { get; init; }
 
-    public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files);
+    /// <summary>The Message-IDs of the conversation, oldest first; the mail answered is the last.</summary>
+    public IReadOnlyList<string>? References { get; init; }
+
+    public OutgoingMail ToMail() => new(To, Cc, Bcc, Subject, Text, InReplyTo, Files, References: References);
 }
 
 /// <summary>
@@ -19,6 +23,10 @@ public sealed record ComposeInput(IReadOnlyList<string> To, IReadOnlyList<string
 public sealed record ComposeRequest(string Mode, string? FolderId, uint Uid, Guid? AccountId = null, string? MailId = null)
 {
     public const string New = "new", Reply = "reply", ReplyAll = "all", Forward = "forward", Draft = "draft";
+
+    /// <summary>The language and time zone of the person, for the line over the quoted text; without them German and UTC.</summary>
+    public TextSet? Words { get; init; }
+    public TimeZoneInfo? Zone { get; init; }
 
     /// <summary>Also read the contents of the files that go along (a forward, a draft); without it only their names are read.</summary>
     public bool WithFiles { get; init; }
@@ -31,6 +39,10 @@ public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string
     string? InsteadOf = null, int LeftOut = 0)
 {
     public IReadOnlyList<string> Bcc { get; init; } = [];
+    public IReadOnlyList<string> References { get; init; } = [];
+    public IReadOnlyList<long> FileSizes { get; init; } = [];
+    /// <summary>The first recipient as the mail named them ("Name &lt;address&gt;"), when it did.</summary>
+    public string ToName { get; init; } = "";
     public IReadOnlyList<string> FileNames { get; init; } = [];
     public IReadOnlyList<OutgoingFile> Files { get; init; } = [];
     public string DraftId { get; init; } = "";
@@ -58,6 +70,7 @@ public static class ComposeChecks
         if (HasControl(mail.Subject) || mail.Subject.Length > 300) v.Fail("subject", Validator.NotValid);
         if (mail.Text.Length > MaxText || mail.Text.Any(ch => char.IsControl(ch) && ch is not ('\n' or '\r' or '\t'))) v.Fail("text", Validator.NotValid);
         if (mail.InReplyTo is { } r && (HasControl(r) || r.Length > 998)) v.Fail("subject", Validator.NotValid);
+        if (mail.References is { } all && (all.Count > ThreadIds.Most || all.Any(id => !ThreadIds.IsId(id)))) v.Fail("subject", Validator.NotValid);
         if (mail.Files.Count > MaxFiles || mail.Files.Sum(f => (long)f.Data.Length) > MaxFileBytes || mail.Files.Any(f => HasControl(f.Name) || HasControl(f.ContentType) || f.Name.Length is 0 or > 200)) v.Fail("files", Validator.NotValid);
         return v;
     }

@@ -221,20 +221,17 @@ public static class MailTable
     }
 
     /// <summary>
-    /// The account of a row as a tag without a dot (base's badge without one), in a column as wide as the longest account name needs: narrow, else medium. A name too long even for that ends in dots, and the whole name is its
-    /// title, so a tag is never cut by the cell. The widths are counted in letters, a wide letter as more than one, on the safe side of the font.
+    /// The account of a row as a tag without a dot (base's badge without one) that fits its column (base's <c>fit</c>: a name too long ends in dots inside the whole tag and shows in full in a wider column), in a column narrow, or
+    /// medium when a name is longer than about eleven letters; such a name is also the tag's title. The width is counted in letters, a wide letter as more than one.
     /// </summary>
-    private sealed class AccountTag(ColumnWidth width, double room)
+    private sealed class AccountTag(ColumnWidth width)
     {
-        private const double Narrow = 11, Medium = 20;
+        private const double Narrow = 11;
 
         public ColumnWidth Width => width;
 
-        public static AccountTag For(IReadOnlyList<AccountChip> accounts)
-        {
-            var longest = accounts.Count == 0 ? 0 : accounts.Max(a => Measure(a.Label));
-            return longest <= Narrow ? new AccountTag(ColumnWidth.Narrow, Narrow) : new AccountTag(ColumnWidth.Medium, Medium);
-        }
+        public static AccountTag For(IReadOnlyList<AccountChip> accounts) =>
+            new(accounts.Count == 0 || accounts.Max(a => Measure(a.Label)) <= Narrow ? ColumnWidth.Narrow : ColumnWidth.Medium);
 
         private static double Wide(char c) => c is 'i' or 'j' or 'l' or 'I' or '.' or ',' or '\'' or ' ' or ':' or '-' ? 0.6 : c is 'm' or 'w' or 'M' or 'W' or '@' ? 1.6 : char.IsUpper(c) ? 1.25 : 1;
 
@@ -244,18 +241,10 @@ public static class MailTable
         {
             var name = r.AccountName;
             if (name.Length == 0) return;
-            var cut = Measure(name) > room;
-            h.Open(Tag.Span); h.Class("badge"); h.Class("cat-soft");
-            if (cut)
-            {
-                h.Set(Attr.Title, name);
-                var used = 1.0;          // the dots
-                var keep = 0;
-                while (keep < name.Length && (used += Wide(name[keep])) <= room) keep++;
-                if (keep > 0 && char.IsHighSurrogate(name[keep - 1])) keep--;
-                h.Text(name[..keep].TrimEnd()); h.Text("…");
-            }
-            else h.Text(name);
+            h.Use(Badge.FitCss);          // the style of "fit" stands in a part file of its own
+            h.Open(Tag.Span); h.Class("badge"); h.Class("cat-soft"); h.Class("fit");
+            if (Measure(name) > Narrow) h.Set(Attr.Title, name);
+            h.Text(name);
             h.Close(Tag.Span);
         }
     }

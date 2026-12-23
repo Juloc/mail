@@ -143,7 +143,8 @@ public sealed class FormControl : IComponent
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
-    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal;
+    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first;
+    private static readonly Attr DataFirst = Attr.Data("first");
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
     private IReadOnlyList<string>? _suggestions;
@@ -192,6 +193,9 @@ public sealed class FormControl : IComponent
     public FormControl Hint(string key, params (string Name, int Value)[] numbers) { _hintKey = key; _hintWords = FieldFrame.Words(numbers); return this; }
 
     /// <summary>The smallest and largest value of a number or a date, for the browser.</summary>
+    /// <summary>The field the person starts in when this form stands in the floating window (<c>data-first</c>): a multiline text gets the cursor at its very top. Without the window it changes nothing.</summary>
+    public FormControl First() { _first = true; return this; }
+
     public FormControl Range(string? min, string? max) { _min = min; _max = max; return this; }
 
     /// <summary>What the browser may fill in (<c>autocomplete</c>) and which keyboard a phone shows (<c>inputmode</c>).</summary>
@@ -324,6 +328,7 @@ public sealed class FormControl : IComponent
         if (_raw) { h.Set(Attr.Autocapitalize, _capitalize!); h.Set(Attr.Spellcheck, "false"); }
         if (_required) h.Flag(Attr.Required);
         if (focus) h.Flag(Attr.Autofocus);
+        if (_first) h.Flag(DataFirst);
         if (_maxLength > 0) h.Set(Attr.Maxlength, _maxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
         FieldFrame.Described(ref h, _id, _hintKey, error);
     }

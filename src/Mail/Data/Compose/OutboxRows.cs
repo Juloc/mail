@@ -5,6 +5,7 @@ public sealed record OutboxView(Guid Id, string State, string? Reason, DateTimeO
     Guid? AccountId, IReadOnlyList<string> Files, IReadOnlyList<FromChoice> Accounts)
 {
     public bool Sending => State == "sending";
+    public IReadOnlyList<long> FileSizes { get; init; } = [];
 }
 
 /// <summary>What the person wrote over a mail of the outbox: the fields with the newly chosen files, and which of the row's files (by position) stay.</summary>

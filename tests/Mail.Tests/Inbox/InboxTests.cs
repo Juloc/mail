@@ -216,7 +216,7 @@ public sealed partial class InboxTests
         var all = await PageAsync(kit, "/", a.Token);
         Assert.Contains("Home mail", all);
         Assert.Contains("Work mail", all);
-        Assert.Contains("class=\"badge cat-soft\"", all);                                         // the badge of the account
+        Assert.Contains("class=\"badge cat-soft fit\"", all);                                         // the badge of the account
         Assert.Contains("name=\"account\"", all);                                            // and the filter of the accounts, only with several
         var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
         Assert.Contains("Work mail", onlyWork);

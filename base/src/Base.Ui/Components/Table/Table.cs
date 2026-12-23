@@ -116,6 +116,12 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
 
     /// <summary>Whether script puts a "⋯" button at the end of every row (default: yes). Set it to false when every action of the row is visible in its fixed place (<see cref="RowAction"/>, <see cref="RowAction.Gap"/>): the row still has its menu, opened by a right click, a long press or the menu key.</summary>
     public bool Button { get; init; } = true;
+
+    /// <summary>
+    /// The "⋯" stands only where the row's quiet buttons do not (a phone, a narrow table): a wide table shows the actions as icons in the row (<see cref="Table{TRow}.Actions"/>, the red one last), a phone shows one "⋯" with the same actions
+    /// (the owner's rule of 22 December 2026 for rows with actions). The menu still opens on a right click, a long press or the menu key at every width. Give both <c>Actions</c> and this menu the same actions.
+    /// </summary>
+    public bool PhoneOnly { get; init; }
 }
 
 /// <summary>
@@ -845,8 +851,8 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Td); h.Class("c-act"u8);
             h.Open(Tag.Div); h.Class("t-acts"u8);
             Actions?.Invoke(ref h, row);
-            // the place of the "⋯", which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
-            if (RowMenu is { Button: true }) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }
+            // the place of the "⋯" (of no width on a wide table with PhoneOnly, before and after script alike), which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
+            if (RowMenu is { Button: true } more) { h.Open(Tag.Span); h.Class("t-more"u8); if (more.PhoneOnly) h.Class("t-narrow"u8); h.Close(Tag.Span); }
             h.Close(Tag.Div);
             h.Close(Tag.Td);
         }

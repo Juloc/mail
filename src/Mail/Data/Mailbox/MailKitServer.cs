@@ -443,7 +443,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
             header = header with { Seen = true };
         }
         var attachments = (summary.Attachments ?? []).Select(p => new MailAttachment(p.PartSpecifier, PartName(p), p.ContentType.MimeType, p.Octets)).ToList();
-        return new MailBody(header, message.To.Mailboxes.Select(Address).ToList(), message.Cc.Mailboxes.Select(Address).ToList(), message.TextBody, message.HtmlBody, attachments, message.ReplyTo.Mailboxes.Select(Address).ToList());
+        return new MailBody(header, message.To.Mailboxes.Select(Address).ToList(), message.Cc.Mailboxes.Select(Address).ToList(), message.TextBody, message.HtmlBody, attachments, message.ReplyTo.Mailboxes.Select(Address).ToList(), message.MessageId, message.References.ToList(), message.InReplyTo);
     });
 
     public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Guard(async () =>
@@ -506,10 +506,11 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         message.Subject = mail.Subject;
         message.Date = DateTimeOffset.Now;
         message.MessageId = mail.MessageId ?? MimeUtils.GenerateMessageId();
-        if (!string.IsNullOrWhiteSpace(mail.InReplyTo))
+        if (ThreadIds.Clean(mail.InReplyTo) is { } answered)
         {
-            message.InReplyTo = mail.InReplyTo;
-            message.References.Add(mail.InReplyTo.Trim().Trim('<', '>'));
+            message.InReplyTo = answered;
+            // the conversation so far; a mail kept before it had a list still names what it answers
+            foreach (var id in ThreadIds.Cut(mail.References is { Count: > 0 } all ? all : [answered])) message.References.Add(id);
         }
         var body = new BodyBuilder { TextBody = mail.Text };
         foreach (var file in mail.Files) body.Attachments.Add(file.Name, file.Data, ContentType.Parse(file.ContentType));

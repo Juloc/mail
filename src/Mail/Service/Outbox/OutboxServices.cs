@@ -25,7 +25,7 @@ internal static class OutboxErrors
             for (var i = 0; i < old.Files.Count && i < files.Length; i++)
                 if (keep.Contains(i)) all.Add(old.Files[i] with { Data = files[i] });
         all.AddRange(typed.Files);
-        return typed with { Files = all, InReplyTo = old?.InReplyTo };
+        return typed with { Files = all, InReplyTo = old?.InReplyTo, References = old?.References };
     }
 }
 
@@ -37,15 +37,15 @@ public sealed class ReadOutboxMail : Service<Guid, OutboxView>
     protected override async ValueTask<Result<OutboxView>> Run(Call<Guid> c)
     {
         var batch = c.Sql.Batch();
-        var rows = batch.Add("select state, reason, due_at, account_id, payload::text from mail_outbox where id = $1 and owner_id = $2",
-            static r => (State: r.GetString(0), Reason: r.IsDBNull(1) ? null : r.GetString(1), Due: r.GetFieldValue<DateTimeOffset>(2), Account: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3), Json: r.GetString(4)), c.In, c.UserId);
-        var accounts = batch.Add("select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id", static r => new FromChoice(r.GetGuid(0), r.GetString(1)), c.UserId);
+        var rows = batch.Add("select state, reason, due_at, account_id, payload::text, array(select length(f)::bigint from unnest(files) with ordinality as y(f, i) order by i) from mail_outbox where id = $1 and owner_id = $2",
+            static r => (State: r.GetString(0), Reason: r.IsDBNull(1) ? null : r.GetString(1), Due: r.GetFieldValue<DateTimeOffset>(2), Account: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3), Json: r.GetString(4), Sizes: r.GetFieldValue<long[]>(5)), c.In, c.UserId);
+        var accounts = batch.Add("select id, case when name = '' then address else name || ' · ' || address end from mail_account where owner_id = $1 order by lower(name), lower(address), id", static r => new FromChoice(r.GetGuid(0), r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         if (rows.Items.Count == 0) return OutboxErrors.Gone;
         var row = rows.Items[0];
         var mail = OutboxPayload.Read(row.Json) ?? new OutgoingMail([], [], [], "", "", null, []);          // a broken row shows what can be shown: nothing
         return new OutboxView(c.In, row.State, row.Reason, row.State == "waiting" && row.Reason is not null ? row.Due : null, mail.To, mail.Cc, mail.Bcc, mail.Subject, mail.Text,
-            row.Account, [.. mail.Files.Select(f => f.Name)], accounts.Items);
+            row.Account, [.. mail.Files.Select(f => f.Name)], accounts.Items) { FileSizes = [.. mail.Files.Select((_, i) => i < row.Sizes.Length ? row.Sizes[i] : 0)] };
     }
 }
 
