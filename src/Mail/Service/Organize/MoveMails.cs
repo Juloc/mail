@@ -25,7 +25,7 @@ public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) :
         string? target;
         try { target = await p.ServerAsync(c.Ct) is { } server ? await Organizer.FolderOfRoleAsync(server, "all", c.Ct) : null; }
         catch (Data.Mailbox.MailServerException) { return Organizer.ServerFailed; }
-        if (target is null) return Mail.Tools.MailAccess.NoSuchFolder;
+        if (target is null) return Organizer.NoArchive;
         var done = await Organizer.MoveAsync(services, c.Tx, p, p.Role == "all" ? Organizer.Inbox : p.Folder, target, "all", clock, c.Ct);
         if (done.Ok) c.Changed("archive", "mail", done.Value.Id.ToString("D"), null, null);
         return done;

@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Service;
 using Base.Ui;
 using Mail.Inbox;
 using Mail.Organize;
@@ -22,9 +23,9 @@ internal static class ReturnTo
 /// (also "unread": the page would mark the mails read again).
 /// </summary>
 [Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
-public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches) : Page
+public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes) : Page
 {
-    private enum Ask { None, Folder, Delete }
+    private enum Ask { None, Folder, Delete, Refused }
 
     private Ask _ask;
     private string _next = "/", _page = "/";
@@ -35,6 +36,21 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     private IReadOnlyList<FolderRow> _choices = [];
 
     private bool Conversation => _mails.Length > 0;
+
+    private FailedStep? _refused;                         // why a step cannot be done, as the question over the page says it
+    private IReadOnlyList<AccountChip> _named = [];
+
+    // a step that cannot be done says why: over the page (the script asked), as a small question of its own, since base loads the page under it again after a redirect and the words would be lost; else on the list.
+    // What is not the person's stays "not found"
+    private async ValueTask<PageResult> Refuse(PageContext c, Guid account, Error error)
+    {
+        if (error.Kind == ErrorKind.NotFound) return PageResult.From(error);
+        if (!c.Request.Headers.ContainsKey("X-Base-Dialog")) return PageResult.Redirect(Told(_next, account, error, partly: false));
+        var mine = await c.Run(mailboxes, default(None));
+        if (mine.Ok) _named = [.. mine.Value.Select(a => new AccountChip(a.Id, a.Label))];
+        (_ask, _refused) = (Ask.Refused, new FailedStep(account, error.Code, false));
+        return PageResult.Render();
+    }
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -58,7 +74,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var target = form.Get("target");
         var targets = await TargetsAsync(c, action == MailActions.DeleteForever ? MailActions.DeleteForeverYes : action, target);
         // an account or mail that is not the person's stays "not found"; a mailbox that does not answer is said on the list
-        if (!targets.Ok) return targets.Error!.Kind == ErrorKind.NotFound ? PageResult.From(targets.Error) : PageResult.Redirect(Told(_next, Conversation ? _account : Guid.Empty, targets.Error, partly: false));
+        if (!targets.Ok) return await Refuse(c, Conversation ? _account : Guid.Empty, targets.Error!);
         if (action == MailActions.DeleteForever)
         {
             _count = Conversation ? targets.Value.Count : _ids.Length;
@@ -68,7 +84,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         }
         var deleting = action == MailActions.DeleteForeverYes;
         if (targets.Value.Count == 0)
-            return PageResult.From(deleting ? Organizer.GoneFromTrash : !Conversation ? NotThere : action switch
+            return await Refuse(c, Conversation ? _account : Guid.Empty, deleting ? Organizer.GoneFromTrash : !Conversation ? NotThere : action switch
             {
                 MailActions.Archive => Organizer.MovedOn,
                 MailActions.MoveTo => Error.Invalid("organize.same_folder", "The mails are in this folder already."),
@@ -91,7 +107,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
                 // none of this folder's mails is there any more: they are counted with the others that are gone
                 if (done.Error!.Code == Organizer.MovedOn.Code || done.Error.Code == Organizer.GoneFromTrash.Code) { gone = done.Error; continue; }
                 // nothing done yet: the person stays on the list and is told in words, never a page of its own
-                if (count == 0) return done.Error.Kind == ErrorKind.NotFound ? PageResult.From(done.Error) : PageResult.Redirect(Told(_next, group.Key.Account, done.Error, partly: false));
+                if (count == 0) return await Refuse(c, group.Key.Account, done.Error);
                 failed = true;               // the folders before this one are done: say so and offer their Undo
                 (stuck, why) = (group.Key.Account, done.Error);
                 break;
@@ -101,7 +117,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             failed |= done.Value.Unchecked > 0;
             labels |= done.Value.LabelsTaken;
         }
-        if (count == 0 && gone is not null) return PageResult.From(gone);
+        if (count == 0 && gone is not null) return await Refuse(c, Conversation ? _account : Guid.Empty, gone);
 
         // every chosen mail is accounted for: what was not done is failed, or not there any more (a row that does not resolve, or a mail the mailbox does not have)
         var missing = failed ? 0 : total - count;
@@ -181,12 +197,12 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     private async ValueTask<PageResult> AskFolderAsync(PageContext c)
     {
         var rows = await TargetsAsync(c, MailActions.Move, "");
-        if (!rows.Ok) return PageResult.From(rows.Error!);
+        if (!rows.Ok) return await Refuse(c, Guid.Empty, rows.Error!);
         if (rows.Value.Count == 0) return PageResult.From(NotThere);
         var accounts = rows.Value.Select(r => r.Account).Distinct().ToArray();
-        if (accounts.Length != 1) return PageResult.From(Error.Invalid("organize.one_account", "Choose mails of one account to move them."));
+        if (accounts.Length != 1) return await Refuse(c, Guid.Empty, Error.Invalid("organize.one_account", "Choose mails of one account to move them."));
         var all = await c.Run(folders, new FolderQuery(accounts[0]));
-        if (!all.Ok) return PageResult.From(all.Error!);
+        if (!all.Ok) return await Refuse(c, accounts[0], all.Error!);
         var here = rows.Value.Select(r => r.Folder).Distinct().ToArray();
         _choices = [.. all.Value.Where(f => f.Role is "inbox" or "trash" or "junk" or "label" && !(here.Length == 1 && f.Id == here[0]))
             // the first one is chosen when the question opens: never the trash or the spam folder by mistake, they stand last (OrderBy keeps the order of the folder list otherwise)
@@ -199,6 +215,11 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     {
         if (_ask == Ask.None) return;
         var cancel = Conversation ? _page : _next;
+        if (_refused is { } why)
+        {
+            page.Title("org.refused_title").AddDialog(new DialogCard("org.refused_title", cancel, [why.Notice(_named)], [], [new LinkButton(cancel, "common.close", ButtonKind.Primary)], 's'));
+            return;
+        }
         var hidden = new List<IComponent> { new HiddenField("next", _next) };
         if (Conversation) hidden.AddRange([new HiddenField("page", _page), new HiddenField("account", _account.ToString("D")), .. _mails.Select(id => new HiddenField("id", id))]);
         else hidden.AddRange(_ids.Select(id => (IComponent)new HiddenField("m", id.ToString("D"))));

@@ -33,6 +33,7 @@ public static class Organizer
     public static Error ServerFailed => new(ErrorKind.BadGateway, "mail.server_failed", "The mailbox did not answer. Try again in a moment.");
     public static Error NotInTrash => Error.Conflict("organize.not_in_trash", "Only mail in the trash can be restored or deleted for good.");
     public static Error GoneFromTrash => Error.Conflict("organize.gone_from_trash", "These mails are not in the trash any more.");
+    public static Error NoArchive => Error.Invalid("organize.no_archive", "This account has no archive (All Mail is not shown to Mail). Gmail: Settings, Labels, All Mail, Show in IMAP.");
     public static Error DeleteOff => Error.NotFound("organize.delete_off", "Deleting for good is switched off.");
     public static Error NoTrash => Error.Conflict("organize.no_trash", "Gmail does not show its trash to Mail, so nothing can be moved there or deleted. In Gmail's settings, under Labels, switch on \"Show in IMAP\" for the trash.");
     public static Error NotHere => Error.Conflict("organize.not_here", "This cannot be done with mail in this folder.");
