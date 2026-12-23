@@ -305,7 +305,7 @@ public sealed partial class MailboxTests
 
         var question = await Text(kit, session, $"/settings/mailboxes/{account.Id}/remove");
         Assert.Contains("Postfach „Privat“ trennen?", question);
-        Assert.Contains("Die Kopie der Kopfzeilen wird gelöscht. Deine Mails bei Google bleiben.", question);
+        Assert.Contains("Mail vergisst dieses Postfach. Bei Google bleibt alles.", question);
         Assert.Contains("Trennen", question);
 
         var done = await PostAsync(kit, session, $"/settings/mailboxes/{account.Id}/remove", [], pressed: false);
