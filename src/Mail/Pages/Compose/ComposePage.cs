@@ -122,7 +122,15 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
         return PageResult.Redirect("/drafts", "hint.draft_saved");
     }
 
-    internal static PageResult Queued(Guid id, string next = "/") => PageResult.Redirect(next, "hint.sending", action: new HintAction($"/compose/{id}/undo", "common.undo", Post: true));
+    internal static PageResult Queued(Guid id, string next = "/") => PageResult.Redirect(next, "hint.sending", action: new HintAction(UndoAddress(id, next), "common.undo", Post: true));
+
+    // "Rückgängig" leads back to the page the person wrote from; base's toast keeps its link in a cookie of 400 characters, so a very long way back is left out
+    private static string UndoAddress(Guid id, string next)
+    {
+        var plain = $"/compose/{id}/undo";
+        var back = plain + "?next=" + Uri.EscapeDataString(next);
+        return next == "/" || back.Length > 300 ? plain : back;
+    }
 
     /// <summary>A row that is gone or not the person's is "not found"; anything else shows the form again with what was typed.</summary>
     private static PageResult Failed(Error error) => error.Kind == ErrorKind.NotFound && error.Code == "mail.outbox_gone" ? PageResult.Fail(error) : PageResult.Again(error);
@@ -221,8 +229,9 @@ public sealed class ComposeUndoPage(TakeBackSend undo) : Page
     {
         var result = await c.Run(undo, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) return PageResult.From(result.Error!);
-        if (!result.Value) return PageResult.Redirect("/", "hint.send_undone");
+        var next = Mail.Places.ReturnTo.Next(c.Query("next"));
+        if (!result.Value) return PageResult.Redirect(next, "hint.send_undone");
         c.ShowWindow();
-        return PageResult.Redirect("/", "hint.send_taken_back");
+        return PageResult.Redirect(next, "hint.send_taken_back");
     }
 }

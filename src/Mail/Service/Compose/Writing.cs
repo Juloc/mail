@@ -199,7 +199,7 @@ public sealed class SendWriting(TimeProvider clock, IServiceProvider services) :
         if (ComposeChecks.Check(mail, requireTo: true).Error is { } wrong) return wrong;
         var from = await ComposeAccounts.PickAsync(services.GetService<AccountStore>(), c.UserId, w.AccountId, c.Ct);
         if (!from.Ok) return from.Error!;
-        var id = await OutboxStore.AddAsync(c.Tx, c.UserId, from.Value.Id, mail.ToMail(), clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct, w.Key);
+        var id = await OutboxStore.AddAsync(c.Tx, c.UserId, from.Value.Id, mail.ToMail() with { WrittenAs = w.Mode }, clock.GetUtcNow().Add(OutboxWorker.Delay), c.Ct, w.Key);
         await c.Tx.ExecAsync("delete from mail_writing where owner_id = $1", c.Ct, c.UserId);
         return new WritingSent(id, w.DraftId.Length > 0 ? new OldDraft(from.Value.Id, w.DraftId) : null);
     }
@@ -260,7 +260,8 @@ public sealed class TakeBackSend(TimeProvider clock, WritingOwners owners) : Ser
         if (await Writing.LockAsync(c.Tx, c.UserId, c.Ct) is not null) return false;
         var mail = OutboxPayload.Unpack(rows[0].Json, rows[0].Files);
         // no start of its own: everything in it counts as typed
-        await new Writing(Ids.New(), "", mail.InReplyTo is null ? ComposeRequest.New : ComposeRequest.Reply, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
+        await new Writing(Ids.New(), "", // an answer or a forward is called so again
+            mail.WrittenAs is ComposeRequest.Reply or ComposeRequest.ReplyAll or ComposeRequest.Forward ? mail.WrittenAs : mail.InReplyTo is null ? ComposeRequest.New : ComposeRequest.Reply, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
             mail.Files, "", null, 0, "") { References = mail.References ?? [] }.SaveAsync(c.Tx, c.UserId, c.Ct);
         owners.Add(c.UserId);
         return true;

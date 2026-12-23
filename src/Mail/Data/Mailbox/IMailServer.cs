@@ -80,7 +80,11 @@ public sealed record MailFile(string Name, string ContentType, byte[] Data);
 public sealed record OutgoingFile(string Name, string ContentType, byte[] Data);
 
 public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string> Cc, IReadOnlyList<string> Bcc,
-    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null, IReadOnlyList<string>? References = null);
+    string Subject, string Text, string? InReplyTo, IReadOnlyList<OutgoingFile> Files, string? MessageId = null, IReadOnlyList<string>? References = null)
+{
+    /// <summary>What the writing window was called when it left (a <c>ComposeRequest</c> mode), so taking it back opens it under that name again; null: written elsewhere. Never sent.</summary>
+    public string? WrittenAs { get; init; }
+}
 
 /// <summary>
 /// The one door to a person's mailbox (IMAP and SMTP). One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.
