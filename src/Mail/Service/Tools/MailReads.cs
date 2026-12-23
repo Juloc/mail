@@ -31,7 +31,7 @@ public sealed record ListFoldersInput(string? Account = null);
 [Tool(Main = true)]
 public sealed class ListFolders(IServiceProvider services) : Service<ListFoldersInput, FolderList>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override Error? Validate(ListFoldersInput input)
     {
@@ -89,7 +89,7 @@ public sealed record ListMailInput(string Folder = "INBOX", uint Since = 0, int 
 [Tool(Main = true)]
 public sealed class ListMail(IServiceProvider services) : Service<ListMailInput, MailList>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override Error? Validate(ListMailInput input)
     {
@@ -179,7 +179,7 @@ public sealed record SearchMailInput(string Query, int Max = 20, string? Account
 [Tool(Main = true)]
 public sealed class SearchMail(IServiceProvider services) : Service<SearchMailInput, MailList>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override Error? Validate(SearchMailInput input)
     {
@@ -222,7 +222,7 @@ public sealed record MailContent(MailSummary Mail, IReadOnlyList<string> To, IRe
 [Tool(Main = true)]
 public sealed class ReadMail(IServiceProvider services) : Service<ReadMailInput, MailContent>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override Error? Validate(ReadMailInput input)
     {

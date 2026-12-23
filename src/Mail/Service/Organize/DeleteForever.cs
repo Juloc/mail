@@ -10,7 +10,7 @@ namespace Mail.Organize;
 [Tool]
 public sealed class DeleteForever(IServiceProvider services, OrganizeSwitches switches) : Service<MailSelection, DeletedMails>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever), GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 
@@ -35,7 +35,7 @@ public sealed class DeleteForever(IServiceProvider services, OrganizeSwitches sw
 [Tool]
 public sealed class UndoOrganize(IServiceProvider services) : Service<Guid, Undone>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Undone>> Run(Call<Guid> c)
     {

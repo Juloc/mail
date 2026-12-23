@@ -9,7 +9,7 @@ namespace Mail.Organize;
 [Tool(Main = true)]
 public sealed class SetRead(IServiceProvider services, TimeProvider clock) : Service<ReadChange, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), GoesOut = false };
 
     protected override Error? Validate(ReadChange input) => input.Check();
 
@@ -28,7 +28,7 @@ public sealed class SetRead(IServiceProvider services, TimeProvider clock) : Ser
 [Tool]
 public sealed class SetStar(IServiceProvider services, TimeProvider clock) : Service<StarChange, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), GoesOut = false };
 
     protected override Error? Validate(StarChange input) => input.Check();
 

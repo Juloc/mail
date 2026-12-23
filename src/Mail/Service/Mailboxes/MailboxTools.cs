@@ -53,7 +53,7 @@ public sealed record MailboxStatus(string Account, int Unread);
 [Tool]
 public sealed class CheckMailbox(IServiceProvider services, MailboxChecker checker, AccountStore store, TimeProvider clock) : Service<CheckMailboxInput, MailboxStatus>
 {
-    public override ServiceInfo Info => new(Op.Execute, "mail.write");
+    public override ServiceInfo Info => new(Op.Execute, "mail.write") { GoesOut = false };
 
     protected override Error? Validate(CheckMailboxInput input) => input.Check();
 
@@ -101,7 +101,7 @@ public sealed record MailboxOptionsChange(Guid Id, string Account, string Name, 
 [Tool]
 public sealed class SetMailboxOptions(IServiceProvider services, AccountStore store) : Service<MailboxOptions, MailboxOptionsChange>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoMailboxOptions) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(MailboxOptions input) => input.Check();
 
@@ -134,7 +134,7 @@ public sealed class SetMailboxOptions(IServiceProvider services, AccountStore st
 [Tool]
 public sealed class UndoMailboxOptions : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
@@ -186,7 +186,7 @@ public sealed class PreviewRemoveMailbox(IServiceProvider services) : Service<Ma
 [Tool]
 public sealed class RemoveMailbox(AccountStore store, IServiceProvider services, Mail.Reading.HtmlStore opened, Mail.Inbox.SearchStore searches) : Service<MailboxPick, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewRemoveMailbox) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewRemoveMailbox), GoesOut = false };
 
     protected override Error? Validate(MailboxPick input) => input.Check();
 

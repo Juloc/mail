@@ -35,7 +35,7 @@ public sealed record QueuedMail(string State);
 public sealed class SendProposal(TimeProvider clock) : Service<ProposalRun, QueuedMail>
 {
     // GoesOut true: the mail leaves to addresses the AI chose, so only the person's yes to exactly these values sends it
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true, GoesOut = true };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewSendProposal), NoUndo = true, GoesOut = true, ForeignText = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
@@ -56,7 +56,7 @@ public sealed class SendProposal(TimeProvider clock) : Service<ProposalRun, Queu
 [Tool(Main = true)]
 public sealed class DraftProposal(IServiceProvider services) : Service<ProposalRun, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewDraftProposal) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewDraftProposal), GoesOut = false };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
@@ -96,7 +96,7 @@ public sealed record MoveDone(int Moved, int Already, int Failed)
 [Tool(Main = true)]
 public sealed class MoveProposal(IServiceProvider services, DataSources data, SyncRound round) : Service<ProposalRun, MoveDone>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewMoveProposal), Undo = typeof(UndoMoveProposal) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewMoveProposal), Undo = typeof(UndoMoveProposal), GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(ProposalRun input) => input.Check();
 
@@ -172,7 +172,7 @@ public sealed class MoveProposal(IServiceProvider services, DataSources data, Sy
 [Tool]
 public sealed class UndoMoveProposal(IServiceProvider services, DataSources data, SyncRound round) : Service<Guid, Undone>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Undone>> Run(Call<Guid> c)
     {

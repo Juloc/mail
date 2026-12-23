@@ -54,7 +54,7 @@ public class ToolGapTests
             ["read_tidy"] = (true, false), ["read_coupons"] = (true, false), ["read_thread"] = (true, false),
             ["apply_tidy"] = (false, false), ["undo_tidy"] = (false, false), ["finish_coupon"] = (false, false), ["reopen_coupon"] = (false, false),
             ["undo_send"] = (false, false), ["drop_proposal"] = (false, false), ["undo_move_proposal"] = (false, false),
-            ["check_mailbox"] = (false, false), ["set_mailbox_options"] = (false, false), ["undo_mailbox_options"] = (false, false),
+            ["check_mailbox"] = (false, false), ["set_mailbox_options"] = (false, true), ["undo_mailbox_options"] = (false, false),
             ["remove_mailbox"] = (false, true),
             // the three that were dangerous and are routine now, and the one that stays dangerous
             ["draft_proposal"] = (false, false), ["move_proposal"] = (false, false), ["send_proposal"] = (false, true),
@@ -78,7 +78,7 @@ public class ToolGapTests
         Assert.Equal(typeof(UndoMoveProposal), h.Svc<MoveProposal>().Info.Undo);
         Assert.Equal(typeof(UndoTidy), h.Svc<ApplyTidy>().Info.Undo);
         Assert.Equal(typeof(ReopenCoupon), h.Svc<FinishCoupon>().Info.Undo);
-        Assert.Equal(typeof(UndoMailboxOptions), h.Svc<SetMailboxOptions>().Info.Undo);
+        Assert.Equal(Danger.Dangerous, h.Svc<SetMailboxOptions>().Info.Danger);          // how far the AI tidies by itself is a right: it always asks
         Assert.Equal(Danger.Dangerous, h.Svc<SendProposal>().Info.Danger);
         Assert.True(h.Svc<SendProposal>().Info.NoUndo);
         Assert.Equal(Danger.Dangerous, h.Svc<RemoveMailbox>().Info.Danger);

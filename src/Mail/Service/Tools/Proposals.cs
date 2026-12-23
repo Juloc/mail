@@ -135,7 +135,7 @@ public sealed record NewMove(IReadOnlyList<MailKey> Mails, string Target, string
 [Tool(Main = true)]
 public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Proposal>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(DropProposal), GoesOut = false };
 
     protected override Error? Validate(NewMove input) => input.Check().Error;
 
@@ -162,7 +162,7 @@ public sealed class ProposeMove(IServiceProvider services) : Service<NewMove, Pr
 [Tool]
 public sealed class DropProposal : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

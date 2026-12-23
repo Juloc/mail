@@ -43,7 +43,7 @@ public sealed record TidyDecision(Guid Id, string Act = TidyPick.Move)
 [Tool]
 public sealed class ApplyTidy(DataSources data, SyncRound round, IMailServerFactory factory, TimeProvider clock) : Service<TidyDecision, TidyDone>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoTidy) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoTidy), GoesOut = false };
 
     protected override Error? Validate(TidyDecision input) => input.Check();
 

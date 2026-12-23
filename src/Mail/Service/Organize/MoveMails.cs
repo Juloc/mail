@@ -11,7 +11,7 @@ namespace Mail.Organize;
 [Tool(Main = true)]
 public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), GoesOut = false };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 
@@ -36,7 +36,7 @@ public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) :
 [Tool]
 public sealed class MoveMail(IServiceProvider services, TimeProvider clock) : Service<MoveSelection, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), GoesOut = false };
 
     protected override Error? Validate(MoveSelection input) => input.Check();
 
@@ -57,7 +57,7 @@ public sealed class MoveMail(IServiceProvider services, TimeProvider clock) : Se
 [Tool(Main = true)]
 public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, Preview = typeof(PreviewTrashMail) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), Preview = typeof(PreviewTrashMail), GoesOut = false, ForeignText = true };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 
@@ -81,7 +81,7 @@ public sealed class TrashMail(IServiceProvider services, TimeProvider clock) : S
 [Tool]
 public sealed class RestoreMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize) };
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoOrganize), GoesOut = false };
 
     protected override Error? Validate(MailSelection input) => input.Check();
 

@@ -17,7 +17,7 @@ namespace Mail.Tidy;
 [Tool]
 public sealed class UndoTidy(DataSources data, SyncRound round, IMailServerFactory factory, TimeProvider clock) : Service<Guid, Undone>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.write");
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Undone>> Run(Call<Guid> c)
     {

@@ -33,7 +33,7 @@ public sealed record DigestInput(string? Since = null)
 [Tool(Main = true)]
 public sealed class Digest(IServiceProvider services) : Service<DigestInput, DigestAnswer>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     private static bool TryTime(string? text, out DateTimeOffset time)
     {

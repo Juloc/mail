@@ -9,7 +9,7 @@ public sealed class ReadCoupons : Service<None, CouponView>
 {
     public const int MaxOpen = 200, MaxPoints = 50;
 
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override async ValueTask<Result<CouponView>> Run(Call<None> c)
     {
@@ -32,7 +32,7 @@ public sealed class ReadCoupons : Service<None, CouponView>
 [Tool]
 public sealed class FinishCoupon : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.read") { Undo = typeof(ReopenCoupon) };
+    public override ServiceInfo Info => new(Op.Write, "mail.read") { Undo = typeof(ReopenCoupon), GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
@@ -46,7 +46,7 @@ public sealed class FinishCoupon : Service<Guid, None>
 [Tool]
 public sealed class ReopenCoupon : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "mail.read");
+    public override ServiceInfo Info => new(Op.Write, "mail.read") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

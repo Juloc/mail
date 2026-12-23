@@ -26,7 +26,7 @@ public sealed class ReadThread(IServiceProvider services) : Service<ReadThreadIn
 {
     public const int MaxMails = 20, MaxText = 8000;
 
-    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     protected override Error? Validate(ReadThreadInput input)
     {

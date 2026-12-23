@@ -44,6 +44,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `round-14`):** the writing window as approved, replies threaded by header, the quote line in the person's language, the account tag fits its column (DECISIONS 55, 56; 52 is replaced by base's `Badge.Fit`). `base/` is an interim copy of base `feat/window-fit`: sync again at the tag.
 
+- **23 Dec (branch `menu-b`, from `round-14`):** menu B and round 15 (DECISIONS 57, 58). `base/` is an interim copy of base `feat/row-menu` (with `feat/window-fit`): sync again at the next tag. Open: the long search of the comparison (point 11) was not reproduced.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

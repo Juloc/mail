@@ -11,7 +11,7 @@ public sealed class ReadTidy(TimeProvider clock) : Service<None, TidyView>
     public static readonly TimeSpan Recent = TimeSpan.FromDays(7);
     public const int MaxProposed = 200, MaxMoved = 100;
 
-    public override ServiceInfo Info => new(Op.Read, "mail.write") { Transient = true };
+    public override ServiceInfo Info => new(Op.Read, "mail.write") { Transient = true, ForeignText = true };
 
     private const string Sql = """
         select t.id, t.account_id, coalesce(nullif(a.name, ''), a.address), t.from_text, t.subject, t.mail_date, t.target_id, coalesce(s.name, t.target_id), t.decided, t.gmail_id
