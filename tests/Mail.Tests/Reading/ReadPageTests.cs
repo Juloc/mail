@@ -41,7 +41,7 @@ public sealed partial class ReadPageTests
         var oldest = page.IndexOf("the first question", StringComparison.Ordinal);
         Assert.True(newest >= 0 && newest < mine && mine < oldest, "every mail is in the page, the newest first");
         Assert.DoesNotContain("not of this conversation", page);
-        Assert.DoesNotContain("<details class=\"muted\"><summary>", page);          // nothing is folded
+        Assert.DoesNotContain("<details class=\"more-toggle fold-quiet muted\"><summary>", page);          // nothing is folded
         Assert.Contains("ben@example.com", page);
         Assert.Contains("cleo@example.com", page);
         Assert.Contains("(du)", page);
@@ -205,12 +205,12 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
 
         var folded = Entry(await kit.PageAsync(a, ReadingKit.Address(a, reply.GmailId)));
-        var summary = folded.IndexOf("<details class=\"muted\"><summary>", StringComparison.Ordinal);
+        var summary = folded.IndexOf("<details class=\"more-toggle fold-quiet muted\"><summary>", StringComparison.Ordinal);
         Assert.True(summary > folded.IndexOf("Yes.", StringComparison.Ordinal) && summary < folded.IndexOf("Which day?", StringComparison.Ordinal));
         Assert.True(folded.IndexOf("wrote:", StringComparison.Ordinal) > summary, "the line that introduces the quote is folded with it");
         var open = Entry(await kit.PageAsync(a, ReadingKit.Address(a, only.GmailId)));
         Assert.Contains("nothing but a quote", open);
-        Assert.DoesNotContain("<details class=\"muted\"><summary>", open);
+        Assert.DoesNotContain("<details class=\"more-toggle fold-quiet muted\"><summary>", open);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ internal static class Shown
         ? text : string.Concat(text.Where(c => c is not (>= '\u202A' and <= '\u202E') and not (>= '\u2066' and <= '\u2069')));
 }
 
-/// <summary>The text of a mail: base's <see cref="PlainTextBody"/> (line breaks kept, only web addresses as links, each in a new tab), with quoted text folded behind "Zitierten Text zeigen" (it stays open when there is nothing but a quote).</summary>
+/// <summary>The text of a mail: base's <see cref="PlainTextBody"/> (line breaks kept, only web addresses as links, each in a new tab), with quoted text folded behind "Zitierten Text zeigen" / "ausblenden" (it stays open when there is nothing but a quote).</summary>
 internal sealed class MailText(string text) : IComponent
 {
     public void Write(ref Html h)
@@ -20,7 +20,17 @@ internal sealed class MailText(string text) : IComponent
         foreach (var run in runs)
         {
             var folded = run.Quote && !onlyQuote;
-            if (folded) { h.Open(Tag.Details); h.Class("muted"u8); h.Open(Tag.Summary); h.T("mail.quote"); h.Close(Tag.Summary); }
+            // base's quiet fold with its chevron, and its two words for closed and open
+            if (folded)
+            {
+                h.Use("c/FoldQuiet.css");          // base's "more" look is in its stylesheet already
+                h.Open(Tag.Details); h.Class("more-toggle"u8); h.Class("fold-quiet"u8); h.Class("muted"u8);
+                h.Open(Tag.Summary);
+                Icon.WriteSmall(ref h, Ic.Down, "fold-chevron");
+                h.Open(Tag.Span); h.Class("more-on"u8); h.T("mail.quote"); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("more-off"u8); h.T("mail.quote_hide"); h.Close(Tag.Span);
+                h.Close(Tag.Summary);
+            }
             new PlainTextBody(Shown.Of(run.Text)).Write(ref h);
             if (folded) h.Close(Tag.Details);
         }
