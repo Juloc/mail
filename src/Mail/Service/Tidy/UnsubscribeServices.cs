@@ -33,6 +33,7 @@ public sealed class PreviewUnsubscribe(Unsubscriber unsubscriber) : Service<Send
 /// <summary>
 /// "Abbestellen" for one sender: one click (RFC 8058) where the newest mail offers it, else a mail to its <c>mailto:</c> address through the outbox, else the https link is answered for the person to open. What Mail did itself is kept.
 /// </summary>
+[Tool]
 public sealed class UnsubscribeSender(Unsubscriber unsubscriber, UnsubscribePost post, TimeProvider clock) : Service<SenderInput, UnsubscribeResult>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewUnsubscribe), GoesOut = true, ForeignText = true };

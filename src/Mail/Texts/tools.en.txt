@@ -134,3 +134,21 @@ refuse_tidy.group = newsletters, offers, parcels, bills, codes, appointments, re
 refuse_tidy.sender = The sender's address. Leave out when you give account and id.
 refuse_tidy.account = The account id of the mail, as read_tidy_mails gives it.
 refuse_tidy.id = The mail's id (gmailId), as read_tidy_mails gives it.
+
+# Aufräumen step 2 (DECISIONS 61)
+clean_groups = Tidies away whole groups of old mail (see read_tidy_groups) as the person's settings say: archive, trash or a folder. Nothing is deleted for good. It runs on its own; read_tidy_run says how far it is, undo_clean_run takes the whole run back for 30 days. Use it only when the person asks to tidy.
+clean_groups.groups = The keys of the groups: newsletters, offers, parcels, bills, codes, appointments, reviews, networks.
+undo_clean_run = Takes back a whole run of tidying: every mail goes back where it was, with its labels. Says how many could not be brought back (read_tidy_run).
+undo_clean_run.id = The id of the run, as clean_groups or read_tidy_run gives it.
+read_tidy_run = One run of tidying and how far it is: how many mails were moved, kept by a guard, or failed and why. The newest run the person started when no id is given.
+read_tidy_run.id = The id of the run. The newest one started by hand when left out.
+read_tidy_rules = The person's rules "from now on" for groups or senders: where they move new mail, their senders (with new ones of a group) and what they moved in the last seven days.
+save_tidy_rule = Makes a rule "from now on": new inbox mail of a group, or of senders, is moved by itself. A sender's own rule wins over the group's. Needs the person's approval. Give either group, or senders.
+save_tidy_rule.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks. Leave out when you give senders.
+save_tidy_rule.senders = The senders' addresses. Leave out when you give a group.
+save_tidy_rule.target = archive, trash or folder. The group's own target (for senders: archive) when left out.
+save_tidy_rule.folder = The folder's name, only with target folder.
+delete_tidy_rule = Deletes a rule. What it moved stays where it is. Needs the person's approval.
+delete_tidy_rule.id = The id of the rule, as read_tidy_rules gives it.
+unsubscribe_sender = Unsubscribes from the mailing list of one sender, by the way the sender's newest mail offers: one request to the sender's server, or a mail, or a link the person has to open (answered as "link"; show it to the person, do not open it yourself). It reaches the sender and cannot be taken back. Needs the person's approval.
+unsubscribe_sender.sender = The sender's address as read_tidy_senders gives it.

@@ -174,8 +174,9 @@ public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, 
                 static r => (Id: r.GetString(0), Labels: r.GetFieldValue<string[]>(1)), ct, owner, run, account, from, to, Batch);
             string[] ids = [.. items.Select(i => i.Id)];
             if (!boxes.Servers.TryGetValue(account, out var server)) boxes.Servers[account] = server = await factory.OpenAsync(owner, account, ct);
+            // a mailbox that cannot be opened loses nothing: the run of the queue tries again, and after that the person can
+            if (server is null) throw new MailServerException("mail.not_connected", "No mailbox connected.");
             var there = new HashSet<string>(StringComparer.Ordinal);
-            if (server is not null)
             {
                 try
                 {

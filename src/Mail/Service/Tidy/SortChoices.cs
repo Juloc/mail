@@ -4,7 +4,7 @@ using Base.Service;
 
 namespace Mail.Tidy;
 
-/// <summary>Where the mails of a group go: the archive, the trash, or a folder the person has (by its name, in any of the accounts).</summary>
+/// <summary>Where the mails of a group go: the archive, the trash, or a folder the person has (by its name, in any of the accounts), or the default folder of the paid bills, which is made when first needed.</summary>
 public sealed class SetTidyTarget : Service<SetTargetInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write");
@@ -20,13 +20,7 @@ public sealed class SetTidyTarget : Service<SetTargetInput, None>
 
     protected override async ValueTask<Result<None>> Run(Call<SetTargetInput> c)
     {
-        var folder = "";
-        if (c.In.Target == TargetKind.Folder)
-        {
-            var named = await c.Tx.QueryAsync("select name from mail_sync where owner_id = $1 and role = 'label' and lower(name) = lower($2) limit 1", static r => r.GetString(0), c.Ct, c.UserId, c.In.Folder!.Trim());
-            if (named.Count == 0) return Error.NotFound("mail.no_such_folder", "No folder of yours has this name.");
-            folder = named[0];
-        }
+        if (await Rules.FolderAsync(c.Tx, c.UserId, c.In.Target, c.In.Folder, c.Ct) is not { } folder) return Rules.NoFolder;
         await c.Tx.ExecAsync("""
             insert into mail_group_target (owner_id, grp, target, folder) values ($1, $2, $3, $4)
             on conflict (owner_id, grp) do update set target = excluded.target, folder = excluded.folder

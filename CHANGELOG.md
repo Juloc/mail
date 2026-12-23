@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## 0.1.0
 
 - Groundwork for tidying old mail (no page yet): Mail can find old newsletters, offers, parcels, paid bills, codes, appointments, review requests and network notices, and never proposes mail from people, starred or recent mail or open bills.
+- Tidying itself (no page yet): the chosen mail is moved in one go and the whole run can be taken back for 30 days; "from now on" rules move new mail by themselves; a sender can be unsubscribed. Nothing is deleted for good.
 - Every mail list goes on by itself and says "Page x of y", with a jump to a page and 25, 50 or 100 mails per page; coming back from a mail lands on the same row.
 - The accounts stand in the menu, each with its inbox, sent mail, drafts, trash and its own folders; on a phone they are the place "Accounts". The page "Folders" is gone.
 - Writing is a window over the app: shrink it, make it large, change the page, the text stays. Replies keep their conversation, forwarding takes the files along, recipients are written with their names, "Discard" asks first.

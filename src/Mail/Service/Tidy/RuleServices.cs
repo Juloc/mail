@@ -34,6 +34,7 @@ internal static class Rules
 }
 
 /// <summary>The person's rules with their senders, what they did in the last seven days and last.</summary>
+[Tool]
 public sealed class ReadTidyRules(TimeProvider clock) : Service<None, RulesView>
 {
     public const int MaxSenders = 500;
@@ -70,6 +71,7 @@ public sealed class ReadTidyRules(TimeProvider clock) : Service<None, RulesView>
 }
 
 /// <summary>"Ab jetzt immer" for a group (one rule a group: saving again changes its target) or for senders (a sender has one rule of its own, which wins over a group's).</summary>
+[Tool]
 public sealed class SaveTidyRule(TimeProvider clock) : Service<SaveRuleInput, RuleSaved>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, GoesOut = false };
@@ -128,6 +130,7 @@ public sealed class SetTidyRuleTarget : Service<RuleTargetInput, None>
 }
 
 /// <summary>Deletes a rule. What it moved stays where it is and can still be taken back.</summary>
+[Tool]
 public sealed class DeleteTidyRule : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, GoesOut = false };

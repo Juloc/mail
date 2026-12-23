@@ -1,4 +1,5 @@
 using System.Globalization;
+using Mail.Organize;
 
 namespace Mail.Tidy;
 
@@ -46,8 +47,7 @@ public static class GroupSql
             select h.account_id, h.gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
                    bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
                    coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
-                   min(h.folder_id) filter (where (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role = 'inbox')) as inbox_folder,
-                   min(h.folder_id) filter (where (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('label', 'important', 'starred'))) as other_folder
+                   min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder          -- the inbox has this one name (IMAP); what else is left here is a label
             from mail_header h
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
             group by h.account_id, h.gmail_id),

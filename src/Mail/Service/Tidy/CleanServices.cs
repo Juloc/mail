@@ -102,6 +102,29 @@ public sealed class StartTidyRun(Jobs jobs, CleanRound clean, TimeProvider clock
     protected override ValueTask<Result<RunView>> Run(Call<CleanInput> c) => CleanStart.RunAsync(c, c.In.Choices, jobs, clean, clock);
 }
 
+/// <summary>Whole groups by their keys.</summary>
+public sealed record CleanGroupsInput(IReadOnlyList<string> Groups)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Groups is not { Count: > 0 and <= 8 }) v.Fail("groups", Validator.Required);
+        else foreach (var g in Groups) v.OneOf("groups", g, Tidy.Groups.All);
+        return v.Error;
+    }
+}
+
+/// <summary>The AI's way to the same run: whole groups by name. The guards, the person's remembered "no" and the Undo of the whole run are those of the page.</summary>
+[Tool]
+public sealed class CleanGroups(Jobs jobs, CleanRound clean, TimeProvider clock) : Service<CleanGroupsInput, RunView>
+{
+    public override ServiceInfo Info => new(Op.Write, "mail.write") { Undo = typeof(UndoCleanRun), GoesOut = false };
+
+    protected override Error? Validate(CleanGroupsInput input) => input.Check();
+
+    protected override ValueTask<Result<RunView>> Run(Call<CleanGroupsInput> c) => CleanStart.RunAsync(c, [.. c.In.Groups.Distinct().Select(g => new CleanChoice(g))], jobs, clean, clock);
+}
+
 /// <summary>Stops the caller's running run between two batches; what is moved stays moved and can be taken back.</summary>
 public sealed class StopTidyRun(TimeProvider clock) : Service<Guid, None>
 {
@@ -115,6 +138,7 @@ public sealed class StopTidyRun(TimeProvider clock) : Service<Guid, None>
 }
 
 /// <summary>"Rückgängig" for a whole run, as a job: it stops the run if it still goes, and brings back what was moved. Only the caller's own run of the last 30 days.</summary>
+[Tool]
 public sealed class UndoCleanRun(Jobs jobs, TimeProvider clock) : Service<Guid, RunView>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { GoesOut = false };
@@ -133,6 +157,7 @@ public sealed class UndoCleanRun(Jobs jobs, TimeProvider clock) : Service<Guid, 
 }
 
 /// <summary>One run of the caller: the named one, or the newest started by hand.</summary>
+[Tool]
 public sealed class ReadTidyRun(TimeProvider clock) : Service<RunQuery, RunView>
 {
     public override ServiceInfo Info => new(Op.Read, "mail.read");
