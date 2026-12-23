@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Ui;
 using Mail.Data.Mailbox;
+using MimeKit;
 
 namespace Mail.Compose;
 
@@ -41,8 +42,6 @@ public sealed record ComposeDraft(IReadOnlyList<string> To, IReadOnlyList<string
     public IReadOnlyList<string> Bcc { get; init; } = [];
     public IReadOnlyList<string> References { get; init; } = [];
     public IReadOnlyList<long> FileSizes { get; init; } = [];
-    /// <summary>The first recipient as the mail named them ("Name &lt;address&gt;"), when it did.</summary>
-    public string ToName { get; init; } = "";
     public IReadOnlyList<string> FileNames { get; init; } = [];
     public IReadOnlyList<OutgoingFile> Files { get; init; } = [];
     public string DraftId { get; init; } = "";
@@ -77,8 +76,12 @@ public static class ComposeChecks
 
     private static void Addresses(Validator v, string field, IReadOnlyList<string> list)
     {
-        foreach (var a in list) if (!IsAddress(a)) { v.Fail(field, Validator.NotValid); return; }
+        foreach (var a in list) if (!IsRecipient(a)) { v.Fail(field, Validator.NotValid); return; }
     }
+
+    /// <summary>One recipient: a bare address, or "Name &lt;address&gt;" as MailKit writes it; never two, no control character.</summary>
+    public static bool IsRecipient(string recipient) =>
+        !recipient.Contains('<') ? IsAddress(recipient) : !HasControl(recipient) && recipient.Length <= 600 && MailboxAddress.TryParse(recipient, out var one) && IsAddress(one.Address);
 
     public static bool HasControl(string s) => s.Any(char.IsControl);
 
@@ -90,8 +93,30 @@ public static class ComposeChecks
         return at > 0 && at == a.LastIndexOf('@') && at < a.Length - 1;
     }
 
-    /// <summary>The addresses of a line a person typed: separated by comma, semicolon or blank.</summary>
-    public static List<string> Split(string? line) => (line ?? "").Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    /// <summary>
+    /// The recipients of a line: bare addresses separated by comma, semicolon or blank; a line with names ("Lena Muster &lt;lena@example.com&gt;, …") is read by MailKit's own address list and each is written again the way MailKit
+    /// writes it. A line MailKit cannot read stays one entry, which the check refuses.
+    /// </summary>
+    public static List<string> Split(string? line)
+    {
+        var text = (line ?? "").Trim();
+        if (!text.Contains('<')) return text.Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        return InternetAddressList.TryParse(text, out var list) && list.All(a => a is MailboxAddress) ? [.. list.Mailboxes.Select(Write)] : [text];
+    }
+
+    /// <summary>A recipient with the name when one is known: MailKit quotes what a name holds, so a stranger's name stays a name.</summary>
+    public static string Recipient(string? name, string address)
+    {
+        var clean = new string([.. (name ?? "").Where(c => !char.IsControl(c))]).Trim();
+        if (clean.Length > 100) clean = clean[..(char.IsHighSurrogate(clean[99]) ? 99 : 100)];
+        return clean.Length == 0 || string.Equals(clean, address, StringComparison.OrdinalIgnoreCase) ? address : Write(new MailboxAddress(clean, address));
+    }
+
+    // MailKit quotes every name; one of letters, digits, blanks, hyphens and apostrophes needs none and is written as the person knows it
+    private static string Write(MailboxAddress m) =>
+        string.IsNullOrEmpty(m.Name) ? m.Address
+        : m.Name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '\'') && m.Name.Trim() == m.Name ? m.Name + " <" + m.Address + ">"
+        : m.ToString();
 
     /// <summary>The address of a From line: <c>Anna &lt;anna@example.com&gt;</c> gives <c>anna@example.com</c>.</summary>
     public static string AddressOf(string from)

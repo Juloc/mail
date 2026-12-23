@@ -13,7 +13,6 @@ public sealed record Writing(Guid Key, string Origin, string Mode, Guid? Account
 {
     /// <summary>The Message-IDs of the conversation the mail answers in; kept as words with a blank between (an id holds none).</summary>
     public IReadOnlyList<string> References { get; init; } = [];
-    public string ToName { get; init; } = "";
 
     /// <summary>Whether anything was typed, attached or removed since the window began.</summary>
     public bool Changed => Hash() != StartHash;
@@ -27,14 +26,14 @@ public sealed record Writing(Guid Key, string Origin, string Mode, Guid? Account
 
     private sealed record Meta(string Name, string Type);
 
-    private const string Columns = "id, origin, mode, account_id, to_text, cc_text, bcc_text, subject, body, in_reply_to, meta::text, files, draft_id, problem, left_out, start_hash, refs, to_name";
+    private const string Columns = "id, origin, mode, account_id, to_text, cc_text, bcc_text, subject, body, in_reply_to, meta::text, files, draft_id, problem, left_out, start_hash, refs";
 
     private static Writing Map(NpgsqlDataReader r)
     {
         var meta = JsonSerializer.Deserialize<List<Meta>>(r.GetString(10)) ?? [];
         var data = r.GetFieldValue<byte[][]>(11);
         return new Writing(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8),
-            r.IsDBNull(9) ? null : r.GetString(9), [.. meta.Zip(data, (m, d) => new OutgoingFile(m.Name, m.Type, d))], r.GetString(12), r.IsDBNull(13) ? null : r.GetString(13), r.GetInt32(14), r.GetString(15)) { References = r.GetString(16).Split(' ', StringSplitOptions.RemoveEmptyEntries), ToName = r.GetString(17) };
+            r.IsDBNull(9) ? null : r.GetString(9), [.. meta.Zip(data, (m, d) => new OutgoingFile(m.Name, m.Type, d))], r.GetString(12), r.IsDBNull(13) ? null : r.GetString(13), r.GetInt32(14), r.GetString(15)) { References = r.GetString(16).Split(' ', StringSplitOptions.RemoveEmptyEntries) };
     }
 
     public static async Task<Writing?> ReadAsync(NpgsqlDataSource db, Guid owner, CancellationToken ct) =>
@@ -44,17 +43,17 @@ public sealed record Writing(Guid Key, string Origin, string Mode, Guid? Account
         (await tx.QueryAsync($"select {Columns} from mail_writing where owner_id = $1 for update", Map, ct, owner)).FirstOrDefault();
 
     private const string SaveSql = """
-        insert into mail_writing (owner_id, id, origin, mode, account_id, to_text, cc_text, bcc_text, subject, body, in_reply_to, meta, files, draft_id, problem, left_out, start_hash, refs, to_name)
-        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $19)
+        insert into mail_writing (owner_id, id, origin, mode, account_id, to_text, cc_text, bcc_text, subject, body, in_reply_to, meta, files, draft_id, problem, left_out, start_hash, refs)
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18)
         on conflict (owner_id) do update set id = excluded.id, origin = excluded.origin, mode = excluded.mode, account_id = excluded.account_id, to_text = excluded.to_text, cc_text = excluded.cc_text,
           bcc_text = excluded.bcc_text, subject = excluded.subject, body = excluded.body, in_reply_to = excluded.in_reply_to, meta = excluded.meta, files = excluded.files, draft_id = excluded.draft_id,
-          problem = excluded.problem, left_out = excluded.left_out, start_hash = excluded.start_hash, refs = excluded.refs, to_name = excluded.to_name, updated = now()
+          problem = excluded.problem, left_out = excluded.left_out, start_hash = excluded.start_hash, refs = excluded.refs, updated = now()
         """;
 
     private object?[] Args(Guid owner) =>
     [
         owner, Key, Origin, Mode, AccountId, To, Cc, Bcc, Subject, Text, InReplyTo, JsonSerializer.Serialize(Files.Select(f => new Meta(f.Name, f.ContentType))), Files.Select(f => f.Data).ToArray(),
-        DraftId, Problem, LeftOut, StartHash, string.Join(' ', References), ToName,
+        DraftId, Problem, LeftOut, StartHash, string.Join(' ', References),
     ];
 
     public Task SaveAsync(NpgsqlDataSource db, Guid owner, CancellationToken ct) => db.ExecAsync(SaveSql, ct, Args(owner));

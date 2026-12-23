@@ -170,7 +170,7 @@ public sealed partial class WritingWindowTests
         Assert.Empty(rig.H.Server.Drafts);
         var key = await rig.KeyAsync();
         var page = await rig.PageAsync("/");
-        Assert.Contains("value=\"ben@example.com\"", page);
+        Assert.Contains("value=\"Ben <ben@example.com>\"", page);
         Assert.Contains("value=\"Re: Frage\"", page);
         Assert.Contains("> Kommst du?", page);
 
