@@ -196,7 +196,7 @@ public sealed partial class FilterTests
     {
         var ids = new[] { Guid.NewGuid() };
         var list = "/?state=unread&account=" + Guid.NewGuid().ToString("D") + "&from=2026-12-01";
-        var address = Mail.Places.MailUndoPage.Address(ids, list + "&after=" + new string('a', 200));
+        var address = Mail.Places.MailUndoPage.Address(ids, list + "&page=" + new string('7', 200));
         Assert.EndsWith("&next=" + Uri.EscapeDataString(list), address);
     }
 

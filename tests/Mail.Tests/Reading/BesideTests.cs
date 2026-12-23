@@ -43,21 +43,60 @@ public sealed partial class BesideTests
         var inbox = await MailsAsync(kit, a, 55);
         var sent = await MailsAsync(kit, a, 3, "[Gmail]/Sent Mail", "Answer");
 
-        var next = Regex.Match(await kit.PageAsync(a, "/"), "href=\"(/\\?after=[^\"]+)\"").Groups[1].Value;
-        Assert.NotEmpty(next);
+        var next = "/?page=2";
         foreach (var from in new[] { "/", "/?state=unread", "/sent", next })
         {
             var list = Ids(await kit.PageAsync(a, from), a);
             Assert.NotEmpty(list);
-            var open = from == "/sent" ? sent[0] : inbox[^1];
+            var open = from == "/sent" ? sent[0] : from == next ? inbox[0] : inbox[^1];
             var side = Side(await kit.PageAsync(a, Open(a, open.GmailId, from)));
             Assert.Equal(list, Ids(side, a).Where(list.Contains).ToList());
             if (from != "/?state=unread") Assert.Equal(list, Ids(side, a).Take(list.Count).ToList());         // the open mail is read by now, so the unread list has lost it
             Assert.Contains($"action=\"{from.Split('?')[0]}\"", side);
-            if (from != "/") Assert.Contains("?from=" + Uri.EscapeDataString(from) + "#row-", side);       // every row keeps the list
+            if (from != "/") Assert.Contains("?from=" + Uri.EscapeDataString(from) + "#row-", side);       // every row keeps the list and its page
         }
-        // "more": the next page of the list beside the same mail
-        Assert.Contains($"href=\"/mail/{a.Account:D}/{inbox[^1].GmailId}?from={Uri.EscapeDataString(next)}\"", Side(await kit.PageAsync(a, ReadingKit.Address(a, inbox[^1].GmailId))));
+    }
+
+    [Fact]
+    public async Task The_list_beside_a_mail_has_pages_both_ways_and_starts_where_the_mail_is()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pages");
+        var mails = await MailsAsync(kit, a, 55);          // the oldest five are on the second page
+
+        // no page in "from", or a page the mail has left: the list starts on the page that holds it
+        foreach (var from in new[] { "/", "/?page=1" })
+        {
+            var side = Side(await kit.PageAsync(a, Open(a, mails[1].GmailId, from)));
+            Assert.Contains("data-page=\"2\" data-size=\"50\" data-total=\"55\"", side);
+            var row = Regex.Match(side, "<a [^>]*aria-current[^>]*>", RegexOptions.Singleline).Value;
+            Assert.Contains("from=" + Uri.EscapeDataString("/?page=2"), row);
+            // the pager adds its rows to the list above it, asked of the live part
+            var id = Regex.Match(side, "<ul [^>]*id=\"(rows-[0-9a-f]{12})\"").Groups[1].Value;
+            Assert.NotEmpty(id);
+            Assert.Contains($"data-into=\"{id}\"", side);
+            Assert.Contains("data-part=\"/mail/beside?", side);
+        }
+        var first = await kit.PageAsync(a, $"/mail/beside?account={a.Account:D}&id={mails[1].GmailId}&from=%2F&size=50&page=1");
+        Assert.Equal(50, Ids(first, a).Count);
+        Assert.DoesNotContain("b-pager", first);
+
+        // "page" of the mail's address is the list's page without script
+        var asked = Side(await kit.PageAsync(a, ReadingKit.Address(a, mails[1].GmailId) + "?page=1"));
+        Assert.Contains("data-page=\"1\"", asked);
+    }
+
+    [Fact]
+    public async Task The_open_mail_stays_in_a_list_of_unread_mails()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Unread");
+        var mails = await MailsAsync(kit, a, 4);          // 0 and 3 are unread
+
+        var side = Side(await kit.PageAsync(a, Open(a, mails[3].GmailId, "/?state=unread")));
+
+        Assert.Equal([mails[3].GmailId, mails[0].GmailId], Ids(side, a));
+        Assert.Contains("aria-current", side);
     }
 
     [Fact]

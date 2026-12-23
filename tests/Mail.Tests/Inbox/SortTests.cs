@@ -149,7 +149,7 @@ public sealed partial class SortTests
         var (h, mia, _) = await SeededAsync();
         await using var x = h;
         var page = WebUtility.HtmlDecode(await (await h.Kit.Client.SendAsync(h.Kit.Get("/?sort=subject&dir=desc", mia.Session), Ct)).Content.ReadAsStringAsync(Ct));
-        Assert.Contains("/mail/list?place=inbox&sort=subject&dir=desc", page);
+        Assert.Contains("/mail/list?place=inbox&size=50&sort=subject&dir=desc", page);
         var from = Uri.EscapeDataString("/?sort=subject&dir=desc");
         Assert.Contains("?from=" + from, page);
 
