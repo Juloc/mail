@@ -6,6 +6,7 @@ using Mail.Data.Mailbox;
 using Mail.Inbox;
 using Mail.Organize;
 using Mail.Places;
+using Place = Mail.Places.Place;
 
 namespace Mail.Reading;
 
