@@ -25,7 +25,7 @@ class BDays extends HTMLElement {
   #onOuter = (e) => {
     const button = e.target.closest?.('[data-select-for]');
     if (!button || button.dataset.selectFor !== this.id) return;
-    if (!this.#select) { this.#select = button; this.#label = button.textContent; }
+    if (!this.#select) { this.#select = button; this.#label = (button.querySelector('.act-label') ?? button).textContent; }
     this.#setSelecting(!this.classList.contains('selecting'));
   };
   #onChange = (e) => { if (e.target.matches('input.t-check')) this.#changed(); };
@@ -153,7 +153,10 @@ class BDays extends HTMLElement {
   #setSelecting(on) {
     if (!this.#select || this.classList.contains('selecting') === on) return;
     this.classList.toggle('selecting', on);
-    this.#select.textContent = on ? word(this, 'done') : this.#label;
+    // a key with an icon keeps it: its name is in .act-label, or (icon alone) in its tooltip
+    const name = this.#select.querySelector('.act-label') ?? (this.#select.querySelector('.icon') ? null : this.#select);
+    if (name) name.textContent = on ? word(this, 'done') : this.#label;
+    else this.#select.title = this.#select.ariaLabel = on ? word(this, 'done') : (this.#label || this.#select.dataset.name || (this.#select.dataset.name = this.#select.title));
     this.#select.setAttribute('aria-pressed', String(on));
     if (on) document.addEventListener('keydown', this.#onKey);
     else {

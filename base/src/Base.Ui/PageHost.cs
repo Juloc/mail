@@ -350,7 +350,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var set = SetFor(ctx, caller);
         using var content = new PooledBuffer(2 * 1024);
         var uses = new PageUses();
-        var b = new Html(content, set, caller?.FormToken, new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url), uses, FormatFor(ctx, caller));
+        var b = new Html(content, set, caller?.FormToken, new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url), uses, FormatFor(ctx, caller)) { Forms = shell?.Look.Forms ?? PartForms.Default };
         page.Part.Define().Write(ref b);
         var t3 = Stopwatch.GetTimestamp();
 
@@ -598,7 +598,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
-        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm);
+        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default };
         b.Open(Tag.Body);
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
         if (body.IsBare)
@@ -663,7 +663,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
-            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace, frameBar: body.OwnBar ?? shell.FrameBar?.Invoke());
+            ShellFrame.End(ref b, shell, scope, caller, path, here, body.Badges, bars, inDesk: inDesk, place: body.NamedPlace, frameBar: body.OwnBar ?? shell.FrameBar?.Invoke(), headMenu: headItems);
             floating?.Write(ref b);      // over the page, after it (decision 930)
         }
         else

@@ -1,6 +1,6 @@
 // What the taskbar knows about windows, as pure functions (decision 819, no DOM): Desk.js builds the entries from its windows and from the sessions of a remote desk, and draws what these functions say.
 //   entry = { session, id, app, title, min, front }   session '' is this desk's own window, anything else is the id of a remote session; id is the window's id inside that session.
-// A key of the taskbar belongs to one app of one session. A local app and a remote app are the same thing to every function here: one key, one stroke rule, one list.
+// A key of the taskbar belongs to one app of one session (the desk's own windows are session ''). The groups of the sessions of other machines are DeskGroups.js (decision 969).
 export const MAX_STROKES = 2;
 
 export const keyOf = (e) => (e.session || '') + '|' + e.app;
@@ -49,60 +49,6 @@ export function closeTarget(entries, ref) {
   return e ? { session: e.session || '', id: e.id } : null;
 }
 
-/**
- * Drops what no longer exists: an entry of a remote session that is not live, or of a window the session no longer lists. live is a Map of session id to the Set of window ids of that session; the desk's own windows
- * (session '') are always live, the desk reads them itself. A menu or list that was made before a session changed holds refs; the same check (resolve) drops them at the time of the click.
- */
-export function dropStale(entries, live) {
-  return entries.filter((e) => !e.session || (live.get(e.session)?.has(e.id) ?? false));
-}
-
-/** the remote sessions that have a window, in the order they were first seen: session id -> its entries */
-export function sessionsOf(entries) {
-  const out = new Map();
-  for (const e of entries) {
-    if (!e.session) continue;
-    if (!out.has(e.session)) out.set(e.session, []);
-    out.get(e.session).push(e);
-  }
-  return out;
-}
-
-/**
- * The session whose programs the remote group of the taskbar shows (one group, never two): the session of the front window when a remote window is in front; else the one that was active last, while it still has a window
- * (a local app in front leaves the last session in the group, away); else the first one; '' when no session has a window.
- */
-export function activeSession(entries, last) {
-  const sessions = sessionsOf(entries);
-  const front = entries.find((e) => e.session && e.front && !e.min);
-  if (front) return front.session;
-  if (last && sessions.has(last)) return last;
-  return sessions.keys().next().value ?? '';
-}
-
-/** the keys of the remote group: the programs (apps) of the active session in the order they were first seen, each with its windows; the programs of another session are not in the group */
-export function groupKeys(entries, session) {
-  if (!session) return [];
-  const out = new Map();
-  for (const e of entries) {
-    if (e.session !== session) continue;
-    if (!out.has(e.app)) out.set(e.app, []);
-    out.get(e.app).push(e);
-  }
-  return [...out].map(([app, list]) => ({ app, list }));
-}
-
-/** the rows of the list the remote key opens when there are several sessions: one per session (also one whose windows are all minimised); the active session's row is the current one, and `front` says the window in front is one of its windows */
-export function sessionRows(entries, active, front = null) {
-  return [...sessionsOf(entries)].map(([session, list]) => ({ session, current: session === active, front: !!front && front.session === session, min: list.every((e) => e.min) }));
-}
-
-/** the window a click on a session's row brings to the front: the one that was last in front there while it exists, else the first that is not minimised, else the first; null when the session is gone */
-export function sessionTarget(entries, session, lastId) {
-  const list = entries.filter((e) => e.session === session);
-  return list.find((e) => e.id === lastId) ?? list.find((e) => !e.min) ?? list[0] ?? null;
-}
-
 /** the room the wall's icon row takes at the top of the work area (icon 54 px, name, margin): a new window starts below it; maximise and the snap layouts still use the whole area (decision 843) */
 export const WALL_ROW = 112;
 
@@ -131,42 +77,19 @@ const refOf = (e) => ({ session: e.session || '', id: e.id });
 
 /**
  * The lines of the right-click menu of a key, as a plan (the script draws it; every line that acts on a window carries the ref { session, id } of that window and is looked up again when it is used, so a line that went stale does nothing).
- * A local app that has exactly one window titled like the app: "minimise" (in front), "restore" (minimised) or "bring to front", then "close window". Else one row per window (title, minimised or a tick, a round X that closes only that window).
- * No window: "open". A remote program also offers "new window" under its rows. The last line pins or unpins; a separator stands before it (a remote program: before "new window").
+ * An app that has exactly one window titled like the app: "minimise" (in front), "restore" (minimised) or "bring to front", then "close window". Else one row per window (title, minimised or a tick, a round X that closes only that window).
+ * No window: "open". The last line pins or unpins; a separator stands before it.
  */
-export function keyMenu(list, { name = '', pinned = false, remote = false, front = null } = {}) {
+export function keyMenu(list, { name = '', pinned = false, front = null } = {}) {
   const out = [];
-  if (list.length === 1 && !remote && list[0].title === name) {
+  if (list.length === 1 && list[0].title === name) {
     const e = list[0];
     out.push({ type: 'mode', mode: e === front ? 'min' : e.min ? 'restore' : 'front', ref: refOf(e) }, { type: 'close', ref: refOf(e) });
   } else if (list.length) {
     for (const e of list) out.push({ type: 'row', ref: refOf(e), title: e.title, min: !!e.min, current: e === front });
-    if (remote) out.push({ type: 'sep' }, { type: 'new' });
   } else out.push({ type: 'open' });
-  if (!remote) out.push({ type: 'sep' });
-  out.push({ type: 'pin', on: !pinned });
+  out.push({ type: 'sep' }, { type: 'pin', on: !pinned });
   return out;
-}
-
-/** the menu of the remote key: one row per session (a tick for the one in front, a round X that ends it), then the program list of the active session, then pin or unpin */
-export function remoteMenu(sessions, { pinned = false, programs = false } = {}) {
-  const out = sessions.map((s) => ({ type: 'session', session: s.session, current: !!s.front }));
-  out.push({ type: 'sep' });
-  if (programs) out.push({ type: 'programs' });
-  out.push({ type: 'pin', on: !pinned });
-  return out;
-}
-
-/**
- * The keys of the remote group for one session, in order: its pinned programs and the programs that have a window, in the order the person gave (saved) and else the host's pins first, then the open ones as they were first seen. Each key has
- * its windows (none for a pinned program that is not running) and says whether it is pinned.
- */
-export function sessionKeys(entries, session, pins = [], saved = []) {
-  if (!session) return [];
-  const open = groupKeys(entries, session);
-  const lists = new Map(open.map((k) => [k.app, k.list]));
-  const names = [...new Set([...pins, ...open.map((k) => k.app)])];
-  return mergeOrder(names, saved).map((app) => ({ app, list: lists.get(app) ?? [], pinned: pins.includes(app) }));
 }
 
 /**

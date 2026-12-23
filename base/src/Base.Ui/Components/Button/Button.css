@@ -62,6 +62,7 @@
 .btn.cmp.icon-only { padding: 0;}
 .btn.cmp .icon { width: 16px; height: 16px; }
 .btn.tbl { height: 28px; min-height: 28px; padding: 0 8px; font-size: 13px; font-weight: 500; letter-spacing: 0; gap: 6px;}          /* the row of a table: a slot of 28 */
+.btn.tbl:not(.icon-only) { padding: 0 var(--s3); }
 .btn.tbl.icon-only { padding: 0; border-radius: var(--hl-r);}
 .btn.tbl .icon { width: 16px; height: 16px; }
 .btn.tbl.icon-only .icon { width: 18px; height: 18px; }
@@ -134,3 +135,17 @@
 .btn.dgo.busy::after { border-color: var(--danger); border-top-color: transparent; }
 .btn.sm.busy::after { border-color: var(--on-accent-soft); border-top-color: transparent; width: 16px; height: 16px; }
 .btn.ghost.busy::after { border-color: var(--accent-ink); border-top-color: transparent; }
+
+/* ---------- the keys of a session and of a start with pictures (SessionBar, SessionPhone, StartTiles; decision 972): their look here, their place in the part's own file ---------- */
+.rs2 .rs-msgline .btn { height: 24px; min-height: 24px; padding: 0 10px; font-size: 12px; }
+.rs2 .phmsg .ph-line > .btn { height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+.rs2 .mdock .btn { min-height: 44px; height: auto; }
+.rs2 .rs-panel.sp-menu .btn.togl { justify-content: flex-start; gap: 11px; height: auto; min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; box-shadow: none; font-weight: 550; font-size: 14px; }
+.rs2 .rs-panel.sp-menu .btn.togl:hover { background: var(--accent-soft); }
+.st-add .btn { height: 36px; min-height: 36px; padding: 0 16px 0 12px; font-size: 14.5px; }
+@media (max-width: 700px) { .st-add .btn { height: 40px; min-height: 40px; padding: 0; font-size: 0; } }
+/* the flat keys of the bar when the system is dark and the person chose no scheme (the button's dark look sits in a media query then) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme="light"]) .rs2 .pcrow .btn { background: transparent !important; box-shadow: none !important; }
+  :root:not([data-scheme="light"]) .rs2 .pcrow .btn:hover, :root:not([data-scheme="light"]) .rs2 .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft) !important; }
+}

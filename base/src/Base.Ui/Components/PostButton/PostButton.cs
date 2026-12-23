@@ -10,10 +10,11 @@ namespace Base.Ui;
 /// </summary>
 public sealed class PostButton(string action, string labelKey) : IComponent
 {
-    public ButtonKind Kind { get; init; } = ButtonKind.Quiet;
+    /// <summary>The kind of the button; the default is the usual white key (<see cref="ButtonKind.Tonal"/>), as every other button.</summary>
+    public ButtonKind Kind { get; init; } = ButtonKind.Tonal;
 
-    /// <summary>The small size of a list (<c>mini</c>); false for a button of full size.</summary>
-    public bool Mini { get; init; } = true;
+    /// <summary>The small size of a list (<c>sm</c>); false (the default) for a button of full size, with the text of every other button.</summary>
+    public bool Mini { get; init; }
 
     public string? IconName { get; init; }
     public bool IconOnly { get; init; }
@@ -77,40 +78,40 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     }
 
     /// <summary>Straight into the writer, for an item of a list: the form to <paramref name="action"/>, the hidden <paramref name="fields"/> and the button.</summary>
-    public static void Write(ref Html h, string action, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    public static void Write(ref Html h, string action, string labelKey, ButtonKind kind = ButtonKind.Tonal, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
     {
         Form.Begin(ref h, action, "");
         foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        Button(ref h, labelKey, kind, false, icon, iconOnly, null, null);
         h.Close(Tag.Form);
     }
 
     /// <summary>The same with an address made of a fixed start, the id of the item and a fixed end (<c>/items/</c>, the id, <c>/take-back</c>), written without building a string.</summary>
-    public static void Write(ref Html h, string start, Guid id, string end, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    public static void Write(ref Html h, string start, Guid id, string end, string labelKey, ButtonKind kind = ButtonKind.Tonal, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
     {
         Form.Begin(ref h, "", start, id, end);
         foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        Button(ref h, labelKey, kind, false, icon, iconOnly, null, null);
         h.Close(Tag.Form);
     }
 
     /// <summary>Like <see cref="Write(ref Html, string, string, ButtonKind, string?, bool, ReadOnlySpan{ValueTuple{string, string}})"/> for a step that is confirmed by the button itself (<see cref="Confirms"/>).</summary>
-    public static void WriteConfirming(ref Html h, string purpose, string action, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    public static void WriteConfirming(ref Html h, string purpose, string action, string labelKey, ButtonKind kind = ButtonKind.Tonal, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
     {
         Form.Begin(ref h, action, "");
         Form.WriteConfirms(ref h, purpose);
         foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        Button(ref h, labelKey, kind, false, icon, iconOnly, null, null);
         h.Close(Tag.Form);
     }
 
     /// <summary>The same for the address of an item of a list (a fixed start, the id, a fixed end).</summary>
-    public static void WriteConfirming(ref Html h, string purpose, string start, Guid id, string end, string labelKey, ButtonKind kind = ButtonKind.Quiet, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
+    public static void WriteConfirming(ref Html h, string purpose, string start, Guid id, string end, string labelKey, ButtonKind kind = ButtonKind.Tonal, string? icon = null, bool iconOnly = false, params ReadOnlySpan<(string Name, string Value)> fields)
     {
         Form.Begin(ref h, "", start, id, end);
         Form.WriteConfirms(ref h, purpose);
         foreach (var f in fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, kind, true, icon, iconOnly, null, null);
+        Button(ref h, labelKey, kind, false, icon, iconOnly, null, null);
         h.Close(Tag.Form);
     }
 

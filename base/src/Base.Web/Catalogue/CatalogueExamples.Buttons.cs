@@ -96,7 +96,7 @@ internal static partial class CatalogueExamples
             new Muted("catalog.btn.primary"),
             Place("page", new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster")),
             Place("card", new Card("catalog.btn.primary", new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster"))),
-            Place("form-foot", new Form(Here, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example"), Button.Primary("catalog.btn.primary"), Button.Tonal("catalog.btn.tonal"), Button.Danger("catalog.btn.danger")) { Layout = "" }),
+            Place("form-foot", new Form(Here, new FormControl("a", "catalog.p7d.dialog.name", FormState.Empty, start: "files.example"), new El(Tag.Div, three("catalog.btn.primary", "catalog.btn.tonal", "catalog.btn.danger")).Class("cluster"))),
             Place("action-pill", new ActionBar(null, null, Button.Primary("catalog.btn.primary"), Button.Tonal("catalog.btn.tonal"), Button.Danger("catalog.btn.danger")) { Pill = true }),
             Place("split", new Form(Here, new SplitButton(
                 new SplitChoice("catalog.p7a.split.save_apply", Name: "do", Value: "apply", IconName: Ic.Check),

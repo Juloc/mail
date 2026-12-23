@@ -44,7 +44,7 @@
 .ur-slot { display: grid; align-items: center; justify-items: end; }
 .ur-slot > * { grid-area: 1 / 1; }
 .ur-one, .ur-skip, .ur-undo { display: inline-flex; }
-.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail:not(.is-retry) .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
+.ur-row.is-run .ur-one, .ur-row.is-run .ur-skip, .ur-row.is-ok .ur-one, .ur-row.is-ok .ur-skip, .ur-row.is-fail:not(.is-retry, .is-own) .ur-one { visibility: hidden; }      /* gone for eyes, keyboard and screen reader; the room stays */
 .ur-state:empty { display: none; }
 .ur-pct { text-align: right; font: 650 var(--text-s)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
 /* phone: no well, only the raised rows are 3D */

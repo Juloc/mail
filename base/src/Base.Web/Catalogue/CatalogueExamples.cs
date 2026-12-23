@@ -136,7 +136,7 @@ internal static partial class CatalogueExamples
 
     // ---- Actions ----
 
-    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini (default false, full size) and PostButton.Mini (default true), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
+    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini and PostButton.Mini (both default false, full size), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
     private static IComponent ButtonsExample()
     {
         // show
@@ -532,6 +532,19 @@ internal static partial class CatalogueExamples
                 Badge.Neutral("catalog.badge.open"), Badge.Ok("catalog.badge.done"), Badge.Gone("catalog.badge.late"),
                 Badge.Danger("catalog.badge.failed"), Badge.Wait("catalog.badge.new"), Badge.Fail("catalog.badge.error"),
                 Badge.OfText("VPN · NL", BadgeKind.Ok)).Class("cluster")).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "State of a page", "The state of a whole page in one wide line under its title: Notice.State with a bold sentence, a quiet addition and at most one button (a form, or a link button). On a phone it is a card with the button in full width.", typeof(Notice), Wide = true)]
+    private static IComponent NoticeStateExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Notice.State(NoticeKind.Ok, "catalog.state.ok", "catalog.state.ok_more"),
+            Notice.State(NoticeKind.Danger, "catalog.state.bad", "catalog.state.bad_more", new Form("/base/catalog", new Button("catalog.state.retry", ButtonKind.Primary))),
+            // words of the data are a Text (encoded); a long sentence wraps
+            Notice.State(NoticeKind.Warn, new T("catalog.state.long"), new Text("backup.example.com has not answered since last night, the copies of the pictures, the documents and the database of every app are waiting on this machine until it does"),
+                new LinkButton("/base/catalog", "catalog.state.look", ButtonKind.Quiet))).Class("stack");
         // end
     }
 

@@ -231,6 +231,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ActionsDock { get; init; } = true;
 
+    /// <summary>With <see cref="AppFrame.TopBar"/>: on a phone the bar holds only the app's name, the page's own slot and the person; the bell, the settings and the administration are lines of the person's menu there (decision 982). Off by default.</summary>
+    public bool CalmPhoneBar { get; init; }
+
     /// <summary>
     /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
     /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:

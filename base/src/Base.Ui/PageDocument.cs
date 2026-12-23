@@ -79,8 +79,10 @@ internal static class PageDocument
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404
         foreach (var file in uses.Files) if (!assets.Has(file)) throw new InvalidOperationException($"A part of the page uses the file '{file}', which is not in the build.");
         // the order of the cascade: the base's files, the files of the parts the page used, the app's stylesheet, then the files of the page itself (a later one may refine an earlier one)
-        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file)) Style(ref h, assets, file);
+        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file) && !KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         if (assets.Has("app.css")) Style(ref h, assets, "app.css");
+        // the views that override the app's frame around them (KitCss.AfterApp, decision 972)
+        foreach (var file in uses.Files) if (KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         foreach (var file in uses.Files) if (IsStyle(file) && IsPageFile(file)) Style(ref h, assets, file);
         if (AccentFile(caller?.Accent) is { } accent)
         {

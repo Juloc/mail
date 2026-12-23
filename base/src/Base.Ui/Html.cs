@@ -50,9 +50,13 @@ public ref struct Html
         FormToken = formToken;
         Icons = icons ?? IconSet.Default;
         Posted = posted;
+        Forms = PartForms.Default;
     }
 
     public readonly string? FormToken { get; }
+
+    /// <summary>The app's default forms of charts and small measures (<see cref="Look.Forms"/>, decision 953); the pipeline sets it, a part of a test has <see cref="PartForms.Default"/>.</summary>
+    internal PartForms Forms { readonly get; set; }
 
     /// <summary>The id of the form being written (<see cref="Form.Id"/>), so a control knows whether the post that is answered was its own form's; null outside a form or in one without an id.</summary>
     internal string? FormId;

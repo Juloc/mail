@@ -12,8 +12,6 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
 {
     PageMarks IMarksFrame.Marks => PageMarks.Tray;
 
-    private static readonly string[] Width = PartWords.Steps("meter-w");
-
     /// <summary>The part the live swap asks for instead of the notifications' tray (the page of all actions, which shows jobs only); null: the notifications page.</summary>
     public string? Source { get; init; }
 
@@ -88,14 +86,15 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
     }
 
     /// <summary>The bar of a job is the Meter's bar (one definition, Meter.css): known = a fill of that percent (a width class, no style, SEC-02), unknown = the two moving segments (ActivityRing.css).</summary>
-    internal static void Bar(ref Html h, int? percent, bool groove = false)
+    internal static void Bar(ref Html h, int? percent)
     {
         h.Use("c/Meter.css"); if (percent is null) h.Use("c/ActivityRing.css");
-        h.Open(Tag.Span); h.Class("meter"u8); if (groove) h.Class("groove"u8);
+        var formB = percent is not null && PartForms.Of(PartForm.App, h.Forms.Meter) == PartForm.B;
+        h.Open(Tag.Span); h.Class("meter"u8); if (formB) h.Class("f-b"u8);
         if (percent is { } p)
         {
             h.Set(Attr.Role, "progressbar"); h.Set(PartWords.AriaValueMin, "0"); h.Set(PartWords.AriaValueMax, "100"); h.Set(PartWords.AriaValueNow, p.ToString(CultureInfo.InvariantCulture));
-            h.Open(Tag.I); h.Class("mfill"u8); h.Class(Width[Math.Clamp(Math.Max(p, p > 0 ? 2 : 0), 0, 100)]); h.Close(Tag.I);
+            Meter.Fill(ref h, Math.Clamp(Math.Max(p, p > 0 ? 2 : 0), 0, 100), formB);
         }
         else
         {

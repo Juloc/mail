@@ -8,19 +8,20 @@ export function colourOf(key, chosen) {
   return hash % 10;
 }
 
-// a chosen label counts when it has at most two visible characters
+// a chosen label counts when it has at most three visible characters
 function cleanLabel(text) {
   const label = String(text ?? '').trim();
-  if (!label || label.length > 8 || /\p{Cc}/u.test(label)) return '';
-  return [...new Intl.Segmenter().segment(label)].length <= 2 ? label : '';
+  if (!label || label.length > 12 || /\p{Cc}/u.test(label)) return '';
+  return [...new Intl.Segmenter().segment(label)].length <= 3 ? label : '';
 }
 
 export function labelOf(name, chosen) {
   const own = cleanLabel(chosen);
   if (own) return own;
-  const words = String(name ?? '').normalize('NFC').match(/[\p{L}\p{Nd}]+/gu);
-  if (!words) return '?';
-  const two = words.length > 1 ? [[...words[0]][0], [...words[1]][0]] : [...words[0]].slice(0, 2);
+  // words stand apart by a space ("Home Assistant": HA); a single one gives three letters ("Dev-Desktop": DEV)
+  const words = String(name ?? '').normalize('NFC').split(/\s+/u).map((w) => w.replace(/[^\p{L}\p{Nd}]+/gu, '')).filter(Boolean);
+  if (!words.length) return '?';
+  const two = words.length > 1 ? [[...words[0]][0], [...words[1]][0]] : [...words[0]].slice(0, 3);
   // one character in, one out (as the server's invariant capitals): a sharp s stays
   return two.map((c) => { const up = c.toUpperCase(); return [...up].length === 1 ? up : c; }).join('');
 }

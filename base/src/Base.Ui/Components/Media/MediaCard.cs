@@ -153,7 +153,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         {
             h.Open(Tag.Div); h.Class("media-foot"u8);
             if (Overlay is not null) { h.Open(Tag.Span); h.Class("media-said"u8); Icon.Write(ref h, OverlayIcon); h.Open(Tag.Span); h.Text(Overlay); h.Close(Tag.Span); h.Close(Tag.Span); }
-            if (Progress is { } p) new Meter(p, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
+            if (Progress is { } p) new Meter(p, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
         if (CoverHref is not null) { h.Open(Tag.A); h.Class("media-cover"u8); h.Set(Attr.Href, CoverHref); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); h.Close(Tag.A); }

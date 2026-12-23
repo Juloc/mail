@@ -57,6 +57,12 @@ public sealed class NumberBox : IComponent
     /// <summary>What the graph shows, for a screen reader ("Speed of the last hour: 1 to 9 MB/s"); null: the graph is decoration.</summary>
     public string? SparkLabel { get; init; }
 
+    /// <summary>The form of the graph (decision 953): <c>App</c> (default) reads <see cref="Look.Forms"/>.</summary>
+    public PartForm SparkForm { get; init; } = PartForm.App;
+
+    /// <summary>The times and worded values of the graph (<see cref="Ui.Spark.Moments"/>, decision 973), one per value of <see cref="Spark"/>; null: none.</summary>
+    public IReadOnlyList<SparkMoment>? SparkMoments { get; init; }
+
     public void Write(ref Html h)
     {
         var tag = _href is null ? Tag.Div : Tag.A;
@@ -91,7 +97,7 @@ public sealed class NumberBox : IComponent
         h.Close(Tag.B);
         h.Open(Tag.Span); if (ShowIcon) h.Class("number-name"u8); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
         if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
-        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel, Cat = Cat }.Write(ref h); h.Close(Tag.Div); }
+        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel, Form = SparkForm, Cat = Cat, Moments = SparkMoments, Hushed = _href is not null }.Write(ref h); h.Close(Tag.Div); }
         h.Close(tag);
     }
 }

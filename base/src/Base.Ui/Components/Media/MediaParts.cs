@@ -104,7 +104,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
     }
 }
 
-/// <summary>The colour of the dot in front of a <see cref="MediaTag"/>: none, or one of the family's tones (in the library, accent, waiting, busy, quiet).</summary>
+/// <summary>The state symbol in front of a <see cref="MediaTag"/>: none, or one of the family's tones (in the library, accent, waiting, busy, quiet).</summary>
 public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet }
 
 /// <summary>
@@ -210,7 +210,7 @@ public sealed class MediaHero(string title, string text) : IComponent
             if (pr.Percent < 0 || pr.Percent > 100) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
             h.Open(Tag.Div); h.Class("media-hero-progress"u8);
             h.Open(Tag.P); h.Open(Tag.B); h.Text(pr.Title); h.Close(Tag.B); if (pr.Detail is not null) { h.Open(Tag.Span); h.Text(pr.Detail); h.Close(Tag.Span); } h.Close(Tag.P);
-            new Meter(pr.Percent, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
+            new Meter(pr.Percent, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
         if (Primary is not null || Secondary is not null || More.Length > 0)
@@ -232,7 +232,12 @@ public sealed class MediaHero(string title, string text) : IComponent
         {
             var link = t.Href is not null;
             h.Open(link ? Tag.A : Tag.Span); h.Class("media-tag"u8); if (link) h.Set(Attr.Href, t.Href!);
-            if (t.Dot != MediaDot.None) { h.Open(Tag.I); h.Class("media-dot"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.I); }
+            if (t.Dot != MediaDot.None)
+            {
+                // the symbol of the state in its tone, never a dot
+                var (tone, symbol) = t.Dot switch { MediaDot.Ok => ("ok", Ic.CheckCircle), MediaDot.Accent => ("accent", Ic.Spark), MediaDot.Warn => ("warn", Ic.Alert), MediaDot.Info => ("info", Ic.Info), _ => ("quiet", Ic.Pause) };
+                h.Open(Tag.I); h.Class("media-dot"u8); h.Class(tone); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, symbol); h.Close(Tag.I);
+            }
             if (t.Lead is not null) h.Text(t.Lead + (t.IconName is null ? " " : ""));
             if (t.IconName is not null) Icon.WriteSmall(ref h, t.IconName);
             h.Text(t.Text);

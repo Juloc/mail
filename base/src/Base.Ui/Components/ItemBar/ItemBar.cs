@@ -47,7 +47,7 @@ public sealed class ItemBar : IComponent
             h.Close(Tag.Span);
         }
         h.Open(Tag.Span); h.Class("ib-grow"u8); h.Close(Tag.Span);
-        if (Live) { h.Open(Tag.Span); h.Class("ib-live"u8); h.Open(Tag.I); h.Close(Tag.I); h.T("bar.live"); h.Close(Tag.Span); }
+        if (Live) { h.Open(Tag.Span); h.Class("ib-live"u8); Icon.WriteSmall(ref h, Ic.Activity); h.T("bar.live"); h.Close(Tag.Span); }
         if (Buttons.Length > 0)
         {
             h.Open(Tag.Span); h.Class("ib-ic"u8);

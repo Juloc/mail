@@ -11,7 +11,7 @@ namespace Base.Ui;
 public sealed class ServerMark(string key, string name, string sign) : IComponent
 {
     /// <summary>The most visible characters of a label, and the most UTF-16 units a field of a form takes for them.</summary>
-    public const int MaxLabel = 2, MaxLabelUnits = 8;
+    public const int MaxLabel = 3, MaxLabelUnits = 12;
 
     /// <summary>The person's colour, 0 to 9; null: made from the key.</summary>
     public int? Colour { get; init; }
@@ -22,7 +22,7 @@ public sealed class ServerMark(string key, string name, string sign) : IComponen
     /// <summary>The small mark of a row of a list.</summary>
     public bool Small { get; init; }
 
-    /// <summary>A label as it may be kept: at most two visible characters (what a reader counts as one, also an emoji) and no control character; else empty.</summary>
+    /// <summary>A label as it may be kept: at most three visible characters (what a reader counts as one, also an emoji) and no control character; else empty.</summary>
     public static string CleanLabel(string? text)
     {
         var label = (text ?? "").Trim();
@@ -39,7 +39,7 @@ public sealed class ServerMark(string key, string name, string sign) : IComponen
         return (int)(hash % 10);
     }
 
-    /// <summary>The label: the chosen one, else the first letter or digit of each of the first two words of the name, or the first two of a single word, in capitals; "?" for a name without any.</summary>
+    /// <summary>The label: the chosen one, else the first letter or digit of each of the first two words of the name (words stand apart by a space: "Home Assistant" is HA), or the first three letters and digits of a single one ("Dev-Desktop" is DEV), in capitals; "?" for a name without any.</summary>
     public static string LabelOf(string name, string? chosen = null)
     {
         if (CleanLabel(chosen) is { Length: > 0 } own) return own;
@@ -47,7 +47,8 @@ public sealed class ServerMark(string key, string name, string sign) : IComponen
         var open = false;
         foreach (var rune in name.Normalize(NormalizationForm.FormC).EnumerateRunes())
         {
-            if (!Rune.IsLetter(rune) && Rune.GetUnicodeCategory(rune) != UnicodeCategory.DecimalDigitNumber) { open = false; continue; }
+            if (Rune.IsWhiteSpace(rune)) { open = false; continue; }
+            if (!Rune.IsLetter(rune) && Rune.GetUnicodeCategory(rune) != UnicodeCategory.DecimalDigitNumber) continue;
             if (!open) { words.Add([]); open = true; }
             words[^1].Add(rune);
         }
