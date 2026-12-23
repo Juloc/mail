@@ -83,13 +83,13 @@ public class ToolTests
     }
 
     [Fact]
-    public async Task Every_tool_says_whether_it_goes_out_and_only_sending_does()
+    public async Task Every_tool_says_whether_it_goes_out_and_only_sending_and_unsubscribing_do()
     {
         await using var h = await ToolHarness.StartAsync(background: false);
         var services = h.Kit.App.Services.GetServices<IService>().ToList();
         Assert.Empty(ToolMarks.UnsaidOut(services));
         var goes = services.Where(s => s.Info.GoesOut == true).Select(s => s.GetType().Name).Order().ToList();
-        Assert.Equal(["SendProposal"], goes);
+        Assert.Equal(["SendProposal", "UnsubscribeSender"], goes);
     }
 
     [Fact]
