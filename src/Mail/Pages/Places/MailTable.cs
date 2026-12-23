@@ -191,6 +191,9 @@ public static class MailTable
         return choice.Sort == MailSort.Date ? bare : bare + (bare.Contains('?') ? "&" : "?") + "newest=1";
     }
 
+    /// <summary>Under "nothing here": an inbox that is connected says that mail comes by itself, every other place what it is for.</summary>
+    internal static string EmptyText(Place place, bool synced) => synced && place.Key == "inbox" ? "mail.empty.text" : place.Key + ".empty.text";
+
     public static IComponent Build(MailListView v, string? after)
     {
         var (place, choice, list, deleteForever) = v;
@@ -199,7 +202,7 @@ public static class MailTable
         var filtered = choice.Filtered;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text")
-            : list.Synced ? new EmptyState(place.Icon, place.Key + ".empty", "mail.empty.text") : new EmptyState(place.Icon, place.Key + ".empty", place.Key + ".empty.text");
+            : new EmptyState(place.Icon, place.Key + ".empty", EmptyText(place, list.Synced));
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
         var here = Address(place, choice, after);
         // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one

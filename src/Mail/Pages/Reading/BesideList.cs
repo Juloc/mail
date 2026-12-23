@@ -42,7 +42,7 @@ internal sealed class BesideRows(Beside beside, MailList list) : IComponent
         var rows = list.Items.Items;
         if (rows.Count == 0)
         {
-            (beside.Choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(beside.Place.Icon, beside.Place.Key + ".empty", "mail.empty.text")).Write(ref h);
+            (beside.Choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(beside.Place.Icon, beside.Place.Key + ".empty", MailTable.EmptyText(beside.Place, true))).Write(ref h);
             return;
         }
         var several = (list.Accounts?.Count ?? 0) > 1 && beside.Place.Account is null;
