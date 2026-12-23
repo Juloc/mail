@@ -77,7 +77,7 @@ internal static partial class CatalogueExamples
                 new SortItem("storage", null, true, "Storage", SubText: "What is used and what is left"),
                 new SortItem("backups", null, false, "Backups", SubText: "Last run and next run"),
                 new SortItem("activity", null, true, "Activity", SubText: "Sign-ins and changes")),
-            new Button("common.save", ButtonKind.Primary)) { Layout = "" };
+            new El(Tag.Div, new Button("common.save", ButtonKind.Primary)).Class("form-actions")) { Layout = "" };
         // end
     }
 

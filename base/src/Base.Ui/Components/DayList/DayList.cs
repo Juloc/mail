@@ -75,6 +75,14 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
     /// </summary>
     public bool Dense { get; init; }
 
+    /// <summary>
+    /// Every day is one raised card with its head ABOVE it (date and value on the page), also with <see cref="Dense"/>, whose days then do not join into one card; days after <see cref="Today"/> are flat and quiet. Off (the default) the markup and the look are as they were.
+    /// </summary>
+    public bool HeadAbove { get; init; }
+
+    /// <summary>A line with these words (a text key, "Planned") between the last day after <see cref="Today"/> and the first one that is not. Only where the page holds both. null (the default): none.</summary>
+    public string? DividerKey { get; init; }
+
     /// <summary>The extra cells of a dense row, each in a column of its own width (at most three; an empty cell keeps its place). Only written with <see cref="Dense"/>.</summary>
     public IReadOnlyList<ColumnCell<TRow>>? Columns { get; init; }
 
@@ -134,12 +142,14 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         var formId = Selection?.FormId;                      // made once: the property builds a new string at every call, and a row must not
         if (Selection is { } choose && !Fragment) { Form.Begin(ref h, choose.Action, "", formId); h.Close(Tag.Form); }
         if (scripted) h.Use("c/DayList.js");
+        if (HeadAbove || DividerKey is not null) h.Use("c/DayCards.css");
         var root = Fragment ? Tag.Div : scripted ? Tag.BDays : Tag.Section;
         h.Open(root); h.Class(Fragment ? "day-fragment"u8 : "day-list"u8);
         if (!Fragment)
         {
             h.Class(Square ? "marks-square"u8 : "marks-round"u8);
             if (Dense) h.Class("day-dense"u8);
+            if (HeadAbove) h.Class("day-cards"u8);
             if (Selection is not null) h.Class("has-select"u8);
             if (Selection is not null && SelectInBar) h.Set(Attr.Id, Id);
             h.AttrT(Attr.AriaLabel, labelKey);
@@ -159,6 +169,7 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
         if (Later is { } later) WriteMore(ref h, later, "day-later"u8, "day.later", "prev");
         h.Open(Tag.Div); h.Class("day-days"u8);
         var i = 0;
+        var ahead = false;
         while (i < rows.Count)
         {
             var none = Undated?.Invoke(rows[i]) == true;
@@ -166,6 +177,12 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             var end = i + 1;
             if (none) { while (end < rows.Count && Undated!(rows[end])) end++; }
             else while (end < rows.Count && Undated?.Invoke(rows[end]) != true && day(rows[end]) == d) end++;
+            if (DividerKey is { } divider)
+            {
+                var future = !none && d > today;
+                if (ahead && !future) WriteDivider(ref h, divider);
+                ahead = future;
+            }
             WriteDay(ref h, none ? null : d, today, i, end - i, formId);
             i = end;
         }
@@ -190,6 +207,13 @@ public sealed class DayList<TRow>(IReadOnlyList<TRow> rows, Func<TRow, DateOnly>
             h.Close(Tag.Div);
         }
         h.Close(root);
+    }
+
+    private static void WriteDivider(ref Html h, string textKey)
+    {
+        h.Open(Tag.Div); h.Class("day-divider"u8);
+        h.Open(Tag.Span); Icon.Write(ref h, Ic.Up); h.T(textKey); h.Close(Tag.Span);
+        h.Close(Tag.Div);
     }
 
     private static void WriteMore(ref Html h, DayMore more, ReadOnlySpan<byte> cls, string textKey, string rel)
@@ -282,9 +306,20 @@ public sealed class DaySelectButton(string listId = "day") : IComponent
 {
     private static readonly Attr DataSelectFor = Attr.Data("select-for");
 
-    public void Write(ref Html h)
+    /// <summary>The icon of the key: with one the button is a key of the frame's action pill and of a phone's top bar (icon and "Select"), like the page's other actions. null (the default): a plain button, which the frame puts behind the "⋮".</summary>
+    public string? IconName { get; init; }
+
+    public void Write(ref Html h) => WriteSlot(ref h, false, null);
+
+    /// <summary>The button as the frame writes it (<see cref="PageActions"/>): a key (<paramref name="extra"/> its classes), an icon alone, or a line of a menu.</summary>
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false)
     {
-        
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Set(DataSelectFor, listId); h.T("table.select"); h.Close(Tag.Button);
+        h.Open(Tag.Button);
+        if (menu) { ButtonLook.MenuClasses(ref h, ButtonKind.Quiet); if (extra is not null) h.Class(extra); }
+        else { h.Class("btn"u8); h.Class("ghost"u8); if (iconOnly) h.Class("icon-only"u8); if (extra is not null) h.Class(extra); }
+        h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Set(DataSelectFor, listId);
+        if (menu) ButtonLook.MenuInside(ref h, "table.select", IconName, null);
+        else { ButtonLook.Content(ref h, "table.select", IconName, iconOnly); ButtonLook.Inside(ref h, "table.select", IconName, iconOnly, null, slot); }
+        h.Close(Tag.Button);
     }
 }

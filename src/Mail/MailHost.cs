@@ -34,12 +34,14 @@ public static class MailHost
             new("/", "nav.all", Ic.Inbox, "mail.read", Also: ["/drafts", "/sent", "/trash"]) { BarKey = "nav.inbox" },
             new("/starred", "nav.starred", Ic.Star, "mail.read"),
             // menu B: each person's accounts with their folders stand here in the side menu (MailMenu, base's IPersonMenu); a phone opens them as a page
-            new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts" },
+            new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts", GroupKey = (Mail.Settings.MailboxesPage.Address, "mailbox.manage", Ic.Sliders) },
             // S2: only for a person with a mailbox on review or auto (asked from memory, TidyMenu); the page itself checks its permission
             new("/tidy", "nav.tidy", Ic.Check, "mail.write", Check: Mail.Tidy.TidyMenu.Shows) { NavGroup = "nav.tools" },
             // S3: only for a person with a mailbox that has a coupon source (asked from memory, CouponMenu)
             new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows) { NavGroup = "nav.tools" },
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // an area of its own in the settings menu: a computer goes from /settings to the first area and never shows what stands on /settings itself
+            new(Mail.Settings.MailboxesPage.Address, "mailbox.title", Ic.Inbox, Permissions.Session, SettingsGroup: "settings.group.mail", SubKey: "mailbox.area_sub"),
         ],
         Roles =
         [

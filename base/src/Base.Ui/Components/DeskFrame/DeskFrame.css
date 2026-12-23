@@ -15,7 +15,7 @@
 /* which one shows: the launcher below 600 px, the desk from it (one address serves both) */
 .d-desk { display: none; }
 @media (min-width: 600px) {
-  .d-desk { display: block; position: fixed; inset: 0; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); --row-h: 34px; --control-h: 32px; --bar-h: 60px; --bar-now: var(--bar-h); --bar-m: 12px; --win-r: 20px; --win-bar: 36px; --bar-room: calc(var(--bar-now) + 2 * var(--bar-m)); }
+  .d-desk { display: block; position: fixed; inset: 0; overflow: hidden; font: 400 var(--text-s)/1.35 var(--font); color: var(--text); --row-h: 34px; --control-h: 32px; --bar-h: 60px; --bar-now: var(--bar-h); --bar-m: 14px; --win-r: 20px; --win-bar: 36px; --bar-room: calc(var(--bar-now) + 2 * var(--bar-m)); }
   @media (max-height: 760px), (max-width: 1024px) { .d-desk { --bar-h: 51px; --bar-m: 10px; } }
   .launcher:not(.inline) { display: none; }
 }
@@ -140,9 +140,6 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-wbar { display: flex; align-items: center; gap: var(--s2); height: var(--win-bar); padding-left: 14px; border-radius: var(--win-r) var(--win-r) 0 0; background: var(--surface-2); color: var(--text-2); flex: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-win.focus > .d-wbar { background: var(--surface-1); color: var(--text); }
 .d-wtools { display: flex; flex: 1; min-width: 0; align-items: center; overflow: hidden; }      /* a program's own bar in the title bar (DeskWin.Bar) */
-/* the bar a program in a frame names (base.desk.bar, Desk.js #programBar): its session pill with the dot, then its tools with an icon, a word, a number, an arrow */
-.d-wtools[data-program] { gap: 2px; container-type: inline-size; }
-.d-wtools[data-program] > .d-grow { flex: 1; }
 .d-wtool { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-full); background: none; color: inherit; font: inherit; font-size: var(--text-s); white-space: nowrap; cursor: pointer; }
 .d-wtool:hover, .d-wtool:focus-visible { background: var(--surface-3); outline: none; }
 .d-wtool:not(.d-wtext):not(.d-wses) { width: 30px; padding: 0; justify-content: center; }
@@ -155,7 +152,6 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-wdot { width: 8px; height: 8px; flex: none; border-radius: var(--r-full); background: var(--ok); }
 .d-wdot-warn { background: var(--warn); }
 .d-wdot-off { background: var(--text-3); }
-@container (max-width: 540px) { .d-wtool.d-wtext > span, .d-wtool.d-wtext .icon:last-child:not(:first-child) { display: none; } }      /* a narrow window: the tools are their icons (the name stays for the screen reader and the tooltip), so the session's name and the last tool keep their place */
 .d-wbar b { font-weight: 600; font-size: var(--text-s); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }     /* a narrow window's title is one line with an ellipsis, never wrapped in a word */
 .d-wbar .ico { --i: 24px; box-shadow: none; }
 .d-grow { flex: 1; }
@@ -230,8 +226,6 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-dk { position: relative; display: grid; place-items: center; width: calc(var(--bar-h) - 12px); height: calc(var(--bar-h) - 12px); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
 .d-dk .ico { --i: calc(var(--bar-h) - 20px); }
-.d-rgroup .d-dk { width: calc(var(--bar-h) - 18px); height: calc(var(--bar-h) - 18px); }
-.d-rgroup .d-dk .ico { --i: calc(var(--bar-h) - 24px); }      /* a key's plate stays well inside the tile of the remote group */
 .d-dk[data-focused] { background: var(--key-fill); box-shadow: var(--raised); }       /* the active app: a light raised plate under its picture (decision 850) */
 .d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--accent-soft); box-shadow: var(--ring-key-on); }
 .d-item { display: grid; }
@@ -243,15 +237,6 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-keys { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: safe center; gap: 4px; padding-block: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }      /* the keys stand in the middle, and when they do not fit the bar scrolls sideways (Desk.js: the wheel turns it, a soft fade at the ends) */
 .d-item[hidden] { display: none; }
 b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's menu is the one Desk.js draws over it */
-/* the remote group (the owner's reference, 18 Dec): the only pill of the bar. The remote key first, then the programs of the active session; the keys inside are the same keys as the local ones, so only the pill differs. A local app in front dims the group (away) until it is pointed at */
-.d-rgroup { flex: none; max-width: 100%; display: flex; align-items: center; gap: 4px; margin: 0 6px; padding: 0 6px; min-height: calc(var(--bar-h) - 8px); border-radius: 16px; background: color-mix(in oklab, var(--accent) 12%, var(--surface)); box-shadow: var(--ring-group), var(--plate); }      /* the remote session is a tile of its own in the bar (the owner's reference): its key first, then its programs */
-.d-rkey { position: relative; flex: none; }
-.d-rkey::after { content: ""; position: absolute; right: -4px; top: 22%; bottom: 22%; width: 1px; background: color-mix(in oklab, var(--accent) 30%, transparent); }      /* the remote key apart from the programs of its session */
-.d-rkeys { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }      /* the programs of the session scroll in the pill when they do not fit */
-.d-rkeys[hidden] { display: none; }
-.d-rgroup.away .d-rkeys { opacity: 0.68; transition: opacity 0.15s var(--ease-soft); }
-.d-rgroup.away:is(:hover, :focus-within) .d-rkeys { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .d-rgroup.away .d-rkeys { transition: none; } }
 .d-clockkey { height: 44px; padding: 0 var(--s2); gap: var(--s2); border-radius: var(--r-s); }
 .d-clockkey .d-clock { padding: 0; }
 .d-clockkey .d-rel:empty { display: none; }
@@ -460,12 +445,13 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
 .d-spot::backdrop { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 @media (max-width: 599px) { .d-spot { inset: 12px auto auto 50%; max-height: calc(100dvh - 24px); } }
 b-search { display: block; }
-.search-results { display: grid; gap: var(--s3); padding-top: var(--s3); }
+.search-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-top: var(--s3); }
 .search-hint, .search-none { margin: 0; padding: var(--s2) var(--s1); color: var(--text-2); font-size: var(--text-s); }
-.search-group { display: grid; gap: var(--s1); }
+.search-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
 .search-group-name { margin: 0; padding: 0 var(--s1); color: var(--text-2); font: 650 var(--text-xs)/1.3 var(--font); letter-spacing: 0.04em; text-transform: uppercase; }
 .search-group .list { margin: 0; }
 .search-group .row .ico { --i: 30px; }
+.search-group .row > :is(.dot, .ico) { flex: none; }
 .search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
 .search-sources { margin-top: var(--s4); }
 
@@ -479,4 +465,4 @@ b-search { display: block; }
 .d-sort-on, .d-sort-on * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .d-keyghost { position: fixed; z-index: 80; margin: 0 !important; pointer-events: none; scale: 1.04; filter: drop-shadow(0 5px 5px color-mix(in oklab, var(--text) 20%, transparent)); }
 .d-keyghost b-menu { display: none; }
-.d-keyghost .d-dk { background: none; box-shadow: none; }      /* only the picture is carried, no plate; the remote group keeps its own tile */
+.d-keyghost .d-dk { background: none; box-shadow: none; }      /* only the picture is carried, no plate; a remote group keeps its own tile */

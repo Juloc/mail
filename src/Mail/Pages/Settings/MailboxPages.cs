@@ -12,28 +12,48 @@ internal sealed class MailboxSub(MailAccount a) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Text(a.Address); h.Text(" · ");
+        if (a.Label != a.Address) { h.Text(a.Address); h.Text(" · "); }          // without a name of its own the address is the first line already
         if (a.SyncedAt is { } sync) h.T("mailbox.synced_at", "date", h.StampText(sync));
         else if (a.CheckedAt is { } at) h.T("mailbox.checked_at", "date", h.StampText(at)); else h.T("mailbox.never_checked");
         h.Text(" · "); h.T("mailbox.tag_" + a.Cleanup);
     }
 }
 
-/// <summary>"Postfächer" in the settings (pattern P3, a small list): the person's mailboxes with name, address and last check; a tap opens the one dialog for it, "+ Postfach" the same dialog empty.</summary>
+/// <summary>"Postfächer", an area of the settings: the person's mailboxes; "Postfach verbinden" stands in the page's bar.</summary>
+[Page(Address, Permissions.Session)]
+public sealed class MailboxesPage(ListMailboxes list) : Page
+{
+    public const string Address = "/settings/mailboxes";
+    private IReadOnlyList<MailAccount> _accounts = [];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var r = await c.Run(list, default);
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _accounts = r.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("mailbox.title").Layout("narrow stack").Add(new MailboxesCard(_accounts));
+        page.Add(new ActionBar(null, null, new LinkButton(MailboxesCard.Base + "/new", "mailbox.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true });
+    }
+}
+
+/// <summary>The person's mailboxes as a small list (pattern P3) with name, address and last sync; a tap opens the one dialog for it.</summary>
 internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComponent
 {
-    public const string Base = "/settings/mailboxes";
+    public const string Base = MailboxesPage.Address;
 
     public void Write(ref Html h)
     {
         if (accounts.Count == 0)
         {
-            new Card("mailbox.title", new EmptyState(Ic.Inbox, "mailbox.empty", "mailbox.empty_text", Base + "/new", "mailbox.add") { Dialog = true }).Write(ref h);
+            new Card(null, new EmptyState(Ic.Inbox, "mailbox.empty", "mailbox.empty_text")).Write(ref h);
             return;
         }
         var rows = accounts.Select(a => (IComponent)new DialogRow($"{Base}/{a.Id}", Ic.Inbox, new Text(a.Label), new MailboxSub(a))).ToList();
-        rows.Add(new DialogAddRow(Base + "/new", "mailbox.add"));
-        new Card("mailbox.title", new RowList(rows) { }) { Flush = true }.Write(ref h);
+        new Card(null, new RowList(rows) { }) { Flush = true }.Write(ref h);
     }
 }
 
@@ -77,9 +97,9 @@ internal static class MailboxDialog
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
         body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
         IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];
-        page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", "/settings", [.. body], start,
+        page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", MailboxesPage.Address, [.. body], start,
             [
-                new LinkButton("/settings", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
+                new LinkButton(MailboxesPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
                 new Button("mailbox.check", ButtonKind.Tonal) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh },
                 new Button("mailbox.save", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check },
             ]));
@@ -98,11 +118,11 @@ internal static class MailboxDialog
             if (!r.Ok) return PageResult.Again(r.Error!);
             var kept = await c.Run(save, input);
             return kept.Ok
-                ? PageResult.Redirect("/settings", "mailbox.checked_saved", [("count", r.Value.Unread)])
+                ? PageResult.Redirect(MailboxesPage.Address, "mailbox.checked_saved", [("count", r.Value.Unread)])
                 : PageResult.Again(kept.Error!);
         }
         var saved = await c.Run(save, input);
-        return saved.Ok ? PageResult.Redirect("/settings", "mailbox.saved") : PageResult.Again(saved.Error!);
+        return saved.Ok ? PageResult.Redirect(MailboxesPage.Address, "mailbox.saved") : PageResult.Again(saved.Error!);
     }
 }
 
@@ -166,7 +186,7 @@ public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var done = await c.Run(remove, new MailboxPick(IdOf(c).ToString("D")));
-        return done.Ok || done.Error!.Kind == ErrorKind.NotFound ? PageResult.Redirect("/settings", "mailbox.removed") : PageResult.Again(done.Error!);
+        return done.Ok || done.Error!.Kind == ErrorKind.NotFound ? PageResult.Redirect(MailboxesPage.Address, "mailbox.removed") : PageResult.Again(done.Error!);
     }
 
     public override void Define(PageBody page)

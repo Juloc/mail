@@ -101,7 +101,7 @@ public sealed class MediaItem(string title, string href) : IComponent
         {
             h.Open(Tag.Div); h.Class("media-item-prog"u8);
             if (ProgressText is not null) { h.Open(Tag.Span); h.Text(ProgressText); h.Close(Tag.Span); }
-            new Meter(pr, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
+            new Meter(pr, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);

@@ -60,6 +60,12 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     public string? BarKey { get; init; }
 
     /// <summary>
+    /// A quiet round key at the right of the heading this place starts (<see cref="NavGroup"/>) in the side list, for example "add or change an account" beside "Accounts" (decision 991): a path of this app and the key of its name.
+    /// It is a link like the entries, so the page behind it checks who may open it. Null (the default): the heading stands alone. A phone has no side list: give its page the same way.
+    /// </summary>
+    public (string Path, string TextKey, string Icon)? GroupKey { get; init; }
+
+    /// <summary>
     /// The person's own entries stand here (decision 946, <see cref="IPersonMenu"/>): on a wide screen the side menu shows the person's groups in place of this entry; a phone's bar shows this place, and its page lists the groups
     /// (<see cref="PersonMenuList"/>). A person without a group sees the place as an ordinary entry. One place of an app at most; it is no head and stands under none.
     /// </summary>
@@ -93,6 +99,11 @@ public sealed class ShellInfo
 {
     /// <summary>The page's actions stand in a floating dock at the bottom of a wide screen, which also becomes the selection bar (see <c>BaseAppOptions.ActionsDock</c>). Only in the menu frame.</summary>
     public bool ActionsDock { get; init; } = true;
+
+    /// <summary>On a phone the top bar of <see cref="AppFrame.TopBar"/> holds only the app's name, the page's slot and the person; the bell, the settings and the administration are lines of the person's menu there (<c>BaseAppOptions.CalmPhoneBar</c>, decision 982).</summary>
+    public bool CalmPhoneBar { get; init; }
+
+    internal bool Calm => CalmPhoneBar && Frame == AppFrame.TopBar;
 
     internal bool DocksActions => ActionsDock && Frame == AppFrame.Menu;
 
@@ -575,7 +586,12 @@ internal static class ShellFrame
                     if (!Visible(scope, p) || p.MenuOnly || p.IsArea || p.Foot || p.Under is not null) continue;      // a place under a head is written with its group (decision 876)
                     var subs = NavGroups.IsHead(info.Places, p) ? GroupPlaces(info, scope, p) : null;
                     if (subs is { Count: 0 }) continue;       // a head with no place the person may open is not shown
-                    if (p.NavGroup is not null && p.NavGroup != navGroup) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T(p.NavGroup); h.Close(Tag.Div); }
+                    if (p.NavGroup is not null && p.NavGroup != navGroup)
+                    {
+                        h.Open(Tag.Div); h.Class("nav-label"u8); if (p.GroupKey is not null) h.Class("with-key"u8); h.T(p.NavGroup);
+                        if (p.GroupKey is { } key) new LinkButton(key.Path, key.TextKey, ButtonKind.Quiet) { IconOnly = true, IconName = key.Icon, Mini = true }.Write(ref h);
+                        h.Close(Tag.Div);
+                    }
                     navGroup = p.NavGroup;
                     // the person's own groups stand in place of this entry (decision 946); without any the entry itself
                     if (p.PersonMenu && PersonMenus.Of(info, caller) is { Count: > 0 } folds) { new PersonMenuNav(folds, PersonMenus.Current(folds, place) is null ? path : place).Write(ref h); continue; }
@@ -637,7 +653,7 @@ internal static class ShellFrame
         h.Close(Tag.A);
     }
 
-    /// <summary>The filters of the page's toolbar as icons in the top bar (a phone, decision of 14 Dec: ONE band at most between the bar and the content). A dot tells that values are chosen. Drawn only below 900 px; the toolbar keeps its buttons on a wide screen.</summary>
+    /// <summary>The filters of the page's toolbar as icons in the top bar (a phone, decision of 14 Dec: ONE band at most between the bar and the content). A number tells how many values are chosen. Drawn only below 900 px; the toolbar keeps its buttons on a wide screen.</summary>
     private static void FilterLinks(ref Html h, Toolbar? toolbar, string[] fit)
     {
         if (toolbar is null) return;
@@ -646,7 +662,7 @@ internal static class ShellFrame
         {
             h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-filter"u8); h.Class("top-key"u8); h.Class(fit[i++]); h.Set(Attr.Href, f.Href); h.AttrT(Attr.AriaLabel, f.TextKey); h.AttrT(Attr.Title, f.TextKey);
             Icon.WriteSmall(ref h, f.IconName ?? Ic.List);
-            if (f.Count > 0) { h.Open(Tag.Span); h.Class("head-dot"u8); h.Class("on-filter"u8); h.Open(Tag.Span); h.Class("sr-only"u8); h.Number(f.Count); h.Close(Tag.Span); h.Close(Tag.Span); }
+            if (f.Count > 0) { h.Open(Tag.Span); h.Class("head-dot"u8); h.Class("on-filter"u8); h.Number(f.Count); h.Close(Tag.Span); }     // the number of chosen filters, never a dot
             h.Close(Tag.A);
         }
     }
@@ -705,6 +721,8 @@ internal static class ShellFrame
         if (headSlot) plan = plan with { Menu = true };       // a script fills lines of its own: the dots stand whatever the width
         if (!plan.Menu && !plan.Leaves) return;
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("head-more"u8);
+        // a calm phone bar has the page's own lines in the person's menu: the dots go when they would hold nothing else
+        if (info.Calm && !plan.Leaves && acts is not { HasRest: true } && !headSlot && groups is null && info.AiPath is null) h.Class("page-lines"u8);
         if (!plan.Menu) { h.Class("rest-fit"u8); h.Class(plan.Rest); }       // only for what left the bar: hidden from the width on where all of it stands there
         h.Set(Attr.Type, "button");
         h.Set(Attr.PopoverTarget, HeadMoreId); h.Set(Attr.AriaHasPopup, "menu");
@@ -771,7 +789,7 @@ internal static class ShellFrame
     private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false)
     {
         h.Use("c/TopBar.css");
-        h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (back is not null) h.Class("has-back"u8);
+        h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (info.Calm) h.Class("calm-phone"u8); if (back is not null) h.Class("has-back"u8);
         if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
         if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
@@ -801,7 +819,7 @@ internal static class ShellFrame
     }
 
     /// <summary>Everything after the content: the end of <c>main</c>, the bar of the phone with every place, and the person menu.</summary>
-    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false, string? place = null, IComponent? frameBar = null)
+    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false, string? place = null, IComponent? frameBar = null, MenuItem[]? headMenu = null)
     {
         var current = Current(info, scope, path, place);
         h.Close(Tag.Main);
@@ -814,7 +832,7 @@ internal static class ShellFrame
             // the top bar (decision 438) holds the page's actions itself; a window of the desk (decision 507) has no bar of the page's: its bars are written in place, floating as an action bar does
             if (inDesk && bars is not null) foreach (var bar in bars) bar.Write(ref h);
             WriteFrameBar(ref h, frameBar);
-            if (!inDesk) PopoverOf(ref h, info, caller, next);
+            if (!inDesk) PopoverOf(ref h, info, caller, next, info.Calm ? PhoneLines(info, scope) : null, info.Calm ? headMenu : null);
             NotifyHost.Write(ref h);
             ZoneReporter.Write(ref h, caller);
             h.Close(Tag.Div);
@@ -865,7 +883,7 @@ internal static class ShellFrame
             foreach (var p in info.Places)
             {
                 if (!p.Foot || p.MenuOnly || p.IsArea || !Visible(scope, p)) continue;
-                EndTab(ref h, p.Path, p.Icon, p.TextKey, inSettings && !inAdmin || Fits(path, p.Path));
+                EndTab(ref h, p.Path, p.Icon, p.TextKey, !inAdmin && (inSettings || Fits(path, p.Path)));       // a page of the administration may lie under the settings: one mark, not two
                 break;
             }
         }
@@ -935,10 +953,19 @@ internal static class ShellFrame
         h.Close(Tag.Div);
     }
 
-    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next)
+    /// <summary>What a calm phone bar leaves to the person's menu: the foot place (the settings) and the administration, each only for whom it is there.</summary>
+    private static List<(string Href, string Icon, string TextKey)> PhoneLines(ShellInfo info, RequestScope scope)
+    {
+        var lines = new List<(string, string, string)>(2);
+        foreach (var p in info.Places) if (p.Foot && !p.MenuOnly && !p.IsArea && Visible(scope, p)) { lines.Add((p.Path, p.Icon, p.TextKey)); break; }
+        if (HasAdmin(info, scope)) lines.Add((AdministrationPath, "shield", "shell.admin"));
+        return lines;
+    }
+
+    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next, List<(string Href, string Icon, string TextKey)>? phone = null, MenuItem[]? page = null)
     {
         var role = info.RoleName?.Invoke(caller.Role, h.Texts.Language) ?? "";
-        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/");       // the path alone: nothing of the query is written back into the page
+        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/", phone, page);       // the path alone: nothing of the query is written back into the page
     }
 
     private static void EndTab(ref Html h, string path, string icon, string textKey, bool current)

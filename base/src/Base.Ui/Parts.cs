@@ -11,6 +11,9 @@ public sealed class Notice : IComponent
 {
     private readonly string _kind;
     private readonly IComponent[] _content;
+    private readonly IComponent? _title, _detail, _action;       // only the state line (State) has them; _title says that it is one
+
+    private Notice(NoticeKind kind, IComponent title, IComponent? detail, IComponent? action) : this(kind, []) { _title = title; _detail = detail; _action = action; }
 
     /// <summary>The old way: <paramref name="kind"/> is <c>danger</c>, <c>warn</c>, <c>ok</c> or empty (<c>info</c> is the same).</summary>
     // the old call: Use Notice.Info(...), Notice.Ok(...), Notice.Warn(...) or Notice.Danger(...) (UI layer step 5). Not [Obsolete] yet, since the apps treat warnings as errors; it gets the attribute once they have moved
@@ -33,6 +36,20 @@ public sealed class Notice : IComponent
     public static Notice Warn(string textKey) => new(NoticeKind.Warn, new T(textKey));
     public static Notice Danger(string textKey) => new(NoticeKind.Danger, new T(textKey));
 
+    /// <summary>
+    /// The state of a whole page in one wide line under its title (decision 974): good or bad, one bold sentence, a quiet addition and at most one button (<paramref name="action"/>: a <see cref="Form"/> with its button, or a <see cref="LinkButton"/>).
+    /// <paramref name="kind"/> is <c>Ok</c>, <c>Warn</c> or <c>Danger</c> (another throws); icon, tone and role are those of the kind. A ready text of the data is <c>new Text(value)</c>, encoded; words in a text are <c>new Say(key, ...)</c>.
+    /// </summary>
+    public static Notice State(NoticeKind kind, IComponent title, IComponent? detail = null, IComponent? action = null)
+    {
+        if (kind is not (NoticeKind.Ok or NoticeKind.Warn or NoticeKind.Danger)) throw new ArgumentOutOfRangeException(nameof(kind), "A state is Ok, Warn or Danger.");
+        return new Notice(kind, title ?? throw new ArgumentNullException(nameof(title)), detail, action);
+    }
+
+    /// <summary>The same with text keys.</summary>
+    public static Notice State(NoticeKind kind, string titleKey, string? detailKey = null, IComponent? action = null) =>
+        State(kind, new T(titleKey), detailKey is null ? null : new T(detailKey), action);
+
     /// <summary>An icon of the one icon file in place of the one of the kind (a shield for "this still comes through", a clock for "this waits").</summary>
     public string? IconName { get; init; }
 
@@ -40,11 +57,18 @@ public sealed class Notice : IComponent
     {
         var kind = _kind;
         var quiet = kind.Length == 0 || kind == "info";
-        h.Open(Tag.Div); h.Class("notice"u8); if (!quiet) h.Class(kind); h.Set(Attr.Role, kind == "danger" ? "alert" : "note");
+        if (_title is not null) h.Use("c/NoticeState.css");
+        h.Open(Tag.Div); h.Class("notice"u8); if (!quiet) h.Class(kind); if (_title is not null) h.Class("notice-state"u8); h.Set(Attr.Role, kind == "danger" ? "alert" : "note");
         Icon.WriteSmall(ref h, IconName ?? kind switch { "ok" => Ic.CheckCircle, "warn" or "danger" => Ic.Alert, _ => Ic.Info });
         h.Open(Tag.Div); h.Class("notice-text"u8);
         foreach (var c in _content) c.Write(ref h);
+        if (_title is not null)
+        {
+            h.Open(Tag.B); h.Class("notice-say"u8); _title.Write(ref h); h.Close(Tag.B);
+            if (_detail is not null) { h.Text(" "); h.Open(Tag.Span); h.Class("notice-more"u8); _detail.Write(ref h); h.Close(Tag.Span); }
+        }
         h.Close(Tag.Div);
+        if (_action is not null) { h.Open(Tag.Div); h.Class("notice-act"u8); _action.Write(ref h); h.Close(Tag.Div); }
         h.Close(Tag.Div);
     }
 }
@@ -109,7 +133,7 @@ public sealed class Badge : IComponent
         BadgeKind.No => "no", BadgeKind.Fail => "fail", BadgeKind.Info => "info", _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    /// <summary>An icon of the one icon file instead of the one of the kind (decision 422); the empty text takes the icon away (the dot of the kind stays).</summary>
+    /// <summary>An icon of the one icon file instead of the one of the kind (decision 422); the empty text takes the icon away (the word and the tone stay).</summary>
     public string? IconName { get; init; }
 
     /// <summary>Every badge of this kind has the same width, so a column of badges is even (decision 422).</summary>

@@ -44,5 +44,7 @@ public sealed class AccountsPage(ReadBoxes boxes) : Page
         page.Title("nav.accounts");
         if (_folds.Count == 0) page.Add(new Card(null, new EmptyState(Ic.User, "mailbox.empty", "mailbox.empty_text", "/settings/mailboxes/new", "mailbox.new", Ic.Plus)));
         else page.Add(new PersonMenuList(_folds));
+        // a phone has no side menu with its key beside "Konten": the same way stands in the bar at the top
+        page.Add(new ActionBar(null, null, new LinkButton(Mail.Settings.MailboxesPage.Address, "mailbox.title", ButtonKind.Tonal) { IconName = Ic.Sliders }) { Pill = true });
     }
 }

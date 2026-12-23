@@ -211,6 +211,14 @@ b-table { display: block; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(3)) :is(th, td).c-act { width: 100px; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(4)) :is(th, td).c-act { width: 132px; }
 .t-explorer .table.rich:has(.t-acts > :nth-child(5)) :is(th, td).c-act { width: 164px; }
+/* room for a key with its word (about 80 px more), so none stands over the edge */
+@container t-table (min-width: 640px) {
+  .t-explorer .table.rich:has(.t-acts .btn-text) :is(th, td).c-act { width: 180px; }
+  .t-explorer .table.rich:has(.t-acts > :nth-child(4)):has(.t-acts .btn-text) :is(th, td).c-act { width: 212px; }
+  .t-explorer .table.rich:has(.t-acts > :nth-child(5)):has(.t-acts .btn-text) :is(th, td).c-act { width: 244px; }
+}
+/* phone: the head is hidden, so a flat table's first and last row need air */
+@container t-table (max-width: 639px) { .table-panel:not(.t-explorer) > .table-wrap { padding-block: var(--s2); } }
 /* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }

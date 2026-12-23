@@ -170,3 +170,9 @@
   .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page,
   .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
 }
+/* the calm bar of a phone (BaseAppOptions.CalmPhoneBar, decision 982): the app's name, the page's slot and the person */
+@media (max-width: 899px) {
+  .shell.topbar > .shell-head.calm-phone > :is(.top-gear, .mb-bell, .head-more.page-lines) { display: none; }
+  .shell.topbar > .shell-head.calm-phone:not(.has-back) > .head-brand { display: flex; flex: 0 0 auto; }
+}
+@media (min-width: 900px) { .prof-pop > .phone-only { display: none; } }

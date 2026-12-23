@@ -21,7 +21,8 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 
 /* choosing several rows: a plain check box in every row; the actions stand under the list */
 .day-tools { justify-content: flex-end; margin-bottom: var(--s2); display: none; }
-[data-select-for] { display: none; }                         /* the select button of a page's action bar needs script, as the list's own */
+[data-select-for]:not(.top-act, .menu-item) { display: none; }     /* the select button of a page's action bar needs script, as the list's own; as a key of the frame it is hidden below, and its place in the bar stays the frame's */
+@media (scripting: none) { [data-select-for] { display: none !important; } }
 .day-item.sel { display: flex; align-items: center; }
 .day-item.sel > .day-row { flex: 1 1 auto; width: auto; min-width: 0; }
 .day-check { flex: none; display: grid; place-items: center; padding-left: var(--s2); }
@@ -30,7 +31,7 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 .day-bulk { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding-top: var(--s3); }
 @media (scripting: enabled) {
   .day-tools { display: flex; }
-  [data-select-for] { display: inline-flex; }
+  [data-select-for]:not(.top-act, .menu-item) { display: inline-flex; }
   .day-bulk { display: none; }
   /* plain rows until "Select" is pressed */
   b-days.has-select:not(.selecting) .day-check { display: none; }
