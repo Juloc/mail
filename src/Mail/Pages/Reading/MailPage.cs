@@ -209,8 +209,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             Badge.OfCategory(Shown.Of(v.AccountName), 6).Write(ref h);
             foreach (var f in v.Folders)
             {
-                if (f.Role == "label") Badge.OfCategory(Shown.Of(f.Name), 9).Write(ref h);
-                else Badge.Category("nav." + f.Role, "cat-9").Write(ref h);          // the same tag as an own folder, without a mark before it
+                Badge.OfCategory(f.Role == "label" ? Shown.Of(f.Name) : h.Plain("nav." + f.Role), 9).Write(ref h);
             }
             h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Plural("mail.count", v.Mails.Count + v.Older); h.Close(Tag.Span);
             h.Close(Tag.Div);
