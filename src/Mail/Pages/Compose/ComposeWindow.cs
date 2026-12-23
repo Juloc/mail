@@ -40,7 +40,7 @@ public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpCon
             [
                 new("compose.send", Ic.Send, WindowActionKind.Main) { Action = Address + "?w=send" },
                 new("compose.attach_short", Ic.Paperclip) { PickField = "wfiles" },
-                new("compose.discard", Ic.Trash, WindowActionKind.Quiet) { Action = Address + "?w=discard" },
+                new("compose.discard", Ic.Trash, WindowActionKind.Quiet) { Action = Address + "?w=discard", Dialog = true },
             ],
         };
     }
