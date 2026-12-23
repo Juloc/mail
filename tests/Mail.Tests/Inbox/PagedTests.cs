@@ -193,6 +193,18 @@ public sealed class PagedTests
     }
 
     [Fact]
+    public async Task Neue_Mail_from_a_list_of_one_account_writes_from_it()
+    {
+        await using var h = await ToolHarness.StartAsync(background: false);
+        var mia = await h.AddAsync("Mia");
+        var (work, _) = await h.AddAccountAsync(mia, "mia.work@example.com", "Work");
+        await InsertAsync(h, mia, work, "INBOX", "inbox", 1, 2);
+
+        Assert.Contains("href=\"/compose?account=" + work.ToString("D") + "\"", await HtmlAsync(h, mia, "/?account=" + work.ToString("D")));
+        Assert.Contains("href=\"/compose\"", await HtmlAsync(h, mia, "/"));
+    }
+
+    [Fact]
     public async Task Only_a_starred_row_shows_a_filled_star_and_an_unread_row_has_one_span_on_its_own_line()
     {
         await using var h = await ToolHarness.StartAsync(background: false);

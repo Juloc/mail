@@ -50,7 +50,9 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         page.Add(Pager.Numbered(_pages, MailPages.RowsId));
         if (_view.List.More) page.Add(new Muted("search.more"));          // a search shows the newest thousand
         // "New mail": the button in the head on a wide screen, the round button on a phone (the first primary link of a pill bar that opted in, base's ActionBar)
-        List<IComponent> actions = [new LinkButton("/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
+        // a list of one account (its folder, or the filter "Konto" on one) writes from that account
+        var from = _view.Place.Account ?? (_view.Choice.Accounts is [var only] ? only : null);
+        List<IComponent> actions = [new LinkButton(from is { } account ? "/compose?account=" + account.ToString("D") : "/compose", "compose.new", ButtonKind.Primary) { IconName = Ic.Plus }];
         if (_pages.Pages > 1) actions.Add(new PageKey(_pages));          // "Page x of y", behind the dots on a phone
         // mails that wait after a failed try: Mail goes on by itself, so this is only a hint behind the dots
         if (_outbox.FirstWaiting is { } held) actions.Add(new CountLink("/compose?outbox=" + held.ToString("D"), "outbox.waiting_n", _outbox.Waiting));
