@@ -195,10 +195,14 @@ public static class MailTable
             ? deleteForever ? [Act("org.restore", MailActions.Restore, Ic.Refresh), MenuItem.Separator(), Act("org.delete_forever", MailActions.DeleteForever, Ic.Trash, danger: true)]
                 : [Act("org.restore", MailActions.Restore, Ic.Refresh)]
             : [Act("org.move", MailActions.Move, Ic.Folder), MenuItem.Separator(),
-               Act("org.read", MailActions.Read, Ic.Eye), Act("org.unread", MailActions.Unread, Ic.EyeOff), Act("org.star", MailActions.Star, Ic.Star), Act("org.unstar", MailActions.Unstar, Ic.Minus), MenuItem.Separator(),
-               Act("org.trash", MailActions.Trash, Ic.Trash, danger: true)];
-        if (place.Role == "inbox") items = [Act("org.archive", MailActions.Archive, Ic.Archive), .. items];
-        return new TableMenu<MailRow>(static r => r.RowId, items);
+               Act("org.read", MailActions.Read, Ic.Eye).Only("unread"), Act("org.unread", MailActions.Unread, Ic.EyeOff).Not("unread"),
+               Act("org.star", MailActions.Star, Ic.Star).Not("star").Icon(), Act("org.unstar", MailActions.Unstar, Ic.Star).Only("star").Icon(), MenuItem.Separator(),
+               Act("org.trash", MailActions.Trash, Ic.Trash, danger: true).Icon()];
+        if (place.Role == "inbox") items = [Act("org.archive", MailActions.Archive, Ic.Archive).Icon(), .. items];
+        return new TableMenu<MailRow>(static r => r.RowId, items)
+        {
+            Flags = static r => r.Seen ? r.Starred ? "star" : "" : r.Starred ? "unread star" : "unread",
+        };
     }
 
     // the address the headers add their sort to: this list without its order and cursor; "newest" tells a later click on the date that it is the first one (ListChoice.Order)
