@@ -506,20 +506,29 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
-    public async Task A_forward_says_that_the_files_of_the_mail_do_not_go_along()
+    public async Task A_forward_takes_the_files_along_and_says_only_which_do_not_fit()
     {
         await using var kit = await ReadingKit.StartAsync();
         var a = await kit.PersonAsync("Anna Forward");
         var two = a.Server.InThread("th", "INBOX", Ben, "Files", "two files");
         a.Server.Files[two.GmailId] = [new ThreadFile("2", "one.pdf", "application/pdf", 10), new ThreadFile("3", "two.pdf", "application/pdf", 10)];
         var none = a.Server.InThread("x", "INBOX", Ben, "No files", "nothing attached");
+        var big = a.Server.InThread("big", "INBOX", Ben, "Big files", "too much");
+        a.Server.Files[big.GmailId] = [new ThreadFile("2", "small.pdf", "application/pdf", 10), new ThreadFile("3", "huge.bin", "application/pdf", 30_000_000), new ThreadFile("4", "huger.bin", "application/pdf", 40_000_000)];
         await kit.SyncAsync(a);
 
         var page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={two.GmailId}&mode=forward");
+        Assert.DoesNotContain("nicht mitgesendet.</div>", page);
+        Assert.DoesNotContain("der Mail werden nicht", page);
+        Assert.Contains("one.pdf", page);
+        Assert.Contains("two.pdf", page);
+        page = await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={big.GmailId}&mode=forward");
         Assert.Contains("Die 2 Anhänge der Mail werden nicht mitgesendet.", page);
         Assert.True(page.IndexOf("Die 2 Anhänge", StringComparison.Ordinal) < page.IndexOf("id=\"compose\"", StringComparison.Ordinal), "above the form");
-        Assert.DoesNotContain("mitgesendet", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={none.GmailId}&mode=forward"));
-        Assert.DoesNotContain("mitgesendet", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={two.GmailId}&mode=reply"));
+        Assert.Contains("small.pdf", page);
+        Assert.DoesNotContain("huge.bin", page);
+        Assert.DoesNotContain("name=\"carry\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={none.GmailId}&mode=forward"));
+        Assert.DoesNotContain("name=\"carry\"", await kit.PageAsync(a, $"/compose?account={a.Account:D}&mail={two.GmailId}&mode=reply"));
     }
 
     [Fact]

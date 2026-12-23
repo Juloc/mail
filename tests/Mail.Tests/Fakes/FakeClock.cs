@@ -34,13 +34,18 @@ internal sealed class FakeClock : TimeProvider
             due = [.. _timers.Where(t => t.Due <= _now)];
             foreach (var t in due) _timers.Remove(t);
         }
-        foreach (var t in due) t.Fire();
+        foreach (var t in due)
+        {
+            if (t.Period > TimeSpan.Zero) t.Change(t.Period, t.Period);          // a periodic timer waits for its next turn
+            t.Fire();
+        }
     }
 
     private sealed class Timer(FakeClock clock, TimerCallback callback, object? state) : ITimer
     {
         public DateTimeOffset Due { get; private set; }
         public TimeSpan Length { get; private set; }
+        public TimeSpan Period { get; private set; }
 
         public void Fire() => callback(state);
 
@@ -49,6 +54,7 @@ internal sealed class FakeClock : TimeProvider
             lock (clock._gate)
             {
                 clock._timers.Remove(this);
+                Period = period;
                 if (dueTime == Timeout.InfiniteTimeSpan) return true;
                 (Length, Due) = (dueTime, clock._now + dueTime);
                 clock._timers.Add(this);

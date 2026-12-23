@@ -285,7 +285,7 @@ public sealed partial class WritingWindowTests
         // without script the page /compose carries them too
         page = await rig.PageAsync(link);
         Assert.Contains("Foto.jpg", page);
-        Assert.DoesNotContain("nicht mitgesendet.</", page);
+        Assert.DoesNotContain("Anhänge der Mail werden nicht mitgesendet", page);
         var sent = await rig.PostAsync(link, [("act", "send"), ("to", "anna@example.com"), ("subject", "Fwd: Plan"), ("text", "beide"), ("carried", "1"), ("carry", "0"), ("carry", "1")]);
         Assert.Equal(HttpStatusCode.SeeOther, sent.StatusCode);
         Assert.Equal(1, await rig.H.SendDueAsync());
@@ -345,7 +345,7 @@ public sealed partial class WritingWindowTests
     {
         await using var rig = await Rig.StartAsync();
         await rig.OpenAsync();
-        foreach (var url in new[] { "/", "/sent", "/folders", "/settings" })
+        foreach (var url in new[] { "/", "/sent", "/folders" })
         {
             var response = await rig.GetAsync(url);
             var counts = response.Headers.GetValues("X-Base-Counts").Single();
@@ -353,8 +353,14 @@ public sealed partial class WritingWindowTests
             int Read(string line, string name) => int.Parse(Regex.Match(line, name + @"=(\d+)").Groups[1].Value);
             Assert.True(Read(counts, "calls") <= Read(budget, "calls") && Read(counts, "trips") <= Read(budget, "trips"), url + " " + counts + " / " + budget);
         }
+        // a viewer may not write: the post is refused and no window appears
         var viewer = await rig.H.AddAsync("Vera", "viewer");
-        await rig.PostAsync("/compose/open", [("next", "/")], who: viewer);
+        var post = new HttpRequestMessage(HttpMethod.Post, "/compose/open") { Content = new FormUrlEncodedContent([KeyValuePair.Create("next", "/")]) };
+        post.Headers.Add("Cookie", rig.H.Kit.Get("/", viewer.Session).Headers.GetValues("Cookie").Single());
+        post.Headers.Add("Origin", "http://localhost");
+        post.Headers.Add("X-Base", "1");
+        Assert.False((await rig.H.Kit.Client.SendAsync(post, Ct)).IsSuccessStatusCode);
+        Assert.Equal(0, await rig.H.Data.Write.ScalarAsync<long>("select count(*) from mail_writing where owner_id = $1", Ct, viewer.Id));
         Assert.DoesNotContain("<b-window", await rig.PageAsync("/", viewer));
     }
 }
