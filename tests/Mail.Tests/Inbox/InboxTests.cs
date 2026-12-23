@@ -12,8 +12,8 @@ namespace Mail.Tests.Inbox;
 /// <summary>Slice D: the sync round, the cache and the lists of mail, with a mailbox of its own per person (<see cref="PerPersonMailboxes"/>). Made-up mail only (SEC-06).</summary>
 public sealed partial class InboxTests
 {
-    [GeneratedRegex("<span title=\"")]
-    private static partial Regex Senders();
+    [GeneratedRegex("<tr class=\"t-row\"")]
+    private static partial Regex Senders();          // one a mail of the list
 
     [GeneratedRegex("href=\"([^\"]+)\"[^>]*rel=\"next\"|rel=\"next\"[^>]*href=\"([^\"]+)\"")]
     private static partial Regex Next();

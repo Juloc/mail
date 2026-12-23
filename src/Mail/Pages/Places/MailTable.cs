@@ -68,9 +68,8 @@ public static class MailTable
         {
             Unread(ref h, r, true);
             if (!r.Seen) { h.Open(Tag.Span); h.Class("sr-only"); h.T("mail.unread"); h.Close(Tag.Span); }
-            // the full sender is the title only where it says more than the name (a page of 50 rows pays for every letter twice, once for the phone's line)
-            var name = SenderName.Of(r.From);
-            h.Open(Tag.Span); if (!string.Equals(name, r.From, StringComparison.Ordinal)) h.Set(Attr.Title, r.From); h.Text(name); h.Close(Tag.Span);
+            // the name alone: the whole address stands on the mail's page, and as a title it weighed 3 kB a page (PERF-04)
+            h.Text(SenderName.Of(r.From));
             EndUnread(ref h, r, true);
         })
         {
