@@ -41,8 +41,6 @@ class BPillSel extends HTMLElement {
   }
 }
 
-customElements.define('b-pillsel', BPillSel);
-
 // A floating bar of keys in one line (the wide dock and the pill of chosen rows). Room shrinks in steps: 1) all keys with names; 2) icons only (.short; the names stay as
 // tooltips and for a screen reader); 3) still too wide: the last keys move into the "⋮" one by one (it shows only while it holds something). Without script every key stays.
 // <box> is the plate that must not get wider than the room, <bar> holds the keys and the "⋮" <more> with its <menu>, <movable> are the keys that may move.
@@ -80,6 +78,7 @@ const fitPill = (pill) => {
   if (!box || !matchMedia('(min-width: 900px)').matches) return;
   fitKeys({ box, short: pill, bar: pill, more: pill.querySelector(':scope > .page-more-btn'), menu: pill.querySelector(':scope > .menu'), movable: () => [...pill.children].filter((c) => c.matches('.btn:not(.pill-sel-clear, .page-more-btn, .dgo)')) });
 };
+customElements.define('b-pillsel', BPillSel);      // here and not above: a pill in the page is set up at once, and that fits its keys
 const fitDocks = () => { document.querySelectorAll('.actions-dock').forEach(fitDock); document.querySelectorAll('b-pillsel:not(.top-sel)').forEach(fitPill); };
 addEventListener('resize', fitDocks);       // once; a page without a bar has nothing to fit
 let watched = null;                         // the observer of the page's content area: a new page has a new one
