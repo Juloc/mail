@@ -37,6 +37,8 @@ public sealed partial class WritingWindowTests
         // taken back into the window and sent again: still the same conversation
         var id = await rig.H.Data.Write.ScalarAsync<Guid>("select id from mail_outbox where owner_id = $1", Ct, rig.Mia.Id);
         await rig.PostAsync($"/compose/{id:D}/undo", []);
+        // still a reply: the person goes on in the text
+        Assert.Matches("name=\"wtext\"[^>]*data-first", await rig.PageAsync("/"));
         await rig.PostAsync("/compose?w=send", Rig.Fields(await rig.KeyAsync(), "lena@example.com", "Re: Treffen", "Ja, passt"));
         Assert.Equal(1, await rig.H.SendDueAsync());
         var sent = Assert.Single(rig.H.Server.Sent);

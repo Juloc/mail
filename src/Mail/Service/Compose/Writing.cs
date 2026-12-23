@@ -260,7 +260,7 @@ public sealed class TakeBackSend(TimeProvider clock, WritingOwners owners) : Ser
         if (await Writing.LockAsync(c.Tx, c.UserId, c.Ct) is not null) return false;
         var mail = OutboxPayload.Unpack(rows[0].Json, rows[0].Files);
         // no start of its own: everything in it counts as typed
-        await new Writing(Ids.New(), "", ComposeRequest.New, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
+        await new Writing(Ids.New(), "", mail.InReplyTo is null ? ComposeRequest.New : ComposeRequest.Reply, rows[0].Account, string.Join(", ", mail.To), string.Join(", ", mail.Cc), string.Join(", ", mail.Bcc), mail.Subject, mail.Text, mail.InReplyTo,
             mail.Files, "", null, 0, "") { References = mail.References ?? [] }.SaveAsync(c.Tx, c.UserId, c.Ct);
         owners.Add(c.UserId);
         return true;
