@@ -208,6 +208,49 @@ public sealed class RuleTests
     }
 
     [Fact]
+    public async Task A_newsletter_by_the_header_that_speaks_of_more_waits_for_the_AI()
+    {
+        await using var k = await GroupKit.StartAsync();
+        await SaveAsync(k, new SaveRuleInput(Groups.Newsletters));
+        await SaveAsync(k, new SaveRuleInput(Senders: ["own@example.com"]));
+        var parcel = await ArriveAsync(k, Shop, "Your parcel is on its way");
+        var own = await ArriveAsync(k, "Own <own@example.com>", "Dein Termin am Montag");
+        var plain = await ArriveAsync(k, Shop, "Weekly news");
+        await ApplyAsync(k);
+
+        Assert.Equal([GroupKit.All], k.Where(plain));
+        Assert.Equal([GroupKit.Inbox], k.Where(parcel));
+        Assert.Equal([GroupKit.Inbox], k.Where(own));
+
+        // a look asks about mail older than 14 days; the AI says it is a newsletter after all
+        await RulesAreOldAsync(k);
+        foreach (var id in new[] { parcel, own })
+        {
+            await AgeAsync(k, id, 15);
+            await k.Data.Write.ExecAsync("update mail_header set date = arrived where owner_id = $1 and gmail_id = $2", Ct, k.Owner, id);
+        }
+        k.Ai.Choose = _ => Groups.Newsletters;
+        await k.LookAsync();
+        await HourlyAsync(k);
+        Assert.Equal([GroupKit.All], k.Where(parcel));
+        Assert.Equal([GroupKit.All], k.Where(own));
+    }
+
+    [Theory]
+    [InlineData("Your order has shipped", true)]
+    [InlineData("Deine Sendung ist unterwegs", true)]
+    [InlineData("Auslieferung heute", true)]
+    [InlineData("Terminbestätigung", true)]
+    [InlineData("Your appointment tomorrow", true)]
+    [InlineData("Ihre Rechnung", true)]
+    [InlineData("Payment received", true)]
+    [InlineData("Erstattung 12,50 €", true)]
+    [InlineData("Weekly news", false)]
+    [InlineData("Neu im Shop: Winterjacken", false)]
+    [InlineData("A membership letter", false)]
+    public void What_speaks_of_a_parcel_an_appointment_or_money(string subject, bool more) => Assert.Equal(more, SortRules.SpeaksOfMore(subject));
+
+    [Fact]
     public async Task Rules_belong_to_one_person()
     {
         await using var k = await GroupKit.StartAsync();

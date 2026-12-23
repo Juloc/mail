@@ -44,11 +44,18 @@ public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound 
         """;
 
     /// <summary>
-    /// What is due now: a mail waits as its group says (<see cref="Groups.WaitDays"/>).
+    /// What is due now: a mail waits as its group says (<see cref="Groups.WaitDays"/>). A newsletter by the header alone whose subject speaks of a parcel, an order, a delivery, an appointment or money waits for the AI's look:
+    /// a group rule leaves it, a sender's rule treats it as judged by nobody.
     /// </summary>
     private static Found? Due(Candidate c, DateTimeOffset now)
     {
-        return c.Arrived <= now.AddDays(-Groups.WaitDays(c.Kind)) ? c.Mail : null;
+        var kind = c.Kind;
+        if (c.ByHeader && SortRules.SpeaksOfMore(c.Subject))
+        {
+            if (c.Mail.Group.Length > 0) return null;
+            kind = null;
+        }
+        return c.Arrived <= now.AddDays(-Groups.WaitDays(kind)) ? c.Mail : null;
     }
 
     /// <summary>The hourly pass: the mails whose wait is over, and what could not be moved last time, for everybody's rules.</summary>
