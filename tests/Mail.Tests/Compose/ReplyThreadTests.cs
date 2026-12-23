@@ -163,4 +163,24 @@ public sealed partial class WritingWindowTests
         Assert.Equal(1, await rig.H.SendDueAsync());
         Assert.Equal(["Lena Muster <lena@example.com>"], Assert.Single(rig.H.Server.Sent).To);
     }
+
+    [Fact]
+    public async Task A_draft_opened_again_takes_every_recipient_apart_from_their_name_the_blind_ones_too()
+    {
+        await using var rig = await Rig.StartAsync();
+        var draft = rig.H.Server.Add("[Gmail]/Drafts", "me@example.com", "Halb", "Text");
+        string[] people = ["Muster, Lena <lena@example.com>", "x@evil.example.net, Friend <friend@example.com>"];
+        rig.H.Server.Bodies[("[Gmail]/Drafts", draft.Uid)] = rig.H.Server.Bodies[("[Gmail]/Drafts", draft.Uid)] with { To = people, Cc = people };
+        rig.H.Server.Bccs[draft.GmailId] = [.. people];
+        await rig.SyncAsync(rig.Mia.Id, rig.Mia.Account);
+
+        await rig.OpenAsync($"/compose?account={rig.Mia.Account:D}&draft={draft.GmailId}");
+        const string written = "\"Muster, Lena\" <lena@example.com>, friend@example.com";
+        var page = await rig.PageAsync("/");
+        foreach (var field in new[] { "wto", "wcc", "wbcc" }) Assert.Contains($"name=\"{field}\" value=\"{written}\"", page);
+        await rig.PostAsync("/compose?w=send", [("wkey", await rig.KeyAsync()), ("wnext", "/"), ("wto", written), ("wcc", written), ("wbcc", written), ("wsubject", "Halb"), ("wtext", "Text")]);
+        Assert.Equal(1, await rig.H.SendDueAsync());
+        var sent = Assert.Single(rig.H.Server.Sent);
+        Assert.Equal(["\"Muster, Lena\" <lena@example.com>", "friend@example.com"], sent.Bcc);
+    }
 }

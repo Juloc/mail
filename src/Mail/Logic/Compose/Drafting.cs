@@ -93,7 +93,7 @@ public static class Drafting
         var subject = body.Header.Subject;
         // a draft opened again keeps what it answers
         if (draftMode)
-            return new ComposeDraft([.. body.To.Select(Named)], [.. body.Cc.Select(Named)], subject, body.Text ?? "", ThreadIds.Clean(body.InReplyTo), choices, from.Value.Id, LeftOut: leftOut) { Bcc = bcc, FileNames = names, FileSizes = sizes, Files = contents, DraftId = request.MailId!, References = ThreadIds.Cut(body.References) };
+            return new ComposeDraft([.. body.To.Select(Named)], [.. body.Cc.Select(Named)], subject, body.Text ?? "", ThreadIds.Clean(body.InReplyTo), choices, from.Value.Id, LeftOut: leftOut) { Bcc = [.. bcc.Select(Named)], FileNames = names, FileSizes = sizes, Files = contents, DraftId = request.MailId!, References = ThreadIds.Cut(body.References) };
         var quote = Quote(body, request.Words, request.Zone);
         if (request.Mode == ComposeRequest.Forward) return new ComposeDraft([], [], Prefix("Fwd: ", subject), "\n\n" + quote, null, choices, from.Value.Id, LeftOut: leftOut) { FileNames = names, FileSizes = sizes, Files = contents };
 

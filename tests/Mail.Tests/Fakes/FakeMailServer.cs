@@ -186,6 +186,9 @@ public sealed class FakeMailServer : IMailServer
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => In(folderId).Where(m => m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).Select(Stamped).ToList());
 
+    /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
+    public Dictionary<string, List<string>> Bccs { get; } = [];
+
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<MailHeader>>([.. In(folderId).Where(m => uids.Contains(m.Uid)).OrderBy(m => m.Uid).Select(Stamped)]);
 
@@ -282,7 +285,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo, Bcc: Bccs.GetValueOrDefault(h.GmailId)));
         }
         return result;
     }
