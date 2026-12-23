@@ -16,7 +16,8 @@ internal sealed class FakeGroupAi : ITidyAi
     public int Calls { get; private set; }
     public List<string> Texts { get; } = [];
     public List<string> Systems { get; } = [];
-    public Func<string, string> Choose { get; set; } = _ => "none";
+    // by default no answer that counts: a newsletter by the header stays one, everything else is nothing
+    public Func<string, string> Choose { get; set; } = _ => "";
     public string? Raw { get; set; }
     public Error? Fails { get; set; }
     public Func<Task>? WhileThinking { get; set; }

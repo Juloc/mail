@@ -121,7 +121,7 @@ undo_move_proposal.id = The id of the proposal, as propose_move returned it.
 
 # Aufräumen step 1: groups of old mail (DECISIONS 60)
 read_tidy_groups = Lists the eight groups of old mail that could be tidied away (newsletters, offers, parcels, bills that are paid, codes, appointments, reviews, networks): per group how many mails, where they would go (archive, trash or a folder), aiNeeded (the group is only complete after a look-through with the AI) and the newest nine as examples, plus how far the last look-through is. Nothing is moved by any of these tools. Mail from people, starred, recent or open bills are never in a group.
-read_tidy_senders = Lists the senders of one group, the one with the most mails first: address, name, how many mails are in the group, and lastRead (when the newest read mail of that sender arrived).
+read_tidy_senders = Lists the senders of one group, the one with the most mails first: address, name, how many mails are in the group, and newestReadArrived (when the newest mail of that sender the person has read arrived; not when it was read).
 read_tidy_senders.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.
 read_tidy_mails = Lists the mails of one group, or of one sender in it, newest first, by page number with the total.
 read_tidy_mails.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.

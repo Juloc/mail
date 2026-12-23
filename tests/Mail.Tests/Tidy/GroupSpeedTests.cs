@@ -35,7 +35,7 @@ public sealed class GroupSpeedTests
         k.Ai.Choose = subject => subject.StartsWith("Your order", StringComparison.Ordinal) ? Groups.Parcels : "none";
         var watch = Stopwatch.StartNew();
         var look = await k.LookAsync();
-        Assert.Equal((LookState.Done, 240), (look.State, look.Done));
+        Assert.Equal((LookState.Done, 600, 0), (look.State, look.Done, look.Left));
         TestContext.Current.TestOutputHelper!.WriteLine($"look-through of 38,563 mails (fake mailbox and AI): {watch.Elapsed.TotalSeconds:0.00} s");
         await k.Data.Write.ExecAsync("analyze mail_header", Ct);
         await k.Data.Write.ExecAsync("analyze mail_sort", Ct);

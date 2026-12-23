@@ -10,7 +10,7 @@ namespace Mail.Tidy;
 /// that it is paid; a mail or sender the person said "no" to in that group.</para>
 /// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
 /// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds.</para>
-/// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet.</para>
+/// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet (<c>judged_by</c>: rule or ai).</para>
 /// </summary>
 public static class GroupSql
 {
@@ -44,7 +44,7 @@ public static class GroupSql
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
             group by h.account_id, h.gmail_id),
         item as materialized (
-            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.from_text, m.row_id, x.grp
+            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.from_text, m.row_id, x.grp, x.judged_by
             from mail m
             left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
             where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.bill <> {SortRules.Open}

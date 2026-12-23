@@ -3,6 +3,7 @@ using Base.Data;
 using Base.Service;
 using Base.Web;
 using Mail.Tidy;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Tidy;
@@ -27,7 +28,7 @@ public sealed class GroupTests
 
         Assert.Equal(LookState.Done, look.State);
         Assert.Equal(AiCodes.Off, look.Error);
-        Assert.Equal((1, 0), (look.Left, look.Calls));
+        Assert.Equal((2, 0), (look.Left, look.Calls));          // the parcel notice, and the newsletter the AI would look at too
         var proposed = await k.ProposedAsync();
         Assert.Equal(["Weekly news 12"], proposed[Groups.Newsletters]);
         Assert.Equal(["884213 is your verification code"], proposed[Groups.Codes]);
@@ -186,8 +187,8 @@ public sealed class GroupTests
         Assert.Equal((13, ReadTidyGroups.Examples, "News 1"), (group.Count, group.Examples.Count, group.Examples[0].Subject));
         var senders = (await k.CallAsync<ReadTidySenders, GroupQuery, SendersView>(new GroupQuery(Groups.Newsletters))).Value.Senders;
         Assert.Equal([("news@example.com", "Shop", 12), ("o@example.com", "Other", 1)], senders.Select(s => (s.Address, s.Name, s.Count)));
-        Assert.InRange(senders[0].LastRead!.Value, DateTimeOffset.UtcNow.AddDays(-3), DateTimeOffset.UtcNow.AddDays(-1));
-        Assert.Null(senders[1].LastRead);
+        Assert.InRange(senders[0].NewestReadArrived!.Value, DateTimeOffset.UtcNow.AddDays(-3), DateTimeOffset.UtcNow.AddDays(-1));
+        Assert.Null(senders[1].NewestReadArrived);
 
         var second = (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(Groups.Newsletters, "News@example.com", 2, 5))).Value;
         Assert.Equal((12L, 2, "News 6"), (second.Total, second.Number, second.Items[0].Subject));
@@ -274,10 +275,49 @@ public sealed class GroupTests
     [InlineData("{\"1\":1,\"2\":null}")]
     [InlineData("{\"1\":\"Codes\",\"2\":\"keep\",\"3\":\"codes\",\"0\":\"codes\"}")]
     [InlineData("{\"1\":\"codes\",\"1\":\"offers\"}")]
-    public void Only_a_number_and_a_group_of_the_list_count(string? answer) => Assert.Equal([Groups.Nothing, Groups.Nothing], GroupAnswer.Parse(answer, 2));
+    public void Only_a_number_and_a_group_of_the_list_count(string? answer) => Assert.Equal([null, null], GroupAnswer.Parse(answer, 2));
 
     [Fact]
-    public void A_fenced_answer_is_read() => Assert.Equal([Groups.Nothing, Groups.Offers], GroupAnswer.Parse("```json\n{\"2\":\"offers\"}\n```", 2));
+    public void A_fenced_answer_is_read() => Assert.Equal([null, Groups.Offers], GroupAnswer.Parse("```json\n{\"2\":\"offers\"}\n```", 2));
+
+    [Fact]
+    public async Task The_AI_judges_the_newsletters_of_the_header_too_and_its_group_counts()
+    {
+        await using var k = await GroupKit.StartAsync();
+        await k.AddAsync(Shop, "Your parcel is on its way", unsubscribable: true);
+        await k.AddAsync("Hotel <h@example.com>", "How was your stay", unsubscribable: true);
+        await k.AddAsync("Paper <p@example.com>", "Monday edition", unsubscribable: true);
+        await k.AddAsync("Club <c@example.com>", "Our magazine", unsubscribable: true);
+        k.Ai.Fails = Error.Invalid(AiCodes.Off, "off");
+        await k.LookAsync();
+        Assert.Equal(4, (await k.ProposedAsync())[Groups.Newsletters].Count);          // until the AI looked
+
+        k.Ai.Fails = null;
+        k.Ai.Raw = null;
+        k.Ai.Choose = s => s.StartsWith("Your parcel", StringComparison.Ordinal) ? Groups.Parcels : s.StartsWith("How was", StringComparison.Ordinal) ? Groups.Reviews
+            : s.StartsWith("Monday", StringComparison.Ordinal) ? "something else" : "none";
+        await k.LookAsync();
+
+        var proposed = await k.ProposedAsync();
+        Assert.Equal(["Your parcel is on its way"], proposed[Groups.Parcels]);
+        Assert.Equal(["How was your stay"], proposed[Groups.Reviews]);
+        Assert.Equal(["Monday edition"], proposed[Groups.Newsletters]);          // no answer that counts: it stays a newsletter and is asked again
+        k.Ai.Choose = _ => Groups.Newsletters;
+        await k.LookAsync();
+        Assert.Equal(["Monday edition"], JsonNode.Parse(k.Ai.Texts[^1])!["mails"]!.AsArray().Select(m => m!["subjects"]![0]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Sorts_with_few_mails_are_asked_last()
+    {
+        await using var k = await GroupKit.StartAsync();
+        await k.AddAsync("Two <two@example.com>", "A pair");
+        await k.AddAsync("Two <two@example.com>", "A pair");
+        await k.AddAsync("One <one@example.com>", "A single");
+        for (var i = 0; i < 3; i++) await k.AddAsync("Three <three@example.com>", "A triple");
+        await k.LookAsync();
+        Assert.Equal(["A triple", "A pair", "A single"], k.Ai.Asked);
+    }
 
     private static async Task ManySortsAsync(GroupKit k, int sorts)
     {
@@ -285,19 +325,17 @@ public sealed class GroupTests
     }
 
     [Fact]
-    public async Task Calls_are_capped_per_run_and_per_day_and_the_next_run_goes_on()
+    public async Task One_look_asks_about_a_thousand_sorts_and_the_day_has_no_more()
     {
         await using var k = await GroupKit.StartAsync();
         var run = LookRound.CallsPerRun * GroupAnswer.PerCall;
         var day = LookRound.CallsPerDay * GroupAnswer.PerCall;
-        await ManySortsAsync(k, day + 5);
+        await ManySortsAsync(k, run + 5);
 
         var first = await k.LookAsync();
-        Assert.Equal((LookRound.CallsPerRun, run, run, day + 5 - run), (first.Calls, first.Done, first.Total, first.Left));
+        Assert.Equal((LookRound.CallsPerRun, run, run, 5), (first.Calls, first.Done, first.Total, first.Left));
         var second = await k.LookAsync();
-        Assert.Equal((LookRound.CallsPerDay - LookRound.CallsPerRun, 5), (second.Calls, second.Left));
-        var third = await k.LookAsync();
-        Assert.Equal((0, 5, LookState.Done), (third.Calls, third.Left, third.State));
+        Assert.Equal((0, 5, LookState.Done), (second.Calls, second.Left, second.State));
         Assert.Equal(LookRound.CallsPerDay, k.Ai.Calls);
         Assert.Equal(day, k.Ai.Asked.Count);
     }

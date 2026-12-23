@@ -9,7 +9,9 @@ public sealed record AskedSort(int Number, string Sender, IReadOnlyList<string> 
 /// <summary>The words the AI is given for the look-through and the way its answer is read: only number to group from the fixed list, everything else counts as "nothing".</summary>
 public static class GroupAnswer
 {
-    public const int PerCall = 40, Subjects = 3, SenderLength = 150, SubjectLength = 150, WordsLength = 120;
+    public const int PerCall = 100, Subjects = 3, SenderLength = 100, SubjectLength = 100, WordsLength = 120;
+    /// <summary>The longest list of one call: base takes 200,000 characters of prompt and text together, and a list of signs that are written escaped can grow past that.</summary>
+    public const int MostText = 180_000;
 
     public const string Prompt = """
         You look at kinds of old mail of one person and say which group each kind belongs to. You get a JSON list; each entry has a number, a sender, up to three subjects and the first words of one mail.
@@ -29,6 +31,9 @@ public static class GroupAnswer
         Example: {"1":"offers","2":"none"}
         """;
 
+    // the text goes to the AI, not into a page: letters stay letters and do not take six characters each
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private static string Cut(string s, int n) => s.Length <= n ? s : s[..n];
 
     public static string Text(IReadOnlyList<AskedSort> sorts)
@@ -42,13 +47,15 @@ public static class GroupAnswer
                 ["subjects"] = new JsonArray([.. s.Subjects.Take(Subjects).Select(x => (JsonNode)Cut(x, SubjectLength))]),
                 ["words"] = Cut(s.Words, WordsLength),
             });
-        return new JsonObject { ["mails"] = list }.ToJsonString();
+        return new JsonObject { ["mails"] = list }.ToJsonString(Plain);
     }
 
-    /// <summary>The group of every asked number, in order: <see cref="Groups.Nothing"/> unless the answer names a group of the list for that number. Numbers that were not asked are ignored.</summary>
-    public static IReadOnlyList<string> Parse(string? answer, int asked)
+    /// <summary>
+    /// The group the answer names for every asked number, in order; <see cref="Groups.Nothing"/> when it says "none"; null when it says nothing that counts for that number (no group of the list, no such number, no JSON).
+    /// </summary>
+    public static IReadOnlyList<string?> Parse(string? answer, int asked)
     {
-        var groups = Enumerable.Repeat(Groups.Nothing, asked).ToArray();
+        var groups = new string?[asked];
         if (string.IsNullOrWhiteSpace(answer)) return groups;
         var from = answer.IndexOf('{'); var to = answer.LastIndexOf('}');
         if (from < 0 || to <= from) return groups;
@@ -57,10 +64,10 @@ public static class GroupAnswer
             if (JsonNode.Parse(answer[from..(to + 1)]) is not JsonObject obj) return groups;
             foreach (var (key, node) in obj)
                 if (int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= asked
-                    && node is JsonValue v && v.TryGetValue<string>(out var group) && Groups.All.Contains(group))
+                    && node is JsonValue v && v.TryGetValue<string>(out var group) && (group == Groups.Nothing || Groups.All.Contains(group)))
                     groups[n - 1] = group;
         }
-        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException) { return Enumerable.Repeat(Groups.Nothing, asked).ToArray(); }          // also a key named twice
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException) { return new string?[asked]; }          // also a key named twice
         return groups;
     }
 }

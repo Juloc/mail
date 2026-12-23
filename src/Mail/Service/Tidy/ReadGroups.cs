@@ -56,14 +56,14 @@ public sealed class ReadTidyGroups(TimeProvider clock) : Service<None, GroupsVie
             var mine = rows.Items.Where(r => r.Group == g).ToList();
             var chosen = targets.Items.FirstOrDefault(t => t.Group == g);
             var target = chosen.Target is null ? Groups.DefaultTarget(g) : new GroupTarget(chosen.Target, chosen.Folder.Length == 0 ? null : chosen.Folder);
-            var aiNeeded = !Groups.ByRule.Contains(g) && (unjudged || look.State != LookState.Done);
+            var aiNeeded = !Groups.ByRule.Contains(g) && (unjudged || look.State != LookState.Done || look.Left > 0);
             return new GroupSummary(g, mine.Count == 0 ? 0 : mine[0].Total, target, aiNeeded, [.. mine.Select(r => r.Mail)]);
         }).ToList();
         return new GroupsView(groups, look);
     }
 }
 
-/// <summary>The senders of a group, the one with the most mails first: how many are in the group, and the newest mail of the sender that is read.</summary>
+/// <summary>The senders of a group, the one with the most mails first: how many are in the group, and when the newest read mail of the sender arrived (not when it was read, which is not known).</summary>
 [Tool]
 public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, SendersView>
 {

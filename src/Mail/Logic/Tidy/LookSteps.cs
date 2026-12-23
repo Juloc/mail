@@ -85,7 +85,7 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
         await StoreAsync(owner, [.. judged.Select(s => (s.Account, s.Sender, s.Pattern, s.Group!))], JudgedBy.Rule, ct);
     }
 
-    /// <summary>Remembers judgments; a sort judged before stays as it was.</summary>
+    /// <summary>Remembers judgments; a sort judged before stays as it was, only the AI's word replaces "newsletter by the header".</summary>
     public async Task StoreAsync(Guid owner, IReadOnlyList<(Guid Account, string Sender, string Pattern, string Group)> sorts, string by, CancellationToken ct)
     {
         if (sorts.Count == 0) return;
@@ -94,7 +94,8 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
             select $1, n.account_id, n.sender, n.pattern, n.grp, $6, $7
             from unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) as n(account_id, sender, pattern, grp)
             join mail_account a on a.id = n.account_id and a.owner_id = $1
-            on conflict do nothing
+            on conflict (owner_id, account_id, sender, pattern) do update set grp = excluded.grp, judged_by = excluded.judged_by, made = excluded.made
+              where mail_sort.judged_by = 'rule' and mail_sort.grp = 'newsletters' and excluded.judged_by = 'ai'
             """, ct, owner, sorts.Select(s => s.Account).ToArray(), sorts.Select(s => s.Sender).ToArray(), sorts.Select(s => s.Pattern).ToArray(), sorts.Select(s => s.Group).ToArray(), by, clock.GetUtcNow());
     }
 }
