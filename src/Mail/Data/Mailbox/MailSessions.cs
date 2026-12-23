@@ -371,6 +371,7 @@ public sealed class MailSessions : IAsyncDisposable
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Ask(s => s.ThreadMembersAsync(threadId, ct), ct);
         public Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct) => Ask(s => s.FileAsync(mail, partId, ct), ct);
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Ask(s => s.RolesAsync(ct), ct);
+        public Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct) => Ask(s => s.MarksAsync(folderId, ct), ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.HeadersOfAsync(folderId, uids, ct), ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.LabelsAsync(folderId, uids, ct), ct);
         public Task AddLabelsAsync(string folderId, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => Ask(s => s.AddLabelsAsync(folderId, uids, labels, ct), ct, again: false);

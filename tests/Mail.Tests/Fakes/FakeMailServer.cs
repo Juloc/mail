@@ -186,6 +186,13 @@ public sealed class FakeMailServer : IMailServer
     public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) =>
         Run(folderId, () => In(folderId).Where(m => m.Uid < beforeUid).OrderByDescending(m => m.Uid).Take(max).OrderBy(m => m.Uid).Select(Stamped).ToList());
 
+    public Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct)
+    {
+        if (FailingFolders.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
+        var mails = In(folderId).ToList();
+        return Task.FromResult(new FolderMarks(0, [.. mails.Where(m => !m.Seen).Select(m => m.Uid)], [.. mails.Where(m => m.Starred).Select(m => m.Uid)]));
+    }
+
     /// <summary>The blind copies of a mail (a draft keeps them), by its id.</summary>
     public Dictionary<string, List<string>> Bccs { get; } = [];
 
@@ -475,6 +482,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<MailHeader>> SearchAsync(string q, int max, CancellationToken ct, SearchDays? days = null) => s.SearchAsync(q, max, ct, days);
         public Task<IReadOnlyList<SearchHit>> SearchHitsAsync(string query, int max, SearchFilter filter, CancellationToken ct) => SearchHits.Of(SearchAsync(query, max, ct, filter.Days));
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
+        public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) => s.MarksAsync(f, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.LabelsAsync(f, uids, ct);
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => s.AddLabelsAsync(f, uids, labels, ct);

@@ -77,6 +77,7 @@ internal sealed class WatchedMailboxes(FakeClock clock) : IMailServerFactory
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => _s.SaveDraftAsync(mail, ct);
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) => _s.SendAsync(mail, ct);
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => _s.RolesAsync(ct);
+        public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) => _s.MarksAsync(f, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => _s.HeadersOfAsync(f, uids, ct);
         public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => _s.LabelsAsync(f, uids, ct);
         public Task AddLabelsAsync(string f, IReadOnlyList<uint> uids, IReadOnlyList<string> labels, CancellationToken ct) => _s.AddLabelsAsync(f, uids, labels, ct);

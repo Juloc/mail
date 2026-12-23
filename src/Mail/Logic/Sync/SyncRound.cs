@@ -22,7 +22,7 @@ public enum SyncFolders { All, Inbox, AllButInbox }
 /// One sync round for one account of a person (slice D, R2): the folder list, then per folder (inbox first): a fresh folder takes its NEWEST <see cref="MaxNew"/> headers; later rounds take the new ones above the
 /// highest UID fetched, then one backfill batch of <see cref="MaxNew"/> older headers below the lowest UID cached until the oldest mail is cached (the folder is then complete). A folder that fails is logged (step, code,
 /// role; never a name, address, subject or the server's words) and the round goes on; only an unreadable folder list fails the round. The round also takes the flags of the newest
-/// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
+/// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped; read and star of all cached mails follow the server's lists of unread and starred ones. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
 /// The folder "all mail" is not synced: it holds every mail a second time. The watcher and the slow round may run for one account at once; each folder is written by one of them at a time.
 /// </summary>
 public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log)
@@ -177,6 +177,11 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                         owner, folder.Id, from, upTo, now.Select(h => (long)h.Uid).ToArray(), account);
                 }
 
+                // the newest ones are not all there is: a mail read or starred elsewhere long after it came is told by the server's two lists
+                step = "marks";
+                var marks = await server.MarksAsync(folder.Id, ct);
+                if (folder.Validity == 0 || marks.Validity == 0 || marks.Validity == folder.Validity) refreshed += await MarkAsync(owner, account, folder.Id, marks, ct);
+
                 step = "state";
                 await db.ExecAsync("update mail_sync set last_uid = $3, low_uid = $6, complete = $7, synced_at = $4, refused_at = null, refusals = 0 where owner_id = $1 and account_id = $5 and folder_id = $2", ct, owner, folder.Id, last, clock.GetUtcNow(), account, lowUid, complete);
                 backfilling |= !complete;
@@ -226,6 +231,15 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
+
+    /// <summary>Sets read and star of the folder's cached mails to what the server's lists say, in one statement that writes only the rows that differ.</summary>
+    private Task<int> MarkAsync(Guid owner, Guid account, string folder, FolderMarks marks, CancellationToken ct) =>
+        db.ExecAsync("""
+            with u as (select unnest($4::bigint[]) as uid), s as (select unnest($5::bigint[]) as uid),
+            n as (select x.uid, u.uid is null as seen, s.uid is not null as starred from mail_header x left join u on u.uid = x.uid left join s on s.uid = x.uid
+                  where x.owner_id = $1 and x.account_id = $2 and x.folder_id = $3 and (x.seen <> (u.uid is null) or x.starred <> (s.uid is not null)))
+            update mail_header h set seen = n.seen, starred = n.starred from n where h.owner_id = $1 and h.account_id = $2 and h.folder_id = $3 and h.uid = n.uid
+            """, ct, owner, account, folder, marks.Unseen.Select(u => (long)u).ToArray(), marks.Starred.Select(u => (long)u).ToArray());
 
     /// <summary>Gives up to <see cref="MaxNew"/> cached mails of a folder their arrival time; answers how many and whether there is more to do. A mail the server does not name a time for keeps its Date header as that time, so it is not asked for again.</summary>
     private async Task<(int Filled, bool More)> FillArrivalsAsync(Guid owner, Guid account, string folder, IMailServer server, CancellationToken ct)

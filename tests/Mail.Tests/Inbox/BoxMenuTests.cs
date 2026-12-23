@@ -20,7 +20,8 @@ public sealed class BoxMenuTests
 
     private static async Task FolderAsync(ToolHarness h, Person who, Guid account, string id, string name, string role, int unread, params string[] subjects)
     {
-        await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $2, $3, $4, $5, $6) on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread",
+        // copied to its end, so its numbers are counted in the copy
+        await h.Data.Write.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread, complete) values ($1, $2, $3, $4, $5, $6, true) on conflict (account_id, folder_id) do update set name = excluded.name, role = excluded.role, unread = excluded.unread",
             Ct, who.Id, account, id, name, role, unread);
         for (var i = 0; i < subjects.Length; i++)
             await h.Data.Write.ExecAsync("""

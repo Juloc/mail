@@ -354,6 +354,14 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         }
     });
 
+    public Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct) => Guard(async () =>
+    {
+        var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
+        var unseen = await f.SearchAsync(SearchQuery.NotSeen, ct);
+        var starred = await f.SearchAsync(SearchQuery.Flagged, ct);
+        return new FolderMarks(f.UidValidity, [.. unseen.Select(u => u.Id)], [.. starred.Select(u => u.Id)]);
+    });
+
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
     {
         if (uids.Count == 0) return [];

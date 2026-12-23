@@ -9,6 +9,9 @@ public sealed record MailFolder(string Id, string Name, string Role, int Unread,
 public sealed record MailHeader(string FolderId, uint Uid, string GmailId, string ThreadId, string From, string Subject,
     DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, long Size, DateTimeOffset? Arrived = null, string To = "");
 
+/// <summary>The UIDs of the unread and of the starred mails of a folder, with the folder's UIDVALIDITY they belong to.</summary>
+public sealed record FolderMarks(uint Validity, IReadOnlyList<uint> Unseen, IReadOnlyList<uint> Starred);
+
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
     IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
@@ -107,6 +110,8 @@ public interface IMailServer : IAsyncDisposable
     Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct);
     /// <summary>The role of every folder by its id (see <see cref="MailFolder.Role"/>), without asking for any counts: where All Mail and the trash are, and what a folder that Mail's copy does not keep is.</summary>
     Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct);
+    /// <summary>Which mails of a folder are unread and which are starred now, by the folder's current numbers: two questions, however large the folder is.</summary>
+    Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct);
     /// <summary>The heads of exactly these UIDs of a folder; a UID that is not there is left out.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct);
     /// <summary>
