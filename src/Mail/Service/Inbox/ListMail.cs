@@ -158,8 +158,10 @@ public sealed class ListMail(IServiceProvider services) : Service<MailQuery, Mai
     {
         var rows = newestFirst.ToList();
         if (sort == MailSort.Date) { if (ascending) rows.Reverse(); return rows; }
-        string Key(MailRow r) => (sort == MailSort.From ? Mail.Places.SenderName.Of(r.From) : sort == MailSort.Subject ? r.Subject : r.AccountName).ToLowerInvariant();
-        var comparer = StringComparer.InvariantCulture;
+        // the app runs without the system's language tables, so an umlaut is put beside its letter here, as the database does for the cache
+        string Key(MailRow r) => (sort == MailSort.From ? Mail.Places.SenderName.Of(r.From) : sort == MailSort.Subject ? r.Subject : r.AccountName).ToLowerInvariant()
+            .Replace('ä', 'a').Replace('ö', 'o').Replace('ü', 'u').Replace("ß", "ss");
+        var comparer = StringComparer.Ordinal;
         return [.. ascending ? rows.OrderBy(Key, comparer) : rows.OrderByDescending(Key, comparer)];          // a stable sort: the same word stays newest first
     }
 

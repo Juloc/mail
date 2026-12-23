@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Mail.Components;
 using Mail.Data.Mailbox;
 using Mail.Outbox;

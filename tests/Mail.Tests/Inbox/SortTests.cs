@@ -81,9 +81,12 @@ public sealed partial class SortTests
                 Assert.Equal(expected, rows.Select(r => (r.AccountId, r.Uid)));
                 continue;
             }
+            // the words stand as the database orders words (an umlaut beside its letter)
+            var ordered = await h.Data.Write.QueryAsync("select w from unnest($1::text[]) as w order by w", static r => r.GetString(0), Ct, [rows.Select(r => Word(r, sort)).Distinct().ToArray()]);
+            var place = ordered.Select((w, i) => (w, i)).ToDictionary(x => x.w, x => x.i);
             for (var i = 1; i < rows.Count; i++)
             {
-                var order = string.Compare(Word(rows[i - 1], sort), Word(rows[i], sort), StringComparison.InvariantCulture);
+                var order = place[Word(rows[i - 1], sort)].CompareTo(place[Word(rows[i], sort)]);
                 Assert.True(ascending ? order <= 0 : order >= 0, $"{sort} {ascending}: '{Word(rows[i - 1], sort)}' before '{Word(rows[i], sort)}'");
                 if (order == 0) Assert.True((rows[i - 1].Arrived ?? rows[i - 1].Date) >= (rows[i].Arrived ?? rows[i].Date), "ties newest first");
             }
