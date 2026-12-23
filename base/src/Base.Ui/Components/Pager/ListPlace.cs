@@ -48,7 +48,7 @@ public sealed record ListPlace
     /// <summary>The page a row is on (0 is the first row).</summary>
     public static int PageOfRow(long row, int size) => (int)Math.Min(int.MaxValue, Math.Max(0, row) / size + 1);
 
-    private static int PagesOf(long total, int size) => (int)Math.Clamp((Math.Max(0, total) + size - 1) / size, 1, int.MaxValue);
+    private static int PagesOf(long total, int size) => (int)Math.Clamp(Math.Max(0, total) / size + (total % size > 0 ? 1 : 0), 1, int.MaxValue);       // no sum that a huge total could overflow
 
     /// <summary>A size the person may have: what the text says when it is one of <see cref="Sizes"/>, else <see cref="DefaultSize"/>.</summary>
     public static int SizeOf(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && Sizes.Contains(n) ? n : DefaultSize;

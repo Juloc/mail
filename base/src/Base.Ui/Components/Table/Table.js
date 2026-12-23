@@ -196,6 +196,14 @@ class BTable extends HTMLElement {
       if (row.isConnected && under.isConnected) { if (row.nextElementSibling !== under) row.after(...[under, gap].filter(Boolean)); continue; }
       gap?.remove(); under.remove(); this.#under.delete(under);
     }
+    // a group the pager brought spans as the ones that stand (a column the person hid or showed)
+    const model = this.querySelector('tbody.t-grp tr.t-group');
+    for (const head of this.querySelectorAll('tbody.t-grp tr.t-group')) {
+      [...head.children].forEach((td, at) => {
+        if (td.matches('.c-gname')) td.colSpan = model.children[at].colSpan;
+        else if (td.dataset.col) td.classList.toggle('t-hid', model.children[at].classList.contains('t-hid'));
+      });
+    }
     if (this.#select || this.#bar || this.#boxes().some((b) => b.checked)) this.#changed();
   };
 

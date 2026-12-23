@@ -1,6 +1,7 @@
 // <b-pager>: what the pager of the base does with script (CODE-06). Without it the pager is a real link with a cursor or a page number in its address (LIST-01). Endless: the next rows are asked when the end comes near, in the
 // page or in the area that scrolls around the list, and go on while the end stays in view. A link with data-part is a Part of this server that answers one wrapper (a ul) with the items, then the next pager; a pager with
-// data-whole asks the next whole page and takes the rows of the same list from it. Rows are only added, never removed. A fault says so with "Try again".
+// data-whole asks the next whole page and takes the rows of the same list from it: a list, the days of a day list or the rows of a table (with its groups). Without a list to go on with the link stays.
+// Rows are only added, never removed. A fault says so with "Try again".
 // A list with page numbers (data-page): the rows before the page it started on come when the person scrolls up, with nothing moving under the eyes; the address follows the page in view; "Page x of y" (the key in the page's bar,
 // the card in a window or a sheet) jumps and chooses the rows of a page (a cookie the server reads).
 // A list whose rows an app's own script holds (data-held, Pager.Held): nothing is loaded and the address is left alone. The app says where the person is with show(page, total); a jump is the event "b-page" ({ page }), another
@@ -30,6 +31,36 @@ const withPage = (address, page) => {
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
 
+// a group that goes on in the next rows (a day of a day list, a group of a table) is not begun twice: its rows join the one that stands
+const groupKey = (el) => el.dataset.day ?? (el.matches('tbody.t-grp') ? el.querySelector('tr.t-group input.t-fold-in')?.getAttribute('aria-label') : null);
+const entries = (group) => (group.dataset.day ? [...group.querySelector('.day-rows').children] : [...group.querySelectorAll(':scope > tr:not(.t-group)')]);
+
+function join(list, rows, before) {
+  const groups = list.querySelectorAll(':scope > section.day, :scope > tbody.t-grp');
+  const here = groups[before ? 0 : groups.length - 1];
+  const at = before ? rows.length - 1 : 0;
+  const more = rows[at];
+  const key = here && more ? groupKey(here) : null;
+  if (key == null || groupKey(more) !== key) return;
+  const items = entries(more);
+  if (here.dataset.day) here.querySelector('.day-rows')[before ? 'prepend' : 'append'](...items);
+  else if (before) here.querySelector('tr.t-group').after(...items);
+  else here.append(...items);
+  rows.splice(at, 1);
+}
+
+// only what the list does not hold yet; the rows that belong to a table row (its detail, its open details) follow it
+function unseen(list, rows) {
+  const { rowKey, rowsOf } = window.baseList;
+  const have = new Set(rowsOf(list).map(rowKey).filter(Boolean));
+  let keep = true;
+  return rows.filter((row) => {
+    if (row.matches('tr:not(.t-row)')) return keep;
+    const key = row.matches('tbody, section') ? '' : rowKey(row);
+    return (keep = !key || !have.has(key));
+  });
+}
+
 class BPager extends HTMLElement {
   #watch = null;
   #root = null;
@@ -56,6 +87,8 @@ class BPager extends HTMLElement {
     this.addEventListener('keydown', this.#onKeyIn);
     addEventListener('resize', this.#onResize);
     if (this.#held) { this.#startHeld(); return; }
+    // no list to go on with: the link stays a link
+    if (!this.#list()) { this.dataset.state = 'plain'; return; }
     if (this.#paged) this.#startPaged();
     if (this.back) this.comeBack();
     else if (this.dataset.state !== 'failed') this.#observe();
@@ -77,7 +110,7 @@ class BPager extends HTMLElement {
     const back = this.back;
     if (!back) return;
     this.#unwatch();
-    for (let i = 0; i < 100 && !back.ready(); i++) {
+    for (let i = 0; i < 100 && !back.ready() && back.more(); i++) {
       if (!await this.load()) break;
       if (this.back !== back) return;          // another pager took this one's place and goes on with it
     }
@@ -88,7 +121,7 @@ class BPager extends HTMLElement {
 
   #observe() {
     this.#unwatch();
-    if (typeof IntersectionObserver !== 'function' || !this.isConnected || this.dataset.state === 'end') return;
+    if (typeof IntersectionObserver !== 'function' || !this.isConnected || this.dataset.state === 'end' || this.dataset.state === 'plain') return;
     this.#root = window.baseList.scrollerOf(this);
     this.#watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) this.load(); }, { root: this.#root, rootMargin: `0px 0px ${AHEAD}px 0px` });
     this.#watch.observe(this);
@@ -99,7 +132,7 @@ class BPager extends HTMLElement {
     this.#watch = null;
   }
 
-  #list(doc = document) { return window.baseList.listOf(this, doc); }
+  #list(doc = document, pager = this) { return window.baseList.listOf(pager, doc); }
 
   // the rows of the next (or an earlier) piece and, for a list without page numbers, the pager that follows them
   async #rows(link, page) {
@@ -112,16 +145,18 @@ class BPager extends HTMLElement {
       const next = box.querySelector('b-pager');
       next?.remove();
       next?.querySelector('b-listback')?.remove();
-      return { rows: [...box.children], next };
+      // a day list answers its days inside a box of their own
+      return { rows: [...(box.querySelector(':scope > .day-days') ?? box).children], next };
     }
     const doc = new DOMParser().parseFromString(await ask(page ? withPage(location.href, page) : link.getAttribute('href'), {}), 'text/html');
     const from = this.#list(doc);
     if (!from) throw new Error('no rows');
     await linked([...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute('href')).filter((href) => SHEET.test(href)));
-    const same = (d) => [...d.querySelectorAll('b-pager[data-whole]')].filter((p) => p.dataset.whole === this.dataset.whole);
-    const next = page ? null : same(doc)[same(document).indexOf(this)] ?? null;
+    const next = page ? null : [...doc.querySelectorAll('b-pager')].find((p) => this.#list(doc, p) === from) ?? null;
     next?.querySelector('b-listback')?.remove();
-    const rows = [...from.children].map((row) => document.importNode(row, true));
+    // of a table with groups the groups are taken, not its head
+    const found = from.tagName === 'TABLE' ? [...from.querySelectorAll(':scope > tbody')] : [...from.children];
+    const rows = found.map((row) => document.importNode(row, true));
     for (const row of rows) for (const script of row.querySelectorAll('script')) script.remove();
     return { rows, next: next && document.importNode(next, true) };
   }
@@ -140,12 +175,12 @@ class BPager extends HTMLElement {
     try {
       const { rows, next } = await this.#rows(link, page);
       if (!this.isConnected) return false;
-      const { rowKey } = window.baseList;
-      const have = new Set([...list.children].map(rowKey).filter(Boolean));
-      const fresh = rows.filter((row) => !have.has(rowKey(row)));
+      join(list, rows, before);
+      const fresh = unseen(list, rows);
       if (page) for (const row of fresh) row.dataset.pg = page;
       if (before) this.#prepend(list, fresh); else list.append(...fresh);
       list.dispatchEvent(new CustomEvent('b-updated', { bubbles: true }));
+      this.#count(list);
       busy.delete(list);
       if (page) {
         if (before) this.dataset.lo = page; else this.dataset.hi = page;
@@ -173,8 +208,15 @@ class BPager extends HTMLElement {
     }
   }
 
+  // "50 shown" (the words of table.shown) follows the rows that are loaded
+  #count(list) {
+    const n = list.matches('.day-days') ? list.querySelectorAll('li.day-item').length : window.baseList.rowsOf(list).length;
+    for (const el of (window.baseList.boxOf(this) ?? this.parentElement).querySelectorAll('[data-shown]')) el.textContent = el.dataset.shown.replace('{n}', n);
+  }
+
   #click(e) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;   // a new tab or window: the real link
+    if (this.dataset.state === 'plain') return;
     const link = e.target.closest('a.pager-retry, a[data-part]');
     if (link && this.contains(link)) { e.preventDefault(); this.load(this.#failedBefore); return; }
     const step = e.target.closest('.pg-card [data-step]');
@@ -189,9 +231,9 @@ class BPager extends HTMLElement {
     if (this.#hi >= this.#pages) this.dataset.state = 'end';
     const list = this.#list();
     if (!list) return;
-    for (const row of list.children) row.dataset.pg = row.dataset.pg || this.dataset.page;
+    for (const row of window.baseList.rowsOf(list)) row.dataset.pg = row.dataset.pg || this.dataset.page;
     this.#current = Number(this.dataset.page);
-    list.style.overflowAnchor = 'none';          // this script keeps the place when rows come in above
+    (list.closest('.table-panel') ?? list).style.overflowAnchor = 'none';          // this script keeps the place when rows come in above
     this.#listening = new AbortController();
     const signal = this.#listening.signal;
     const root = window.baseList.scrollerOf(this) ?? window;
@@ -251,8 +293,10 @@ class BPager extends HTMLElement {
     if (!list) return null;
     const root = window.baseList.scrollerOf(list);
     const head = root ? null : document.querySelector('.shell-head');
-    const top = root ? root.getBoundingClientRect().top : Math.max(0, head?.getBoundingClientRect().bottom ?? 0);
-    return [...list.children].find((row) => row.getBoundingClientRect().bottom > top + 8) ?? null;
+    // a table's head may stick over the rows
+    const under = list.closest('table')?.tHead?.getBoundingClientRect().bottom ?? 0;
+    const top = Math.max(under, root ? root.getBoundingClientRect().top : Math.max(0, head?.getBoundingClientRect().bottom ?? 0));
+    return window.baseList.rowsOf(list).find((row) => row.getBoundingClientRect().bottom > top + 8) ?? null;
   }
 
   #follow() {
@@ -336,7 +380,7 @@ class BPager extends HTMLElement {
     }
     // the page that holds the first row in view, and that row where it stands
     const list = this.#list(), row = this.#seen();
-    const index = row ? (Number(row.dataset.pg) - 1) * old + [...list.children].filter((r) => r.dataset.pg === row.dataset.pg).indexOf(row) : 0;
+    const index = row ? (Number(row.dataset.pg) - 1) * old + window.baseList.rowsOf(list).filter((r) => r.dataset.pg === row.dataset.pg).indexOf(row) : 0;
     const page = Math.floor(index / size) + 1;
     if (row) { this.dataset.lo = page; window.baseList.remember(this, row, list, true); }
     this.#open(page);

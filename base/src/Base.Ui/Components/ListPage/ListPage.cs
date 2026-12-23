@@ -174,9 +174,9 @@ public sealed class ListBody<T>(ListSpec<T> spec) : IComponent
             spec.Above?.Write(ref h);
             if (empty) Nothing(ref h); else spec.Body!.Write(ref h);
         }
-        // rows from a spec go on by themselves (the base knows their markup); an app's own body keeps the plain link
+        // the rows go on by themselves: from a spec by the list's id, an app's own body by the list, day list or table it is
         if (spec.Place is { } place) Pager.Numbered(place, RowsId).Write(ref h);
-        else new Pager(spec.Next) { Endless = spec.Rows is not null, Into = spec.Rows is not null ? RowsId : null }.Write(ref h);
+        else new Pager(spec.Next) { Into = spec.Rows is not null ? RowsId : null }.Write(ref h);
     }
 
     private const string RowsId = "list-rows";

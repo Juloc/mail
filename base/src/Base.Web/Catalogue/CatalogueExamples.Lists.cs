@@ -158,3 +158,71 @@ internal sealed class CataloguePagedPage : ListPage<int>
         Place = _place,
     };
 }
+
+/// <summary>A sample page for a long table with groups: 120 made-up rows in three groups, 25 a page after a cursor, which go on by themselves. A group goes on into the next page; a row has a check box, a menu and a detail.</summary>
+[Page("/base/catalog/long-groups", Base.Service.Permissions.Session)]
+internal sealed class CatalogueLongGroupsPage : Page
+{
+    private const int Step = 25, Total = 120, InGroup = 40;
+    private int _after;
+    private bool _bar;
+
+    private Column<int>[] Columns() =>
+    [
+        new("catalog.split.list", static (ref Html h, int n) => h.Text("Row " + n)) { Link = (ref Html h, int n) => h.Set(Attr.Href, "/base/catalog/long-entry?n=" + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + (_bar ? "&bar=1" : "")) },
+        new("chart.total", static (ref Html h, int n) => h.Text("Value " + n)) { Hideable = true },
+    ];
+
+    public override ValueTask Load(PageContext c)
+    {
+        _after = Math.Clamp(c.QueryInt("after") ?? 0, 0, Total);
+        _bar = c.Query("bar") == "1";
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("catalog.title");
+        var shown = Math.Min(_after + Step, Total);
+        var groups = Enumerable.Range(_after + 1, shown - _after).GroupBy(n => (n - 1) / InGroup).Select(g => new TableGroup<int>("Group " + (g.Key + 1), [.. g])).ToArray();
+        var rows = new Say("table.shown", ("n", (shown - _after).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        page.Add(new Table<int>(new TableGroups<int>(groups), Columns(), "catalog.title")
+        {
+            Explorer = true,
+            Key = "catalog-groups",
+            Status = new TableStatus(new Say("catalog.split.list")),          // the bar with "Select", as a list with a search has it
+            Detail = static (ref Html h, int n) => h.Text("Detail of row " + n),
+            RowMenu = new TableMenu<int>(static n => new Guid(n, 0, 0, new byte[8]), MenuItem.Link("common.edit", "/base/catalog/long-entry?n=" + TableMenu<int>.IdMark, Ic.Edit)),
+            Selection = new TableSelection<int>("/base/catalog/long-groups", "id", static (ref Html h, int n) => h.Set(Attr.Value, n.ToString(System.Globalization.CultureInfo.InvariantCulture)), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            Foot = new El(Tag.Div, rows, new Pager(shown < Total ? "/base/catalog/long-groups?after=" + shown + (_bar ? "&bar=1" : "") : null)).Class("table-foot-row"),
+        });
+        if (_bar) page.FrameBar(new FrameBarDemo());          // a soft page change, as the long list has
+    }
+}
+
+/// <summary>A sample page for a long <see cref="DayList{TRow}"/> whose earlier days have no part: 100 made-up rows, seven a day, 25 a page after a cursor, so a day goes on into the next page.</summary>
+[Page("/base/catalog/long-days", Base.Service.Permissions.Session)]
+internal sealed class CatalogueLongDaysPage : Page
+{
+    private const int Step = 25, Total = 100;
+    private static readonly DateOnly First = new(2026, 12, 20);
+    private int _after;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _after = Math.Clamp(c.QueryInt("after") ?? 0, 0, Total);
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("catalog.title");
+        var shown = Math.Min(_after + Step, Total);
+        page.Add(new DayList<int>([.. Enumerable.Range(_after + 1, shown - _after)], static n => First.AddDays(-((n - 1) / 7)), "catalog.live.days.label", static (ref Html h, int n) => h.Text("Row " + n))
+        {
+            Today = First,
+            Link = static (ref Html h, int n) => h.Set(Attr.Href, "/base/catalog/long-entry?n=" + n.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            Earlier = shown < Total ? new DayMore("/base/catalog/long-days?after=" + shown) : null,
+        });
+    }
+}

@@ -46,6 +46,7 @@ html body .pillbox > nav.pill { display: flex !important; }
 .pill .tab > span:last-child { white-space: nowrap; position: static; width: auto; height: auto; margin: 0; overflow: hidden; max-width: 100%; text-overflow: ellipsis; clip-path: none; font-size: var(--text-label); line-height: 1.15; font-weight: 500; }
 .tab .nav-badge { position: absolute; top: 3px; left: calc(50% + 6px); }
 .tab .nav-badge.count { top: 0; }
+.tab .nav-badge.count.nv-quiet { left: calc(50% + 9px); }     /* a number without a pill ("99+") keeps clear of the icon */
 .pill .tab:active, .pill > a:active { transform: translateY(1px); }
 .pill .tab.tab:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -3px; }
 .pill > a.on:focus-visible, .pill > a:focus-visible { outline-offset: -3px; }

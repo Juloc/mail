@@ -78,7 +78,7 @@ public sealed record FloatWindow
     public string? FormId { get; init; }
 
     /// <summary>
-    /// A path of this server the script posts the form <see cref="FormId"/> to, some seconds after typing stops and when the page is left. The page's ordinary <c>Post</c> answers it (a redirect counts as saved and is not followed).
+    /// A path of this server the script posts the form <see cref="FormId"/> to, 0.8 s after typing stops and when the page is left. The page's ordinary <c>Post</c> answers it (a redirect counts as saved and is not followed).
     /// Without script the app's own save button does this.
     /// </summary>
     public string? SaveHref { get; init; }

@@ -21,7 +21,14 @@ public sealed class T(string key) : IComponent
 /// <summary>A text of the page by key with words of the page itself in it (<c>{name}</c> in the text), each encoded: <c>new Say("people.link_text", ("name", p.Name), ("date", when))</c>.</summary>
 public sealed class Say(string key, params (string Name, string Value)[] values) : IComponent
 {
-    public void Write(ref Html h) => h.T(key, values);
+    private static readonly Attr DataShown = Attr.Data("shown");
+
+    public void Write(ref Html h)
+    {
+        if (key != "table.shown") { h.T(key, values); return; }
+        // "50 shown" in a list's foot follows the rows the pager adds (Pager.js)
+        h.Open(Tag.Span); h.AttrT(DataShown, key); h.T(key, values); h.Close(Tag.Span);
+    }
 }
 
 /// <summary>

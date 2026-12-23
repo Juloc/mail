@@ -16,6 +16,8 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 /* the way on: real links; script takes the earlier days in place */
 .day-more { display: flex; justify-content: center; padding: var(--s3) 0; }
 .day-more .btn { max-width: 24rem; }
+.day-more > b-pager { flex: 1; }
+.day-more .pager { display: flex; justify-content: center; }
 
 /* choosing several rows: a plain check box in every row; the actions stand under the list */
 .day-tools { justify-content: flex-end; margin-bottom: var(--s2); display: none; }

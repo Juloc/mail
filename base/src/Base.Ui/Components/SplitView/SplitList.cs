@@ -39,7 +39,7 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
         h.Open(Tag.Ul); h.Class("list"u8); h.Class("card"u8); h.Class("split-list"u8); h.Set(Attr.Id, RowsId(address)); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var r in rows) Row(ref h, r);
         h.Close(Tag.Ul);
-        new Pager(MoreHref) { Endless = true, Into = RowsId(address), Back = address, LabelKey = "pager.more" }.Write(ref h);
+        new Pager(MoreHref) { Into = RowsId(address), Back = address, LabelKey = "pager.more" }.Write(ref h);
         // after the rows: when the parser makes this element, every row is there and the place can be set before anything is painted
         h.Open(Tag.BSplitList); h.Set(Attr.Data("list"), address); h.Close(Tag.BSplitList);
     }
