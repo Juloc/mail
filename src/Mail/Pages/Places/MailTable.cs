@@ -17,7 +17,15 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
     /// <summary>The one account whose folder this is; null: the place holds the mail of every account.</summary>
     public Guid? Account { get; init; }
 
+    /// <summary>The name of a folder of one account with the account ("Posteingang · Privat"), in the person's language; null: the text of <see cref="Key"/>.</summary>
+    public string? Name { get; init; }
+
     /// <summary>A folder of one account. An own folder is named by its id behind a slash, which no role is, so a label called "sent" is not the place "sent".</summary>
+    public static Place OfBox(Box box, TextSet words) => OfBox(box) with
+    {
+        Name = (box.IsMain || box.Role == "junk" ? Mail.Logic.PersonTexts.Plain(words, "nav." + box.Role) : Mail.Components.Shown.Of(box.Name)) + " · " + Mail.Components.Shown.Of(box.AccountName),
+    };
+
     public static Place OfBox(Box box) => All.FirstOrDefault(p => p.Role == box.Role && box.IsMain) is { } known
         ? known with { Path = box.Path, Account = box.AccountId }
         : new Place(MailQuery.Folder(box.FolderId), box.Path, "folder", Ic.Folder) { Account = box.AccountId };

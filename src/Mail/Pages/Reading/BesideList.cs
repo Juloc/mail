@@ -12,18 +12,19 @@ namespace Mail.Reading;
 /// The list an opened mail was opened from, as its address <c>from</c> says it (place, search, filters, cursor), and the mail that is open. An address that is no list of mail of this app is the inbox. Whose mail is listed is
 /// decided by <see cref="ListMail"/>, which names the caller: an account or a mail of another person named here shows and marks nothing.
 /// </summary>
-internal sealed record Beside(Place Place, ListChoice Choice, string? After, string From, Guid Account, string Id)
+internal sealed record Beside(Place Place, ListChoice Choice, string? After, string From, Guid Account, string Id, Box? Box = null)
 {
     public static Beside Of(Guid owner, string? from, Guid account, string id)
     {
         var back = MailLink.Back(from);
         var parts = back.Split('?', 2);
-        if ((Place.All.FirstOrDefault(p => p.Path == parts[0]) ?? (BoxMenu.Find(owner, parts[0]) is { } box ? Place.OfBox(box) : null)) is not { } place) return new Beside(Place.Inbox, ListChoice.None, null, back, account, id);
+        var box = BoxMenu.Find(owner, parts[0]);
+        if ((Place.All.FirstOrDefault(p => p.Path == parts[0]) ?? (box is null ? null : Place.OfBox(box))) is not { } place) return new Beside(Place.Inbox, ListChoice.None, null, back, account, id);
         var query = QueryHelpers.ParseQuery(parts.Length > 1 ? parts[1] : "");
         string? One(string name) => query.TryGetValue(name, out var v) ? v.FirstOrDefault() : null;
         IEnumerable<string> All(string name) => query.TryGetValue(name, out var v) ? v.OfType<string>() : [];
         var after = One("after");
-        return new Beside(place, ListChoice.Read(One, All).In(place), string.IsNullOrEmpty(after) ? null : after, back, account, id);
+        return new Beside(place, ListChoice.Read(One, All).In(place), string.IsNullOrEmpty(after) ? null : after, back, account, id, box);
     }
 
     /// <summary>The same question the list page asks, with the remembered answer for a search.</summary>

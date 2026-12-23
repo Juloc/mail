@@ -18,7 +18,7 @@ namespace Mail.Reading;
 // The budget is declared because the conversation is read by an Execute service (it opens the mailbox): it asks Mail's copy, the store of accounts and, after marking, the copy again with its own connections (PERF-02), and the text of ten mails can be 200 kB.
 // The list beside it is one trip from the copy; a search that must be asked again also asks the store of accounts and the rows of its hits, per account.
 [Page("/mail/{account:guid}/{id}", "mail.read"), Budget(Trips = 8, Kb = 500)]
-public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organize.OrganizeSwitches switches) : Page
+public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organize.OrganizeSwitches switches, TextCatalog texts) : Page
 {
     private Beside? _beside;
     private MailList? _list;
@@ -50,6 +50,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         // after the mail, so the list shows it as read. A mailbox that just did not answer is not asked again for a search
         var beside = Beside.Of(c.Caller!.UserId, c.Query("from"), _account, _id);
         if (_conversation is null or { Slow: true } && beside.Choice.Search.Length > 0) return;
+        if (beside.Box is { } box) beside = beside with { Place = Place.OfBox(box, texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage)) };
         var list = await c.Run(lists, beside.Query);
         if (list.Ok) (_beside, _list) = (beside, list.Value);
     }
@@ -85,7 +86,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     private SplitPane? List() => _beside is not { } b || _list is not { } list ? null
         : new SplitPane(new LiveRegion("mail", b.PartAddress, "/api/live/mail", new BesideRows(b, list)))
         {
-            TitleKey = b.Place.Key + ".title",
+            TitleKey = b.Place.Name is null ? b.Place.Key + ".title" : null,
+            Title = b.Place.Name,
             // the search field of the place: it asks the list page, with the filters of the list kept
             Bar = new Toolbar("mail.filter", b.Place.Path) { SearchValue = b.Choice.Search, SearchPlaceholderKey = "mail.search", Keep = [.. b.Choice.Pairs()] },
         };
@@ -207,7 +209,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             foreach (var f in v.Folders)
             {
                 if (f.Role == "label") Badge.OfCategory(Shown.Of(f.Name), 9).Write(ref h);
-                else Badge.Neutral("nav." + f.Role).Write(ref h);
+                else Badge.Category("nav." + f.Role, "cat-9").Write(ref h);          // the same tag as an own folder, without a mark before it
             }
             h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Plural("mail.count", v.Mails.Count + v.Older); h.Close(Tag.Span);
             h.Close(Tag.Div);

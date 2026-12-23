@@ -123,7 +123,7 @@ public sealed class OutboxPageTests
         var id = await FailedAsync(k);
         await k.Data.Write.ExecAsync("update mail_outbox set state = 'sending', started = now()", Ct);
         var (_, html) = await k.GetAsync("/compose?outbox=" + id);
-        Assert.Contains("Diese Mail wird gerade gesendet.", html);
+        Assert.Contains("Die Mail wird gerade gesendet", html);
         Assert.DoesNotContain("value=\"send\"", html);
         var edit = new OutboxEdit(id, Full with { Files = [] }, [0]);
         Assert.Equal("mail.sending", (await k.RunAsync(new RequeueSend(k.Clock, k.Kit.App.Services), edit)).Error!.Code);
@@ -152,7 +152,7 @@ public sealed class OutboxPageTests
         var (_, other) = await k.Kit.AddPersonAsync("bert", "member");
         Assert.DoesNotContain("Nicht gesendet", (await k.GetAsync("/")).Html);
         await k.QueueAsync();          // queued, not yet tried: nothing to say
-        Assert.DoesNotContain("Wartet auf Versand", (await k.GetAsync("/")).Html);
+        Assert.DoesNotContain("Wird noch gesendet", (await k.GetAsync("/")).Html);
         k.Server.BeforeTaking = (_, _) => throw new MailSendException(SendFault.Passing, SendReason.Busy);
         await k.RoundAsync();
         await k.QueueAsync();
@@ -162,11 +162,11 @@ public sealed class OutboxPageTests
         {
             var (_, html) = await k.GetAsync(url);
             Assert.Contains("Nicht gesendet (1)", html);
-            Assert.Contains("Wartet auf Versand (1)", html);
+            Assert.Contains("Wird noch gesendet (1)", html);
         }
         var (_, theirs) = await k.GetAsync("/", other);
         Assert.DoesNotContain("Nicht gesendet", theirs);
-        Assert.DoesNotContain("Wartet auf Versand", theirs);
+        Assert.DoesNotContain("Wird noch gesendet", theirs);
     }
 
     [Fact]

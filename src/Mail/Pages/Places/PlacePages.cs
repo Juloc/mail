@@ -21,7 +21,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     /// <summary>The place an address names; null when there is none (the page has then said so).</summary>
     protected virtual ValueTask<Place?> PlaceAsync(PageContext c) => ValueTask.FromResult<Place?>(_place);
 
-    protected virtual void Title(PageBody page) => page.Title(_place.Key + ".title");
+    private void Title(PageBody page) { if (_place.Name is { } name) page.TitleOf(name); else page.Title(_place.Key + ".title"); }
 
     public override async ValueTask Load(PageContext c)
     {

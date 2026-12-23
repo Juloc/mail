@@ -206,6 +206,9 @@ internal static class ShellFrame
             var wanted = WithoutFragment(named);
             for (var i = 0; i < info.Places.Count; i++)
                 if (WithoutFragment(info.Places[i].Path) == wanted && Visible(scope, info.Places[i])) return i;
+            // a page that names one of the person's own entries (decision 946) is held by the place those stand for, never by the one its address would give as well
+            for (var i = 0; i < info.Places.Count; i++)
+                if (info.Places[i] is { PersonMenu: true } own && Visible(scope, own) && (Fits(wanted, own.Path) || own.Also is { } also && also.Any(a => Fits(wanted, a)))) return i;
         }
         var best = -1;
         var bestLength = -1;

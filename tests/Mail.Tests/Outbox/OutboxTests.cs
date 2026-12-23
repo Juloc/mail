@@ -254,7 +254,7 @@ public sealed class OutboxTests
         Assert.Empty(k.Server.Sent);
         Assert.Single(k.Server.Tries);
         Assert.Equal(("failed", SendReason.Unsure), ((await k.RowAsync(id))!.State, (await k.RowAsync(id))!.Reason));
-        Assert.Contains("nicht sicher", Assert.Single(await k.NoticesAsync()).Body);
+        Assert.Contains("Vielleicht ist die Mail schon raus", Assert.Single(await k.NoticesAsync()).Body);
     }
 
     [Fact]

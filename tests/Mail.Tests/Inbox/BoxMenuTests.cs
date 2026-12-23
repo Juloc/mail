@@ -89,6 +89,13 @@ public sealed class BoxMenuTests
         Assert.DoesNotContain("Home mail", page);
         Assert.Contains("/mail/list?box=" + Uri.EscapeDataString(path) + "&state=unread", page);
         Assert.Contains("?from=" + Uri.EscapeDataString(path + "?state=unread"), page);
+
+        // an opened mail keeps the folder: its list, its title and the one marked entry of the menu
+        var mail = Regex.Match(page, "href=\"(/mail/[^\"]+)\"").Groups[1].Value;
+        Assert.Contains(work.ToString("D"), mail);
+        var opened = (await PageAsync(h, mia, mail)).Html;
+        Assert.Contains("Arbeit", Regex.Match(opened, "(Posteingang|Inbox) · Arbeit").Value);
+        Assert.Single(Regex.Matches(Side(opened), "aria-current=\"page\""));
         var part = (await PageAsync(h, mia, "/mail/list?box=" + Uri.EscapeDataString(path))).Html;
         Assert.Contains("Work mail", part);
         Assert.DoesNotContain("Home mail", part);

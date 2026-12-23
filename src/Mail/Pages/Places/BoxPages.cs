@@ -13,8 +13,6 @@ namespace Mail.Places;
 [Page("/box/{account}/{folder}", "mail.read"), Budget(Trips = 5, Calls = 4, Kb = 140)]
 public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes boxes, Mail.Organize.OrganizeSwitches switches, TextCatalog texts) : MailPlacePage(list, outbox, switches, Place.Inbox)
 {
-    private string _title = "";
-
     protected override async ValueTask<Place?> PlaceAsync(PageContext c)
     {
         var (account, folder, owner) = (c.Route("account"), c.Route("folder"), c.Caller!.UserId);
@@ -24,13 +22,8 @@ public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes box
             if (BoxMenu.Find(owner, account, folder) is not { } now) { c.Fail(Error.NotFound("mail.folder_not_found", "This folder does not exist.")); return null; }
             box = now;
         }
-        var words = texts.For(c.Caller.Language, c.Request.Headers.AcceptLanguage);
-        var name = box.IsMain || box.Role == "junk" ? Mail.Logic.PersonTexts.Plain(words, "nav." + box.Role) : Mail.Components.Shown.Of(box.Name);
-        _title = name + " · " + Mail.Components.Shown.Of(box.AccountName);
-        return Place.OfBox(box);
+        return Place.OfBox(box, texts.For(c.Caller.Language, c.Request.Headers.AcceptLanguage));
     }
-
-    protected override void Title(PageBody page) => page.TitleOf(_title);
 }
 
 /// <summary>"Konten": the accounts with their folders as a page, for a phone, which has no side menu; without an account it leads to connecting one.</summary>

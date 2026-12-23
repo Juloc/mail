@@ -180,7 +180,7 @@ public sealed partial class WritingWindowTests
         await rig.PostAsync("/compose?w=save", Rig.Fields(key, "ben@example.com", "Re: Frage", "Ja, gern"), save: true);
         var opened = await rig.OpenAsync();
         Assert.Equal("Ja, gern", Assert.Single(rig.H.Server.Drafts).Text);
-        Assert.Contains("die erste Mail liegt", WebUtility.HtmlDecode(await (await rig.GetAsync("/")).Content.ReadAsStringAsync(Ct)).Replace("Die erste", "die erste"), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Deine angefangene Mail liegt", WebUtility.HtmlDecode(await (await rig.GetAsync("/")).Content.ReadAsStringAsync(Ct)).Replace("Die erste", "die erste"), StringComparison.OrdinalIgnoreCase);
         Assert.NotEqual(key, await rig.KeyAsync());
         Assert.Equal(1, await rig.RowsAsync("mail_writing"));
     }
