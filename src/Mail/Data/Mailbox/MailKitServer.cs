@@ -384,9 +384,10 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
     public Task<ListHeaders> ListHeadersAsync(string folderId, uint uid, CancellationToken ct) => Guard(async () =>
     {
         var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
-        var found = await f.FetchAsync([new UniqueId(uid)], new FetchRequest(MessageSummaryItems.UniqueId, ["List-Unsubscribe", "List-Unsubscribe-Post"]), ct);
+        var found = await f.FetchAsync([new UniqueId(uid)], new FetchRequest(MessageSummaryItems.UniqueId, ["List-Unsubscribe", "List-Unsubscribe-Post", "Authentication-Results"]), ct);
         var headers = found.FirstOrDefault()?.Headers;
-        return new ListHeaders(headers?["List-Unsubscribe"], headers?["List-Unsubscribe-Post"]);
+        // the list of headers answers the first of a name, which is the topmost
+        return new ListHeaders(headers?["List-Unsubscribe"], headers?["List-Unsubscribe-Post"], headers?["Authentication-Results"]);
     });
 
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>

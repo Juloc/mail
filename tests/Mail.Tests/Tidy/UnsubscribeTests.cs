@@ -14,6 +14,35 @@ public sealed class UnsubscribeTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Sender = "news@example.com";
+    private const string Signed = "mx.google.com; dkim=pass header.i=@example.com header.s=s1; spf=pass smtp.mailfrom=example.com";
+
+    [Theory]
+    [InlineData(Signed, true)]
+    [InlineData("mx.google.com;\r\n\tdkim=pass (2048-bit key) header.i=@example.com", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("mx.google.com; dkim=fail header.i=@example.com", false)]
+    [InlineData("mx.google.com; spf=pass smtp.mailfrom=example.com", false)]
+    [InlineData("mx.example.net; dkim=pass header.i=@example.com", false)]
+    [InlineData("mx.google.com; dkim=fail (but says dkim=pass) header.i=@example.com", false)]
+    [InlineData("mx.google.com; dkim=fail reason=\"x; dkim=pass\"", false)]
+    [InlineData("mx.google.com; dkim=passed", false)]
+    public void Only_the_servers_own_word_that_the_signature_holds_counts(string? header, bool signed) => Assert.Equal(signed, UnsubscribeHeader.Signed(header));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("mx.google.com; dkim=fail header.i=@example.com")]
+    public async Task Without_a_good_signature_no_request_is_sent(string? authentication)
+    {
+        // what a sender forges lies below the server's own header and never reaches here: only the topmost is read (MailKitServerTests)
+        var (k, asked, id) = await StartAsync("<https://example.com/u>, <mailto:leave@example.com>", "List-Unsubscribe=One-Click");
+        await using var _k = k;
+        k.Server.ListHeadersOf[id] = k.Server.ListHeadersOf[id] with { Authentication = authentication };
+        Assert.Equal(Unsubscribed.Mail, (await UnsubscribeAsync(k)).Value.How);
+        k.Server.ListHeadersOf[id] = new ListHeaders("<https://example.com/u>", "List-Unsubscribe=One-Click", authentication);
+        Assert.Equal((Unsubscribed.Link, "https://example.com/u"), ((await UnsubscribeAsync(k)).Value.How, (await UnsubscribeAsync(k)).Value.Link));
+        Assert.Empty(asked);
+    }
 
     private sealed class Answer(HttpStatusCode status, List<string> asked) : HttpMessageHandler
     {
@@ -35,7 +64,7 @@ public sealed class UnsubscribeTests
     [InlineData("https://example.com/u", null, null, false, null, null, null)]
     public void Only_safe_ways_are_read(string header, string? post, string? link, bool oneClick, string? to, string? subject, string? text)
     {
-        var ways = UnsubscribeHeader.Read(header, post);
+        var ways = UnsubscribeHeader.Read(header, post, Signed);
         Assert.Equal((link, oneClick), (ways.Link?.AbsoluteUri, ways.OneClick));
         Assert.Equal((to, subject, text), (ways.Mail?.To, ways.Mail?.Subject, ways.Mail?.Text));
     }
@@ -57,7 +86,7 @@ public sealed class UnsubscribeTests
         var asked = new List<string>();
         var k = await GroupKit.StartAsync(s => s.AddSingleton(new UnsubscribePost(() => new Answer(status, asked))));
         var id = await k.AddAsync($"Shop <{Sender}>", "News", unsubscribable: true);
-        k.Server.ListHeadersOf[id] = new ListHeaders(unsubscribe, post);
+        k.Server.ListHeadersOf[id] = new ListHeaders(unsubscribe, post, Signed);
         return (k, asked, id);
     }
 

@@ -15,8 +15,9 @@ public sealed record FolderMarks(uint Validity, IReadOnlyList<uint> Unseen, IRea
 /// <summary>The UIDs of a folder a search found, with the folder's UIDVALIDITY they belong to.</summary>
 public sealed record FolderHits(uint Validity, IReadOnlyList<uint> Uids);
 
-/// <summary>What a mail says about leaving its mailing list: the headers List-Unsubscribe and List-Unsubscribe-Post as they stand, or null.</summary>
-public sealed record ListHeaders(string? Unsubscribe, string? Post);
+/// <summary>What a mail says about leaving its mailing list: the headers List-Unsubscribe and List-Unsubscribe-Post as they stand, or null. <paramref name="Authentication"/> is the TOPMOST Authentication-Results header alone:
+/// the receiving server puts its own on top, whatever the sender wrote lies below.</summary>
+public sealed record ListHeaders(string? Unsubscribe, string? Post, string? Authentication = null);
 
 /// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
