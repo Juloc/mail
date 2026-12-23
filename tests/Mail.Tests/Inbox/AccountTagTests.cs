@@ -3,7 +3,7 @@ using Base.Data;
 
 namespace Mail.Tests.Inbox;
 
-/// <summary>The account tag of a list is never cut (the owner's fault 5 of 23 Dec). Made-up names only (SEC-06).</summary>
+/// <summary>The account tag of a list holds the whole name and fits its column by style (base's <c>fit</c>), never cut by the cell (the owner's fault 5 of 23 Dec). Made-up names only (SEC-06).</summary>
 public sealed class AccountTagTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -36,7 +36,7 @@ public sealed class AccountTagTests
     }
 
     [Fact]
-    public async Task A_name_longer_than_the_column_ends_in_dots_with_the_whole_name_as_its_title_and_one_account_has_no_column()
+    public async Task A_long_name_stands_whole_in_a_fitting_tag_with_its_title_and_one_account_has_no_column()
     {
         const string name = "Vereinsvorstand und Kassenwart Musterdorf";
         await using var h = await ToolHarness.StartAsync(background: false);
@@ -49,8 +49,7 @@ public sealed class AccountTagTests
         var (other, _) = await h.AddAccountAsync(mia, "mia.other@example.com", name);
         await SeedAsync(h, mia, other, "b");
         var both = await ListAsync(h, mia, "/");
-        Assert.Contains($"title=\"{name}\">Vereinsvorstand", both);
-        Assert.Contains("…</span>", both);
+        Assert.Contains($"class=\"badge cat-soft fit\" title=\"{name}\">{name}</span>", both);
         Assert.Contains("sort=account", both);
 
         var filtered = await ListAsync(h, mia, "/?account=" + other.ToString("D"));
