@@ -321,7 +321,10 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         select $1, $14, $2, * from unnest($3::bigint[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[], $9::text[], $10::boolean[], $11::boolean[], $12::boolean[], $13::bigint[], $15::timestamptz[], $16::text[])
         on conflict (account_id, folder_id, uid) do update set gmail_id = excluded.gmail_id, thread_id = excluded.thread_id, from_text = excluded.from_text, subject = excluded.subject,
           date = excluded.date, snippet = excluded.snippet, seen = excluded.seen, starred = excluded.starred, has_attachments = excluded.has_attachments, size = excluded.size,
-          arrived = coalesce(excluded.arrived, mail_header.arrived), to_text = excluded.to_text
+          arrived = coalesce(excluded.arrived, mail_header.arrived), to_text = excluded.to_text,
+          pattern = case when mail_header.subject = excluded.subject and mail_header.snippet = excluded.snippet then mail_header.pattern end,
+          bill = case when mail_header.subject = excluded.subject and mail_header.snippet = excluded.snippet then mail_header.bill end,
+          unsub = case when mail_header.gmail_id = excluded.gmail_id then mail_header.unsub end
         """;
 
     internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
