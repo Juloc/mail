@@ -49,5 +49,4 @@ body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: va
   /* the page under the open window neither scrolls nor shows */
   html:has(.cw:not(.cw-inline, [data-state="small"])) { overflow: hidden; }
 }
-@media (scripting: none) { .cw-acts .cw-pick, .cw-more .cw-pick { display: none; } }
 @media print { .cw { display: none !important; } }

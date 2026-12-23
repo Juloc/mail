@@ -112,7 +112,7 @@ internal sealed class FilePickField(string name, string labelKey) : IComponent
         if (!FilePick.NameOk(name)) throw new ArgumentException("A pick field name is a letter, then letters, digits, dash and underscore (at most 40).", nameof(name));
         if (!FilePick.AcceptOk(Accept)) throw new ArgumentException("The accept list is exact types, extensions and type/*, comma between (at most 200 characters).", nameof(Accept));
         var id = "pick-" + name;
-        h.Use("c/FilePick.js");
+        h.Use("c/FilePick.js"); h.Use("c/FilePickChips.css");
         var error = h.Posted?.Error(name);
         FieldFrame.Begin(ref h, error);
         var on = h.FilePick is { Enabled: true };          // an app that did not set BaseAppOptions.FilePick has no dialog page: the field stays the plain input

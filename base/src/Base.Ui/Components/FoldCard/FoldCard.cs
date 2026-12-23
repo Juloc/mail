@@ -33,6 +33,7 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     {
         if (Quiet)
         {
+            h.Use("c/FoldQuiet.css");
             h.Open(Tag.Details); if (Id is { } quiet) h.Set(Attr.Id, quiet); h.Class("more-toggle"u8); h.Class("fold-quiet"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
             h.Open(Tag.Summary);
             Icon.Write(ref h, Ic.Down, "fold-chevron");
