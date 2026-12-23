@@ -122,6 +122,12 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
     /// (the owner's rule of 22 December 2026 for rows with actions). The menu still opens on a right click, a long press or the menu key at every width. Give both <c>Actions</c> and this menu the same actions.
     /// </summary>
     public bool PhoneOnly { get; init; }
+
+    /// <summary>The words that describe a row ("unread starred"), a space between: an entry made with <see cref="MenuItem.Only"/> or <see cref="MenuItem.Not"/> stands only where they say so. Null: every row has every entry.</summary>
+    public Func<TRow, string>? Flags { get; init; }
+
+    /// <summary>With entries that are icons in the row (<see cref="MenuItem.Icon"/>): the pixels the widest free column must keep beside them; where it would get less, the row keeps its "⋯" alone. Script decides it, so without script there are no icons (the row's page has the actions).</summary>
+    public int KeepColumn { get; init; } = 300;
 }
 
 /// <summary>
@@ -601,6 +607,7 @@ public sealed class Table<TRow> : IComponent
         {
             // one menu for every row: the script copies it into each row and fills in the id (Table.js); a template is inert, so nothing of it is shown or focused until then
             h.Open(Tag.Template); h.Class("t-menu"u8);
+            if (Explorer && rowMenu.Items.Any(i => i.InRow)) { h.Use("c/TableIcons.css"); h.Set(DataKeep, rowMenu.KeepColumn.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
             new Menu("table.row_menu", rowMenu.Items) { KeyClasses = "tbl" }.Write(ref h);
             h.Close(Tag.Template);
         }
@@ -641,7 +648,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataF = Attr.Data("f"), DataKeep = Attr.Data("keep"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -813,6 +820,7 @@ public sealed class Table<TRow> : IComponent
         if (panelOf is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
         else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
         else if (Live is { } liveOf) h.Set(DataId, liveOf.Id(row));
+        if (RowMenu?.Flags is { } flags && flags(row) is { Length: > 0 } words) h.Set(DataF, words);
         if (Selection is { } choose)
         {
             h.Open(Tag.Td); h.Class("c-sel"u8);

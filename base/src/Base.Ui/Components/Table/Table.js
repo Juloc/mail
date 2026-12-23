@@ -50,6 +50,7 @@ class BTable extends HTMLElement {
   #last = null;
   #bulk = null;
   #filled = new WeakSet();          // the cells that have their copy of the row menu
+  #iconWatch = null;
   #under = new Map();               // a row of details a script made -> the row it belongs to
   #timer = 0;
   #from = null;
@@ -90,6 +91,8 @@ class BTable extends HTMLElement {
 
   disconnectedCallback() {
     this.#room?.disconnect();
+    this.#iconWatch?.disconnect();
+    this.#iconWatch = null;
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('click', this.#range);
     this.removeEventListener('contextmenu', this.#contextmenu);
@@ -129,12 +132,59 @@ class BTable extends HTMLElement {
       this.#filled.add(slot);
       const copy = tpl.content.cloneNode(true);
       for (const el of copy.querySelectorAll('*')) for (const a of el.attributes) if (a.value.includes('{id}')) a.value = a.value.replaceAll('{id}', row.dataset.id);
+      this.#fit(copy, row);
       // the sheet a phone shows says whose menu it is: the row's title as a quiet first line (the stylesheet shows it only there, round 2b)
       const panel = copy.querySelector('.menu');
       if (name && panel) { const label = document.createElement('div'); label.className = 'menu-label menu-row-name'; label.textContent = name; panel.prepend(label); }
       slot.append(copy);
     }
+    this.#roomForIcons();
   }
+
+  // an entry that does not fit this row goes (data-if, data-unless: the row's words, data-f), the lines left around nothing with it; one that is also an icon (data-inrow) gets its button beside the "..."
+  #fit(copy, row) {
+    const has = new Set((row.dataset.f ?? '').split(' '));
+    for (const el of [...copy.querySelectorAll('[data-if], [data-unless]')]) {
+      if ((el.dataset.if && !has.has(el.dataset.if)) || (el.dataset.unless && has.has(el.dataset.unless))) (el.closest('form') ?? el).remove();
+    }
+    const panel = copy.querySelector('.menu');
+    if (!panel) return;
+    for (const sep of [...panel.querySelectorAll('.menu-sep')]) if (!sep.previousElementSibling || !sep.nextElementSibling || sep.nextElementSibling.classList.contains('menu-sep')) sep.remove();
+    const acts = row.querySelector('td.c-act .t-acts');
+    if (!acts) return;
+    acts.querySelectorAll(':scope > .t-inrow').forEach((old) => old.remove());
+    const here = location.pathname + location.search;
+    const before = acts.querySelector(':scope > .t-more');
+    for (const entry of panel.querySelectorAll('[data-inrow]')) {
+      const whole = (entry.closest('form') ?? entry).cloneNode(true);
+      const button = whole.matches('form') ? whole.querySelector('button') : whole;
+      const label = button.textContent.trim();
+      button.className = 'btn tbl quiet icon-only' + (button.classList.contains('danger') ? ' danger-ink' : '');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      for (const extra of button.querySelectorAll('.grow')) extra.remove();
+      for (const next of whole.querySelectorAll('input[name="next"]')) { next.value = here; }
+      whole.classList.add('t-inrow');
+      acts.insertBefore(whole, before);
+    }
+  }
+
+  // the icons stand only where the free column keeps its width (data-keep of the menu's template): measured with them shown, and again when the table changes its width
+  #roomForIcons = () => {
+    const tpl = this.querySelector('template.t-menu');
+    const keep = Number(tpl?.dataset.keep);
+    const th = this.querySelector('thead th.c-act');
+    if (!keep || !th) return;
+    if (!this.#iconWatch) { this.#iconWatch = new ResizeObserver(() => requestAnimationFrame(this.#roomForIcons)); this.#iconWatch.observe(this); }
+    const off = () => { this.classList.remove('t-icons'); th.style.width = ''; };
+    off();
+    const n = Math.max(0, ...[...this.querySelectorAll('tbody tr.t-row .t-acts')].map((a) => a.querySelectorAll(':scope > .t-inrow').length));
+    if (!n || this.offsetWidth < 640) return;
+    this.classList.add('t-icons');
+    th.style.width = (n * 30 + 44) + 'px';
+    const free = [...this.querySelectorAll('thead th')].filter((c) => !c.matches('.c-sel, .c-act, .c-active, .c-w-n, .c-w-m, .c-w-w, .c-w-s, .c-state') && c.offsetParent);
+    if (free.some((c) => c.offsetWidth < keep)) off();
+  };
 
   // a live region put new or changed rows into this table (LiveRegion.js): they get what every row got at the start, and the count of the chosen ones is said again
   #updated = () => {
