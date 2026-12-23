@@ -82,7 +82,7 @@ public sealed class TidyRulesPage(ReadTidyRules rules, ReadTidyRuns runs, SetTid
             var bills = Groups.DefaultTarget(Groups.Bills).Folder!;
             if (!names.Contains(bills, StringComparer.OrdinalIgnoreCase)) names.Insert(0, bills);
             var parts = new List<IComponent> { new Muted("tidy.folder.which") };
-            parts.AddRange(names.Take(60).Select(n => (IComponent)new Button("tidy.folder.one", ButtonKind.Quiet) { Name = "folder", Value = n, Words = [("name", Shown.Of(n))], IconName = Ic.Folder, FormId = "tidy-folder", Wide = true }));
+            parts.AddRange(names.Take(60).Select(n => (IComponent)new Button("tidy.folder.one", ButtonKind.Neutral) { Name = "folder", Value = n, Words = [("name", Shown.Of(n))], IconName = Ic.Folder, FormId = "tidy-folder", Wide = true }));
             parts.Add(new Base.Ui.Form("/tidy/rules", new HiddenField("rule", rule.ToString("D")), new HiddenField("to", TargetKind.Folder)) { Id = "tidy-folder", Layout = "" });
             new DialogCard("tidy.to.folder", "/tidy/rules", [.. parts], [], [new LinkButton("/tidy/rules", "common.cancel", ButtonKind.Quiet)], size: 's').Write(ref h);
         }
@@ -120,7 +120,7 @@ public sealed class TidyRulesPage(ReadTidyRules rules, ReadTidyRuns runs, SetTid
                             new(TargetKind.Folder, folder, Ic.Folder, r.Target.Target == TargetKind.Folder),
                             new(TargetKind.Trash, h.Plain("tidy.to.trash"), Ic.Trash, r.Target.Target == TargetKind.Trash),
                         ]),
-                        new LinkButton(TidyWords.Address("/tidy/rules", ("ask", "delete"), ("rule", r.Id.ToString("D"))), "tidy.rule.delete", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true },
+                        new LinkButton(TidyWords.Address("/tidy/rules", ("ask", "delete"), ("rule", r.Id.ToString("D"))), "tidy.rule.delete", ButtonKind.Neutral) { IconName = Ic.X, IconOnly = true },
                     ],
                     Note = note,
                 });
@@ -140,11 +140,17 @@ public sealed class TidyRulesPage(ReadTidyRules rules, ReadTidyRuns runs, SetTid
             };
         }
 
-        private static string Says(ref Html h, RuleView r)
+        // when a mail is moved, and what happened last
+        private static string Says(ref Html h, RuleView r) => Wait(ref h, r) + " · " + Lately(ref h, r);
+
+        private static string Wait(ref Html h, RuleView r) => r.Group is null ? TidyWords.With(ref h, "tidy.rule.wait_by_kind", ("n", TidyWords.Count(ref h, r.WaitDays)))
+            : r.WaitDays == 0 ? h.Plain("tidy.rule.wait_none") : TidyWords.Of(ref h, "tidy.rule.wait", r.WaitDays);
+
+        private static string Lately(ref Html h, RuleView r)
         {
             if (r.Last is not { } last || last.Moved == 0) return TidyWords.With(ref h, "tidy.rule.since", ("day", TidyWords.Day(ref h, r.Created)));
             var moved = TidyWords.Of(ref h, "tidy.count_mails", last.Moved);
-            return TidyWords.With(ref h, "tidy.rule.last", ("when", TidyWords.Day(ref h, last.At)), ("mails", moved), ("into", TidyWords.Into(ref h, r.Target)));
+            return TidyWords.With(ref h, "tidy.rule.last", ("when", TidyWords.When(ref h, last.At)), ("mails", moved), ("into", TidyWords.Into(ref h, r.Target)));
         }
 
         // the last seven days, oldest first; each column says its day and number

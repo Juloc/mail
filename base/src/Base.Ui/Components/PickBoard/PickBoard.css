@@ -15,7 +15,7 @@
 .tboard-note { margin-left: 4px; font: 500 13px/1 var(--font); color: var(--text-2); }
 .tboard-to { display: inline-flex; align-items: center; gap: 7px; color: var(--text-2); }
 .tboard-to::before { content: "·"; } .tboard-to .icon { display: none; }
-.tboard-mid.none { color: var(--text-2); } .tboard-mid.none .icon { width: 18px; height: 18px; }
+.tboard-mid.none { color: var(--text-2); } .tboard-mid.none.good { color: var(--on-ok-soft); } .tboard-mid.none .icon { width: 18px; height: 18px; }
 .tboard-room { display: none; }
 .tboard-tile > .switch.tboard-switch { position: absolute; top: 50%; right: 14px; translate: 0 -50%; min-height: 0; margin: 0; padding: 0; }
 @media (min-width: 900px) {

@@ -7,7 +7,7 @@ async function tick() {
   try {
     const url = new URL(bar.dataset.follow, location.href);
     if (url.origin !== location.origin) return;
-    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html', 'X-Base-Part': '1' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
     if (!answer.ok) throw new Error('status ' + answer.status);
     const next = fragment(await answer.text()).querySelector('.sum-bar');
     if (next) {

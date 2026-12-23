@@ -50,7 +50,7 @@ public sealed class TidyRunsPage(ReadTidyRuns runs, ReadTidyRules rules, UndoCle
                 var sub = string.Join(" · ", parts);
                 if (r.Undo == RunState.Done) sub = h.Plain(r.Lost > 0 ? "tidy.back_partly" : "tidy.back_all") + " " + sub;
                 else if (r.Failed > 0) sub = TidyWords.With(ref h, "tidy.runs.failed", ("n", TidyWords.Count(ref h, r.Failed))) + " " + sub;
-                IComponent[] end = r.CanUndo ? [new Base.Ui.Form("/tidy/runs", new HiddenField("run", r.Id.ToString("D")), new Button("common.undo", ButtonKind.Quiet) { IconName = Ic.Undo, Size = ButtonSize.Small }) { Layout = "" }] : [];
+                IComponent[] end = r.CanUndo ? [new Base.Ui.Form("/tidy/runs", new HiddenField("run", r.Id.ToString("D")), new Button("common.undo", ButtonKind.Neutral) { IconName = Ic.Undo, Size = ButtonSize.Small }) { Layout = "" }] : [];
                 rows.Add(new ListRow(new Lead(r.Rule is null ? Ic.CheckAll : Ic.Repeat), new Text(title), new Text(sub), end));
             }
             new RowList([.. rows]).Write(ref h);

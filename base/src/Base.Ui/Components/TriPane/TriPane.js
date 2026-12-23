@@ -24,7 +24,7 @@ document.addEventListener('click', async (e) => {
   const turn = ++asked;
   const into = pane.querySelector('.a3 > .tri-scroll');
   try {
-    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html', 'X-Base-Part': '1' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
     if (!answer.ok) throw new Error('status ' + answer.status);
     await styled(answer);
     const markup = await answer.text();

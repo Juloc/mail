@@ -226,10 +226,10 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             var choices = new List<IComponent> { new Muted(new Text(TidyWords.With(ref h, "tidy.rule.intro", ("into", into)))) };
             var hidden = new List<IComponent> { new HiddenField("target", group.Target.Target), new HiddenField("folderof", group.Target.Folder ?? "") };
             var chosen = view.Senders.FirstOrDefault(s => s.Address == place.Sender);
-            if (chosen is not null) choices.Add(new Button("tidy.rule.sender", ButtonKind.Quiet) { Name = "rule", Value = "sender", Words = [("name", Shown.Of(chosen.Name))], FormId = "tidy-rule", Wide = true });
+            if (chosen is not null) choices.Add(new Button("tidy.rule.sender", ButtonKind.Neutral) { Name = "rule", Value = "sender", Words = [("name", Shown.Of(chosen.Name))], FormId = "tidy-rule", Wide = true });
             if (view.Senders.Count is > 0 and <= SaveRuleInput.MaxSenders && !view.More)
             {
-                choices.Add(new Button("tidy.rule.ticked", ButtonKind.Quiet) { Name = "rule", Value = "ticked", Words = [("n", TidyWords.Count(ref h, view.Senders.Count))], FormId = "tidy-rule", Wide = true });
+                choices.Add(new Button("tidy.rule.ticked", ButtonKind.Neutral) { Name = "rule", Value = "ticked", Words = [("n", TidyWords.Count(ref h, view.Senders.Count))], FormId = "tidy-rule", Wide = true });
                 hidden.AddRange(view.Senders.Select(s => new HiddenField("who", s.Address)));
             }
             choices.Add(new Button("tidy.rule.group", ButtonKind.Primary) { Name = "rule", Value = "group", Words = [("group", name)], FormId = "tidy-rule", Wide = true });
@@ -246,7 +246,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             var bills = Groups.DefaultTarget(Groups.Bills).Folder!;
             if (!names.Contains(bills, StringComparer.OrdinalIgnoreCase)) names.Insert(0, bills);
             var parts = new List<IComponent> { new Muted("tidy.folder.which") };
-            var buttons = names.Take(60).Select(n => (IComponent)new Button("tidy.folder.one", ButtonKind.Quiet) { Name = "folder", Value = n, Words = [("name", Shown.Of(n))], IconName = Ic.Folder, FormId = "tidy-folder", Wide = true }).ToList();
+            var buttons = names.Take(60).Select(n => (IComponent)new Button("tidy.folder.one", ButtonKind.Neutral) { Name = "folder", Value = n, Words = [("name", Shown.Of(n))], IconName = Ic.Folder, FormId = "tidy-folder", Wide = true }).ToList();
             parts.AddRange(buttons);
             parts.Add(new Base.Ui.Form(place.With(), new HiddenField("to", TargetKind.Folder)) { Id = "tidy-folder", Layout = "" });
             new DialogCard("tidy.to.folder", place.With(), [.. parts], [], [new LinkButton(place.With(), "common.cancel", ButtonKind.Quiet)], size: 's').Write(ref h);
@@ -301,7 +301,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             if (whole is not null) return (TidyWords.With(ref h, "tidy.sender.always", ("into", TidyWords.Into(ref h, whole.Target))), Ic.Repeat);
             if (s.Unsubscribed is not null) return (h.Plain("tidy.unsubscribed"), Ic.Ban);
             if (s.NewestReadArrived is not { } at) return (h.Plain("tidy.sender.never_read"), null);
-            return (TidyWords.With(ref h, "tidy.sender.read", ("day", TidyWords.Day(ref h, at))), null);
+            return (TidyWords.With(ref h, "tidy.sender.read", ("day", TimeZoneInfo.ConvertTime(at, h.Context.Zone).ToString(h.Plain("tidy.rule.day_format"), System.Globalization.CultureInfo.InvariantCulture))), null);
         }
     }
 
@@ -314,7 +314,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             if (sender is null) { h.Open(Tag.B); h.T("tidy.senders.every"); h.Close(Tag.B); return; }
             new Avatar(sender.Name) { Cat = TidyWords.Colour(sender.Address), Size = AvatarSize.Row }.Write(ref h);
             h.Open(Tag.B); h.Text(Shown.Of(sender.Name)); h.Close(Tag.B);
-            new LinkButton(place.With(("ask", "unsubscribe")), sender.Unsubscribed is null ? "tidy.unsubscribe" : "tidy.unsubscribed", ButtonKind.Quiet) { IconName = sender.Unsubscribed is null ? Ic.Ban : Ic.Check }.Write(ref h);
+            new LinkButton(place.With(("ask", "unsubscribe")), sender.Unsubscribed is null ? "tidy.unsubscribe" : "tidy.unsubscribed", ButtonKind.Neutral) { IconName = sender.Unsubscribed is null ? Ic.Ban : Ic.Check }.Write(ref h);
         }
     }
 
@@ -353,9 +353,10 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         public void Write(ref Html h)
         {
             var total = view.Senders.Sum(s => (long)s.Count);
-            var words = TidyWords.With(ref h, "tidy.bar.of_total", ("n", TidyWords.Count(ref h, total)), ("into", TidyWords.Into(ref h, group.Target)));
+            var words = TidyWords.With(ref h, "tidy.bar.of_total", ("n", TidyWords.Count(ref h, total)));
+            var more = TidyWords.With(ref h, "tidy.bar.of_total_into", ("into", TidyWords.Into(ref h, group.Target)));
             var back = TidyWords.Address("/tidy", ("off", place.None ? TidyWords.OffText([.. TidyWords.Off(place.Off), group.Group]) : place.Off));
-            new SumBar("tidy.selection", new SumFigure(TidyWords.Count(ref h, place.None ? 0 : total), words), new SumKey("tidy.bar.take", Ic.Check) { Href = back, Primary = true, Group = group.Group }).Write(ref h);
+            new SumBar("tidy.selection", new SumFigure(TidyWords.Count(ref h, place.None ? 0 : total), words) { More = more }, new SumKey("tidy.bar.take", Ic.Check) { Href = back, Primary = true, Group = group.Group }).Write(ref h);
         }
     }
 }
@@ -382,8 +383,8 @@ internal sealed class MailPaneView(Conversation v, string id, Guid account, stri
         var address = ComposeChecks.AddressOf(mail.From).ToLowerInvariant();
         new Base.Ui.Form(action,
             new El(Tag.Div,
-                new Button("tidy.pane.keep", ButtonKind.Quiet) { Name = "keep", Value = "m:" + account.ToString("D") + ":" + mail.Id, IconName = Ic.HeartLine },
-                new Button("tidy.pane.keep_all", ButtonKind.Quiet) { Name = "keep", Value = "s:" + address, IconName = Ic.User, Words = [("name", name)] }).Class("cluster")) { Layout = "" }.Write(ref h);
+                new Button("tidy.pane.keep", ButtonKind.Neutral) { Name = "keep", Value = "m:" + account.ToString("D") + ":" + mail.Id, IconName = Ic.HeartLine },
+                new Button("tidy.pane.keep_all", ButtonKind.Neutral) { Name = "keep", Value = "s:" + address, IconName = Ic.User, Words = [("name", name)] }).Class("cluster")) { Layout = "" }.Write(ref h);
     }
 }
 

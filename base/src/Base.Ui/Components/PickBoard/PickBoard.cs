@@ -34,6 +34,8 @@ public sealed record PickTile(string Title, string Icon, int Cat)
     public string? TargetIcon { get; init; }
     public string? Empty { get; init; }
     public string? EmptyIcon { get; init; }
+    /// <summary>The empty word tells of something done (in the colour of success).</summary>
+    public bool Good { get; init; }
     public IReadOnlyList<PickExample> Examples { get; init; } = [];
 }
 
@@ -90,7 +92,7 @@ public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : 
         }
         else
         {
-            h.Open(Tag.Span); h.Class("tboard-mid"u8); h.Class("none"u8);
+            h.Open(Tag.Span); h.Class("tboard-mid"u8); h.Class("none"u8); if (t.Good) h.Class("good"u8);
             if (t.EmptyIcon is { } icon) Icon.WriteSmall(ref h, icon);
             h.Text(t.Empty ?? "");
             h.Close(Tag.Span);

@@ -5,11 +5,15 @@ namespace Base.Ui;
 /// <summary>The figure of a <see cref="SumBar"/>: a number in large writing and a word ("34,112 mails"). <paramref name="live"/> gives it <c>data-pick-sum</c>, which <c>PickBoard.js</c> writes.</summary>
 public sealed class SumFigure(string figure, string? word = null, bool live = false) : IComponent
 {
+    /// <summary>More words that only a wide screen shows, after <c>word</c>.</summary>
+    public string? More { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Span); h.Class("sum-figure"u8);
         h.Open(Tag.B); if (live) h.Flag(Attr.Data("pick-sum")); h.Text(figure); h.Close(Tag.B);
         if (word is not null) { h.Gap(); h.Open(Tag.Span); h.Class("sum-word"u8); h.Text(word); h.Close(Tag.Span); }
+        if (More is not null) { h.Gap(); h.Open(Tag.Span); h.Class("sum-word"u8); h.Class("sum-long"u8); h.Text(More); h.Close(Tag.Span); }
         h.Close(Tag.Span);
     }
 }

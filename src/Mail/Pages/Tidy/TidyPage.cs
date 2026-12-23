@@ -117,7 +117,7 @@ internal sealed class TidyBoard(GroupsView view, RunView? run, IReadOnlySet<stri
                     var why = moved.Reason is { } reason && h.Texts.Has("err." + reason) ? h.Plain("err." + reason) : h.Plain("tidy.why_unknown");
                     said = TidyWords.With(ref h, "tidy.tile.failed", ("moved", said), ("n", TidyWords.Count(ref h, moved.Failed)), ("why", why));
                 }
-                tile = tile with { Empty = said, EmptyIcon = moved.Failed > 0 ? Ic.Alert : Ic.CheckCircle };
+                tile = tile with { Empty = said, EmptyIcon = moved.Failed > 0 ? Ic.Alert : Ic.CheckCircle, Good = moved.Failed == 0 };
             }
             else if (g.Count > 0)
                 tile = tile with
@@ -169,7 +169,7 @@ internal sealed class TidyBar(GroupsView view, RunView? run, IReadOnlySet<string
         }
         else
         {
-            parts.Add(new SumFigure(TidyWords.Count(ref h, total), h.Plain("tidy.bar.mails"), live: true));
+            parts.Add(new SumFigure(TidyWords.Count(ref h, total), live: true) { More = h.Plain("tidy.bar.mails") });
             if (trash is not null)
                 parts.Add(new SumLink(TidyWords.Address("/tidy/group/" + trash.Group, ("off", TidyWords.OffText([.. off]))), Ic.Trash,
                     TidyWords.Count(ref h, on.Where(g => g.Target.Target == TargetKind.Trash).Sum(g => (long)g.Count)), h.Plain("tidy.bar.trash"), "trash"));
@@ -209,7 +209,6 @@ internal sealed class TidyBar(GroupsView view, RunView? run, IReadOnlySet<string
         var words = h.Plain(r.State == RunState.Done ? "tidy.bar.done" : "tidy.bar.done_partly");
         List<IComponent> parts = [new SumFigure(TidyWords.Count(ref h, r.Moved), words)];
         if (r.CanUndo) parts.Add(new SumKey("common.undo", Ic.Undo, "tidy-run") { Name = "do", Value = "undo" });
-        parts.Add(new SumKey("tidy.bar.next", Ic.Check) { Href = "/tidy" });
         new SumBar("tidy.title", [.. parts]).Write(ref h);
     }
 }
