@@ -187,7 +187,7 @@ public sealed partial class FilterTests
         var row = page[from..page.IndexOf("</td>", from, StringComparison.Ordinal)];
         int At(string what) => row.IndexOf(what, StringComparison.Ordinal);
         Assert.True(At("Mail All") > 0 && At("Mail All") < At("class=\"muted\""), "subject, then the first words, on the line that is cut");
-        Assert.True(At("class=\"muted\"") < At("<time") && At("<time") < At("class=\"badge no\"") && At("class=\"badge no\"") < At("#paperclip"), "then date, account, marks");
+        Assert.True(At("class=\"muted\"") < At("<time") && At("<time") < At("class=\"badge cat-soft\"") && At("class=\"badge cat-soft\"") < At("#paperclip"), "then date, account, marks");
     }
 
     [Fact]

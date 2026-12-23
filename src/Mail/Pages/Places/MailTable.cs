@@ -44,7 +44,7 @@ public static class MailTable
     }
 
     // a phone row (base's PhoneOrder and OwnLine): the sender, then the subject with the first words on a line of its own, then date, account and marks side by side. The subject's line is cut with dots (base's OneLine).
-    private static Column<MailRow>[] Columns(bool several, string here)
+    private static Column<MailRow>[] Columns(bool several, string here, AccountTag tag)
     {
         var from = new Column<MailRow>("mail.col.from", static (ref Html h, MailRow r) =>
         {
@@ -67,7 +67,7 @@ public static class MailTable
             EndUnread(ref h, r, true);
             if (r.Snippet.Length > 0) { h.Open(Tag.Span); h.Class("muted"); h.Text(" – "); h.Text(r.Snippet); h.Close(Tag.Span); }
         }) { SortKey = MailSort.Subject, OwnLine = true, OneLine = true, PhoneOrder = 1 };
-        var account = new Column<MailRow>("mail.col.account", static (ref Html h, MailRow r) => { if (r.AccountName.Length > 0) { h.Open(Tag.Span); h.Class("badge"); h.Class("no"); h.Text(r.AccountName); h.Close(Tag.Span); } }) { SortKey = MailSort.Account, From = ColumnFrom.L, PhoneOrder = 3, Width = ColumnWidth.Narrow };
+        var account = new Column<MailRow>("mail.col.account", tag.Write) { SortKey = MailSort.Account, From = ColumnFrom.L, PhoneOrder = 3, Width = tag.Width };
         var date = new Column<MailRow>("mail.col.date", static (ref Html h, MailRow r) => { Unread(ref h, r, true); When(ref h, r.Date); EndUnread(ref h, r, true); }) { SortKey = MailSort.Date, PhoneOrder = 2, Width = ColumnWidth.Narrow };
         // the clip and the star only show (starring is an action of the row menu and of the pill, F2)
         var marks = new Column<MailRow>("mail.col.marks", static (ref Html h, MailRow r) =>
@@ -163,7 +163,8 @@ public static class MailTable
             : list.Synced ? new EmptyState(place.Icon, place.Key + ".empty", "mail.empty.text") : new EmptyState(place.Icon, place.Key + ".empty", place.Key + ".empty.text");
         var foot = new El(Tag.Div, new Pager(list.Items.Next is { } next ? Address(place, choice, next) : null)).Class("table-foot-row");
         var here = Address(place, choice, after);
-        var table = new Table<MailRow>(list.Items.Items, Columns(several, here), place.Key + ".empty")
+        // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one
+        var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts)), place.Key + ".empty")
         {
             LabelKey = "mail.list",
             Explorer = true,
@@ -178,6 +179,46 @@ public static class MailTable
         };
         // a search Gmail has not answered in full says which account is missing, so a short or empty list is never silent
         return list.Missing is { } missing ? new Partial(string.Join(", ", missing), here, table) : table;
+    }
+
+    /// <summary>
+    /// The account of a row as a tag without a dot (base's badge without one), in a column as wide as the longest account name needs: narrow, else medium. A name too long even for that ends in dots, and the whole name is its
+    /// title, so a tag is never cut by the cell. The widths are counted in letters, a wide letter as more than one, on the safe side of the font.
+    /// </summary>
+    private sealed class AccountTag(ColumnWidth width, double room)
+    {
+        private const double Narrow = 11, Medium = 20;
+
+        public ColumnWidth Width => width;
+
+        public static AccountTag For(IReadOnlyList<AccountChip> accounts)
+        {
+            var longest = accounts.Count == 0 ? 0 : accounts.Max(a => Measure(a.Label));
+            return longest <= Narrow ? new AccountTag(ColumnWidth.Narrow, Narrow) : new AccountTag(ColumnWidth.Medium, Medium);
+        }
+
+        private static double Wide(char c) => c is 'i' or 'j' or 'l' or 'I' or '.' or ',' or '\'' or ' ' or ':' or '-' ? 0.6 : c is 'm' or 'w' or 'M' or 'W' or '@' ? 1.6 : char.IsUpper(c) ? 1.25 : 1;
+
+        private static double Measure(string name) => name.Sum(Wide);
+
+        public void Write(ref Html h, MailRow r)
+        {
+            var name = r.AccountName;
+            if (name.Length == 0) return;
+            var cut = Measure(name) > room;
+            h.Open(Tag.Span); h.Class("badge"); h.Class("cat-soft");
+            if (cut)
+            {
+                h.Set(Attr.Title, name);
+                var used = 1.0;          // the dots
+                var keep = 0;
+                while (keep < name.Length && (used += Wide(name[keep])) <= room) keep++;
+                if (keep > 0 && char.IsHighSurrogate(name[keep - 1])) keep--;
+                h.Text(name[..keep].TrimEnd()); h.Text("…");
+            }
+            else h.Text(name);
+            h.Close(Tag.Span);
+        }
     }
 
     private sealed class Partial(string accounts, string again, IComponent table) : IComponent
