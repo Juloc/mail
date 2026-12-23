@@ -416,7 +416,7 @@ public sealed partial class ReadPageTests
             var page = Entry(await kit.PageAsync(a, at));
             Assert.Contains($"href=\"{at}\"", page);
             Assert.Contains("the first words", page);
-            Assert.Contains("Gmail antwortet gerade langsam", page.Replace("Gmail is answering slowly", "Gmail antwortet gerade langsam"));
+            Assert.True(page.Contains("Gmail antwortet gerade langsam") || page.Contains("Gmail is answering slowly"), "the page says why it is short");
             Assert.DoesNotContain("the end of the text", page);          // only what Mail's copy holds
             Assert.False(a.Server.Mails.Single().Seen);
         }

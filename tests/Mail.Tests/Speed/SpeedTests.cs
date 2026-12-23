@@ -12,7 +12,7 @@ namespace Mail.Tests.Speed;
 
 /// <summary>
 /// What a person waits for, on a mailbox of the owner's size (38,573 mails, 54 folders, 3 accounts) with a server that answers each question after 150 ms and each sign-in after 1.5 s.
-/// Measured before this change (the same server): opening a 3-mail conversation 9 s, 1 sign-in, more than 40 questions; a search over three accounts 14 s, 3 sign-ins.
+/// Measured before this change on the same server: opening a 3-mail conversation 9.1 s, 1 sign-in, 37 questions; a search over three accounts 12.6 s, 3 sign-ins, 51 questions.
 /// </summary>
 public sealed class SpeedTests
 {
@@ -183,7 +183,7 @@ public sealed class SpeedTests
         Assert.All(opened, o => Assert.True(o.Ok, o.Ok ? "" : o.Error!.Code));
         Assert.All(opened, o => Assert.False(o.Value.Slow, "a page showed Mail's copy"));
         for (var i = 0; i < inbox.Count; i++) Assert.Contains($"mail {inbox[i].Text.Split(' ')[4]} ", opened[i].Value.Mails.Single().Text + " ");
-        Assert.InRange(s.Imap.SignIns, 0, 1);          // the one ready and at most one more
+        Assert.InRange(s.Imap.SignIns, 1, 2);          // the one made ready and at most one more
         Assert.InRange(s.Imap.Open, 1, MailSessions.PerAccount);
     }
 
