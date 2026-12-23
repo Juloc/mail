@@ -98,7 +98,13 @@ public sealed partial class MailboxTests
         Assert.Contains("ways@example.com", page);
         Assert.Contains($"/settings/mailboxes/{account.Id}", page);
         Assert.Contains("href=\"/settings/mailboxes/new\"", page);
+        Assert.Contains($"/settings/mailboxes/{account.Id}/remove", page);          // "Trennen" stands in the row's menu already
         Assert.Contains($"/settings/mailboxes/{account.Id}/remove", await Text(kit, session, $"/settings/mailboxes/{account.Id}"));
+        // whose it becomes is said before anything is typed, and the question names the mailbox in the tab, the heading and the dialog
+        Assert.Contains("Für anna-ways", System.Net.WebUtility.HtmlDecode(await Text(kit, session, "/settings/mailboxes/new")));
+        var question = System.Net.WebUtility.HtmlDecode(await Text(kit, session, $"/settings/mailboxes/{account.Id}/remove"));
+        Assert.DoesNotContain("{name}", question);
+        Assert.Matches("<title>[^<]*Postfach „Wege“ trennen[?]", question);
     }
 
     [Fact]

@@ -40,6 +40,16 @@ public sealed class MailboxesPage(ListMailboxes list) : Page
     }
 }
 
+/// <summary>The name of a mailbox in the list, a link that opens its dialog over the page (without script the dialog's own page).</summary>
+internal sealed class MailboxName(MailAccount a, string href) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/DialogHost.js");
+        h.Open(Tag.A); h.Set(Attr.Href, href); h.Flag(Attr.DataDialog); h.Text(a.Label); h.Close(Tag.A);
+    }
+}
+
 /// <summary>The person's mailboxes as a small list (pattern P3) with name, address and last sync; a tap opens the one dialog for it.</summary>
 internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComponent
 {
@@ -52,7 +62,9 @@ internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComp
             new Card(null, new EmptyState(Ic.Inbox, "mailbox.empty", "mailbox.empty_text")).Write(ref h);
             return;
         }
-        var rows = accounts.Select(a => (IComponent)new DialogRow($"{Base}/{a.Id}", Ic.Inbox, new Text(a.Label), new MailboxSub(a))).ToList();
+        // the name opens the mailbox; the "⋮" says both things a person looks for here in words
+        var rows = accounts.Select(a => (IComponent)new ListRow(new Lead(Ic.Inbox), new MailboxName(a, $"{Base}/{a.Id}"), new MailboxSub(a),
+            new Menu("mailbox.actions", MenuItem.Link("mailbox.change", $"{Base}/{a.Id}", Ic.Edit, dialog: true), MenuItem.Separator(), MenuItem.Link("mailbox.remove_do", $"{Base}/{a.Id}/remove", Ic.Trash, danger: true, dialog: true)) { AlignStart = false })).ToList();
         new Card(null, new RowList(rows) { }) { Flush = true }.Write(ref h);
     }
 }
@@ -68,7 +80,13 @@ internal static class MailboxDialog
     // the words, and under them the button
     private static El Step(string textKey, string href, string key) => new(Tag.Span, new T(textKey), new El(Tag.Br), ToGoogle(href, key));
 
-    public static void Define(PageBody page, FormState form, MailAccount? account)
+    // whose mailbox it becomes: a browser may be signed in as somebody else than the one who thinks so
+    private sealed class Whose(string name) : IComponent
+    {
+        public void Write(ref Html h) => h.T("mailbox.whose", "name", name);
+    }
+
+    public static void Define(PageBody page, FormState form, MailAccount? account, string person)
     {
         var edit = account is not null;
         var fields = new List<IComponent>
@@ -95,6 +113,7 @@ internal static class MailboxDialog
                 new Muted("mailbox.step_not_there"), password]);
         }
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
+        if (!edit) body.Add(new RowList([new ListRow(new Avatar(person), new Whose(person), new T("mailbox.whose_sub"))]));
         body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
         IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];
         page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", MailboxesPage.Address, [.. body], start,
@@ -130,14 +149,16 @@ internal static class MailboxDialog
 [Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 4096)]
 public sealed class MailboxNewPage(CheckMailboxForm check, SaveMailbox save) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private string _person = "";
+
+    public override ValueTask Load(PageContext c) { _person = c.Caller!.Name; return ValueTask.CompletedTask; }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         return await MailboxDialog.PostAsync(c, form, null, check, save);
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null); }
+    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null, _person); }
 }
 
 /// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
@@ -159,7 +180,7 @@ public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, Sa
         return await MailboxDialog.PostAsync(c, form, IdOf(c), check, save);
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account); }
+    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, ""); }
 }
 
 /// <summary>How many mails of the outbox go with the mailbox.</summary>
@@ -170,9 +191,10 @@ internal sealed class UnsentCount(int n) : IComponent
 
 /// <summary>"Postfach trennen?" (P4): names the mailbox, says what goes (the copy of the headers) and what stays (the mail at Google).</summary>
 [Page("/settings/mailboxes/{id:guid}/remove", Permissions.Session, MaxBody = 4096)]
-public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : Page
+public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove, TextCatalog texts) : Page
 {
     private MailAccount? _account;
+    private string _title = "";
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
@@ -181,6 +203,8 @@ public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : 
         var r = await c.Run(read, IdOf(c));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _account = r.Value;
+        // the heading and the tab hold plain words, so the name is put into them here
+        _title = Base.Web.Notifications.PersonTexts.Plain(texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage), "mailbox.remove_title", ("name", r.Value.Label));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -192,7 +216,7 @@ public sealed class MailboxRemovePage(ReadMailbox read, RemoveMailbox remove) : 
     public override void Define(PageBody page)
     {
         var a = _account;
-        page.Title("mailbox.remove_title").AddDialog(new ConfirmDialog("mailbox.remove_title", a is { Unsent: > 0 } ? [new Muted("mailbox.remove_text"), new Muted(new UnsentCount(a.Unsent))] : [new Muted("mailbox.remove_text")], "mailbox.remove_do", $"{MailboxesCard.Base}/{a?.Id}/remove", "/settings", problem: Form.Problem)
+        page.TitleOf(_title).AddDialog(new ConfirmDialog("mailbox.remove_title", a is { Unsent: > 0 } ? [new Muted("mailbox.remove_text"), new Muted(new UnsentCount(a.Unsent))] : [new Muted("mailbox.remove_text")], "mailbox.remove_do", $"{MailboxesCard.Base}/{a?.Id}/remove", "/settings", problem: Form.Problem)
             { TitleValues = [("name", a?.Label ?? "")] });
     }
 }
