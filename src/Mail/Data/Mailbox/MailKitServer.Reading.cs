@@ -48,6 +48,12 @@ public sealed partial class MailKitServer
 
     private const string AuthenticationHeader = "Authentication-Results";
 
+    // the first header of the name as it was written, only unfolded: decoding "=?utf-8?q?...?=" would let an address of the sender write ";" and "dkim=pass" into the receiving server's line
+    private static string? AsItCame(MimeKit.HeaderList? headers, string name) =>
+        headers?.FirstOrDefault(h => h.Field.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } header
+            ? System.Text.Encoding.UTF8.GetString(header.RawValue).Replace("\r", "").Replace("\n", "").Trim()
+            : null;
+
     // the items and, in the same question, what the receiving server found about the sender
     private FetchRequest ReadRequest() => new(ReadItems(), [AuthenticationHeader]);
 
@@ -186,7 +192,7 @@ public sealed partial class MailKitServer
         // Gmail leaves the label of the folder that is open out of the list, so the sent folder itself counts too
         var sent = s.GMailLabels?.Contains("\\Sent", StringComparer.OrdinalIgnoreCase) == true || _roles?.GetValueOrDefault(f.FullName) == "sent";
         // the first one of the name is the topmost, which is the receiving server's own; further ones are whatever the sender wrote
-        var authentication = s.Headers?[AuthenticationHeader];
+        var authentication = AsItCame(s.Headers, AuthenticationHeader);
         var spam = _roles?.GetValueOrDefault(f.FullName) == "junk" || (f.Attributes & FolderAttributes.Junk) != 0 || s.GMailLabels?.Contains("\\Spam", StringComparer.OrdinalIgnoreCase) == true;
         // counted before anything else: MailKit's TextBody, HtmlBody and Attachments walk the whole structure, whatever a sender put into it
         if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc, MessageId: thread.Id, References: thread.References, InReplyTo: thread.InReplyTo, Authentication: authentication, Spam: spam);

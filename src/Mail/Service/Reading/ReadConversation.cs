@@ -51,15 +51,23 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         if (mails.FirstOrDefault(m => m.Header.GmailId == q.Id) is not { } opened) return NotThere;
 
         var shown = new List<ShownMail>(mails.Count);
+        var looking = new LookBudget(SuspiciousMail.Budget);          // for the whole conversation
         foreach (var m in mails.OrderBy(Arrival).ThenBy(m => m.Header.GmailId, StringComparer.Ordinal))       // oldest first into the store, so the newest mails stay when it is full
         {
             var framed = MailShape.NeedsFrame(m.Text, m.Html);
             if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
             var (text, cut) = MailShape.TextOf(m);
             var own = m.Sent || sent.Contains(m.Header.GmailId);
-            var outside = framed && MailShape.HasOutsidePictures(m.Html!);
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long,
-                outside && SuspiciousMail.Is(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own)));
+            var outside = false;
+            var suspicious = false;
+            // used up: suspicious, and nothing is fetched by itself
+            if (framed && !looking.Run(ct =>
+            {
+                outside = MailShape.HasOutsidePictures(m.Html!, ct);
+                suspicious = outside && SuspiciousMail.Is(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct);
+            }))
+                (outside, suspicious) = (m.Html!.Contains("//", StringComparison.Ordinal), true);
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious));
         }
         shown.Reverse();
         var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,

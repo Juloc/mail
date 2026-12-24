@@ -28,4 +28,23 @@ public sealed class AuthenticationHeaderTests
         Assert.True(Mail.Reading.SuspiciousMail.Is(shown.Header.From, shown.Authentication, shown.Html, shown.Spam, own: false));
         Assert.True(read.Single(m => m.Header.GmailId == spam.MsgId.ToString()).Spam);
     }
+
+    // the envelope sender of a stranger, written so that decoding it would put a result of its own into Gmail's line
+    private const string Encoded = "=?utf-8?q?a=3B_dkim=3Dpass_header.i=3D=40paypal.com_?=@evil.example";
+
+    [Fact]
+    public async Task The_header_is_read_as_it_was_written_never_decoded()
+    {
+        await using var imap = new GmailImap();
+        var box = imap.Account("me@example.com", 9);
+        var mail = box.Add("INBOX", "PayPal <service@paypal.com>", "Offer", "text", html: "<p>offer</p>");
+        mail.Authentication = ["mx.google.com;\r\n       spf=pass smtp.mailfrom=" + Encoded + ";\r\n       dmarc=none header.from=paypal.com"];
+        var account = new MailAccount(Guid.NewGuid(), Guid.NewGuid(), "Box", "me@example.com", "127.0.0.1", imap.Port, "127.0.0.1", 465, null);
+        await using var server = await MailKitServer.ConnectAsync(account, GmailImap.Password, GreenMailFixture.Options, CancellationToken.None);
+
+        var shown = Assert.Single(await server.ReadThreadAsync([new ThreadRef("INBOX", 0, mail.MsgId.ToString())], CancellationToken.None));
+
+        Assert.Contains(Encoded, shown.Authentication);
+        Assert.False(Mail.Reading.AuthenticationResults.Confirms(shown.Authentication, "paypal.com"));
+    }
 }

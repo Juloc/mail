@@ -43,7 +43,9 @@ public static partial class AuthenticationResults
         if (domain.Length == 0) return false;
         try
         {
-            foreach (var r in Results(header))
+            var results = Results(header);
+            if (results.Any(r => Is(r[0], "dmarc=fail"))) return false;          // the sender's domain says no: no signature makes up for that
+            foreach (var r in results)
             {
                 if (Is(r[0], "dmarc=pass") && Value(r, "header.from") is var from && (from is null || Domains.Same(from, domain))) return true;
                 if (Is(r[0], "dkim=pass") && (Value(r, "header.i") ?? Value(r, "header.d")) is { } signer && Domains.Same(signer[(signer.LastIndexOf('@') + 1)..], domain)) return true;
@@ -59,26 +61,15 @@ public static partial class AuthenticationResults
         words.FirstOrDefault(w => w.Length > name.Length && w[name.Length] == '=' && w.StartsWith(name, StringComparison.OrdinalIgnoreCase))?[(name.Length + 1)..];
 }
 
-/// <summary>When two host names belong to the same owner, as far as a name says it.</summary>
+/// <summary>When two host names belong to the same owner, as far as a name says it: base's one list of shared suffixes (<see cref="Base.Web.Net.SharedSuffixes"/>).</summary>
 public static class Domains
 {
-    private static readonly HashSet<string> Registries = new(StringComparer.OrdinalIgnoreCase) { "co", "com", "net", "org", "ac", "gov", "edu", "or", "ne", "gv" };
-
-    /// <summary>The domain somebody registered: the last two parts, three under a country's <c>co.</c>, <c>com.</c> and the like. Empty for a name without a dot.</summary>
-    public static string Site(string host)
-    {
-        var labels = host.Trim().TrimEnd('.').ToLowerInvariant().Split('.');
-        if (labels.Length < 2 || labels.Any(l => l.Length == 0)) return "";
-        var keep = labels.Length > 2 && labels[^1].Length == 2 && Registries.Contains(labels[^2]) ? 3 : 2;
-        return string.Join('.', labels[^keep..]);
-    }
-
-    /// <summary>Whether both lie in the same registered domain (international names compared as punycode).</summary>
-    public static bool Same(string a, string b) => Ascii(a) is { Length: > 0 } x && x == Ascii(b);
+    /// <summary>Whether both belong to one owner (international names compared as punycode).</summary>
+    public static bool Same(string a, string b) => Ascii(a) is { Length: > 0 } x && Ascii(b) is { Length: > 0 } y && Base.Web.Net.SharedSuffixes.SameOwner(x, y);
 
     private static string Ascii(string host)
     {
-        try { return Site(new System.Globalization.IdnMapping().GetAscii(host.Trim().TrimEnd('.'))); }
+        try { return new System.Globalization.IdnMapping().GetAscii(host.Trim().TrimEnd('.')).ToLowerInvariant(); }
         catch (ArgumentException) { return ""; }
     }
 }

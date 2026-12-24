@@ -11,7 +11,7 @@ public sealed class HtmlStore : IDisposable
 
     private static readonly TimeSpan SweepEvery = TimeSpan.FromSeconds(30);
 
-    public const long PersonLimit = 12 * 1024 * 1024, TotalLimit = 48 * 1024 * 1024;
+    public const long PersonLimit = 8 * 1024 * 1024, TotalLimit = 16 * 1024 * 1024;          // with MailMemory and PictureStore well under half the heap limit of the Dockerfile
 
     private readonly record struct Key(Guid Owner, Guid Account, string Id);
 

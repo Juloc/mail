@@ -11,9 +11,12 @@ namespace Mail.Reading;
 /// </summary>
 public static partial class SuspiciousMail
 {
-    private const int MaxLinks = 2000, MaxLinkText = 1000;
+    private const int MaxLinks = 2000, MaxLinkText = 4000, MaxName = 1000;
 
-    public static bool Is(string from, string? authentication, string? html, bool spam, bool own)
+    /// <summary>How long one page may look at the mails of a conversation; what is left when it is used up counts as suspicious.</summary>
+    public static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
+
+    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default)
     {
         if (own) return false;
         if (spam) return true;
@@ -22,10 +25,12 @@ public static partial class SuspiciousMail
             var address = ComposeChecks.AddressOf(from);
             var at = address.LastIndexOf('@');
             var domain = at < 0 ? "" : address[(at + 1)..];
-            if (Domains.Site(domain).Length == 0 || !AuthenticationResults.Confirms(authentication, domain)) return true;
-            return NamesAnother(from, domain) || LinksElsewhere(html ?? "", domain);
+            if (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain)) return true;
+            ct.ThrowIfCancellationRequested();
+            return NamesAnother(from, domain) || LinksElsewhere(html ?? "", domain, ct);
         }
         catch (RegexMatchTimeoutException) { return true; }
+        catch (OperationCanceledException) { return true; }
     }
 
     [GeneratedRegex(@"[^\s@<>()\[\],;:""']+@([\p{L}\p{N}.-]+\.\p{L}{2,})", RegexOptions.CultureInvariant, 200)]
@@ -36,20 +41,21 @@ public static partial class SuspiciousMail
     {
         var open = from.LastIndexOf('<');
         if (open < 0) return false;
+        if (open > MaxName) return true;
         return Mailbox().Matches(Plain(from[..open])).Any(m => !Domains.Same(m.Groups[1].Value, domain));
     }
 
-    [GeneratedRegex(@"<!--.*?(-->|$)", RegexOptions.Singleline | RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex Comments();
+    // comments as a browser ends them, tags (no "<" in an unquoted part, so a row of unclosed tags costs one walk) and "<!...>"
+    [GeneratedRegex(@"<!--(?:-?>|.*?(?:--!?>|$))|<(?<close>/)?(?<name>[a-z][a-z0-9:-]*)(?<attrs>(?:[\s/](?>(?:[^>""'<]+|""[^""]*""|'[^']*')*))?)>|<[!?][^<>]*>",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 500)]
+    private static partial Regex Markup();
 
-    [GeneratedRegex(@"<a(?<tag>(?:[\s/](?:[^>""']|""[^""]*""|'[^']*')*)?)>(?<text>.*?)(?=</a[\s>]|<a[\s/>]|$)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex Link();
+    // a tag inside a word does not part it (<b>bank</b>.example.org), a line or cell does
+    private static readonly HashSet<string> Breaks = new(StringComparer.OrdinalIgnoreCase) { "br", "p", "div", "td", "th", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "img" };
 
-    [GeneratedRegex(@"<(?:[^>""']|""[^""]*""|'[^']*')*>", RegexOptions.CultureInvariant, 200)]
-    private static partial Regex Tags();
-
-    [GeneratedRegex(@"^</?(br|p|div|td|th|tr|li|table|h[1-6]|img)(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
-    private static partial Regex Breaks();
+    // a reference a browser reads and the decoding here does not ("&period;", "&#46" without its semicolon)
+    [GeneratedRegex(@"&(#|[a-zA-Z][a-zA-Z0-9]{1,31};)", RegexOptions.CultureInvariant, 200)]
+    private static partial Regex Unread();
 
     // a domain written in words: with a scheme, or a name whose last part is letters; "@" before it (an address) counts too
     [GeneratedRegex(@"(?<![\p{L}\p{N}_.-])(?<host>(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24})(?![\p{L}\p{N}_-])", RegexOptions.CultureInvariant, 500)]
@@ -61,36 +67,84 @@ public static partial class SuspiciousMail
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "csv", "jpg", "jpeg", "png", "gif", "webp", "svg", "html", "htm", "php", "asp", "aspx", "js", "exe", "ics", "vcf",
     };
 
-    private static bool LinksElsewhere(string html, string sender)
+    private sealed class OpenLink(string attributes)
+    {
+        public string Attributes { get; } = attributes;
+        public StringBuilder Text { get; } = new();
+
+        // false: longer than a link's words are
+        public bool Add(ReadOnlySpan<char> words)
+        {
+            foreach (var c in words)
+            {
+                if (!char.IsWhiteSpace(c)) Text.Append(c);
+                else if (Text.Length > 0 && Text[^1] != ' ') Text.Append(' ');
+                if (Text.Length > MaxLinkText) return false;
+            }
+            return true;
+        }
+    }
+
+    private static bool LinksElsewhere(string html, string sender, CancellationToken ct)
     {
         var links = 0;
-        foreach (Match link in Link().Matches(Comments().Replace(html, "")))
+        var at = 0;
+        OpenLink? link = null;
+        foreach (Match m in Markup().Matches(html))
         {
-            if (++links > MaxLinks) return true;
-            // a tag inside a word does not part it (<b>bank</b>.example.org), a line or cell does
-            var inner = Tags().Replace(link.Groups["text"].Value, static t => Breaks().IsMatch(t.Value) ? " " : "");
-            if (inner.Length > MaxLinkText * 4) inner = inner[..(MaxLinkText * 4)];
-            var text = Plain(WebUtility.HtmlDecode(inner));
-            string? target = null;
-            var looked = false;
-            foreach (Match named in Named().Matches(text))
+            ct.ThrowIfCancellationRequested();
+            if (Unclosed(html.AsSpan(at, m.Index - at), link is not null) || (link is not null && !link.Add(html.AsSpan(at, m.Index - at)))) return true;
+            at = m.Index + m.Length;
+            var name = m.Groups["name"].Value;
+            if (name.Equals("a", StringComparison.OrdinalIgnoreCase))
             {
-                var host = named.Groups["host"].Value;
-                if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || Domains.Same(host, sender)) continue;
-                if (!looked) { target = TargetOf(link.Groups["tag"].Value); looked = true; }
-                if (target is null || !Domains.Same(host, target)) return true;
+                if (link is not null && Lies(link, sender)) return true;
+                link = null;
+                if (m.Groups["close"].Success) continue;
+                if (++links > MaxLinks) return true;
+                link = new OpenLink(m.Groups["attrs"].Value);
             }
+            else if (link is not null && Breaks.Contains(name) && !link.Add(" ")) return true;
+        }
+        if (Unclosed(html.AsSpan(at), link is not null) || (link is not null && !link.Add(html.AsSpan(at)))) return true;
+        return link is not null && Lies(link, sender);
+    }
+
+    // markup that was not read as such: a browser may still make something of it, a link or, inside one, a tag that parts nothing
+    private static bool Unclosed(ReadOnlySpan<char> words, bool inLink)
+    {
+        for (var i = words.IndexOf('<'); i >= 0 && i + 1 < words.Length;)
+        {
+            var next = words[i + 1];
+            if (inLink && (char.IsAsciiLetter(next) || next is '/' or '!' or '?')) return true;
+            if (next is 'a' or 'A' && i + 2 < words.Length && (char.IsWhiteSpace(words[i + 2]) || words[i + 2] == '/')) return true;
+            var more = words[(i + 1)..].IndexOf('<');
+            i = more < 0 ? -1 : i + 1 + more;
         }
         return false;
     }
 
-    [GeneratedRegex(@"(?<![\w-])href\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)'|(?<v>[^\s""'>]+))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
-    private static partial Regex Href();
-
-    private static string? TargetOf(string tag)
+    private static bool Lies(OpenLink link, string sender)
     {
-        if (Href().Match(tag) is not { Success: true } m) return null;
-        var href = WebUtility.HtmlDecode(m.Groups["v"].Value).Trim();
+        var decoded = WebUtility.HtmlDecode(link.Text.ToString());
+        if (Unread().IsMatch(decoded)) return true;
+        string? target = null;
+        var looked = false;
+        foreach (Match named in Named().Matches(Plain(decoded)))
+        {
+            var host = named.Groups["host"].Value;
+            if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || Domains.Same(host, sender)) continue;
+            if (!looked) { target = TargetOf(link.Attributes); looked = true; }
+            if (target is null || !Domains.Same(host, target)) return true;
+        }
+        return false;
+    }
+
+    // the first href, read as the attributes are read: "href=" inside another attribute's value is not one
+    private static string? TargetOf(string attributes)
+    {
+        if (MailShape.Attributes().Matches(attributes).FirstOrDefault(a => a.Groups["name"].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) is not { } found) return null;
+        var href = WebUtility.HtmlDecode(found.Groups["v"].Value).Trim();
         if (href.StartsWith("//", StringComparison.Ordinal)) href = "https:" + href;
         if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) return null;
         if (uri.Scheme == Uri.UriSchemeMailto) return href[(href.IndexOf('@') + 1)..].Split('?', '&', ',')[0];
@@ -103,5 +157,25 @@ public static partial class SuspiciousMail
         try { text = text.Normalize(NormalizationForm.FormKC); }
         catch (ArgumentException) { /* a broken character: as it is */ }
         return new string([.. text.Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)]);
+    }
+}
+
+/// <summary>A time that several looks share. A look that cannot end within what is left, or has nothing left, is not one.</summary>
+public sealed class LookBudget(TimeSpan time)
+{
+    private TimeSpan _left = time;
+
+    public bool Run(Action<CancellationToken> look)
+    {
+        if (_left <= TimeSpan.Zero) return false;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var limit = new CancellationTokenSource(_left);
+        try
+        {
+            look(limit.Token);
+            return !limit.IsCancellationRequested;
+        }
+        catch (OperationCanceledException) { return false; }
+        finally { _left -= watch.Elapsed; }
     }
 }

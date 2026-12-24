@@ -22,6 +22,9 @@ public sealed record ShownMail(string Id, string From, bool Own, IReadOnlyList<s
 /// <summary>The HTML of one mail, for its locked frame. <paramref name="Pictures"/>: with the pictures from outside fetched and put in.</summary>
 public sealed record MailHtmlQuery(Guid Account, string Id, bool Pictures = false);
 
+/// <summary>The HTML to send. <paramref name="Pictures"/>: it with marks and the pictures from outside to write into it; null: it is sent as it is.</summary>
+public sealed record MailHtml(string Html, Mail.Reading.MarkedMail? Pictures = null);
+
 /// <summary>Where mails of the conversation lie: the role of the folder and its name.</summary>
 public sealed record FolderTag(string Role, string Name);
 

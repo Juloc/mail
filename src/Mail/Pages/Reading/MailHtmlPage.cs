@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Ui;
 using Base.Web.Files;
+using Microsoft.AspNetCore.Http;
 
 namespace Mail.Reading;
 
@@ -21,8 +22,27 @@ public sealed class MailHtmlPage(ReadMailHtml read) : Page
     {
         var html = await c.Run(read, new MailHtmlQuery(c.RouteGuid("account") ?? Guid.Empty, c.Route("id") ?? "", c.Query(PicturesParam) == "1"));
         if (!html.Ok) { c.Fail(html.Error!); return; }
-        c.File(LockedHtml.Answer(html.Value, allowOutsideImages: false));          // the pictures are inside the HTML: the frame's policy lets nothing else in
+        var mail = html.Value!;
+        // the pictures are written into the HTML: the frame's policy lets nothing else in
+        var plain = LockedHtml.Answer(mail.Html, allowOutsideImages: false);
+        c.File(mail.Pictures is not { } with ? plain : new SentMail(LockedHtml.Answer(with.Html, with.Mark, with.Pictures), plain, with.Place));
     }
 
     public override void Define(PageBody page) { }
+}
+
+/// <summary>Sends the mail with its pictures; when that fails before anything has left, the mail without them. The place of the pictures is free once it has been sent.</summary>
+public sealed class SentMail(IFileAnswer full, IFileAnswer plain, IDisposable? place) : IFileAnswer
+{
+    public async Task ExecuteAsync(HttpContext httpContext)
+    {
+        try { await full.ExecuteAsync(httpContext); }
+        catch (Exception) when (!httpContext.Response.HasStarted && !httpContext.RequestAborted.IsCancellationRequested) { await plain.ExecuteAsync(httpContext); }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        place?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

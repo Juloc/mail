@@ -13,8 +13,12 @@ public sealed class FakePictures : IOutsidePictures
     /// <summary>Addresses that give no picture.</summary>
     public HashSet<string> Refused { get; } = [];
 
+    /// <summary>The fetcher fails altogether.</summary>
+    public bool Fails { get; set; }
+
     public Task<IReadOnlyDictionary<string, OutsidePicture?>> FetchAsync(IReadOnlyList<string> addresses, long totalBytes, CancellationToken ct)
     {
+        if (Fails) throw new OutOfMemoryException("made up");
         lock (Asked) Asked.AddRange(addresses);
         return Task.FromResult<IReadOnlyDictionary<string, OutsidePicture?>>(addresses.ToDictionary(a => a, a => Refused.Contains(a) ? null : Picture));
     }
