@@ -1,5 +1,6 @@
 // <b-locked>: a locked frame with a second address (LockedFrame.ReplacedBy). The first frame is there at once; the second loads behind it and takes its place when it has loaded. Without script the browser reads the noscript inside and
-// loads the second alone. Sandbox and title come from data- attributes the server wrote; the addresses are paths of this server, checked by the server.
+// loads the second alone. The script cannot know whether the second answer was an error: a frame without an origin of its own fires load for an error page too, and the browser names no status for it (measured in
+// Chromium: responseStatus 0). So the endpoint of the second address must answer with the readable HTML whatever goes wrong while it makes the better one. Sandbox and title come from data- attributes the server wrote; the addresses are paths of this server, checked by the server.
 class BLocked extends HTMLElement {
   connectedCallback() {
     if (this.dataset.started) return;
@@ -10,9 +11,6 @@ class BLocked extends HTMLElement {
     second.tabIndex = -1;
     second.setAttribute('aria-hidden', 'true');
     second.addEventListener('load', () => {
-      // a frame without an origin tells nothing of itself; where the browser notes the status of the request (not every browser does), an error answer keeps the readable first frame
-      const answer = performance.getEntriesByName(second.src).pop();
-      if (answer?.responseStatus >= 400) return second.remove();
       first.remove();
       second.classList.remove('locked-behind');
       second.removeAttribute('tabindex');
