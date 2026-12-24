@@ -12,7 +12,7 @@ public static class SharedSuffixes
     {
         "uk", "co.uk", "me.uk", "org.uk", "ltd.uk", "plc.uk", "net.uk", "sch.uk", "ac.uk", "gov.uk", "nhs.uk",
         "onmicrosoft.com", "github.io", "gitlab.io", "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "herokuapp.com", "azurewebsites.net", "cloudfront.net", "amazonaws.com", "blogspot.com",
-        "netlify.app", "vercel.app", "appspot.com", "windows.net", "duckdns.org",
+        "netlify.app", "vercel.app", "appspot.com", "windows.net", "blob.core.windows.net", "web.core.windows.net", "duckdns.org",
     };
 
     /// <summary>Whether the name itself is one under which others register: it is nobody's own.</summary>

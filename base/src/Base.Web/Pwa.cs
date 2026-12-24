@@ -9,7 +9,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The installable frame of every app, made from <see cref="BaseAppOptions"/> and served by the base (0.4): <c>/manifest.webmanifest</c>, the icons
-/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512 and the apple-touch-icon) and <c>/sw.js</c>. A file of the same name in the
+/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512, the apple-touch-icon and a small one as <c>/favicon.ico</c>) and <c>/sw.js</c>. A file of the same name in the
 /// app's own <c>wwwroot</c> wins: the base then maps no endpoint for that path, so the static files serve it (an endpoint would be chosen before them).
 /// An app with its own artwork or worker keeps it. Anonymous, nothing private in any of them.
 /// </summary>
@@ -35,6 +35,8 @@ internal static class Pwa
             ["/icon-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Any))),
             ["/icon-maskable-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Maskable))),
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
+            // a browser asks for this by itself; it takes a PNG under that name, so there is no .ico writer
+            ["/favicon.ico"] = ("image/png", new(() => Raster.Png(48, glyph, bg, fg, Raster.Kind.Any))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
         foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
