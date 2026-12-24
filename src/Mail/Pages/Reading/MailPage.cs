@@ -44,7 +44,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         if (result.Ok) _conversation = result.Value;
         else
         {
-            if (result.Error!.Kind == ErrorKind.NotFound) { c.Fail(result.Error); return; }
+            if (result.Error!.Code == ReadConversation.NotThere.Code) { c.Redirect(Gone.To(_back, Gone.Mail)); return; }          // it was here once: to the list, with words
+            if (result.Error.Kind == ErrorKind.NotFound) { c.Fail(result.Error); return; }
             _failed = result.Error;          // the mailbox did not answer: the page says so and offers the same address again, never an empty mail
             c.Respond(_failed.Status);
         }

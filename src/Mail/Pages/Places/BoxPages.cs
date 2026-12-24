@@ -19,7 +19,13 @@ public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes box
         if (BoxMenu.Find(owner, account, folder) is not { } box)
         {
             await c.Run(boxes, default(None));          // a folder made a moment ago
-            if (BoxMenu.Find(owner, account, folder) is not { } now) { c.Fail(Error.NotFound("mail.folder_not_found", "This folder does not exist.")); return null; }
+            if (BoxMenu.Find(owner, account, folder) is not { } now)
+            {
+                // a folder of an account of the person's that left goes to the inbox with words; anything else never existed for this person
+                if (BoxMenu.Find(owner, account, "inbox") is not null) c.Redirect(Gone.To("/", Gone.Folder));
+                else c.Fail(Error.NotFound("mail.folder_not_found", "This folder does not exist."));
+                return null;
+            }
             box = now;
         }
         return Place.OfBox(box, texts.For(c.Caller.Language, c.Request.Headers.AcceptLanguage));

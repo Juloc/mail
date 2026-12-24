@@ -18,6 +18,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     private MailListView _view = new(place, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private ListPlace _pages = ListPlace.At(MailPages.Key, 1, ListPlace.DefaultSize, 0, "/");
     private FailedStep? _failed;
+    private IComponent? _gone;
 
     /// <summary>The place an address names; null when there is none (the page has then said so).</summary>
     protected virtual ValueTask<Place?> PlaceAsync(PageContext c) => ValueTask.FromResult<Place?>(_place);
@@ -29,6 +30,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         if (await PlaceAsync(c) is not { } named) return;
         _place = named;
         _failed = FailedStep.Read(c);
+        _gone = Gone.Notice(c);
         var choice = ListChoice.Read(c).In(named);
         var result = await c.Run(list, choice.Query(named, MailPages.Asked(c.Query("page")), MailPages.Size(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -43,6 +45,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         Title(page);
         page.Add(new ComposeScripts());
         page.Add(new MailMove());
+        if (_gone is not null) page.Add(_gone);
         if (_failed is { } step) page.Add(step.Notice(_view.List.Accounts ?? []));
         // a mail that will not leave by itself is a fault the person must see at once, so it stands above the list and not behind the three dots (DECISIONS 38); the oldest opens
         if (_outbox.FirstFailed is { } failed) page.Add(new Notice("danger", new CountLink("/compose?outbox=" + failed.ToString("D"), "outbox.failed_n", _outbox.Failed) { Plain = true }));

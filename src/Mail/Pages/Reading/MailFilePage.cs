@@ -1,3 +1,4 @@
+using Base.Core;
 using Base.Ui;
 using Base.Web.Files;
 
@@ -22,8 +23,15 @@ public sealed class MailFilePage(ReadMailFile read) : Page
 
     public override async ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, new MailFileQuery(c.RouteGuid("account") ?? Guid.Empty, c.Route("id") ?? "", c.Route("part") ?? ""));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
+        var (account, id) = (c.RouteGuid("account") ?? Guid.Empty, c.Route("id") ?? "");
+        var result = await c.Run(read, new MailFileQuery(account, id, c.Route("part") ?? ""));
+        if (!result.Ok)
+        {
+            // the mailbox does not answer: back to the mail, which says so and offers to try again
+            if (result.Error!.Kind == ErrorKind.BadGateway) c.Redirect(MailLink.To(account, id));
+            else c.Fail(result.Error);
+            return;
+        }
         c.File(FileAnswer.Bytes(result.Value.Data, ServedType(result.Value.ContentType), result.Value.Name));
     }
 

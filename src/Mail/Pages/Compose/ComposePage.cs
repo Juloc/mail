@@ -63,7 +63,14 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
         _mode = ModeOf(c, out var folder, out var uid, out var mail);
         _account = Guid.TryParse(c.Query("account"), out var account) ? account : null;       // the account of the mail answered; none: the first by name
         var result = await c.Run(model, Spoken(c, texts, zones, new ComposeRequest(_mode, folder, uid, _account, mail)));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
+        if (!result.Ok)
+        {
+            // the mail to answer or the draft has left, or the mailbox does not answer: the inbox says so
+            if (result.Error!.Code == "mail.not_found") c.Redirect(Mail.Places.Gone.To("/", Mail.Places.Gone.Mail));
+            else if (result.Error.Kind == ErrorKind.BadGateway) c.Redirect(Mail.Places.Gone.To("/", Mail.Places.Gone.NoAnswer));
+            else c.Fail(result.Error);
+            return;
+        }
         _draft = result.Value;
     }
 
@@ -232,8 +239,9 @@ public sealed class ComposeUndoPage(TakeBackSend undo) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(undo, c.RouteGuid("id") ?? Guid.Empty);
-        if (!result.Ok) return PageResult.From(result.Error!);
         var next = Mail.Places.ReturnTo.Next(c.Query("next"));
+        // too late is an everyday thing, said on the page the person is on; another person's mail answers the same and nothing changes
+        if (!result.Ok) return result.Error!.Code == "mail.undo_gone" ? PageResult.Redirect(next, "hint.send_gone") : PageResult.From(result.Error);
         if (!result.Value) return PageResult.Redirect(next, "hint.send_undone");
         c.ShowWindow();
         return PageResult.Redirect(next, "hint.send_taken_back");

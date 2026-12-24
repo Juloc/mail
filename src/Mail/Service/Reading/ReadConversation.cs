@@ -30,8 +30,9 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
     protected override async ValueTask<Result<Conversation>> Run(Call<ConversationQuery> c)
     {
         var q = c.In;
+        // another person's account is never "gone": it was never there for this one
+        if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return MailAccess.AccountNotFound;
         if (!ConversationQuery.IsId(q.Id)) return NotThere;
-        if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return NotThere;       // not this person's account
         if (services.GetService<MailReader>() is not { } reader || services.GetService<IMailServerFactory>() is null) return MailAccess.NotConnected;
 
         var watch = Stopwatch.StartNew();

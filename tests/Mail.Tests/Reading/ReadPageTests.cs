@@ -97,13 +97,17 @@ public sealed partial class ReadPageTests
         {
             var at = $"/mail/{account:D}/{mail.GmailId}";
             var page = await kit.GetAsync(who, at);
-            Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+            // another person's account never existed for this one; in an own account the mail is simply not there
+            Assert.Equal(who == b && account == a.Account ? HttpStatusCode.NotFound : HttpStatusCode.SeeOther, page.StatusCode);
             Assert.DoesNotContain("only for Anna", await page.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/file/2")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/html")).StatusCode);
         }
         Assert.Empty(a.Server.FileReads);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(a, ReadingKit.Address(a, "g999"))).StatusCode);
+        // a mail of the person's own account that is not there (any more) leads to the list, which says so
+        var left = await kit.GetAsync(a, ReadingKit.Address(a, "g999") + "?from=%2Fsent");
+        Assert.Equal((HttpStatusCode.SeeOther, "/sent?gone=mail"), (left.StatusCode, left.Headers.Location!.OriginalString));
+        Assert.Contains("Diese Mail gibt es nicht mehr.", await kit.PageAsync(a, "/sent?gone=mail"));
         Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(a, ReadingKit.Address(a, mail.GmailId) + "/file/9")).StatusCode);
     }
 
@@ -552,6 +556,7 @@ public sealed partial class ReadPageTests
 
         var b = await kit.PersonAsync("Bert Reply", address: "bert@example.com");
         Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(b, $"/compose?account={a.Account:D}&mail={theirs.GmailId}&mode=reply")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(b, $"/compose?account={b.Account:D}&mail={theirs.GmailId}&mode=reply")).StatusCode);
+        var missing = await kit.GetAsync(b, $"/compose?account={b.Account:D}&mail={theirs.GmailId}&mode=reply");          // an own account: the mail is not in it
+        Assert.Equal((HttpStatusCode.SeeOther, "/?gone=mail"), (missing.StatusCode, missing.Headers.Location!.OriginalString));
     }
 }

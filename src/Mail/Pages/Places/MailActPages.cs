@@ -44,8 +44,9 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     // What is not the person's stays "not found"
     private async ValueTask<PageResult> Refuse(PageContext c, Guid account, Error error)
     {
-        if (error.Kind == ErrorKind.NotFound) return PageResult.From(error);
-        if (!c.Request.Headers.ContainsKey("X-Base-Dialog")) return PageResult.Redirect(Told(_next, account, error, partly: false));
+        var gone = error.Code == NotThere.Code;
+        if (error.Kind == ErrorKind.NotFound && !gone) return PageResult.From(error);
+        if (!c.Request.Headers.ContainsKey("X-Base-Dialog")) return PageResult.Redirect(gone ? Gone.To(_next, Gone.Mail) : Told(_next, account, error, partly: false));
         var mine = await c.Run(mailboxes, default(None));
         if (mine.Ok) _named = [.. mine.Value.Select(a => new AccountChip(a.Id, a.Label))];
         (_ask, _refused) = (Ask.Refused, new FailedStep(account, error.Code, false));
@@ -237,7 +238,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     {
         var rows = await TargetsAsync(c, MailActions.Move, "");
         if (!rows.Ok) return await Refuse(c, Guid.Empty, rows.Error!);
-        if (rows.Value.Count == 0) return PageResult.From(NotThere);
+        if (rows.Value.Count == 0) return await Refuse(c, Guid.Empty, NotThere);
         var accounts = rows.Value.Select(r => r.Account).Distinct().ToArray();
         if (accounts.Length != 1) return await Refuse(c, Guid.Empty, Error.Invalid("organize.one_account", "Choose mails of one account to move them."));
         var all = await c.Run(folders, new FolderQuery(accounts[0]));
@@ -318,7 +319,8 @@ public sealed class MailUndoPage(UndoOrganize undo) : Page
             partly |= done.Value.Count < done.Value.Total;
             if (done.Value.Retry) again.Add(step);
         }
-        if (!any) return PageResult.From(first!);
+        // a second "Rückgängig" of the same step is an everyday thing and said in words
+        if (!any) return first!.Code == "organize.undo_none" ? PageResult.Redirect(ReturnTo.Next(c.Query("next")), "hint.org.undo_none") : PageResult.From(first);
         var next = ReturnTo.Next(c.Query("next"));
         // never plain success when something could not be taken back; what can be tried again is offered again
         if (again.Count > 0) return PageResult.Redirect(next, "hint.org.undone_retry", [("n", back)], new HintAction(Address(again, next), "common.undo", Post: true));

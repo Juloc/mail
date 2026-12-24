@@ -304,7 +304,7 @@ public class OrganizeTests
         var none = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "archive", ["next"] = "/" });
         Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, none.StatusCode);
         var strangers = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "trash", ["m"] = Guid.NewGuid().ToString("D"), ["next"] = "/" });
-        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, strangers.StatusCode);
+        Assert.Equal("/?gone=mail", strangers.Headers.Location?.OriginalString);          // nothing done; the list says the mail is not there
         Assert.DoesNotContain(h.Server.Moves, x => x.Target == Trash);
     }
 }
