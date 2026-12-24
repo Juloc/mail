@@ -170,12 +170,14 @@ public sealed class LookBudget(TimeSpan time)
         if (_left <= TimeSpan.Zero) return false;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         using var limit = new CancellationTokenSource(_left);
+        var whole = false;
         try
         {
             look(limit.Token);
-            return !limit.IsCancellationRequested;
+            return whole = !limit.IsCancellationRequested;
         }
         catch (OperationCanceledException) { return false; }
-        finally { _left -= watch.Elapsed; }
+        // a timer may fire a little before the watch says so: a look that was cut off leaves nothing
+        finally { _left = whole ? _left - watch.Elapsed : TimeSpan.Zero; }
     }
 }
