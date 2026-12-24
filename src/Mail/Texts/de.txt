@@ -118,7 +118,7 @@ err.mail.files_invalid = Zu viel angehängt: höchstens 10 Dateien, zusammen 20 
 # slice D: die Listen der Mails
 mail.list = Mail
 mail.search = Suchen
-search.partial = {accounts}: Gmail antwortet noch nicht. Das ist erst ein Teil der Treffer.
+search.missing = Fehlt noch: {accounts}
 search.again = Nochmal suchen
 search.more = Mehr als 1.000 Treffer. Gezeigt werden die neuesten 1.000; ein weiteres Wort oder ein Filter grenzt die Suche ein.
 mail.slow_head = Gmail braucht gerade lange. Den Anfang der Mail siehst du schon.

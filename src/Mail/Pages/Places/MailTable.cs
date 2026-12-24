@@ -238,6 +238,8 @@ public static class MailTable
             : new EmptyState(place.Icon, place.Key + ".empty", EmptyText(place, list.Synced));
         var here = Address(place, choice, v.Number);          // every row knows the page it stands on, for the way back
         // the account column only where mails of several accounts can stand: not with one account, nor with a list filtered to one
+        // a search Gmail has not answered in full says which account is missing, so a short or empty list is never silent: one quiet line of its own room in the table's bar, so no hit moves
+        var missing = list.Missing is { Count: > 0 } open ? string.Join(", ", open) : null;
         var table = new Table<MailRow>(list.Items.Items, Columns(several && choice.Accounts.Count != 1, here, AccountTag.For(accounts), place.Role == "drafts", place.Role is "sent" or "drafts"), place.Key + ".empty")
         {
             LabelKey = "mail.list",
@@ -249,9 +251,9 @@ public static class MailTable
             Empty = empty,
             Selection = Selection(place, here, deleteForever),
             RowMenu = RowMenu(place, deleteForever),
+            Status = missing is null ? null : new TableStatus(new Said(missing), here, "search.again"),
         };
-        // a search Gmail has not answered in full says which account is missing, so a short or empty list is never silent
-        return list.Missing is { } missing ? new Partial(string.Join(", ", missing), here, table) : table;
+        return table;
     }
 
     /// <summary>
@@ -287,17 +289,8 @@ public static class MailTable
         }
     }
 
-    private sealed class Partial(string accounts, string again, IComponent table) : IComponent
+    private sealed class Said(string accounts) : IComponent
     {
-        public void Write(ref Html h)
-        {
-            Notice.Info(new Said(accounts), new LinkButton(again, "search.again", ButtonKind.Quiet) { IconName = Ic.Refresh }).Write(ref h);
-            table.Write(ref h);
-        }
-
-        private sealed class Said(string accounts) : IComponent
-        {
-            public void Write(ref Html h) => h.T("search.partial", "accounts", accounts);
-        }
+        public void Write(ref Html h) => h.T("search.missing", "accounts", accounts);
     }
 }
