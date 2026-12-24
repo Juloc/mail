@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Mail.Data.Mailbox;
 
 namespace Mail.Tests.Reading;
@@ -60,19 +61,59 @@ public sealed class ArrangementPageTests
     }
 
     [Fact]
-    public async Task The_switch_beside_a_mail_keeps_it_open_and_a_search_there_goes_to_the_list()
+    public async Task A_pane_chosen_on_the_mail_page_keeps_the_mail_open_for_that_person_alone()
     {
         await using var kit = await ReadingKit.StartAsync();
         var a = await kit.PersonAsync("Anna Pane");
-        var mail = (await MailsAsync(kit, a, 1))[0];
-        var open = ReadingKit.Address(a, mail.GmailId);
+        var b = await kit.PersonAsync("Ben Pane", address: "ben.pane@example.com");
+        var mine = (await MailsAsync(kit, a, 1))[0];
+        var theirs = (await MailsAsync(kit, b, 1))[0];
+        var open = ReadingKit.Address(a, mine.GmailId);
 
-        var kept = await AskAsync(kit, a, open + "?list=%2F&pane=below", "same-origin");
-        Assert.Equal(open, kept.Headers.Location!.ToString().Split('?')[0]);
+        var kept = await AskAsync(kit, a, open + "?from=%2F&pane=below", "same-origin");
+        Assert.Equal(HttpStatusCode.SeeOther, kept.StatusCode);
+        Assert.Equal(open + "?from=%2F", kept.Headers.Location!.ToString());
         Assert.Contains("split-view below", await kit.PageAsync(a, open + "?from=%2F"));
+        Assert.Contains("split-view two", await kit.PageAsync(b, ReadingKit.Address(b, theirs.GmailId)));
 
-        var searched = await AskAsync(kit, a, open + "?list=%2F&pane=below&q=Plan", "same-origin");
-        Assert.Equal("/?q=Plan", searched.Headers.Location!.ToString());
+        // the bar above the list still asks with list=: a search there goes to the list
+        var bar = await AskAsync(kit, a, open + "?list=%2F&q=Plan", "same-origin");
+        Assert.Equal("/?q=Plan", bar.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task The_neighbour_keys_stand_below_1280_beside_a_list_and_always_without_one()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pane");
+        var mails = await MailsAsync(kit, a, 3);
+        var open = ReadingKit.Address(a, mails[1].GmailId);
+
+        var beside = await kit.PageAsync(a, open);
+        var narrow = Regex.Matches(beside, "<a [^>]*below-1280[^>]*>").Select(m => m.Value).ToList();
+        foreach (var other in new[] { mails[0], mails[2] })
+            Assert.Contains(narrow, tag => tag.Contains($"href=\"{ReadingKit.Address(a, other.GmailId)}\""));
+        Assert.DoesNotContain("split-ended", beside);
+
+        await AskAsync(kit, a, "/?pane=off", "same-origin");
+        var alone = await kit.PageAsync(a, open);
+        Assert.DoesNotContain("below-1280", alone);
+        Assert.Contains("split-ended", alone);
+        Assert.Contains("pane=right", alone);
+    }
+
+    [Fact]
+    public async Task Recipients_are_written_by_name_with_the_whole_address_as_a_title()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pane");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Round", "to two");
+        a.Server.Body(mail, "to two", null, to: ["Cleo Beispiel <cleo@example.com>", "dora@example.com"]);
+        await kit.SyncAsync(a);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Matches("title=\"Cleo Beispiel [^\"]*cleo@example.com[^\"]*\">Cleo Beispiel</span>", page);
+        Assert.Contains("title=\"dora@example.com\">dora@example.com</span>", page);
     }
 
     [Fact]

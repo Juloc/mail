@@ -17,9 +17,9 @@ public static class RowPlace
 
 /// <summary>
 /// The mails before and after the opened one in the list it was opened from (with its filter, order, page or search), across the pages: the next mail after it left (<see cref="MailActPage"/>) and the keys "Vorige" and "Nächste"
-/// of the reading page. A row without a lasting id, or one of <paramref name="gone"/> (the mails that leave), is stepped over.
+/// of the reading page. With <paramref name="loadedOnly"/> only the rows of <paramref name="list"/> are looked at (no further question). A row without a lasting id, or one of <paramref name="gone"/> (the mails that leave), is stepped over.
 /// </summary>
-internal sealed class Neighbours(PageContext c, ListMail lists, Beside beside, MailList list, Guid account, string opened, IReadOnlyList<string> gone)
+internal sealed class Neighbours(PageContext c, ListMail lists, Beside beside, MailList list, Guid account, string opened, IReadOnlyList<string> gone, bool loadedOnly = false)
 {
     /// <summary>A mail and the page of the list it stands on.</summary>
     public readonly record struct Found(MailRow Row, int Page)
@@ -44,7 +44,7 @@ internal sealed class Neighbours(PageContext c, ListMail lists, Beside beside, M
         if (at < 0) return null;
         foreach (var r in list.Items.Items.Skip(at + 1))
             if (Stays(r)) return new Found(r, list.Number);
-        if (list.Number * (long)beside.Size >= list.Total) return null;
+        if (loadedOnly || list.Number * (long)beside.Size >= list.Total) return null;
         foreach (var r in await PageOfAsync(list.Number + 1))
             if (Stays(r)) return new Found(r, list.Number);          // the list closes up: what was on the next page moves to this one
         return null;
@@ -57,7 +57,7 @@ internal sealed class Neighbours(PageContext c, ListMail lists, Beside beside, M
         if (at < 0) return null;
         foreach (var r in list.Items.Items.Take(at).Reverse())
             if (Stays(r)) return new Found(r, list.Number);
-        if (list.Number <= 1) return null;
+        if (loadedOnly || list.Number <= 1) return null;
         foreach (var r in (await PageOfAsync(list.Number - 1)).Reverse())
             if (Stays(r)) return new Found(r, list.Number - 1);
         return null;

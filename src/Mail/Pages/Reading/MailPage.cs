@@ -16,8 +16,9 @@ namespace Mail.Reading;
 /// lasting id, never by folder and number. The newest ten mails; "Frühere Mails zeigen" shows all (<c>?all=1</c>, a whole page). Opening it marks the unread mails shown as read (for a person who may change mail). Everything a mail
 /// says is written as text (SEC-05). Without script the page is this state.
 /// On a wide screen the list the mail was opened from stands at the left or above (the person's <see cref="Arrangement"/>, the column of <see cref="MailColumn"/>), a live region; on a phone, with the arrangement "off" or when that
-/// list cannot be had, the mail stands alone. With "off" the pill has "Vorige" and "Nächste". The bar above that list asks this page's own address (with <c>list</c>, where the mail came from): a choice of the arrangement alone is
-/// stored and keeps the mail open, a search or filter leads to the list page.
+/// list cannot be had, the mail stands alone. The pill has "Vorige" and "Nächste"; with a list beside they stand only below 1280 px and lead
+/// only to rows already loaded. With "off" the arrangement's switch stands beside the title. The switch leads to this page's own address with <c>pane</c>: the choice is stored and the mail stays open. The bar above the list asks
+/// this page's address with <c>list</c> (where the mail came from): a search or filter leads to the list page.
 /// </summary>
 // The budget is declared because the conversation is read by an Execute service (it opens the mailbox): it asks Mail's copy, the store of accounts and, after marking, the copy again with its own connections (PERF-02), and the text of ten mails can be 200 kB.
 // The list beside it is one trip from the copy; a search that must be asked again also asks the store of accounts and the rows of its hits, per account.
@@ -39,7 +40,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     {
         _account = c.RouteGuid("account") ?? Guid.Empty;
         _id = c.Route("id") ?? "";
-        if (c.Query("list") is { } listed) { await FromBarAsync(c, listed); return; }
+        if (await PaneChoice.TakeAsync(c, save, PaneChoice.Without(c))) return;
+        if (c.Query("list") is { } listed) { FromBar(c, listed); return; }
         _here = c.Here;
         _back = MailLink.Back(c.Query("from"));
         _all = c.Query("all") == "1";
@@ -64,19 +66,18 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         var list = await c.Run(lists, beside.Query);
         if (!list.Ok) return;
         (_beside, _list) = (beside, list.Value);
-        if (list.Value.Pane != Arrangement.Off) return;
-        var around = new Neighbours(c, lists, beside, list.Value, _account, _id, []);
+        // beside a list the keys stand only where that list does not: the rows at hand are enough, no further question
+        var around = new Neighbours(c, lists, beside, list.Value, _account, _id, [], loadedOnly: list.Value.Pane != Arrangement.Off);
         (_previous, _following) = (await around.PreviousAsync(), await around.NextAsync());
     }
 
-    // the bar beside an opened mail: what it carries is compared with the list the mail came from, so a choice of the arrangement alone keeps the mail open
-    private async ValueTask FromBarAsync(PageContext c, string listed)
+    // the bar beside an opened mail: what it carries is compared with the list the mail came from; an unchanged one leads back to the mail
+    private void FromBar(PageContext c, string listed)
     {
         var beside = Beside.Of(c.Caller!.UserId, listed, _account, _id);
         var asked = ListChoice.Read(c).In(beside.Place);
         var list = ListAddress.Of(beside.Place, asked);
         if (list != beside.Address) { c.Redirect(list); return; }
-        if (c.Query(Arrangement.Param) is { } pane && Arrangement.Known(pane)) await PaneChoice.StoreAsync(c, save, pane);
         c.Redirect(MailLink.To(_account, _id, beside.From));
     }
 
@@ -86,19 +87,22 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         page.Add(new Mail.Compose.ComposeScripts());
         page.Add(new MailMove());
         SplitPane entry;
+        var pane = _list?.Pane ?? Arrangement.Right;
+        // the mail alone has no bar with the switch, so it stands beside the title
+        var views = pane == Arrangement.Off ? MailColumn.Switch(pane).At(MailLink.To(_account, _id, _back)) : null;
         var accounts = _list?.Accounts ?? [];
         if (_conversation is not { } v)
         {
             page.Title("mail.title");
-            entry = new SplitPane(new Card(null, new EmptyState(Ic.Alert, "mail.failed", ProblemKey(_failed!), _here, "mail.retry", Ic.Refresh))) { TitleKey = "mail.title" };
+            entry = new SplitPane(new Card(null, new EmptyState(Ic.Alert, "mail.failed", ProblemKey(_failed!), _here, "mail.retry", Ic.Refresh))) { TitleKey = "mail.title", TitleEnd = views };
         }
         else
         {
             var subject = Shown.Of(v.Subject);
             if (subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(subject);
             var facts = EntryFacts.Of(v.Mails.Count + v.Older, Math.Max(accounts.Count, BoxMenu.Accounts(_owner)), v.AccountName, [.. v.Folders.Select(f => (f.Role, f.Name))], v.InInbox);
-            // with its line the title stands in the entry on every width; without one a phone keeps the whole subject big above the mail
-            if (facts.Count == 0) page.KeepTitle();
+            // with its line or the switch the title stands in the entry on every width; without either a phone keeps the whole subject big above the mail
+            if (facts.Count == 0 && views is null) page.KeepTitle();
             List<IComponent> parts = [];
             if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(_here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
             var keys = Keys(v);
@@ -115,9 +119,9 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             {
                 TitleKey = subject.Length == 0 ? "mail.nosubject" : null, Title = subject.Length == 0 ? null : subject,
                 Line = facts.Count == 0 ? null : new EntryLine(facts),
+                TitleEnd = views,
             };
         }
-        var pane = _list?.Pane ?? Arrangement.Right;
         page.Add(new SplitView(pane == Arrangement.Off ? null : List(accounts, pane), entry)
         {
             Look = SplitLook.Open, Divider = pane == Arrangement.Off ? null : pane == Arrangement.Below ? SplitDivider.Below : SplitDivider.Side,
@@ -208,7 +212,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     /// <summary>
     /// The pill under the newest mail: the newest mail is answered or passed on (Antworten is the main action), and the organizing actions take every mail shown, by its id (<see cref="MailActPage"/>): archive (only when a shown mail
     /// lies in the inbox), move, mark unread, star, trash; a mail of the trash can be restored and, when that is switched on, deleted for good. Antworten, Allen antworten, Weiterleiten and Archivieren (or Wiederherstellen) are keys with
-    /// their words; the others stand behind the dots (base's <c>InMenu</c>), the trash last and red. With the arrangement "off" also "Vorige" and "Nächste". Null when there is nothing to offer.
+    /// their words; the others stand behind the dots (base's <c>InMenu</c>), the trash last and red. "Vorige" and "Nächste" (with a list beside only below 1280 px). Null when there is nothing to offer.
     /// </summary>
     private ActionBar? Keys(Conversation v)
     {
@@ -223,8 +227,9 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             if (v.InTrash) actions.Add(Step("org.restore", MailActions.Restore, Ic.Refresh));
             else if (v.InInbox) actions.Add(Step("org.archive", MailActions.Archive, Ic.Archive));
         }
-        if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true });
-        if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true });
+        var below = _list?.Pane == Arrangement.Off ? 0 : 1280;
+        if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true, Below = below });
+        if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true, Below = below });
         if (organize)
         {
             if (v.InTrash)
@@ -239,7 +244,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
                 actions.Add(Step("mail.to_trash", MailActions.Trash, Ic.Trash, ButtonKind.QuietDanger));
             }
         }
-        return actions.Count == 0 ? null : new ActionBar(null, null, [.. actions]) { Pill = true, Place = ActionPlace.Under };
+        return actions.Count == 0 ? null : new ActionBar(null, null, [.. actions]) { Pill = true, Place = ActionPlace.Under, IconsWhenNarrow = true };
     }
 
     private static Button Step(string key, string action, string icon, ButtonKind kind = ButtonKind.Quiet, bool inMenu = false) => new(key, kind) { FormId = OrganizeFormId, Name = "do", Value = action, IconName = icon, InMenu = inMenu };
@@ -300,7 +305,11 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             {
                 if (i > 0) h.Text(", ");
                 if (string.Equals(ComposeChecks.AddressOf(recipients[i]), own, StringComparison.OrdinalIgnoreCase)) h.T("mail.me");
-                else h.Text(Shown.Of(recipients[i]));
+                else
+                {
+                    // the name alone (the address without one); the whole recipient is the tooltip
+                    h.Open(Tag.Span); h.Set(Attr.Title, Shown.Of(recipients[i])); h.Text(Shown.Of(SenderName.Of(recipients[i]))); h.Close(Tag.Span);
+                }
             }
             if (recipients.Count > Most) { h.Text(" +"); h.Number(recipients.Count - Most); }
         }

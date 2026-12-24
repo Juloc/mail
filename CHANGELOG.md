@@ -8,9 +8,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Rows have two lines (who and when, subject and first words) and stand under "Today", "Yesterday", "This week" and "Older" where the list stands alone.
 - The reading pane stands right, below or not at all, as you choose next to "Filter" on a wide screen; the choice is yours on every device.
 - Swipe a row to the right to archive it (in the trash: bring it back), to the left to put it in the trash, with "Undo". Hold a row, or click it with Ctrl or Shift, to choose several.
-- The keys of an opened mail stand under its newest mail; without a reading pane they have "Previous" and "Next".
+- The keys of an opened mail stand under its newest mail, as signs where there is no room for words; "Previous" and "Next" are there without a reading pane, and on screens too narrow for one.
+- Without a reading pane the choice of where it stands is beside the subject of a mail.
 - On a phone the search and the filters of a list open with the search key of the top bar.
 - Files of a mail have a download sign.
+- Recipients of an opened mail are written by name (the full address as a tooltip).
 - On a phone the inbox has tabs for the mailboxes.
 - The table with its columns, its sorting headers and the menu of a row are gone. Addresses that name an order still work.
 
