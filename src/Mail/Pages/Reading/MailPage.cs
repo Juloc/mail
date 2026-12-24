@@ -231,8 +231,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         // beside the list these two only stand under 1280 px: alone (a person who may not change mail) they would leave an empty pill there
         if (organize || below == 0)
         {
-            if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true, Below = below });
-            if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true, Below = below });
+            if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, Below = below });
+            if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, Below = below });
         }
         if (organize)
         {
