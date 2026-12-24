@@ -737,6 +737,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var name = FloatWindows.CookieName(app, request.IsHttps);
         var (state, focus) = FloatWindows.Read(request.Cookies[name], window.Key);
         if (focus) ctx.Response.Cookies.Append(name, FloatWindows.Encode(state, window.Key, false), Cookies.Options(request, FloatWindows.Kept));
+        // every browser of a phone says "Mobi" of itself (also without client hints), a tablet and a computer do not
+        if (window.ShrunkUnlessAsked) state = FloatWindows.Unasked(request.Cookies[name], window.Key, state, focus, request.Headers.UserAgent.ToString().Contains("Mobi", StringComparison.Ordinal));
         return new FloatWindowView(window, state) { Focus = focus, Next = RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/" };
     }
 
