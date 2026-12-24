@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.1.0
 
+- A mail being written that was left open on another device is only a small bar; on a phone the window covers the screen only where it was opened.
+- After archiving, trashing or moving an opened mail the next one of the list opens; "Undo" brings it back and opens it.
+- A mail or folder that is gone leads to the list with a sentence, not to an empty error page.
+- On a phone the subject of an opened mail stands once, big above the mail.
 - Every mail list goes on by itself and says "Page x of y", with a jump to a page and 25, 50 or 100 mails per page; coming back from a mail lands on the same row.
 - The accounts stand in the menu, each with its inbox, sent mail, drafts, trash and its own folders; on a phone they are the place "Accounts". The page "Folders" is gone.
 - Writing is a window over the app: shrink it, make it large, change the page, the text stays. Replies keep their conversation, forwarding takes the files along, recipients are written with their names, "Discard" asks first.
