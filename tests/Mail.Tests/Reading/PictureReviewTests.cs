@@ -61,7 +61,15 @@ public sealed class PictureReviewTests
     [InlineData("<xmp><!--</xmp><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
     [InlineData("<noembed><!--</noembed><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
     [InlineData("<noframes><!--</noframes><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
+    [InlineData("<svg><style></svg><a href=\"https://evil.example/\">www.paypal.com</a>")]
+    [InlineData("<svg><style><p><a href=\"https://evil.example/\">www.paypal.com</a>")]
+    [InlineData("<math><title><p><a href=\"https://evil.example/\">www.paypal.com</a>")]
     public void What_a_browser_takes_as_text_hides_no_link(string html) => Assert.True(SuspiciousMail.Is(From, Good, html, spam: false, own: false));
+
+    [Theory]
+    [InlineData("<svg/><style>p{}</style><p>x</p>")]
+    [InlineData("<style>p{}</style><svg width=\"1\"></svg>")]
+    public void A_drawing_that_hides_nothing_is_not_suspicious(string html) => Assert.False(SuspiciousMail.Is(From, Good, html, spam: false, own: false));
 
     [Fact]
     public void Nothing_inside_a_text_element_is_a_picture()

@@ -114,6 +114,7 @@ public static partial class SuspiciousMail
         var at = 0;
         OpenLink? link = null;
         var next = 0;
+        var foreign = false;          // after an open <svg> or <math> a browser reads the content of these names as tags, not as text
         while (Markup().Match(html, next) is { Success: true } m)
         {
             ct.ThrowIfCancellationRequested();
@@ -121,8 +122,10 @@ public static partial class SuspiciousMail
             at = next = m.Index + m.Length;
             var name = m.Groups["name"].Value;
             if (StrayEquals(m.Groups["attrs"].Value)) return true;
+            if (!m.Groups["close"].Success && (name.Equals("svg", StringComparison.OrdinalIgnoreCase) || name.Equals("math", StringComparison.OrdinalIgnoreCase)) && !SelfClosed(m.Groups["attrs"].Value)) foreign = true;
             if (!m.Groups["close"].Success && Raw.Contains(name))
             {
+                if (foreign) return true;          // what stands in there may be a link: in doubt, suspicious (never counted back: a "</svg>" may be ignored by a browser)
                 // text up to the end tag, as a browser reads it: what looks like a tag or a comment in there is none
                 var end = EndOf(html, name, at);
                 if (link is not null && Shown.Contains(name) && !link.Add(html.AsSpan(at, end - at))) return true;
@@ -142,6 +145,9 @@ public static partial class SuspiciousMail
         if (Unclosed(html.AsSpan(at), link is not null) || (link is not null && !link.Add(html.AsSpan(at)))) return true;
         return link is not null && Lies(link, sender);
     }
+
+    // "<svg />": the only way such an element is closed at once ("a=b/" is a value)
+    private static bool SelfClosed(string attributes) => attributes.EndsWith('/') && (attributes.Length == 1 || attributes[^2] is '"' or '\'' || char.IsWhiteSpace(attributes[^2]));
 
     // markup that was not read as such: a browser may still make something of it, a link or, inside one, a tag that parts nothing
     private static bool Unclosed(ReadOnlySpan<char> words, bool inLink)
