@@ -1,4 +1,8 @@
 using Base.Service;
+using Base.Web.Net;
+using System.Buffers;
+using System.Buffers.Text;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Base.Ui;
@@ -150,6 +154,66 @@ public static partial class LockedHtml
 
     /// <summary>The same as an answer of a page: <c>c.File(LockedHtml.Answer(html, images))</c> in <c>Load</c>, after the page has checked that the person may read this HTML.</summary>
     public static IFileAnswer Answer(string? html, bool allowOutsideImages) => new LockedAnswer(html, allowOutsideImages);
+
+    /// <summary>
+    /// The same for HTML with large pictures of the app's own making (<see cref="OutsidePictures"/>): wherever <paramref name="mark"/> stands, followed by the number of a picture and <c>;</c>, that picture is written as a
+    /// <c>data:</c> address straight into the answer, a piece at a time, so no string and no buffer as large as the pictures is made (an image's heap has a hard ceiling). The mark must be one the HTML of a stranger cannot
+    /// know (random for each answer). Pictures from outside stay blocked by the policy.
+    /// </summary>
+    public static IFileAnswer Answer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) => new PictureAnswer(html, mark, pictures);
+
+    private static string DataHead(OutsidePicture picture) => "data:" + picture.Type + ";base64,";
+
+    private sealed class PictureAnswer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) : IFileAnswer
+    {
+        private const int Step = 48 * 1024;          // a multiple of 3: every step but the last is whole groups
+
+        public async Task ExecuteAsync(HttpContext ctx)
+        {
+            var text = Prepare(html);
+            var pieces = new List<(int Start, int Length, OutsidePicture? Picture)>();
+            var from = 0;
+            for (var at = text.IndexOf(mark, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mark, at + mark.Length, StringComparison.Ordinal))
+            {
+                var number = at + mark.Length;
+                var end = number;
+                while (end < text.Length && end - number < 6 && char.IsAsciiDigit(text[end])) end++;
+                if (end == number || end >= text.Length || text[end] != ';' || int.Parse(text.AsSpan(number, end - number), CultureInfo.InvariantCulture) is var n && n >= pictures.Count) continue;
+                pieces.Add((from, at - from, pictures[int.Parse(text.AsSpan(number, end - number), CultureInfo.InvariantCulture)]));
+                from = end + 1;
+            }
+            pieces.Add((from, text.Length - from, null));
+            long length = 0;
+            foreach (var (start, count, picture) in pieces)
+                length += Encoding.UTF8.GetByteCount(text.AsSpan(start, count)) + (picture is null ? 0 : DataHead(picture).Length + (long)Base64.GetMaxEncodedToUtf8Length(picture.Data.Length));
+
+            WriteHeaders(ctx, allowOutsideImages: false);
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            ctx.Response.ContentLength = length;
+            if (HttpMethods.IsHead(ctx.Request.Method)) return;
+            var writer = ctx.Response.BodyWriter;
+            foreach (var (start, count, picture) in pieces)
+            {
+                Encoding.UTF8.GetBytes(text.AsSpan(start, count), writer);
+                await writer.FlushAsync(ctx.RequestAborted);
+                if (picture is null) continue;
+                Encoding.ASCII.GetBytes(DataHead(picture), writer);
+                for (var offset = 0; offset < picture.Data.Length; offset += Step)
+                {
+                    Encode(writer, picture.Data.AsSpan(offset, Math.Min(Step, picture.Data.Length - offset)), offset + Step >= picture.Data.Length);
+                    await writer.FlushAsync(ctx.RequestAborted);
+                }
+            }
+        }
+
+        private static void Encode(IBufferWriter<byte> writer, ReadOnlySpan<byte> data, bool last)
+        {
+            Base64.EncodeToUtf8(data, writer.GetSpan(Base64.GetMaxEncodedToUtf8Length(data.Length)), out _, out var written, last);
+            writer.Advance(written);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 
     private sealed class LockedAnswer(string? html, bool images) : IFileAnswer
     {
