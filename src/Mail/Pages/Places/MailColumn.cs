@@ -173,8 +173,9 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
         for (var i = 0; i < split.Length; i++)
         {
             var r = rows[i];
-            var today = TimeZoneInfo.ConvertTime(r.Date, zone).Date == TimeZoneInfo.ConvertTime(now, zone).Date;
-            var length = today ? Format.Clock(when, r.Date, zone) : Format.ShortDate(when, r.Date, now, zone, h.Texts.Format);
+            var day = DayGroup.Key(r.Date, now, zone);
+            var written = day == DayGroup.Yesterday ? h.Plain("mail.when_yesterday")
+                : new string(when[..(day == DayGroup.Today ? Format.Clock(when, r.Date, zone) : Format.ShortDate(when, r.Date, now, zone, h.Texts.Format))]);
             string name, sender;
             if (recipients)
             {
@@ -193,7 +194,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
             var draft = place.Role == "drafts" && openable;
             var id = r.RowId != Guid.Empty ? r.RowId.ToString("N") : r.AccountId.ToString("N") + "-" + (openable ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(CultureInfo.InvariantCulture));
             var href = draft ? "/compose?account=" + r.AccountId.ToString("D") + "&draft=" + Uri.EscapeDataString(r.GmailId) : openable ? MailLink.To(r.AccountId, r.GmailId, from) : from;
-            split[i] = new SplitRow(id, href, name, new string(when[..length]))
+            split[i] = new SplitRow(id, href, name, written)
             {
                 Lead = new Avatar(recipients ? SenderName.Of(sender) : name) { Cat = SenderColour(sender) },
                 Line = start.Length > 0 ? subject + " – " + start : subject,
@@ -201,7 +202,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
                 Unread = !r.Seen,
                 Current = open is { } o && r.AccountId == o.Account && r.GmailId == o.Id,
                 Choosable = r.RowId != Guid.Empty,
-                Group = grouped ? Words.Key(DayGroup.Key(r.Date, now, zone)) : null,
+                Group = grouped ? Words.Key(day) : null,
             };
         }
         return split;

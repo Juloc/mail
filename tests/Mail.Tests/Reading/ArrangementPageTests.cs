@@ -41,7 +41,7 @@ public sealed class ArrangementPageTests
         Assert.Contains("split-view two", await kit.PageAsync(b, "/"));
 
         await AskAsync(kit, a, "/?pane=off", "none");
-        Assert.DoesNotContain("split-view", await kit.PageAsync(a, "/"));
+        Assert.DoesNotContain("split-side", await kit.PageAsync(a, "/"));
     }
 
     [Theory]

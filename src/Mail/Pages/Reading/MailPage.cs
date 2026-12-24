@@ -82,7 +82,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
 
     public override void Define(PageBody page)
     {
-        page.Back(_back).Place(MailLink.PlaceOf(_back));
+        page.Back(_back).Place(MailLink.PlaceOf(_back)).SearchInPage();
         page.Add(new Mail.Compose.ComposeScripts());
         page.Add(new MailMove());
         SplitPane entry;

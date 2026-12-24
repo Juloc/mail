@@ -49,6 +49,8 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     public override void Define(PageBody page)
     {
         Title(page);
+        // the search field stands in the column, so the phone's bar has no search key of its own
+        page.SearchInPage();
         page.Add(new ComposeScripts());
         page.Add(new MailMove());
         if (_gone is not null) page.Add(_gone);
@@ -66,8 +68,9 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         var bar = MailColumn.Bar(place, choice, accounts, rows.Pane, place.Path);
         if (rows.Pane == Arrangement.Off)
         {
+            // the list alone, in a pane of base's open look (its rows' stylesheet comes with the SplitView)
             page.Add(bar);
-            foreach (var part in column) page.Add(part);
+            page.Add(new SplitView(null, new SplitPane(new MailColumn.Stack(column))) { Look = SplitLook.Open });
         }
         else
         {

@@ -310,7 +310,7 @@ public sealed partial class WritingWindowTests
 
         var list = await rig.PageAsync("/drafts");
         var link = $"/compose?account={rig.Mia.Account:D}&draft={draft.GmailId}";
-        Assert.Contains($"href=\"{link}\"", list);
+        Assert.Contains($"href=\"{link}#row-", list);
         await rig.OpenAsync(link, "/drafts");
         var page = await rig.PageAsync("/drafts");
         Assert.Contains("value=\"Halb fertig\"", page);
