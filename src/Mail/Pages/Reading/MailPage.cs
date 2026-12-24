@@ -96,7 +96,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             TitleKey = b.Place.Name is null ? b.Place.Key + ".title" : null,
             Title = b.Place.Name,
             // the search field of the place: it asks the list page, with the filters of the list kept
-            Bar = new Toolbar("mail.filter", b.Place.Path) { SearchValue = b.Choice.Search, SearchPlaceholderKey = "mail.search", Keep = [.. b.Choice.Pairs()] },
+            Bar = new FilterBar("mail.filter", b.Place.Path, []) { SearchValue = b.Choice.Search, SearchPlaceholderKey = "mail.search", Keep = [.. b.Choice.Pairs()] },
         };
 
     /// <summary>The parts of the entry, one after the other.</summary>
