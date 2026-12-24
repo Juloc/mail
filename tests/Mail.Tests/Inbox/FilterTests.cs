@@ -146,7 +146,7 @@ public sealed partial class FilterTests
     {
         await using var w = await StartAsync();
         var page = await PageAsync(w.H, w.Mia, $"/?q=Mail&state=unread&account={w.Work:D}&from=2026-12-11");
-        Assert.Contains("class=\"fbar\"", page);
+        Assert.Contains("class=\"fbar key-word on-ask", page);
         Assert.DoesNotContain("class=\"chips", page);
         Assert.Contains("name=\"q\" value=\"Mail\"", page);
         Assert.Matches("<option value=\"unread\"[^>]* selected", page);
@@ -156,7 +156,7 @@ public sealed partial class FilterTests
         var bo = await w.H.AddAsync("Bo");
         var alone = await PageAsync(w.H, bo, "/?state=unread");
         Assert.DoesNotContain("name=\"account\"", alone);
-        Assert.Contains("class=\"fbar\"", alone);                                 // a filter that finds nothing keeps the bar
+        Assert.Contains("class=\"fbar key-word on-ask", alone);                                 // a filter that finds nothing keeps the bar
         // an account named in the address stays in the form of a person with one
         Assert.Contains($"name=\"account\" value=\"{bo.Account:D}\"", await PageAsync(w.H, bo, $"/?state=unread&account={bo.Account:D}"));
     }

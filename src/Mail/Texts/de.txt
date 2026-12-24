@@ -308,7 +308,6 @@ mail.you = (du)
 mail.me = mich
 mail.to = an
 mail.cc = Cc
-mail.to_trash = In den Papierkorb
 mail.mark_unread = Als ungelesen
 mail.reply = Antworten
 mail.reply_all = Allen antworten

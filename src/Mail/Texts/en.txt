@@ -308,7 +308,6 @@ mail.you = (you)
 mail.me = me
 mail.to = to
 mail.cc = Cc
-mail.to_trash = Move to trash
 mail.mark_unread = Mark unread
 mail.reply = Reply
 mail.reply_all = Reply all

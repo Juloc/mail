@@ -231,8 +231,8 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         // beside the list these two only stand under 1280 px: alone (a person who may not change mail) they would leave an empty pill there
         if (organize || below == 0)
         {
-            if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, Below = below });
-            if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, Below = below });
+            if (_previous is { } before) actions.Add(new LinkButton(before.Address(_beside!), "mail.previous", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true, Below = below });
+            if (_following is { } after) actions.Add(new LinkButton(after.Address(_beside!), "mail.next", ButtonKind.Quiet) { IconName = Ic.Right, IconOnly = true, Below = below });
         }
         if (organize)
         {
@@ -245,7 +245,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
                 actions.Add(Step("org.move", MailActions.Move, Ic.Folder, inMenu: true));
                 actions.Add(Step("mail.mark_unread", MailActions.Unread, Ic.EyeOff, inMenu: true));
                 actions.Add(v.Starred ? Step("org.unstar", MailActions.Unstar, Ic.Star, inMenu: true) : Step("org.star", MailActions.Star, Ic.StarLine, inMenu: true));
-                actions.Add(Step("mail.to_trash", MailActions.Trash, Ic.Trash, ButtonKind.QuietDanger));
+                actions.Add(Step("org.trash", MailActions.Trash, Ic.Trash, ButtonKind.QuietDanger));
             }
         }
         return actions.Count == 0 ? null : new ActionBar(null, null, [.. actions]) { Pill = true, Place = ActionPlace.Under, IconsWhenNarrow = true };
