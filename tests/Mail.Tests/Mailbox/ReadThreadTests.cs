@@ -17,7 +17,7 @@ public sealed class ReadThreadTests(GreenMailFixture gm)
     private static readonly CancellationToken Ct = CancellationToken.None;
 
     // what was asked for of the mails' parts: the one header line of the conversation (References) comes with the heads
-    private static string Parts(string asked) => asked.Replace("BODY.PEEK[HEADER.FIELDS (REFERENCES)]", "", StringComparison.OrdinalIgnoreCase);
+    private static string Parts(string asked) => System.Text.RegularExpressions.Regex.Replace(asked, @"BODY\.PEEK\[HEADER\.FIELDS \([A-Z -]*\)\]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     [Fact]
     public async Task A_sent_reply_carries_the_conversation_and_reading_it_back_gives_it()

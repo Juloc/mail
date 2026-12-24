@@ -70,9 +70,10 @@ public sealed record ThreadFile(string PartId, string Name, string ContentType, 
 public sealed record InlinePicture(string ContentId, string ContentType, byte[] Data);
 
 /// <summary>One mail of a conversation as it is read for a page: the head, the recipients, the text and HTML parts, the list of its files (never their bytes) and the pictures its HTML shows. <see cref="TooBig"/>: the mail is too large to read.
-/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
+/// <see cref="Sent"/>: the server says it is a mail the person sent (Gmail's label "\Sent", or it was read from the sent folder). <see cref="Authentication"/>: the topmost Authentication-Results header, as it came. <see cref="Spam"/>: read from the spam folder. <see cref="Arrived"/>: when the server took it in; the header's date is whatever the sender wrote. Never stored.</summary>
 public sealed record ThreadMail(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
-    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null, IReadOnlyList<string>? Bcc = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
+    IReadOnlyList<ThreadFile> Files, IReadOnlyList<InlinePicture> Pictures, bool TooBig = false, bool Sent = false, IReadOnlyList<string>? ReplyTo = null, DateTimeOffset? Arrived = null, IReadOnlyList<string>? Bcc = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null,
+    string? Authentication = null, bool Spam = false);
 
 /// <summary>One file read for a download.</summary>
 public sealed record MailFile(string Name, string ContentType, byte[] Data);

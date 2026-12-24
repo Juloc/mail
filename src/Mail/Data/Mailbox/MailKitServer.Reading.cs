@@ -46,6 +46,11 @@ public sealed partial class MailKitServer
         return items;
     }
 
+    private const string AuthenticationHeader = "Authentication-Results";
+
+    // the items and, in the same question, what the receiving server found about the sender
+    private FetchRequest ReadRequest() => new(ReadItems(), [AuthenticationHeader]);
+
     /// <summary>The heads of the conversation asked last, by id, as they were found in all mail: the reading of the same conversation right after needs no second question for them.</summary>
     private Dictionary<string, (IMailFolder Folder, IMessageSummary Summary)> _heads = new(StringComparer.Ordinal);
 
@@ -60,7 +65,7 @@ public sealed partial class MailKitServer
         if (found.Count == 0) return [];
         var newest = found.OrderByDescending(u => u.Id).Take(500).ToList();
         var whole = newest.Count <= HeadsAtOnce;
-        var heads = await home.FetchAsync(newest, new FetchRequest(whole ? ReadItems() : MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId | MessageSummaryItems.InternalDate), ct);
+        var heads = await home.FetchAsync(newest, whole ? ReadRequest() : new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.GMailMessageId | MessageSummaryItems.InternalDate), ct);
         if (whole)
             foreach (var h in heads.Where(h => h.GMailMessageId is not null)) _heads[IdOf(h)] = (home, h);
         return [.. heads.Where(h => h.GMailMessageId is not null).Select(h => new ThreadMember(IdOf(h), h.InternalDate ?? default))];
@@ -131,7 +136,7 @@ public sealed partial class MailKitServer
     public Task<ThreadMail?> ReadAtAsync(string folderId, uint uid, CancellationToken ct) => Guard<ThreadMail?>(async () =>
     {
         var f = await OpenAsync(folderId, FolderAccess.ReadOnly, ct);
-        var summary = (await f.FetchAsync(new List<UniqueId> { new(uid) }, new FetchRequest(ReadItems()), ct)).FirstOrDefault();
+        var summary = (await f.FetchAsync(new List<UniqueId> { new(uid) }, ReadRequest(), ct)).FirstOrDefault();
         return summary is null ? null : await PartsAsync(f, summary, null, ct);
     });
 
@@ -161,11 +166,11 @@ public sealed partial class MailKitServer
         var summaries = new List<IMessageSummary>();
         var hints = mails.Where(m => m.Uid > 0).Select(m => new UniqueId(m.Uid)).ToList();
         if (hints.Count > 0)
-            foreach (var s in await f.FetchAsync(hints, new FetchRequest(ReadItems()), ct))
+            foreach (var s in await f.FetchAsync(hints, ReadRequest(), ct))
                 if (mails.Any(m => m.Uid == s.UniqueId.Id && m.GmailId == IdOf(s)) && found.Add(IdOf(s))) summaries.Add(s);
         var rest = mails.Select(m => m.GmailId).Where(id => !found.Contains(id)).ToList();
         if (rest.Count > 0 && await FindAsync(folderId, rest, ct) is { Count: > 0 } now)
-            foreach (var s in await f.FetchAsync(now.Values.Select(u => new UniqueId(u)).ToList(), new FetchRequest(ReadItems()), ct))
+            foreach (var s in await f.FetchAsync(now.Values.Select(u => new UniqueId(u)).ToList(), ReadRequest(), ct))
                 if (rest.Contains(IdOf(s)) && found.Add(IdOf(s))) summaries.Add(s);
         foreach (var s in summaries) await take(f, s);
     }
@@ -180,8 +185,11 @@ public sealed partial class MailKitServer
         var thread = (Id: env?.MessageId, References: s.References?.ToList(), InReplyTo: env?.InReplyTo);
         // Gmail leaves the label of the folder that is open out of the list, so the sent folder itself counts too
         var sent = s.GMailLabels?.Contains("\\Sent", StringComparer.OrdinalIgnoreCase) == true || _roles?.GetValueOrDefault(f.FullName) == "sent";
+        // the first one of the name is the topmost, which is the receiving server's own; further ones are whatever the sender wrote
+        var authentication = s.Headers?[AuthenticationHeader];
+        var spam = _roles?.GetValueOrDefault(f.FullName) == "junk" || (f.Attributes & FolderAttributes.Junk) != 0 || s.GMailLabels?.Contains("\\Spam", StringComparer.OrdinalIgnoreCase) == true;
         // counted before anything else: MailKit's TextBody, HtmlBody and Attachments walk the whole structure, whatever a sender put into it
-        if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc, MessageId: thread.Id, References: thread.References, InReplyTo: thread.InReplyTo);
+        if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc, MessageId: thread.Id, References: thread.References, InReplyTo: thread.InReplyTo, Authentication: authentication, Spam: spam);
 
         BodyPartText? textPart = s.TextBody, htmlPart = s.HtmlBody;
         var tooBig = textPart?.Octets > MaxPartBytes || htmlPart?.Octets > MaxPartBytes;
@@ -205,7 +213,7 @@ public sealed partial class MailKitServer
         if (htmlPart is not null) shown.Add(htmlPart.PartSpecifier);
         var pictures = await PicturesAsync(f, s, wanted, shown, whole, ct);
 
-        return new ThreadMail(ToHeader(f.FullName, s), to, cc, text, html, [.. files.Select(x => x.File)], pictures, tooBig, sent, replyTo, s.InternalDate, bcc, thread.Id, thread.References, thread.InReplyTo);
+        return new ThreadMail(ToHeader(f.FullName, s), to, cc, text, html, [.. files.Select(x => x.File)], pictures, tooBig, sent, replyTo, s.InternalDate, bcc, thread.Id, thread.References, thread.InReplyTo, authentication, spam);
     }
 
     /// <summary>
