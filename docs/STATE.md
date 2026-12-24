@@ -48,7 +48,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `menu-b`):** page numbers on every mail list and endless scrolling (DECISIONS 59). `Components/MailRows.js` is not looked at in a browser; to base: page numbers for `Table` and `SplitList`, and a live part that keeps a numbered list's rows.
 
-- **24 Dec (branch `alltag`, 0.1.0-dev.20, not merged):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
+- **24 Dec (0.1.0-dev.20):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
 
 ## Next steps, in this order
 
