@@ -13,16 +13,6 @@ public static partial class MailShape
     [GeneratedRegex(@"cid:([^""'<>\s()]{1,250})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 500)]
     private static partial Regex ContentIds();
 
-    [GeneratedRegex(@"(src|srcset|background)\s*=\s*[""']?\s*(https?:)?//|url\(\s*[""']?\s*(https?:)?//", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 200)]
-    private static partial Regex Outside();
-
-    /// <summary>Whether the HTML names pictures that lie outside the mail: only then the page offers "Bilder laden". In doubt yes.</summary>
-    public static bool HasOutsidePictures(string html)
-    {
-        try { return Outside().IsMatch(html); }
-        catch (RegexMatchTimeoutException) { return true; }
-    }
-
     /// <summary>The HTML is what to show: there is no text part, or the HTML has a table, a picture or a style block. Simple HTML beside a text part is not: the text reads better and has its natural height.</summary>
     public static bool NeedsFrame(string? text, string? html)
     {

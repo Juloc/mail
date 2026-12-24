@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.1.0
 
+- Pictures in mails show by themselves: Mail's server fetches them, so the sender never meets your device, and tracking pixels are left out. A mail that looks suspicious keeps them back and says so, with "Show pictures".
 - A mail being written that was left open on another device is only a small bar; on a phone the window covers the screen only where it was opened.
 - After archiving, trashing or moving an opened mail the next one of the list opens; "Undo" brings it back and opens it.
 - A mail or folder that is gone leads to the list with a sentence, not to an empty error page.

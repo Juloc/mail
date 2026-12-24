@@ -56,7 +56,10 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             var framed = MailShape.NeedsFrame(m.Text, m.Html);
             if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
             var (text, cut) = MailShape.TextOf(m);
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, m.Sent || sent.Contains(m.Header.GmailId), m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, framed && MailShape.HasOutsidePictures(m.Html!), framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long));
+            var own = m.Sent || sent.Contains(m.Header.GmailId);
+            var outside = framed && MailShape.HasOutsidePictures(m.Html!);
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long,
+                outside && SuspiciousMail.Is(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own)));
         }
         shown.Reverse();
         var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,

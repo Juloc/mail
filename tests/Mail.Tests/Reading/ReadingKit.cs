@@ -19,18 +19,21 @@ internal sealed class ReadingKit : IAsyncDisposable
 {
     public required AppKit Kit { get; init; }
     public required PerPersonMailboxes Boxes { get; init; }
+    public required FakePictures Pictures { get; init; }
 
     /// <param name="deleteForever">Switches deleting for good on; else the app's own switch (off).</param>
     public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false)
     {
         var boxes = new PerPersonMailboxes();
+        var pictures = new FakePictures();          // no test ever asks a real server
         var kit = await AppKit.StartAsync(background: false, services: s =>
         {
             s.AddSingleton<IMailServerFactory>(boxes);
+            s.AddSingleton<Base.Web.Net.IOutsidePictures>(pictures);
             if (limits is not null) s.AddSingleton(limits);
             if (deleteForever) s.AddSingleton(new Mail.Organize.OrganizeSwitches(true));
         });
-        return new ReadingKit { Kit = kit, Boxes = boxes };
+        return new ReadingKit { Kit = kit, Boxes = boxes, Pictures = pictures };
     }
 
     public async Task<Reader> PersonAsync(string name, string role = "member", string address = "me@example.com")

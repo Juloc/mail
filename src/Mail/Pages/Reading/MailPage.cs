@@ -132,14 +132,24 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         return new RowList(new ListRow(new Avatar(name) { Cat = BesideRows.SenderColour(m.From) }, new Sender(name, address, m.Own), new Sent(m, own)));
     }
 
-    /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin, pictures from outside only after "Bilder laden", which this page offers only for a mail that names some.</summary>
+    /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin. Pictures from outside are fetched by the server into a second frame (DECISIONS 61).</summary>
     private IComponent[] Body(ShownMail m)
     {
         List<IComponent> parts = [];
         if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
         if (m.Framed)
         {
-            parts.Add(new LockedFrame(MailHtmlPage.Address(_account, m.Id)) { Size = m.Size, OutsideImages = _images == m.Id, LoadImagesHref = m.OutsidePictures ? WithImages(m.Id) : null });
+            var address = MailHtmlPage.Address(_account, m.Id);
+            // pictures from outside come by themselves; a suspicious mail only when the person asked, for this mail and this view
+            var held = m.OutsidePictures && m.Suspicious && _images != m.Id;
+            parts.Add(new LockedFrame(address)
+            {
+                Size = m.Size,
+                ReplacedBy = m.OutsidePictures && !held ? address + "?" + MailHtmlPage.PicturesParam + "=1" : null,
+                LoadImagesHref = held ? WithImages(m.Id) : null,
+                NoteKey = "mail.suspicious",
+                LoadKey = "mail.show_pictures",
+            });
             return [.. parts];
         }
         if (m.Text.Length > 0) parts.Add(new MailText(m.Text));
@@ -148,7 +158,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         return [.. parts];
     }
 
-    /// <summary>This page again with the pictures from outside of this one mail; the others stay blocked and keep their own link.</summary>
+    /// <summary>This page again with the pictures from outside of this one suspicious mail; the others stay as they are.</summary>
     private string WithImages(string mailId)
     {
         var address = _all ? Older() : MailLink.To(_account, _id, _back);

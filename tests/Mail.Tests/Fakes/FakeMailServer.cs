@@ -283,6 +283,9 @@ public sealed class FakeMailServer : IMailServer
         return [.. Mails.Where(m => m.ThreadId == threadId && m.GmailId.Length > 0 && !left.Contains(m.FolderId)).DistinctBy(m => m.GmailId).Select(m => new ThreadMember(m.GmailId, Arrived.GetValueOrDefault(m.GmailId, m.Date)))];
     }
 
+    /// <summary>The topmost Authentication-Results header of a mail, by its id; none: the server found nothing.</summary>
+    public Dictionary<string, string> Authentication { get; } = [];
+
     public async Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct)
     {
         await Answer(ct);
@@ -298,7 +301,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo, Bcc: Bccs.GetValueOrDefault(h.GmailId)));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo, Bcc: Bccs.GetValueOrDefault(h.GmailId), Authentication: Authentication.GetValueOrDefault(h.GmailId)));
         }
         return result;
     }

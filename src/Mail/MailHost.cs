@@ -93,6 +93,9 @@ public static class MailHost
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        // pictures from outside in opened mails: fetched by the server, kept a short while in memory (DECISIONS 61)
+        builder.Services.TryAddSingleton<Base.Web.Net.IOutsidePictures, Base.Web.Net.OutsidePictures>();
+        builder.Services.TryAddSingleton(sp => new Mail.Reading.PictureStore(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
         // ready connections for what a person waits for, the texts of mails opened a moment ago (memory only), reading, marking read and what is made ready beside a list (DECISIONS 51)
         builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));

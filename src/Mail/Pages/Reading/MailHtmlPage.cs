@@ -12,13 +12,16 @@ namespace Mail.Reading;
 [Page("/mail/{account:guid}/{id}/html", "mail.read"), Budget(Trips = 4, Kb = 4096)]
 public sealed class MailHtmlPage(ReadMailHtml read) : Page
 {
+    /// <summary><c>pictures=1</c>: the server fetches the pictures from outside and puts them into the HTML.</summary>
+    public const string PicturesParam = "pictures";
+
     public static string Address(Guid account, string id) => "/mail/" + account.ToString("D") + "/" + Uri.EscapeDataString(id) + "/html";
 
     public override async ValueTask Load(PageContext c)
     {
-        var html = await c.Run(read, new MailHtmlQuery(c.RouteGuid("account") ?? Guid.Empty, c.Route("id") ?? ""));
+        var html = await c.Run(read, new MailHtmlQuery(c.RouteGuid("account") ?? Guid.Empty, c.Route("id") ?? "", c.Query(PicturesParam) == "1"));
         if (!html.Ok) { c.Fail(html.Error!); return; }
-        c.File(LockedHtml.Answer(html.Value, LockedHtml.ImagesRequested(c.Request)));
+        c.File(LockedHtml.Answer(html.Value, allowOutsideImages: false));          // the pictures are inside the HTML: the frame's policy lets nothing else in
     }
 
     public override void Define(PageBody page) { }
