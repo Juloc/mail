@@ -9,3 +9,8 @@
   .table-status:has(.table-status-text) { flex: 1 1 100%; min-width: 0; margin-left: 0; justify-content: space-between; }
   .table-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* An opened mail's subject, big in the page on a phone (base's keep-title): the size of a heading over the mail, not of a page's name, so a long one does not fill the screen. */
+@media (max-width: 899px) {
+  .shell .shell-main .page-head.keep-title .page-title { font-size: var(--text-l); line-height: 1.3; }
+}
