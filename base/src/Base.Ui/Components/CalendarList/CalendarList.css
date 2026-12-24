@@ -11,8 +11,10 @@
 .cl-g[open] .cl-chev { transform: rotate(180deg); }
 .cl-l { display: flex; flex-direction: column; }
 .cl-item { display: flex; align-items: center; min-width: 0; }
-.cl-item > b-swap { display: contents; }
-.cl-item > b-swap > form, .cl-item > form { display: flex; flex: 1 1 auto; min-width: 0; margin: 0; }
+.cl-item > b-context.cl-ctx { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.cl-item b-swap { display: contents; }
+.cl-item form { display: flex; flex: 1 1 auto; min-width: 0; margin: 0; }
+.callist b-context > b-menu > .menu-wrap > summary { display: none; }
 .cl-row { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s2); width: 100%; min-width: 0; min-height: 36px; margin: 0; padding: 0 var(--s2); border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--text); font: 500 14px/1.2 var(--font); text-align: left; text-decoration: none; cursor: pointer; }
 .cl-row:hover { background: color-mix(in oklab, var(--surface) 60%, transparent); }
 .cl-row:not(.on) > .cl-n { color: var(--text-2); }
@@ -25,6 +27,12 @@ span.cl-box { display: grid; place-items: center; border: 2px solid var(--cat); 
 .cl-set { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--text-2); }
 .cl-set:hover { background: var(--surface-2); }
 .cl-set > .icon { width: 16px; height: 16px; }
+/* no dots at rest: with a mouse they come on hover and with the keyboard's focus, where they stand, so nothing moves; for a finger a long press opens the menu (without script the dots stay there) */
+@media (hover: hover) {
+  .cl-set { opacity: 0; }
+  .cl-item:hover .cl-set, .cl-item:focus-within .cl-set, .cl-gw:has(> details > summary:hover) > .cl-set, .cl-gw:focus-within > .cl-set, .cl-set:hover { opacity: 1; }
+}
+@media (hover: none) { b-context:defined .cl-set:not(:focus-visible) { opacity: 0; pointer-events: none; } }
 /* the group's "⋮" stands at the right end of its head, after the chevron */
 .cl-gw > .cl-set { position: absolute; top: 4px; right: 4px; }
 .cl-gw:has(> details[open]) > .cl-set { top: 8px; right: 8px; }

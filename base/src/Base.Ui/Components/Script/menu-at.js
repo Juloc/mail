@@ -2,9 +2,9 @@
 // The place is set through the style object (the policy allows that); the list takes the keyboard's focus so Escape closes it (Menu.js).
 const MARGIN = 8;
 
-// A row's menu (the "⋯" of a table row, any .t-more or .row-more, a hidden menu in a td.c-act) opens in the TOP LAYER: a card with overflow:hidden cannot cut it (2.0.1). The panel becomes a manual popover while its
+// A row's menu (the "⋯" of a table row, any .t-more or .row-more, a hidden menu in a td.c-act, a calendar of a CalendarList) opens in the TOP LAYER: a card or a scrolling side menu cannot cut it (2.0.1). The panel becomes a manual popover while its
 // <details> is open (manual: Menu.js already closes it on a press outside and on Escape); without script it stays what it was, an absolute list. Not at a pointer? Then it stands under the "⋯", right edges together.
-export const isRowMenu = (d) => d instanceof HTMLDetailsElement && d.classList.contains('menu-wrap') && !!d.closest('.t-more, .row-more, td.c-act');
+export const isRowMenu = (d) => d instanceof HTMLDetailsElement && d.classList.contains('menu-wrap') && !!d.closest('.t-more, .row-more, td.c-act, .callist');
 export function topLayer(details) {
   const panel = details.querySelector(':scope > .menu');
   if (!panel || !isRowMenu(details) || !details.open || typeof panel.showPopover !== 'function') return;

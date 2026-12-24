@@ -10,6 +10,8 @@ a.ym-d::before { content: ""; position: absolute; z-index: -1; top: 0; left: cal
 a.ym-d:hover::before { background: var(--surface-2); }
 a.ym-d:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .ym-d.busy::after { content: ""; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.ym-d > .day-dots { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.ym-d > .day-dots > i { flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--cat); }
 .ym-d.today { color: var(--on-accent); }
 .ym-d.today::before, a.ym-d.today:hover::before { --own: var(--accent); background: var(--accent); box-shadow: var(--raised-small); }
 @media (max-width: 899px) { .ygrid12 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); } .ym { padding: var(--s2); } .ym-d { font-size: 11px; } .ym-w { font-size: 9px; line-height: 18px; } }

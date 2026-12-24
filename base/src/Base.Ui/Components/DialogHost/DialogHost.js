@@ -74,8 +74,13 @@ const fill = (el, card) => {
   el.replaceChildren(...[...inert(card).childNodes].map((n) => document.adoptNode(n)));
 };
 
-// a card that is opened to be read (data-rest, TaskSheet) keeps its fields calm: the dialog itself has the focus, so a phone shows no keyboard; a field with autofocus still wins
-const focusIn = (d) => (!d.querySelector('[autofocus]') && d.querySelector('[data-rest]') ? Object.assign(d, { tabIndex: -1 }) : d.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d).focus?.({ preventScroll: true });
+// the field a card names (autofocus) has the cursor. Else a card that is opened to be read (data-rest, TaskSheet) keeps its fields calm: the dialog itself has the focus, so a phone shows no keyboard; any other card starts in its first field.
+const focusIn = (d) => {
+  const named = d.querySelector('[autofocus]');
+  const calm = !named && d.querySelector('[data-rest]');
+  if (calm) d.tabIndex = -1;
+  (named || (calm ? d : d.querySelector('input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d)).focus?.({ preventScroll: !named });
+};
 
 const show = (card) => {
   if (!host) {

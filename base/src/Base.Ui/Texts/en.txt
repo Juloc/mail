@@ -764,6 +764,7 @@ month.more = +{n}
 month.entries.one = {n} entry
 month.entries.other = {n} entries
 time.allday = all day
+time.more = {n} more all-day entries
 time.tick = Mark "{title}" as done
 time.untick = Mark "{title}" as not done
 time.done = done

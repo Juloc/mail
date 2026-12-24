@@ -173,8 +173,8 @@
   .shell:not(.in-desk) .shell-head > .shell-title.shell-title.bar-only { display: none; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
   /* room above the first card */
-  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page,
-  .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page:not(:has(> .calbar)),
+  .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page:not(:has(> .calbar)) { padding-top: var(--s6); }
 }
 /* the calm bar of a phone (BaseAppOptions.CalmPhoneBar, decision 982): the app's name, the page's slot and the person */
 @media (max-width: 899px) {

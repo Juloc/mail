@@ -917,6 +917,8 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 }
 
 /* ---------- categories (0.4.4, decision 87): class="cat-0" ... "cat-9" names the colour (--cat), the parts below use it ---------- */
+/* the stripe of a calendar on an entry (Edge): its colour */
+.edge-0 { --edge: var(--cat-0); } .edge-1 { --edge: var(--cat-1); } .edge-2 { --edge: var(--cat-2); } .edge-3 { --edge: var(--cat-3); } .edge-4 { --edge: var(--cat-4); } .edge-5 { --edge: var(--cat-5); } .edge-6 { --edge: var(--cat-6); } .edge-7 { --edge: var(--cat-7); } .edge-8 { --edge: var(--cat-8); } .edge-9 { --edge: var(--cat-9); }
 .cat-0 { --cat: var(--cat-0); --mc: var(--mark-0); } .cat-1 { --cat: var(--cat-1); --mc: var(--mark-1); } .cat-2 { --cat: var(--cat-2); --mc: var(--mark-2); } .cat-3 { --cat: var(--cat-3); --mc: var(--mark-3); } .cat-4 { --cat: var(--cat-4); --mc: var(--mark-4); }
 .cat-5 { --cat: var(--cat-5); --mc: var(--mark-5); } .cat-6 { --cat: var(--cat-6); --mc: var(--mark-6); } .cat-7 { --cat: var(--cat-7); --mc: var(--mark-7); } .cat-8 { --cat: var(--cat-8); --mc: var(--mark-8); } .cat-9 { --cat: var(--cat-9); --mc: var(--mark-9); }
 /* a dot before a name */

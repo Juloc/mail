@@ -764,6 +764,7 @@ month.more = +{n}
 month.entries.one = {n} Eintrag
 month.entries.other = {n} Einträge
 time.allday = ganz­tags
+time.more = {n} weitere ganztägige Einträge
 time.tick = „{title}“ als erledigt markieren
 time.untick = „{title}“ wieder öffnen
 time.done = erledigt

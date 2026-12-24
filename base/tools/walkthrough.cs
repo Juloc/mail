@@ -826,6 +826,8 @@ var skippedBehaviours = new List<string>();
             foreach (var l in links.Select(n => (string)n!).Where(l => (l.StartsWith("/base/catalog?only=", StringComparison.Ordinal) || l.StartsWith("/base/catalog?group=", StringComparison.Ordinal)) && !l.Contains('&') && !seen.Contains(l))) seen.Add(l);
         }
         var cases = seen.Select(p => ((string Name, Func<bool, Task<bool>> Prepare))(p == "/base/catalog" ? "catalog" : p.StartsWith("/base/catalog?group=", StringComparison.Ordinal) ? "catalog-group-" + new string(p["/base/catalog?group=".Length..].Select(ch => char.IsLetterOrDigit(ch) || ch == '-' ? ch : '_').ToArray()) : "catalog-" + new string(p["/base/catalog?only=".Length..].Select(ch => char.IsLetterOrDigit(ch) || ch == '-' ? ch : '_').ToArray()), Page(p))).ToList();
+        cases.Add(("calendar-page", Page("/base/catalog/calendar")));               // a whole page: the date row, the side menu, a phone's bar
+        cases.Add(("calendar-page-month", Page("/base/catalog/calendar?view=month")));
         const string desk = "/base/catalog/desk";
         async Task<bool> DeskOpen()
         {

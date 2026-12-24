@@ -165,8 +165,12 @@
     }
   });
 
+  // the last press was in a split view or in a window over the page: a list with data-keep then keeps its place through whatever load follows
+  let beside = false;
+
   // the row a person leaves from
   document.addEventListener('click', (e) => {
+    beside = e.target instanceof Element && !!e.target.closest('.split-view, dialog');
     const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
     if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     for (const pager of document.querySelectorAll('b-pager')) {
@@ -183,7 +187,7 @@
       const list = listOf(pager, document);
       if (!list || read(addressOf(pager))?.click) continue;
       const row = firstSeen(list);
-      if (row && (scrollY > 0 || scrollerOf(list))) remember(pager, row, list, false);
+      if (row && (scrollY > 0 || scrollerOf(list))) remember(pager, row, list, beside && 'keep' in pager.dataset);
     }
   });
 })();

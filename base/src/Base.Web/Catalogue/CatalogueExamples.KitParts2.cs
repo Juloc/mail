@@ -87,7 +87,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen, or, where the app marks a day as done, a check in place of the dots; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay))]
+    [Example("Calendar", "Week grid and weekday strip", "One to seven days as columns with blocks (the same part for a day, three days and a week; Google's head with the weekday over a round date, today filled in the accent; an all-day row, where an entry over several days (Span) is one bar and, with AllDayMoreHref, \"+n\" leads to the day; a line where it is now), and the strip of the days of one week with a dot for each thing that is due (at most three) and the day chosen, or, where the app marks a day as done, a check in place of the dots; a day with an address is a link, so the choice lives in the address.", typeof(WeekGrid), typeof(DayHead), typeof(AllDayItem), typeof(WeekStrip), typeof(StripDay), typeof(BlockAlert))]
     private static IComponent KitWeekExample()
     {
         // show
@@ -100,10 +100,11 @@ internal static partial class CatalogueExamples
                 new StripDay(days[0]) { Done = true }, new StripDay(days[1]) { Done = true }, new StripDay(days[2]), new StripDay(days[3], Chosen: true) { Done = true },
                 new StripDay(days[4]), new StripDay(days[5]), new StripDay(days[6])]),
             new WeekGrid("catalog.kp2.week", days, [
-                (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
+                (0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Review", 10 * 60, 90, 6) { Edge = 0 }), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)),
                 (2, new TimeBlock("Mail check", 9 * 60 + 15, 15, 4)), (2, new TimeBlock("Pay rent", 9 * 60 + 30, 15, 1)),
-                (3, new TimeBlock("Planning", 9 * 60 + 30, 120, 4)), (3, new TimeBlock("Call", 10 * 60, 45, 3)), (4, new TimeBlock("Release", 14 * 60, 90, 5)), (5, new TimeBlock("Run", 8 * 60 + 30, 60, 1, State: BlockState.Done))])
-            { FromHour = 8, ToHour = 16, Now = 11 * 60, AllDay = [[], [], [new AllDayItem("Holiday", 1)], [new AllDayItem("Pay the invoice", 0) { TickAction = Here, TickFields = [("id", "7")] }], [], [], []] },
+                (3, new TimeBlock("Planning", 9 * 60 + 30, 120, 4) { Alert = new("catalog.kp2.clash", ("other", "Call")) }), (3, new TimeBlock("Call", 10 * 60, 45, 3)), (4, new TimeBlock("Release", 14 * 60, 90, 5)), (5, new TimeBlock("Run", 8 * 60 + 30, 60, 1, State: BlockState.Done))])
+            { FromHour = 8, ToHour = 16, Now = 11 * 60, AllDay = [[new("Conference in the north", 6) { Span = "c", Before = true }], [new("Conference in the north", 6) { Span = "c" }, new("Recycling collection", 7)], [new("Holiday", 1), new("Conference in the north", 6) { Span = "c" }, new("Birthday of Mia", 3) { Edge = 0 }, new("Delivery window", 4), new("Rent due", 9)],
+                    [new AllDayItem("Pay the invoice", 0) { TickAction = Here, TickFields = [("id", "7")] }], [new("Winter break for the school", 2) { Span = "w" }], [new("Winter break for the school", 2) { Span = "w" }], [new("Winter break for the school", 2) { Span = "w", After = true }]], AllDayMoreHref = d => "/base/catalog?day=" + d },
             new WeekGrid("catalog.kp2.week", [days[2], days[3], days[4]], [
                 (0, new TimeBlock("Lunch", 12 * 60, 60, 2)), (1, new TimeBlock("Planning", 9 * 60 + 30, 120, 4, Mark: "spark")), (2, new TimeBlock("Release", 14 * 60, 90, 5))])
             { FromHour = 8, ToHour = 16, Now = 11 * 60 }).Class("stack");
@@ -182,27 +183,30 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries, today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
+    [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries (with Colours up to three dots in the colours of the entries), today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
     private static IComponent KitYearMonthsExample()
     {
         // show
         HashSet<DateOnly> busy = [new(2026, 1, 6), new(2026, 3, 17), new(2026, 5, 21), new(2026, 12, 3), new(2026, 12, 24), new(2026, 12, 25)];
-        return new YearMonths("catalog.year.label", 2026, new DateOnly(2026, 12, 3), busy, static day => "/base/catalog?day=" + day.ToString("yyyy-MM-dd"));
+        var colours = new Dictionary<DateOnly, IReadOnlyList<int>> { [new(2026, 12, 3)] = [0, 3, 2], [new(2026, 12, 8)] = [5], [new(2026, 12, 15)] = [6, 8], [new(2026, 7, 9)] = [1, 4, 7, 0] };
+        return new YearMonths("catalog.year.label", 2026, new DateOnly(2026, 12, 3), busy, static day => "/base/catalog?day=" + day.ToString("yyyy-MM-dd")) { Colours = colours };
         // end
     }
 
-    [Example("Calendar", "Agenda (schedule view)", "Google's schedule view: a heading for each month, a row for each day (the weekday over a round date, today filled), its entries at the right. On a wide screen an entry is a row of dot, time and title; on a phone it is a coloured plate. An entry can be done, skipped or busy and carry a small icon. No script.", typeof(Agenda), typeof(AgendaDay), typeof(AgendaEntry))]
+    [Example("Calendar", "Agenda (schedule view)", "Google's schedule view: a heading for each month, a row for each day (the weekday over a round date, today filled), its entries at the right. On a wide screen an entry is a row of dot, time and title; on a phone it is a coloured plate. An entry can be done, skipped or busy and carry a small icon; its place has a column of its own (Place). Narrow is the list beside the details of an entry (title first, the Selected one marked); After continues a list loaded later, without card and heading. No script.", typeof(Agenda), typeof(AgendaDay), typeof(AgendaEntry))]
     private static IComponent KitAgendaExample()
     {
         // show
-        return new Agenda("catalog.agenda.label", new DateOnly(2026, 12, 3), [
+        AgendaDay[] days = [
             new AgendaDay(new DateOnly(2026, 12, 3), [
                 new AgendaEntry("Holiday", "all day", 1),
                 new AgendaEntry("Stand-up", "08:30–09:00", 0, "/base/catalog", State: BlockState.Done),
                 new AgendaEntry("Backup window", "13:30–15:00", 5, "/base/catalog", Mark: "spark"),
                 new AgendaEntry("Sam", "16:00–17:00 · busy", 9, State: BlockState.Busy)], "/base/catalog"),
-            new AgendaDay(new DateOnly(2026, 12, 24), [new AgendaEntry("Family dinner", "16:00–19:00", 3, "/base/catalog")], "/base/catalog"),
-            new AgendaDay(new DateOnly(2027, 1, 1), [new AgendaEntry("New year", "all day", 6), new AgendaEntry("Run", "10:00–10:45", 2, State: BlockState.Skipped)], "/base/catalog")]);
+            new AgendaDay(new DateOnly(2026, 12, 24), [new AgendaEntry("Family dinner with everyone", "16:00–19:00", 3, "/base/catalog") { Place = "Community hall, Example Road 2", Selected = true, Edge = 0 }], "/base/catalog"),
+            new AgendaDay(new DateOnly(2027, 1, 1), [new AgendaEntry("New year", "all day", 6), new AgendaEntry("Run", "10:00–10:45", 2, State: BlockState.Skipped) { Place = "City park" }], "/base/catalog")];
+        var today = new DateOnly(2026, 12, 3);
+        return new El(Tag.Div, new Agenda("catalog.agenda.label", today, days), new Agenda("catalog.agenda.label", today, days) { Narrow = true }).Class("stack");
         // end
     }
 

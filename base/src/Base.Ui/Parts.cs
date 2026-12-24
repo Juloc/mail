@@ -688,7 +688,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
 /// </summary>
 public sealed class Pager(string? nextHref) : IComponent
 {
-    private static readonly Attr DataPart = Attr.UrlOf("data-part"), DataInto = Attr.Data("into"), DataWhole = Attr.Data("whole"), DataBack = Attr.Data("back");
+    private static readonly Attr DataPart = Attr.UrlOf("data-part"), DataInto = Attr.Data("into"), DataWhole = Attr.Data("whole"), DataBack = Attr.Data("back"), DataKeep = Attr.Data("keep");
 
     /// <summary>
     /// The pager of a list that knows its number of rows (<see cref="ListPlace.Of"/>): the rows go on as with <see cref="Endless"/> (or <see cref="Part"/>, asked with <c>page</c> and <c>size</c>), a jump opens <c>?page=n</c> and the rows before it come
@@ -707,7 +707,11 @@ public sealed class Pager(string? nextHref) : IComponent
     internal ListPlace? Place { get; private init; }
 
     /// <summary>What names the list for the way back to a row, when the address of the page does not (a list beside an entry).</summary>
-    internal string? Back { get; init; }
+    public string? Back { get; init; }
+
+    /// <summary>For the list of a <see cref="SplitView"/> whose entry stands beside it: the list also keeps its place after a press in the split view or in a window over it (choose, edit, save, delete), not only on the way back. Any other
+    /// way to the page (its bar's "Today", the menu) begins at the top as always. Give the list a name with <see cref="Back"/> when the chosen entry stands in the address.</summary>
+    public bool Keep { get; init; }
 
     /// <summary>The address of the part that answers the next rows; null is the plain link of the cursor.</summary>
     public string? Part { get; init; }
@@ -731,6 +735,7 @@ public sealed class Pager(string? nextHref) : IComponent
         {
             h.Use("c/ListBack.first.js"); h.Use("c/Pager.js"); h.Use("c/PagerFlow.css"); h.Open(Tag.BPager);
             if (Back is not null) h.Set(DataBack, Back);
+            if (Keep) h.Set(DataKeep, "");
             if (Into is not null) h.Set(DataInto, Into);
             if (Part is null) h.Set(DataWhole, Into ?? "table");
         }

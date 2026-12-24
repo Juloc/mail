@@ -6,7 +6,7 @@ namespace Base.Web.Catalogue;
 
 /// <summary>
 /// The made-up calendar page at <c>/base/catalog/calendar</c> (decision 910): what only a whole page shows, the part of the side menu (small month, calendars) and the calendar's bar in a phone's top bar with its two sheets.
-/// <c>?count=25</c> gives that many calendars, <c>?long=1</c> long account names. It keeps nothing: a tick changes the row it was made on. English only, like the catalogue.
+/// <c>?count=25</c> gives that many calendars, <c>?long=1</c> long account names, <c>?view=month</c> a month grid instead of the week. It keeps nothing: a tick changes the row it was made on. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/calendar", Permissions.Session)]
 [Budget(Kb = 120)]   // two lists of up to 40 calendars, each a small form with its token
@@ -19,12 +19,14 @@ internal sealed class CatalogueCalendarPage : Page
     private bool _long;
     private DateOnly _day = Today;
     private string? _off;
+    private string? _view;
 
     public override ValueTask Load(PageContext c)
     {
         _count = Math.Clamp(c.QueryInt("count") ?? 5, 1, 40);
         _long = c.QueryFlag("long") == true;
         _off = c.Query("off");
+        _view = c.Query("view");
         if (DateOnly.TryParseExact(c.Query("day"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) _day = day;
         return ValueTask.CompletedTask;
     }
@@ -72,8 +74,25 @@ internal sealed class CatalogueCalendarPage : Page
             .Add(new ActionBar(null, null, new LinkButton(Here, "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Plus }, new LinkButton(Here, "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.Refresh, InMenu = true }))
             .Add(new CalendarBar(Query(Today), Query(_day.AddDays(-7)), Query(_day.AddDays(7)), "28 December 2026 – 3 January 2027 · week 53", "28 Dec – 3 Jan", Query(_day), "catalog.calbar.overview", views)
             { InTopBar = true, Month = Month(), MenuExtra = Calendars("sheet") })
-            .Add(new WeekGrid("catalog.kp2.week", days, [(0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Design review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)), (4, new TimeBlock("Release", 14 * 60, 90, 5))])
+            .Add(_view == "month" ? MonthView() : new WeekGrid("catalog.kp2.week", days, [(0, new TimeBlock("Stand-up", 9 * 60, 30, 0)), (1, new TimeBlock("Design review", 10 * 60, 90, 6)), (2, new TimeBlock("Lunch", 12 * 60, 60, 2)), (4, new TimeBlock("Release", 14 * 60, 90, 5))])
             { FromHour = 8, ToHour = 18, Now = 11 * 60 });
+    }
+
+    // a made-up month: bars over days, entries with a time, a calendar's stripe
+    private static IComponent MonthView()
+    {
+        var days = new Dictionary<DateOnly, MonthDay>();
+        for (var d = 1; d <= 31; d++)
+        {
+            var chips = new List<MonthChip>();
+            if (d is >= 3 and <= 9) chips.Add(new("Winter fair", d < 23, 1) { Span = "fair" });
+            if (d is >= 21 and <= 27) chips.Add(new("Holidays", d < 23, 8) { Span = "holidays" });
+            if (d % 3 == 0) chips.Add(new("Dentist appointment", d < 23, 3) { Time = "08:30" });
+            if (d % 4 == 0) chips.Add(new("Biotonne", d < 23, 7) { Edge = 0 });
+            if (d % 6 == 0) chips.Add(new("Run", d < 23, 2) { Time = "17:00", Edge = 5 });
+            if (chips.Count > 0) days[new DateOnly(2026, 12, d)] = new MonthDay(chips.Count, chips, Here + "?view=month");
+        }
+        return new Card(null, new MonthGrid("catalog.month.lanes", Period.Of(PeriodKind.Month, new DateOnly(2026, 12, 1)), Today, days) { MaxChips = 3, Neighbours = true, Add = static _ => Here + "?view=month" });
     }
 
     private sealed class SideParts(IComponent month, IComponent list) : IComponent

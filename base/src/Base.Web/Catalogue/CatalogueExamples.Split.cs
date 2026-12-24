@@ -33,7 +33,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "List and entry, the open look", "<c>Look = SplitLook.Open</c>: the list without a card from 1280 px, the name, the bar and the rows beginning at the same x, a start width of 40 %, dense rows and a title that grows with the window. <c>SplitRow.Group</c> writes a day's name before its first row (seen where the list stands alone), <c>SplitPane.Line</c> a quiet line under the entry's title, and <c>Narrow = SplitNarrow.List</c> shows the list, not the empty entry, where there is room for one pane.", typeof(SplitLook), typeof(SplitNarrow), typeof(RowGestures), typeof(SwipeAction), typeof(SwipeTone), typeof(ActionPlace), Wide = true)]
+    [Example("Frame", "List and entry, the open look", "<c>Look = SplitLook.Open</c>: the list without a card from 1280 px, the name, the bar and the rows beginning at the same x, a start width of 40 %, dense rows and a title that grows with the window. <c>SplitRow.Group</c> writes a day's name before its first row (seen where the list stands alone), <c>SplitPane.Line</c> a quiet line under the entry's title, and <c>Alone = SplitAlone.List</c> shows the list, not the empty entry, where there is room for one pane.", typeof(SplitLook), typeof(SplitAlone), typeof(RowGestures), typeof(SwipeAction), typeof(SwipeTone), typeof(ActionPlace), Wide = true)]
     private static IComponent SplitViewOpenExample()
     {
         // show
@@ -52,7 +52,7 @@ internal static partial class CatalogueExamples
 }
 
 /// <summary>
-/// A sample page of a mail-like list in the open look (<see cref="SplitLook.Open"/>): <c>?m=n</c> opens an entry, without it the list's own page (<see cref="SplitNarrow.List"/>); <c>?below=1</c> puts the entry below; <c>?after=n</c>
+/// A sample page of a mail-like list in the open look (<see cref="SplitLook.Open"/>): <c>?m=n</c> opens an entry, without it the list's own page (<see cref="SplitAlone.List"/>); <c>?below=1</c> puts the entry below; <c>?after=n</c>
 /// is the next page of the list. Its rows swipe (right archives, left deletes: <see cref="RowGestures"/>) and send the selection form, its bar holds the arrangement as a menu (<see cref="ViewSwitch.AsMenu"/>) and an opened entry has its keys under the newest
 /// mail (<see cref="ActionPlace.Under"/>; <c>?long=1</c> makes that mail long).
 /// </summary>
@@ -127,7 +127,7 @@ internal sealed class CatalogueMailSplitPage : Page
                 : new SplitPane(new El(Tag.Div, newest, keys.Here, Mail("The mail before it: here is the plan for next week.")).Class("stack")) { Title = Subject(_entry), Line = new Text("2 mails · Private") })
         {
             Look = SplitLook.Open,
-            Narrow = _entry == 0 ? SplitNarrow.List : SplitNarrow.Entry,
+            Alone = _entry == 0 ? SplitAlone.List : SplitAlone.Entry,
             Divider = _below ? SplitDivider.Below : SplitDivider.Side,
         });
     }
