@@ -30,6 +30,8 @@
 :is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-of { display: none; }
 :is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-failed .jk-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :is(.as-two .as-do, .ur-two .ur-slot, .has-do .ur-slot) .jk .jk-failed .jk-short { display: inline; }
+/* on a card of a shelf the sentence after a fault stands beside the key, over the card's own text: under the key it left the card (and a phone's screen) */
+.as-two .as-do .jk:is([data-state="failed"], .jk-gone) .jk-say { inset: 50% calc(100% + 8px) auto auto; translate: 0 -50%; width: max-content; max-width: min(16rem, 55vw); }
 .jk[data-state="failed"] { z-index: 1; }
 @media (max-width: 599px) {
   .jk.jk-round { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
@@ -39,4 +41,17 @@
   .jk-words :is(.jk-text, .jk-short, .jk-of, .jk-reserve) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .jk-pct { min-width: 0; font-size: 11px; letter-spacing: 0; }
   .jk-pct.none { display: none; }
+}
+
+/* In a page's bar (decision 1027): the size and place the bar's other keys have; the look is JobKeys.css. Round where a button is an icon (a phone's top bar, "round", the icon places), and then the percent stands in the ring. */
+.jk-bar .jk-l > .icon { width: 22px; height: 22px; }
+.jk-bar:is(.round, .jk-icon) { width: var(--touch); grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+.top-acts > .jk-bar.top-x { display: none; }
+.dock-acts > .jk-bar .jk-say { inset-block: auto calc(100% + 4px); }      /* the dock is at the foot of the page: the sentence of a fault stands above it */
+/* moved into the "more" menu: a line of the menu that goes on running */
+.menu > .jk-bar { width: 100%; grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 899px) {
+  .top-acts > .jk-bar { width: 40px; grid-template-columns: minmax(0, 1fr); container: jk / inline-size; }
+  .top-acts > .jk-bar.round { width: var(--touch); }
+  .shell-head .top-acts > .jk-bar.top-key { display: var(--k, inline-grid); }
 }

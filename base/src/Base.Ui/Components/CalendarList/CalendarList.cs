@@ -50,7 +50,10 @@ public sealed record CalendarRow(string Key, string Name, bool On, CalendarColou
     /// <summary>A small danger mark at the end of the row, with these words as its tooltip and for a screen reader ("no longer read"); null for none.</summary>
     public string? Mark { get; init; }
 
-    /// <summary>The page of this calendar's settings, a "⋮" at the end of the row; null for none.</summary>
+    /// <summary>What a right click, a long press or the Menu key on the row opens; null: the settings alone (<see cref="SettingsHref"/>), or no menu without one.</summary>
+    public MenuItem[]? Menu { get; init; }
+
+    /// <summary>The page of this calendar's settings; a "⋮" at the end of the row that shows on hover and with the keyboard's focus (never drawn for a finger, whose long press opens the menu). Null for none.</summary>
     public string? SettingsHref { get; init; }
 }
 
@@ -110,6 +113,7 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
 
     private void Group(ref Html h, CalendarGroup group)
     {
+        if (group.SettingsHref is { } gs) BeginContext(ref h);
         h.Open(Tag.Div); h.Class("cl-gw"u8); if (group.SettingsHref is not null) h.Class("has-set"u8);
         h.Open(Tag.Details); h.Class("cl-g"u8); if (group.Open) h.Flag(Attr.Open);
         h.Open(Tag.Summary); h.Class("cl-h"u8);
@@ -117,13 +121,14 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
         Mark(ref h, group.Mark);
         Icon.Write(ref h, Ic.Down, "cl-chev");
         h.Close(Tag.Summary);
-        h.Open(Tag.Div); h.Class("cl-l"u8);
+        h.Open(Tag.Div); h.Class("cl-l"u8); if (group.SettingsHref is not null) h.Flag(DataNoContext);
         foreach (var row in group.Rows) Row(ref h, row);
         h.Close(Tag.Div);
         h.Close(Tag.Details);
         // beside the summary, not in it: a link inside a button-like summary is not reachable
         if (group.SettingsHref is { } settings) Settings(ref h, settings, group.NameKey is null ? group.Name : null);
         h.Close(Tag.Div);
+        if (group.SettingsHref is { } href) EndContext(ref h, [MenuItem.Link("callist.settings", href, Ic.Settings)]);
     }
 
     private void Row(ref Html h, CalendarRow row)
@@ -133,6 +138,8 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
         if (!Swap.IsName(part)) throw new ArgumentException($"'{part}' is not a name: the list's id and the row's key are a-z, 0-9, dot, dash, underscore, together at most 40.");
 
         h.Open(Tag.Div); h.Class("cl-item"u8); h.Set(Swap.PartAttr, part);
+        var menu = row.Menu ?? (row.SettingsHref is { } page ? [MenuItem.Link("callist.settings", page, Ic.Settings)] : null);
+        if (menu is not null) BeginContext(ref h);
         if (row.Href is { } href)
         {
             h.Open(Tag.A); RowClasses(ref h, row);
@@ -154,7 +161,23 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
             if (swap) h.Close(Tag.BSwap);
         }
         if (row.SettingsHref is { } settings) Settings(ref h, settings, row.Name);
+        if (menu is not null) EndContext(ref h, menu);
         h.Close(Tag.Div);
+    }
+
+    private static readonly Attr DataContext = Attr.Data("context"), DataNoContext = Attr.Data("no-context");
+
+    // the menu of a row or a group at the pointer (ContextMenu.js): the list only; its own button is not drawn, the "⋮" beside it is the way without script
+    private static void BeginContext(ref Html h)
+    {
+        h.Use("c/ContextMenu.js");
+        h.Open(Tag.BContext); h.Class("cl-ctx"u8); h.Set(DataContext, "app");
+    }
+
+    private static void EndContext(ref Html h, MenuItem[] items)
+    {
+        new Menu("callist.settings", items).Write(ref h);
+        h.Close(Tag.BContext);
     }
 
     private static void RowClasses(ref Html h, CalendarRow row)

@@ -38,12 +38,14 @@ public sealed partial class CalendarBar
         if (Month is not null) h.Use("c/CalendarTop.js");
         h.Open(Tag.BCalTop); h.Class("slot-phone"u8); h.Class("cal-top"u8);
 
-        h.Open(Tag.A); h.Class("cal-date"u8); h.Set(Attr.Href, dateHref); h.AttrT(Attr.Title, "calbar.date");
+        // without an address to choose a date (dateHref null) the date is plain text, unless the bar has its own small month to open
+        var link = dateHref is not null || Month is not null;
+        h.Open(link ? Tag.A : Tag.Span); h.Class("cal-date"u8); if (link) { h.Set(Attr.Href, dateHref ?? "#" + DateSheet); h.AttrT(Attr.Title, "calbar.date"); }
         if (Month is not null) h.Set(Sheet, DateSheet);
-        else if (DateDialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+        else if (DateDialog && link) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         h.Open(Tag.Span); h.Text(dateShort); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down);
-        h.Close(Tag.A);
+        if (link) Icon.Write(ref h, Ic.Down);
+        h.Close(link ? Tag.A : Tag.Span);
 
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("cal-view"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, ViewSheet); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.Title, "calbar.view");
         h.T(viewKey);

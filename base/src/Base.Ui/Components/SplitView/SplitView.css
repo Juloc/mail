@@ -3,6 +3,7 @@
 .split-view { min-width: 0; }
 .split-pane, .split-scroll { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .split-side { display: none; }     /* after the line above: the side is a pane too */
+.split-view.has-narrow > .split-entry { display: none; }     /* a small form of its own (Narrow) stands instead of the entry */
 .split-title { display: none; margin: 0; font: 600 22px/1.2 var(--font-head); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .split-entry .split-scroll p, .split-entry .split-scroll .locked-text { max-width: 86ch; }
 .split-bar > .list-bar { position: static; margin: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }     /* the bar stands still above the list: no plate of its own */
@@ -21,7 +22,8 @@
 .split-list a.row[aria-current] { background: var(--accent-soft); box-shadow: var(--raised); }
 @media (min-width: 1280px) {
   .split-view.two { display: grid; grid-template-columns: clamp(360px, 34%, 620px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s5); }
-  .split-view.two > .split-side { display: flex; }
+  .split-view.two > .split-side, .split-view.has-narrow > .split-entry { display: flex; }
+  .split-view.has-narrow > .split-narrow { display: none; }
   body:has(.split-view.two) .actions-dock { max-width: 720px; }     /* two columns leave room for four keys with their names, also in German (the dock is 560 px elsewhere) */
   .split-view.two .split-title { display: block; }
   .split-view.two .split-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -8px; padding: 4px 8px calc(var(--s5) * 2 + var(--pill-h)); }
@@ -30,6 +32,8 @@
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) { height: 100dvh; }
   .shell:not(.topbar):has(> .shell-body > .shell-main > .page > .split-view.two) > .shell-body { min-height: 0; }
   .shell:not(.topbar) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main { display: flex; flex-direction: column; min-height: 0; padding-top: var(--s5); padding-bottom: 0; }
+  /* a calendar's bar stands at the same height as in its other views (TopBar.css gives them the same room above) */
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-main > .page > .split-view.two) > .shell-main:has(> .page > .calbar) { padding-top: var(--s2); }
   .shell:not(.topbar) > .shell-body > .shell-main:has(> .page > .split-view.two) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .shell:not(.topbar) > .shell-body > .shell-main > .page > .split-view.two { flex: 1 1 0; min-height: 0; }
   /* the two headings stand in the columns: the head row and the page do not repeat the entry's title (its h1 stays for a screen reader) */

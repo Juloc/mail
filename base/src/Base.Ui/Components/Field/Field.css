@@ -33,6 +33,11 @@
 
 .input-group .input { padding-right: calc(var(--control-h) + 4px); }
 
+/* FormControl.Amount: the amount a form is about, 30 px high figures at the end, the currency beside the field */
+.amount-field { display: flex; align-items: center; gap: var(--s3); }
+.amount-field > .input { flex: 1; min-width: 0; min-height: 64px; font-size: calc(var(--text-m) * 2); font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
+.amount-unit { flex: none; font-weight: 700; }
+
 
 
 /* dropdown: a button with the value and a chevron; the list is ours, fixed above everything, a sheet from below on a phone */
@@ -79,6 +84,7 @@ b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
 b-date[data-range] > .bd-button { flex: 1 1 auto; }
 
 /* from Components/Dropdown/Dropdown.css */
+b-dropdown:has(> .dd-button) > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
 
 /* from Components/FilterBar/FilterBar.css */

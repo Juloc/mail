@@ -197,6 +197,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Large amount", "The amount a form is about: a large field with its figures at the end and the currency beside it, and a phone shows the keys for figures.", typeof(FormControl))]
+    private static IComponent LargeAmountExample()
+    {
+        // show
+        return new FormControl("amount", "catalog.kp.amount", FormState.Empty, start: "24.90").Amount("€");
+        // end
+    }
+
     [Example("Lists", "Meter with a threshold mark", "A meter with a thin mark at a value (a limit, where the colour turns). The mark is a class of whole percent from 0 to 100, so no style; a value outside the bar sits at its end.", typeof(Meter))]
     private static IComponent KitMeterMarkExample()
     {

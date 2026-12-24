@@ -95,7 +95,7 @@
 :where(.xpop) .mown { display: grid; gap: 1px; }
 :where(.xpop) .mo { display: flex; align-items: center; padding-right: 2px; border-radius: 10px; }
 :where(.xpop) .mo:hover { background: var(--accent-soft); }
-.rs2 .xpop .mo .grow { height: 34px; padding-left: 6px; text-align: left; font-weight: 550; }
+.rs2 .xpop .mo .grow { height: 34px; padding-left: 8px; text-align: left; font-weight: 550; }
 :where(.xpop) .gr { display: grid; place-items: center; width: 30px; height: 34px; color: var(--text-3); cursor: grab; touch-action: none; }
 :where(.xpop) .gr .xi { width: 16px; height: 16px; }
 .rs2 .xpop .xib { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; }

@@ -35,9 +35,9 @@ public enum AreaForm { App, Plate, Band, Columns }
 
 /// <summary>
 /// The default forms of an app, one per part (the charts and small measures of decision 953; the post button of a row, the quiet link, read aloud, copy, the sortable list, the weekdays, the choice chips and the gallery of decision 984), said once: <c>Look.Default with { Forms = new(Meter: PartForm.B) }</c>. A part may still name its own (<c>new Meter(..) { Form = PartForm.A }</c>).
-/// <c>App</c> or an unknown value here reads as <c>A</c> (areas: <c>Plate</c>).
+/// <c>App</c> or an unknown value here reads as <c>A</c> (areas: <c>Plate</c>). Not for <see cref="Bars"/>, <see cref="Rows"/> and <see cref="Spark"/> (decision 1012): left at <c>App</c> a spark is B, and columns and rows are B with one series and A with several.
 /// </summary>
-public sealed record PartForms(PartForm Bars = PartForm.A, PartForm Rows = PartForm.A, PartForm Spark = PartForm.A, PartForm Meter = PartForm.A, PartForm Ring = PartForm.A, AreaForm Area = AreaForm.Plate,
+public sealed record PartForms(PartForm Bars = PartForm.App, PartForm Rows = PartForm.App, PartForm Spark = PartForm.App, PartForm Meter = PartForm.A, PartForm Ring = PartForm.A, AreaForm Area = AreaForm.Plate,
     PartForm PostButton = PartForm.A, PartForm QuietLink = PartForm.A, PartForm Speak = PartForm.A, PartForm Copy = PartForm.A,
     PartForm Sortable = PartForm.A, PartForm Weekdays = PartForm.A, PartForm Chips = PartForm.A, PartForm Gallery = PartForm.A,
     PartForm Zone = PartForm.A, PartForm Symbol = PartForm.A)
@@ -45,7 +45,10 @@ public sealed record PartForms(PartForm Bars = PartForm.A, PartForm Rows = PartF
     public static PartForms Default { get; } = new();
 
     /// <summary>The form to draw: the part's own when it is <c>A</c> or <c>B</c>, else the app's <c>B</c>, else <c>A</c>.</summary>
-    internal static PartForm Of(PartForm own, PartForm app) => own is PartForm.A or PartForm.B ? own : app == PartForm.B ? PartForm.B : PartForm.A;
+    internal static PartForm Of(PartForm own, PartForm app) => Of(own, app, PartForm.A);
+
+    /// <summary>As above, with what holds when neither names a form.</summary>
+    internal static PartForm Of(PartForm own, PartForm app, PartForm otherwise) => own is PartForm.A or PartForm.B ? own : app is PartForm.A or PartForm.B ? app : otherwise;
 
     /// <summary>The area form to draw: the part's own when it names one, else the app's, else <c>Plate</c>.</summary>
     internal static AreaForm Of(AreaForm own, AreaForm app) => own is AreaForm.Plate or AreaForm.Band or AreaForm.Columns ? own : app is AreaForm.Band or AreaForm.Columns ? app : AreaForm.Plate;

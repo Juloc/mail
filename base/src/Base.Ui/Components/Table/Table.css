@@ -148,7 +148,8 @@ b-table { display: block; }
 .tsw-60 { min-width: 60ch; }
 /* a phone: "Select" is a small icon button at the end of the search row (no line of its own, owner 20 Dec); its word stays for a reader and the title */
 @media (scripting: enabled) { @container t-table (max-width: 639px) {
-  .t-explorer .t-select { display: inline-flex; align-items: center; justify-content: center; width: var(--bar-h); min-width: var(--bar-h); height: var(--bar-h); margin-left: 0; padding: 0; border-radius: var(--r-full); }
+  .t-explorer .t-select { display: inline-flex; align-items: center; justify-content: center; width: var(--bar-h); min-width: var(--bar-h); height: var(--bar-h); margin-left: 0; padding: 0; border-radius: var(--r-full); align-self: flex-start; }     /* level with the filter key, also when chips stand under the row */
+  .t-explorer .table-bar:has(> .t-select) .fb-chips { margin-inline-end: calc(-1 * (var(--bar-h) + var(--s3))); }     /* the chips have a line of their own: it runs to the end of the bar, under "Select" too */
   .t-explorer .t-select > .t-select-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .t-explorer.t-explorer .table-bar :is(.fb-form, .list-bar) { flex: 1 1 0; }
 } }
@@ -215,7 +216,7 @@ b-table { display: block; }
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
 .t-explorer .table.rich tr.t-child > td::before, .t-explorer .table.rich tr.t-child > td::after { display: none; }
-.t-explorer .table.rich tr.t-child:hover > td { background: var(--surface-2) !important; }
+@media (hover: hover) { .t-explorer .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: var(--surface-2) !important; } }
 .t-explorer .table.rich tr.t-child:is(.opened, .selected) > td { background: var(--accent-soft) !important; }
 /* a state tag in a column of its own: the same width for every state (StateTag { Fixed = true }); in a row it is as high as the row's text */
 /* the phone: two lines, the name above (one line, ends in dots, never breaks a word), the most important fact under it, the switch and "⋯" at the right */
@@ -255,7 +256,7 @@ b-table { display: block; }
 @container t-table (min-width: 640px) {
   /* the fill of a card and of the strip is an inset shadow as wide as the row (--t-fill), under the edges of the material: Chromium paints the background of a table ROW square at its start and round at its end, a shadow follows the row's radius at both ends */
   .t-explorer .table.rich tr.t-row { border-radius: var(--r-s); --own: var(--t-fill, var(--key-fill)); background: none; box-shadow: var(--raised-small-filled); }
-  .t-explorer .table.rich tr.t-row:hover { --t-fill: var(--surface-1); }
+  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { --t-fill: var(--surface-1); } }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected) { --t-fill: var(--accent-soft); }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected, :hover):has(.t-fold-in:checked) { --t-fill: var(--surface-1); }
   .t-explorer .table.rich tr.t-row > td { border-bottom: 0; background: transparent; }
@@ -276,7 +277,7 @@ b-table { display: block; }
   .t-explorer .table.rich tbody { padding: var(--s2) var(--s3) var(--s1); }
 }
 @container t-table (max-width: 639px) {
-  .t-explorer .table.rich tr.t-row:hover { background: var(--surface-1); }
+  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--surface-1); } }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected) { background: var(--accent-soft); }
 }
 
@@ -344,7 +345,7 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
 .table-panel.v-tiles .table.rich tr.t-group > td:empty { display: none; }
 .table-panel.v-tiles .table.rich tr.t-group > td.c-act { flex: none; width: auto; }
 .table-panel.v-tiles .table.rich tr.t-row { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); }
-.table-panel.v-tiles .table.rich tr.t-row:hover { background: var(--surface-2); }
+@media (hover: hover) { .table-panel.v-tiles .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--surface-2); } }
 .table-panel.v-tiles .table.rich tr.t-row > td { width: auto; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: transparent; }
 .table-panel.v-tiles .table.rich tr.t-row .t-name { display: block; }
 .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text:not(.wrap), .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

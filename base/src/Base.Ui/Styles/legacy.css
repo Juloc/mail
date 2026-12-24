@@ -426,6 +426,10 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }
 .facts dd { margin-bottom: var(--s2); }
 @media (min-width: 600px) { .facts { grid-template-columns: max-content minmax(0, 1fr); } .facts dt { font-size: inherit; } .facts dd { margin-bottom: 0; } }
+.facts.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }     /* Facts.TwoColumns: a pair is one cell */
+.facts.pairs > div { display: flex; flex-wrap: wrap; align-content: start; gap: 0 var(--s3); min-width: 0; }     /* the name beside its value where both have room, else over it */
+.facts.pairs > div > dt { flex: 0 0 6rem; }
+.facts.pairs > div > dd { flex: 1 1 4rem; min-width: 0; margin: 0; }
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }
@@ -703,7 +707,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich :is(th, td):first-child { padding-left: var(--s4); }
 .table.rich :is(th, td):last-child { padding-right: var(--s4); }
 .table.rich tr.t-row.clickable { cursor: pointer; }
-.table.rich tr.t-row:hover > td { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+@media (hover: hover) { .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: color-mix(in oklab, var(--accent) 7%, transparent); } }
 .table.rich tr.t-row.opened > td { background: var(--surface-1); }
 .table.rich tr.t-row.selected > td { background: var(--accent-soft); }
 .table.rich tr.t-detail > td { background: var(--surface-1); height: auto; border-top: 0; padding: 4px var(--s4) 18px var(--s7); white-space: normal; }
@@ -760,7 +764,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich tr.t-child.t-top.t-bot.t-end1 > td.c-title ~ td:not(:last-child) { box-shadow: var(--t-seam-all); }
 .table.rich tr.t-child.t-bot.t-end1 > td.c-title::before, .table.rich tr.t-child.t-bot.t-end1 > td:last-child::after { bottom: calc(var(--t-gap) * 2); }
 /* hover and choice tint the row's own block */
-.table.rich tr.t-child:hover > td.c-title ~ td:not(:last-child), .table.rich tr.t-child:hover > td.c-title::before, .table.rich tr.t-child:hover > td:last-child::after { background: color-mix(in oklab, var(--accent) 9%, var(--t-own)); }
+@media (hover: hover) { .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td.c-title ~ td:not(:last-child), .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td.c-title::before, .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td:last-child::after { background: color-mix(in oklab, var(--accent) 9%, var(--t-own)); } }
 .table.rich tr.t-child.selected > td.c-title ~ td:not(:last-child), .table.rich tr.t-child.selected > td.c-title::before, .table.rich tr.t-child.selected > td:last-child::after { background: var(--accent-soft); }
 .table.rich tr.t-row:not(.t-child) + tr.t-child > td, .table.rich tr.t-child + tr.t-row:not(.t-child) > td { border-top-color: transparent; }
 .table.rich .c-sel { width: 44px; padding-right: 0; }
@@ -913,6 +917,8 @@ button.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-off
 }
 
 /* ---------- categories (0.4.4, decision 87): class="cat-0" ... "cat-9" names the colour (--cat), the parts below use it ---------- */
+/* the stripe of a calendar on an entry (Edge): its colour */
+.edge-0 { --edge: var(--cat-0); } .edge-1 { --edge: var(--cat-1); } .edge-2 { --edge: var(--cat-2); } .edge-3 { --edge: var(--cat-3); } .edge-4 { --edge: var(--cat-4); } .edge-5 { --edge: var(--cat-5); } .edge-6 { --edge: var(--cat-6); } .edge-7 { --edge: var(--cat-7); } .edge-8 { --edge: var(--cat-8); } .edge-9 { --edge: var(--cat-9); }
 .cat-0 { --cat: var(--cat-0); --mc: var(--mark-0); } .cat-1 { --cat: var(--cat-1); --mc: var(--mark-1); } .cat-2 { --cat: var(--cat-2); --mc: var(--mark-2); } .cat-3 { --cat: var(--cat-3); --mc: var(--mark-3); } .cat-4 { --cat: var(--cat-4); --mc: var(--mark-4); }
 .cat-5 { --cat: var(--cat-5); --mc: var(--mark-5); } .cat-6 { --cat: var(--cat-6); --mc: var(--mark-6); } .cat-7 { --cat: var(--cat-7); --mc: var(--mark-7); } .cat-8 { --cat: var(--cat-8); --mc: var(--mark-8); } .cat-9 { --cat: var(--cat-9); --mc: var(--mark-9); }
 /* a dot before a name */

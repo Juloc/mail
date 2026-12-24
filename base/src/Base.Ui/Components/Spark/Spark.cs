@@ -12,7 +12,7 @@ public readonly record struct SparkMoment(string At, string Value, string? Span 
 /// <summary>
 /// A small line of values in a cell or a card (<c>spark()</c> of 0.x), drawn as one SVG on the server: the line and the soft area under it. <see cref="Label"/> says what it shows for a screen reader
 /// ("Requests of the last 24 hours: 12 to 340"); without it the spark is decoration (hidden from a screen reader). Colour: the accent, <see cref="Cat"/> (0 to 9) or <see cref="Tone"/> (<c>ok</c>,
-/// <c>warn</c>, <c>danger</c>). Its form (<see cref="Form"/>, decision 953): A the line over a soft area with a raised dot on the last value, B one small column per value in a set-in groove, the last one full. <see cref="Min"/> is the bottom of the scale (default 0; null: the smallest value). Values that are not numbers are left out; one value is drawn as a flat line, none as nothing.
+/// <c>warn</c>, <c>danger</c>). Its form (<see cref="Form"/>, decisions 953 and 1012): B (the default) one small column per value in a set-in groove, the last one full, A the line over a soft area with a raised dot on the last value. <see cref="Min"/> is the bottom of the scale (default 0; null: the smallest value). Values that are not numbers are left out; one value is drawn as a flat line, none as nothing.
 /// The two paths are written as text, so a spark makes one string for them (a spark is a few per page, not a row of a long list).
 /// </summary>
 public sealed class Spark(IReadOnlyList<double> values) : IComponent
@@ -51,7 +51,7 @@ public sealed class Spark(IReadOnlyList<double> values) : IComponent
         if (line.Length == 0) { h.Open(Tag.Div); h.Class("spark-empty"u8); new EmptyState(Ic.Activity, "spark.empty") { Compact = true }.Write(ref h); h.Close(Tag.Div); return; }
         h.Use("c/Spark.css");
         if (Moments is { } moments && moments.Count != values.Count) throw new ArgumentException($"A spark has one moment per value: {values.Count} values, {moments.Count} moments.", nameof(Moments));
-        var formB = PartForms.Of(Form, h.Forms.Spark) == PartForm.B;
+        var formB = PartForms.Of(Form, h.Forms.Spark, PartForm.B) == PartForm.B;      // columns in a groove unless said else (decision 1012)
         if (Moments is null) { if (formB) WriteColumns(ref h); else WriteLine(ref h, line, area); return; }
         h.Use("c/Spark.js");
         h.Open(Tag.BSpark); h.Class("spark-wrap"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } kind) h.Class(PartWords.Category(kind)); h.Set(Attr.Role, "group");

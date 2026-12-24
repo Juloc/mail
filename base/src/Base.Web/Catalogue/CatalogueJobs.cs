@@ -16,7 +16,7 @@ internal sealed class CatalogueJobs(LiveHub hub, TimeProvider time)
     public static string Topic(Guid person) => "catalog-jobs:" + person.ToString("N");
 
     /// <summary>The seconds a job takes; <c>c</c> fails after two the first time.</summary>
-    private static readonly Dictionary<string, int> Seconds = new(StringComparer.Ordinal) { ["a"] = 5, ["b"] = 4, ["c"] = 4, ["ask"] = 4, ["row"] = 8, ["region"] = 9, ["all"] = 9, ["slow"] = 30 };
+    private static readonly Dictionary<string, int> Seconds = new(StringComparer.Ordinal) { ["a"] = 5, ["b"] = 4, ["c"] = 4, ["ask"] = 4, ["row"] = 8, ["bar"] = 7, ["region"] = 9, ["all"] = 9, ["slow"] = 30 };
 
     private sealed class Person
     {
@@ -102,6 +102,8 @@ internal sealed class CatalogueJobs(LiveHub hub, TimeProvider time)
     public JobKey C(Guid person) => Key(person, "c", "catalog.live.jobkey.update");
     public JobKey Slow(Guid person) => Key(person, "slow", "catalog.live.jobkey.update");
     public JobKey Row(Guid person) => Key(person, "row", "catalog.live.jobkey.update");
+    /// <summary>The key as an action of the page's bar (<see cref="ActionBar"/>): in the top bar of a phone, in the bar of a computer.</summary>
+    public JobKey Bar(Guid person) => Key(person, "bar", "catalog.live.jobkey.update");
 
     public JobKey Ask(Guid person) => new(Path, "catalog.live.jobkey.update")
     {
@@ -134,7 +136,7 @@ internal sealed class CatalogueJobsPart(CatalogueJobs jobs) : Part
         return ValueTask.CompletedTask;
     }
 
-    public override IComponent Define() => new El(Tag.Div, jobs.A(_who), jobs.B(_who), jobs.C(_who), jobs.Ask(_who), jobs.Slow(_who), jobs.Row(_who), jobs.All(_who));
+    public override IComponent Define() => new El(Tag.Div, jobs.A(_who), jobs.B(_who), jobs.C(_who), jobs.Ask(_who), jobs.Slow(_who), jobs.Row(_who), jobs.All(_who), jobs.Bar(_who));
 }
 
 [Part(CatalogueJobs.RegionPath, Permissions.Session)]
@@ -188,6 +190,7 @@ internal sealed class CatalogueJobsPage(CatalogueJobs jobs) : Page
             new AppShelf("Apps", [app]) { TwoPlaces = true },
             new LiveRegion(CatalogueJobs.RegionExample, CatalogueJobs.RegionPath, CatalogueJobs.Stream, jobs.InRegion(_who)),
             new El(Tag.Div, new PostButton(CatalogueJobs.Path, "catalog.jobs.gone") { Fields = [("job", "gone")] }, new PostButton(CatalogueJobs.Path, "catalog.jobs.reset") { Fields = [("job", "reset")] }).Class("cluster")).Class("stack"));
+        page.Add(new ActionBar(null, null, jobs.Bar(_who)) { Pill = true });
         if (jobs.Running(_who)) page.Add(new NoScriptRefresh(2));
     }
 }

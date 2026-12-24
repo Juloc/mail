@@ -384,14 +384,19 @@ public readonly record struct NavLink(string Href, string TextKey, bool Current 
 /// </summary>
 public sealed class Capsule(string labelKey, params NavLink[] items) : IComponent
 {
+    /// <summary>The items are their icons alone (tiles or list), each named for a screen reader and as a tooltip by its text; every one needs an <see cref="NavLink.IconName"/>.</summary>
+    public bool IconsOnly { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); if (IconsOnly) h.Class("icons"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
+            if (IconsOnly && i.IconName is null) throw new InvalidOperationException("A capsule of icons alone needs an icon for every item.");
+            if (IconsOnly) { if (i.Text is { } name) { h.Set(Attr.AriaLabel, name); h.Set(Attr.Title, name); } else { h.AttrT(Attr.AriaLabel, i.TextKey); h.AttrT(Attr.Title, i.TextKey); } }
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
-            if (i.Text is { } own) h.Text(own); else h.T(i.TextKey);
+            if (!IconsOnly) { if (i.Text is { } own) h.Text(own); else h.T(i.TextKey); }
             h.Close(Tag.A);
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
@@ -475,6 +480,7 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         switch (a)
         {
             case Button b: b.WriteSlot(ref h, b.IconOnly, "lg", slot, as_: b.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
+            case JobKey j: j.WriteBar(ref h, null, j.Kind, "lg"); break;
             case LinkButton l: l.WriteSlot(ref h, l.IconOnly, "lg", slot, as_: l.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
             default: a.Write(ref h); break;
         }
@@ -615,7 +621,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
         if (OffKey is { } why)
         {
             h.Open(Tag.Button);
-            if (menu) ButtonLook.MenuClasses(ref h, kind); else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (Mini) h.Class("sm"u8); if (PhoneRound) h.Class("phone-round"u8); }
+            if (menu) ButtonLook.MenuClasses(ref h, kind); else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } }
             if (extra is not null) h.Class(extra);
             h.Set(Attr.Type, "button"); h.Flag(Attr.Disabled); h.AttrT(Attr.Title, why);
             if (menu) ButtonLook.MenuInside(ref h, labelKey, IconName, Words); else ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
@@ -623,7 +629,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
             return;
         }
         h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id);
-        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) h.Class("phone-round"u8); } if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
+        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); } } if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
         if (OwnWindow)
         {
             if (NewTab || !href.StartsWith('/') || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith("/\\", StringComparison.Ordinal)) throw new ArgumentException("A window that keeps its opener is an address of this server (/path), and not a NewTab.", nameof(OwnWindow));
@@ -649,7 +655,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
 /// </summary>
 public sealed class Pager(string? nextHref) : IComponent
 {
-    private static readonly Attr DataPart = Attr.UrlOf("data-part"), DataInto = Attr.Data("into"), DataWhole = Attr.Data("whole"), DataBack = Attr.Data("back");
+    private static readonly Attr DataPart = Attr.UrlOf("data-part"), DataInto = Attr.Data("into"), DataWhole = Attr.Data("whole"), DataBack = Attr.Data("back"), DataKeep = Attr.Data("keep");
 
     /// <summary>
     /// The pager of a list that knows its number of rows (<see cref="ListPlace.Of"/>): the rows go on as with <see cref="Endless"/> (or <see cref="Part"/>, asked with <c>page</c> and <c>size</c>), a jump opens <c>?page=n</c> and the rows before it come
@@ -668,7 +674,11 @@ public sealed class Pager(string? nextHref) : IComponent
     internal ListPlace? Place { get; private init; }
 
     /// <summary>What names the list for the way back to a row, when the address of the page does not (a list beside an entry).</summary>
-    internal string? Back { get; init; }
+    public string? Back { get; init; }
+
+    /// <summary>For the list of a <see cref="SplitView"/> whose entry stands beside it: the list also keeps its place after a press in the split view or in a window over it (choose, edit, save, delete), not only on the way back. Any other
+    /// way to the page (its bar's "Today", the menu) begins at the top as always. Give the list a name with <see cref="Back"/> when the chosen entry stands in the address.</summary>
+    public bool Keep { get; init; }
 
     /// <summary>The address of the part that answers the next rows; null is the plain link of the cursor.</summary>
     public string? Part { get; init; }
@@ -692,6 +702,7 @@ public sealed class Pager(string? nextHref) : IComponent
         {
             h.Use("c/ListBack.first.js"); h.Use("c/Pager.js"); h.Use("c/PagerFlow.css"); h.Open(Tag.BPager);
             if (Back is not null) h.Set(DataBack, Back);
+            if (Keep) h.Set(DataKeep, "");
             if (Into is not null) h.Set(DataInto, Into);
             if (Part is null) h.Set(DataWhole, Into ?? "table");
         }
@@ -806,6 +817,15 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
     /// </summary>
     public bool Over { get; init; }
 
+    /// <summary>
+    /// The dialog looks like a <see cref="BottomSheet"/> (decision 1031): 560 px wide, the page behind it dimmed and not blurred, and no empty foot when it has no keys there. For a window whose keys stand in its body (<see cref="TaskSheet.Acts"/>)
+    /// or that is one choice (<see cref="CheckList.AtOnce"/>).
+    /// </summary>
+    public bool AsSheet { get; init; }
+
+    /// <summary>The cross loads the card of its address into the dialog that is open (a choice asked from a window leads back to that window) instead of closing it; without script it is the link it always is.</summary>
+    public bool CrossGoesBack { get; init; }
+
     internal string CloseHref => closeHref;
 
     /// <summary>Words of the page that fill places of the title ("Delete {n} entries for good?"): a title that names the thing it is about (decision 485).</summary>
@@ -817,18 +837,22 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
         h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
         if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8);
+        if (AsSheet) { h.Use("c/DialogSheet.css"); h.Class("like-sheet"u8); }
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);
         h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); if (TitleValues is { } tv) h.T(titleKey, tv); else h.T(titleKey); h.Close(Tag.H1);
-        new LinkButton(closeHref, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
+        new LinkButton(closeHref, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true, Dialog = CrossGoesBack }.Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-body"u8);
         foreach (var b in body) b.Write(ref h);
         h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("sheet-foot"u8);
-        if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }
-        h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) SheetFoot.Key(ref h, e, start: false); h.Close(Tag.Div);
-        h.Close(Tag.Div);
+        if (!AsSheet || start.Length + end.Length > 0)
+        {
+            h.Open(Tag.Div); h.Class("sheet-foot"u8);
+            if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }
+            h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) SheetFoot.Key(ref h, e, start: false); h.Close(Tag.Div);
+            h.Close(Tag.Div);
+        }
         h.Open(Tag.I); h.Class("sheet-end"u8); h.Flag(Attr.Hidden); h.Close(Tag.I);       // the mark that the browser has read the whole card: a phone's small dialog page shows only then (decision 722)
         h.Close(Tag.Dialog);
     }

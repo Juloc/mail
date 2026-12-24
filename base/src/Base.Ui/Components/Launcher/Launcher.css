@@ -25,7 +25,7 @@
 .l-dots > span { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, var(--text) 30%, transparent); }
 .l-dots > .on { background: var(--text); }
 .l-edge { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(22px + env(safe-area-inset-bottom)); touch-action: none; }       /* a swipe up from the bottom edge opens the open apps (Switch.js) */
-.launcher .tl { padding: 0; gap: 6px; border-radius: var(--r-m); }
+.launcher .tl { padding: 0 8px; gap: 6px; border-radius: var(--r-m); }
 .launcher .tl .ico { --i: 56px; }
 .launcher .tl > span:last-child { max-width: 82px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: break-word; text-align: center; line-height: 1.2; }       /* a long name wraps to two lines (a hyphen breaks it) instead of being cut */
 .l-fav .tl > span:last-child, .l-fav .tl.folder > span:last-child { max-width: 100%; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }       /* names under the icons, on the wallpaper, readable in light and dark */

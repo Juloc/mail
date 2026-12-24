@@ -57,13 +57,16 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     /// <summary>A shorter label a narrow list shows in place of the words (<c>ur-cut</c> beside <c>ur-full</c>, UpdateRow.css); the full words stay the tooltip and what a screen reader hears.</summary>
     internal string? ShortKey { get; init; }
 
-    public void Write(ref Html h)
+    public void Write(ref Html h) => Write(ref h, Kind, IconOnly);
+
+    // the same key drawn in a kind of the caller's choosing (the delete key of a page's bar, PageActions)
+    internal void Write(ref Html h, ButtonKind kind, bool iconOnly)
     {
-        if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, Kind, Mini, IconName, IconOnly, NewTab, Form, Tint); return; }
+        if (ConfirmHref is not null) { Link(ref h, ConfirmHref, labelKey, kind, Mini, IconName, iconOnly, NewTab, Form, Tint); return; }
         Base.Ui.Form.Begin(ref h, action, "", newTab: NewTab);
         if (Confirms is { } purpose) Base.Ui.Form.WriteConfirms(ref h, purpose);
         foreach (var f in Fields) Hidden(ref h, f.Name, f.Value);
-        Button(ref h, labelKey, Kind, Mini, IconName, IconOnly, Name, Value, PhoneRound, TitleKey, ShortKey, Text, Form, Tint);
+        Button(ref h, labelKey, kind, Mini, IconName, iconOnly, Name, Value, PhoneRound, TitleKey, ShortKey, Text, Form, Tint);
         h.Close(Tag.Form);
     }
 
@@ -134,7 +137,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8);
         Tinted(ref h, kind, form, tint);
-        if (phoneRound) h.Class("phone-round"u8);
+        if (phoneRound) { h.Class("phone-round"u8); h.Use("c/RowKeys.css"); }
         if (!iconOnly && (phoneRound || titleKey is not null || shortKey is not null)) { h.AttrT(Attr.AriaLabel, titleKey ?? labelKey); h.AttrT(Attr.Title, titleKey ?? labelKey); }
         h.Set(Attr.Type, "submit");
         if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }

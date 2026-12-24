@@ -41,42 +41,40 @@ class BPillSel extends HTMLElement {
   }
 }
 
-// A floating bar of keys in one line (the wide dock and the pill of chosen rows). Room shrinks in steps: 1) all keys with names; 2) icons only (.short; the names stay as
-// tooltips and for a screen reader); 3) still too wide: the last keys move into the "⋮" one by one (it shows only while it holds something). Without script every key stays.
+// A floating bar of keys in one line (the wide dock and the pill of chosen rows). Every key has its word (decision 1015: an icon without its word only where the action asked for it). When the line is wider than
+// the content, the keys that may move go into the "⋮" one by one from the end (the delete key last of all; the main action never), and the "⋮" shows only while it holds something. Without script every key stays.
 // <box> is the plate that must not get wider than the room, <bar> holds the keys and the "⋮" <more> with its <menu>, <movable> are the keys that may move.
-const fitKeys = ({ box, short: mark, bar, more, menu, movable }) => {
+const fitKeys = ({ box, bar, more, menu, movable }) => {
   for (const k of menu?.querySelectorAll(':scope > [data-moved]') ?? []) { k.removeAttribute('data-moved'); k.className = k.dataset.was; delete k.dataset.was; bar.insertBefore(k, more); }   // start again from the full bar
   const holds = () => !!menu && [...menu.children].some((c) => !c.classList.contains('menu-label'));
   const sync = () => { if (more) more.hidden = !holds(); };
   const main = document.querySelector('.shell-main'), max = parseFloat(getComputedStyle(box).maxWidth) || Infinity;
   const room = Math.min(max, (main ? main.clientWidth : innerWidth) - 48);
   const over = () => box.scrollWidth > room + 1;
-  mark.classList.remove('short'); sync();
-  if (over()) {
-    mark.classList.add('short');
-    let k;
-    while (menu && over() && (k = movable().pop())) {
-      k.dataset.was = k.className; k.className = k.classList.contains('dgo') ? 'menu-item danger' : 'menu-item'; k.setAttribute('data-moved', '');     // in the menu a key is a line of the menu, with the classes it had kept for the way back
-      const first = menu.querySelector('.menu-label')?.nextSibling ?? menu.firstChild;
-      menu.insertBefore(k, first); sync();
-    }
+  sync();
+  let k;
+  const rest = movable();
+  while (menu && over() && (k = rest.pop())) {
+    const del = k.classList.contains('bar-del');     // the delete key stands at the end of the menu
+    // a job's key keeps its classes: the menu styles it where it stands (JobKey.css), and its answers rewrite them
+    k.dataset.was = k.className; if (!k.matches('b-jobkey')) k.className = del || k.classList.contains('dgo') ? 'menu-item danger' : 'menu-item'; k.setAttribute('data-moved', '');     // in the menu a key is a line of the menu, with the classes it had kept for the way back
+    const first = menu.querySelector('.menu-label')?.nextSibling ?? menu.firstChild;
+    menu.insertBefore(k, del ? null : first); sync();
   }
-  const short = mark.classList.contains('short');
-  for (const a of bar.querySelectorAll('.btn:not(.icon-only) > .act-label')) { const btn = a.parentElement; if (short) btn.title = a.textContent; else if (btn.title === a.textContent) btn.removeAttribute('title'); }
   for (const a of menu?.querySelectorAll('[data-moved] > .act-label') ?? []) { const btn = a.parentElement; if (btn.title === a.textContent) btn.removeAttribute('title'); }
 };
 // The wide dock (.actions-dock, owner 20 Dec): the main action, then the other actions as keys with icon and name, then the "⋮" with the rest.
 const fitDock = (dock) => {
   const bar = dock.querySelector('.dock-acts');
   if (!bar || dock.classList.contains('selecting')) return;      // while rows are chosen the pill of the selection stands here (fitPill)
-  fitKeys({ box: dock, short: dock, bar, more: bar.querySelector('.page-more-btn'), menu: bar.querySelector('.menu.act-menu'), movable: () => [...bar.children].filter((c) => c.matches('.btn.top-act:not(.top-main)')) });
+  fitKeys({ box: dock, bar, more: bar.querySelector('.page-more-btn'), menu: bar.querySelector('.menu.act-menu'), movable: () => [...bar.children].filter((c) => c.matches('.btn.top-act:not(.top-main), b-jobkey.jk-bar:not(.top-main)')).sort((a, b) => b.classList.contains('bar-del') - a.classList.contains('bar-del')) });
 };
 // The pill of chosen rows on a computer (decision 977): the count, the keys, the "⋮", the red keys and the cross; the red ones, the count and the cross never move.
 const fitPill = (pill) => {
   if (pill.hidden) { const dock = pill.closest('.actions-dock'); if (dock) fitDock(dock); return; }
   const box = pill.closest('.action-pill');
   if (!box || !matchMedia('(min-width: 900px)').matches) return;
-  fitKeys({ box, short: pill, bar: pill, more: pill.querySelector(':scope > .page-more-btn'), menu: pill.querySelector(':scope > .menu'), movable: () => [...pill.children].filter((c) => c.matches('.btn:not(.pill-sel-clear, .page-more-btn, .dgo)')) });
+  fitKeys({ box, bar: pill, more: pill.querySelector(':scope > .page-more-btn'), menu: pill.querySelector(':scope > .menu'), movable: () => [...pill.children].filter((c) => c.matches('.btn:not(.pill-sel-clear, .page-more-btn, .dgo)')) });
 };
 customElements.define('b-pillsel', BPillSel);      // here and not above: a pill in the page is set up at once, and that fits its keys
 const fitDocks = () => { document.querySelectorAll('.actions-dock').forEach(fitDock); document.querySelectorAll('b-pillsel:not(.top-sel)').forEach(fitPill); };

@@ -145,7 +145,7 @@ public sealed class FormControl : IComponent
     private int _maxLength;
     private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first;
     private static readonly Attr DataFirst = Attr.Data("first");
-    private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern;
+    private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern, _unit;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
     private IReadOnlyList<string>? _suggestions;
 
@@ -251,6 +251,19 @@ public sealed class FormControl : IComponent
         return this;
     }
 
+    /// <summary>
+    /// The amount a form is about: the field stands large, its figures at the end, and <paramref name="unit"/> (a currency sign, already in the page's words) stands beside it. A phone shows the keys for figures. Only for a text field,
+    /// because what was typed ("1.234,50") is read by the app in the person's language.
+    /// </summary>
+    public FormControl Amount(string unit)
+    {
+        if (_kind != ControlKind.Text) throw new InvalidOperationException($"The field '{_name}' is not a text field: only a text field is an amount.");
+        _unit = unit;
+        _inputmode ??= "decimal";
+        _autocomplete ??= "off";
+        return this;
+    }
+
     public FormControl Autofocus() { _autofocus = true; return this; }
 
     /// <summary>The value is never written back into the page, even when the form is shown again (a password, a code: they must be typed anew).</summary>
@@ -287,6 +300,7 @@ public sealed class FormControl : IComponent
         {
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
+            if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
             if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
@@ -304,6 +318,7 @@ public sealed class FormControl : IComponent
                 h.Close(Tag.Datalist);
             }
             if (_kind == ControlKind.Date) h.Close(Tag.BDate);
+            if (_unit is not null) { h.Open(Tag.Span); h.Class("amount-unit"u8); h.Text(_unit); h.Close(Tag.Span); h.Close(Tag.Div); }
             if (_kind == ControlKind.Search) h.Close(Tag.Div);
             if (_reveal)
             {
@@ -607,7 +622,7 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
 }
 
 /// <summary>
-/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; with script (<c>Range.js</c>) its bar fills up to the knob. The label stands above
+/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; its bar is a groove filled up to the knob from the first byte, and with script (<c>kit.js</c>) while the knob moves. The label stands above
 /// (FORM-01). The value is what was entered, else <paramref name="start"/>; the browser keeps it inside the range.
 /// </summary>
 public sealed class FormSlider(string name, string labelKey, FormState state, int min, int max, int start, int step = 1) : IComponent
@@ -620,7 +635,8 @@ public sealed class FormSlider(string name, string labelKey, FormState state, in
         h.Use("kit.js");
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Label); h.Set(Attr.For, id); h.T(labelKey); h.Open(Tag.B); h.Class("rv"u8); h.Text(value); h.Close(Tag.B); h.Close(Tag.Label);
-        h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
+        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, max > min && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var at) && double.IsFinite(at) ? (int)Math.Round((Math.Clamp(at, min, max) - min) * 100 / (max - min)) : 0);
+        h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
         h.Set(Attr.Min, min.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Max, max.ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Set(Attr.Step, step.ToString(System.Globalization.CultureInfo.InvariantCulture));
         FieldFrame.Described(ref h, id, null, error);
