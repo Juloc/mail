@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.1.0
 
+- Mails with large pictures of their own no longer run the app out of memory on slow lines, and a slow reader gets a minute to start before being cut off.
+- A mail that hides a link behind a drawing is judged suspicious.
 - Pictures in mails show by themselves: Mail's server fetches them, so the sender never meets your device, and tracking pixels are left out. A mail that looks suspicious keeps them back and says so, with "Show pictures". Pictures come only when the app has its public address set, at most 6 MB a mail.
 - A mail being written that was left open on another device is only a small bar; on a phone the window covers the screen only where it was opened.
 - After archiving, trashing or moving an opened mail the next one of the list opens; "Undo" brings it back and opens it.

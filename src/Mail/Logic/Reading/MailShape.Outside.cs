@@ -78,14 +78,14 @@ public static partial class MailShape
     /// A picture that was not fetched stays as it is named and is not loaded. Each is put in at most twice (one mail may name it thousands of times) and the whole never grows past <see cref="MaxWithOutside"/>.
     /// </summary>
     /// <param name="put">What stands for a picture in the text; default its <c>data:</c> address. The limits count the <c>data:</c> address either way.</param>
-    public static string WithOutsidePictures(string html, IReadOnlyDictionary<string, OutsidePicture?> fetched, CancellationToken ct = default, Func<OutsidePicture, string>? put = null)
+    public static string WithOutsidePictures(string html, IReadOnlyDictionary<string, OutsidePicture?> fetched, CancellationToken ct = default, Func<OutsidePicture, string>? put = null, long already = 0)
     {
         if (!Searchable(html)) return html;
         // written before the search: turning megabytes into text is no time of the regex, which would give up and leave every picture out
         var data = new Dictionary<string, (string Text, long Length, int Uses)>(StringComparer.Ordinal);
         foreach (var (address, picture) in fetched)
-            if (picture is not null) data[address] = (put?.Invoke(picture) ?? "data:" + picture.Type + ";base64," + Convert.ToBase64String(picture.Data), 20 + picture.Type.Length + (picture.Data.Length + 2L) / 3 * 4, 0);
-        long length = html.Length;
+            if (picture is not null) data[address] = (put?.Invoke(picture) ?? "data:" + picture.Type + ";base64," + Convert.ToBase64String(picture.Data), 7 + DataLength(picture.Type, picture.Data.Length), 0);
+        long length = html.Length + already;          // what the mail's own pictures will take in the answer
         try
         {
             return Rewrite(html, address =>

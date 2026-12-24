@@ -131,7 +131,7 @@ public sealed class PictureBuilds : IDisposable
     }
 }
 
-/// <summary>The HTML with <paramref name="Mark"/> and a number wherever a picture belongs.</summary>
+/// <summary>The HTML with <paramref name="Mark"/> and a number wherever a picture belongs; without pictures there is no mark in it.</summary>
 public sealed record MarkedMail(string Html, string Mark, IReadOnlyList<OutsidePicture> Pictures);
 
 /// <summary>The pictures of one mail: from the store, the rest from the fetcher until <see cref="Wait"/> is over, within the limits of one mail.</summary>
@@ -144,8 +144,13 @@ public static class MailPictures
     /// The HTML with marks where its pictures belong (base's <c>LockedHtml.Answer</c> writes them into the answer); null when there is no picture to put in (none named, none fetched, no turn in time, HTML too large): the mail is
     /// then sent as it is. The place to make it is free again when this returns, on every way.
     /// </summary>
-    public static async Task<MarkedMail?> IntoAsync(string html, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null)
+    public static Task<MarkedMail?> IntoAsync(string html, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null) =>
+        IntoAsync(new MarkedMail(html, MailShape.NewMark(), []), owner, account, fetcher, store, builds, ct, wait);
+
+    /// <summary>The same for a mail that already has marks for its own pictures: the outside ones are numbered after them, under the same mark.</summary>
+    public static async Task<MarkedMail?> IntoAsync(MarkedMail mail, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null)
     {
+        var html = mail.Html;
         var addresses = MailShape.OutsideAddresses(html, ct).Take(OutsidePictures.MaxPictures).ToList();
         if (addresses.Count == 0) return null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -166,13 +171,13 @@ public static class MailPictures
                 have[address] = picture;
                 store.Put(owner, account, address, picture);
             }
-        var mark = "data:,mail-" + Guid.NewGuid().ToString("N") + "-";          // a mail cannot know it
-        var pictures = new List<OutsidePicture>();
+        var mark = mail.Mark.Length > 0 ? mail.Mark : MailShape.NewMark();
+        var pictures = new List<OutsidePicture>(mail.Pictures);
         var marked = MailShape.WithOutsidePictures(html, have, ct, picture =>
         {
             pictures.Add(picture);
             return mark + (pictures.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ";";
-        });
-        return pictures.Count == 0 ? null : new MarkedMail(marked, mark, pictures);
+        }, mail.Pictures.Sum(p => 2 * MailShape.DataLength(p.Type, p.Data.Length)));
+        return pictures.Count == mail.Pictures.Count ? null : new MarkedMail(marked, mark, pictures);
     }
 }

@@ -50,7 +50,7 @@ public sealed class PictureLoadTests
             var result = await request.Run(ActivatorUtilities.CreateInstance<ReadMailHtml>(scope.ServiceProvider), new MailHtmlQuery(who.Account, mailId, Pictures: true), leave.Token);
             if (!result.Ok) return leaveAfter is null ? throw new InvalidOperationException(result.Error!.Code) : null;
             var mail = result.Value!;
-            var plain = LockedHtml.Answer(mail.Html, allowOutsideImages: false);
+            var plain = mail.Own is { } own ? LockedHtml.Answer(own.Html, own.Mark, own.Pictures) : LockedHtml.Answer(mail.Html, allowOutsideImages: false);
             IFileAnswer answer = mail.Pictures is not { } with ? plain
                 : new SentMail(LockedHtml.Answer(with.Html, with.Mark, with.Pictures), plain, scope.ServiceProvider.GetRequiredService<PictureBuilds>());
             var context = new DefaultHttpContext { RequestAborted = leave.Token };

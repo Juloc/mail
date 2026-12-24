@@ -55,7 +55,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         foreach (var m in mails.OrderBy(Arrival).ThenBy(m => m.Header.GmailId, StringComparer.Ordinal))       // oldest first into the store, so the newest mails stay when it is full
         {
             var framed = MailShape.NeedsFrame(m.Text, m.Html);
-            if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.WithPictures(m.Html!, m.Pictures));
+            if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.Marked(m.Html!, m.Pictures));
             var (text, cut) = MailShape.TextOf(m);
             var own = m.Sent || sent.Contains(m.Header.GmailId);
             var outside = false;

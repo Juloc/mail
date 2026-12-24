@@ -17,16 +17,21 @@ public sealed class PictureMemoryTests
     private const string Child = "MAIL_MEMORY_CHILD";
 
     [Fact]
-    public async Task Two_frames_with_all_their_pictures_fit_the_heap_of_the_image()
+    public Task Two_frames_with_all_their_pictures_fit_the_heap_of_the_image() => InChildAsync(nameof(Two_frames_with_all_their_pictures_fit_the_heap_of_the_image), RunAsync);
+
+    [Fact]
+    public Task Four_mails_with_their_own_pictures_on_a_slow_line_fit_the_heap_of_the_image() => InChildAsync(nameof(Four_mails_with_their_own_pictures_on_a_slow_line_fit_the_heap_of_the_image), RunOwnAsync);
+
+    private static async Task InChildAsync(string test, Func<string, Task> run)
     {
         if (Environment.GetEnvironmentVariable(Child) is { } result)
         {
-            await RunAsync(result);
+            await run(result);
             return;
         }
         var file = Path.Combine(Path.GetTempPath(), "mail-memory-" + Guid.NewGuid().ToString("N"));
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in (string[])["exec", typeof(PictureMemoryTests).Assembly.Location, "-method", typeof(PictureMemoryTests).FullName + "." + nameof(Two_frames_with_all_their_pictures_fit_the_heap_of_the_image)])
+        foreach (var argument in (string[])["exec", typeof(PictureMemoryTests).Assembly.Location, "-method", typeof(PictureMemoryTests).FullName + "." + test])
             start.ArgumentList.Add(argument);
         // as the Dockerfile says
         foreach (var (name, value) in new[] { ("gcServer", "0"), ("gcConcurrent", "0"), ("GCConserveMemory", "7"), ("GCHeapHardLimit", "0xC000000"), ("GCgen0size", "0x400000"), ("TieredPGO", "0") })
@@ -40,6 +45,64 @@ public sealed class PictureMemoryTests
         Assert.True(process.ExitCode == 0 && File.Exists(file), said.Length > 3000 ? said[^3000..] : said);
         TestContext.Current.TestOutputHelper?.WriteLine(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
         File.Delete(file);
+    }
+
+    // the heap is watched while the answers wait for readers that take nothing yet, then are read
+    private static async Task RunOwnAsync(string result)
+    {
+        long peak = 0;
+        var done = false;
+        var watcher = new Thread(() => { while (!Volatile.Read(ref done)) { peak = Math.Max(peak, GC.GetTotalMemory(false)); Thread.Sleep(2); } });
+        watcher.Start();
+        try
+        {
+            await using var kit = await ReadingKit.StartAsync();
+            var a = await kit.PersonAsync("Anna Own");
+            var mails = new List<MailHeader>();
+            for (var m = 0; m < 4; m++)
+            {
+                var mail = a.Server.InThread("r" + m, "INBOX", "Ben <ben@example.com>", "Photos", "x");
+                a.Server.Body(mail, null, "<table><tr><td>" + new string('x', 200_000) + string.Concat(Enumerable.Range(0, 2).Select(i => $"<img src=\"cid:p{i}\"><img src=\"cid:p{i}\">")) + "</td></tr></table>");
+                a.Server.Pictures[mail.GmailId] = [new InlinePicture("p0", "image/png", new byte[1024 * 1024]), new InlinePicture("p1", "image/png", new byte[1024 * 1024])];
+                mails.Add(mail);
+            }
+            await kit.SyncAsync(a);
+            Fill(kit.Kit.App.Services);
+            var answers = await Task.WhenAll(mails.Select(mail => kit.Kit.Client.SendAsync(kit.Kit.Get(ReadingKit.Address(a, mail.GmailId) + "/html", a.Token), HttpCompletionOption.ResponseHeadersRead)));
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            foreach (var answer in answers)
+            {
+                using (answer)
+                {
+                    var counted = new Counting();
+                    await answer.Content.CopyToAsync(counted);
+                    Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+                    Assert.True(counted.Bytes > 5 * 1024 * 1024, "the pictures are not in: " + counted.Bytes + " bytes");
+                }
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref done, true);
+            watcher.Join();
+        }
+        await File.WriteAllTextAsync(result, $"peak heap {peak / 1024 / 1024} MB of {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024 / 1024} MB");
+        Console.WriteLine(await File.ReadAllTextAsync(result));
+    }
+
+    private static void Fill(IServiceProvider services)
+    {
+        var html = services.GetRequiredService<HtmlStore>();
+        var pictures = services.GetRequiredService<PictureStore>();
+        var memory = services.GetRequiredService<MailMemory>();
+        for (var i = 0; i < 80; i++)
+        {
+            Guid person = new($"00000000-0000-0000-0000-{i / 8:000000000000}"), account = Guid.NewGuid();
+            if (i * 1024L * 1024 < HtmlStore.TotalLimit) html.Put(person, account, "h" + i, new string('h', 512 * 1024 - 100));
+            if (i * 1024L * 1024 < PictureStore.TotalLimit) pictures.Put(person, account, "p" + i, new OutsidePicture(new byte[1024 * 1024 - 1000], "image/png"));
+            if (i * 1024L * 1024 < MailMemory.Limit)
+                memory.Put(person, account, new ThreadMail(new MailHeader("INBOX", 1, "m" + i, "t", "a@example.com", "s", DateTimeOffset.UtcNow, "", true, false, false, 1), [], [], null, new string('m', 512 * 1024 - 1000), [], []));
+        }
     }
 
     /// <summary>As much as the real fetcher would hand over: pictures of its largest size until the total of one mail is used.</summary>
@@ -76,18 +139,7 @@ public sealed class PictureMemoryTests
                 mails.Add(mail);
             }
             await kit.SyncAsync(a);
-            var services = kit.Kit.App.Services;
-            var html = services.GetRequiredService<HtmlStore>();
-            var pictures = services.GetRequiredService<PictureStore>();
-            var memory = services.GetRequiredService<MailMemory>();
-            for (var i = 0; i < 80; i++)
-            {
-                Guid person = new($"00000000-0000-0000-0000-{i / 8:000000000000}"), account = Guid.NewGuid();
-                if (i * 1024L * 1024 < HtmlStore.TotalLimit) html.Put(person, account, "h" + i, new string('h', 512 * 1024 - 100));
-                if (i * 1024L * 1024 < PictureStore.TotalLimit) pictures.Put(person, account, "p" + i, new OutsidePicture(new byte[1024 * 1024 - 1000], "image/png"));
-                if (i * 1024L * 1024 < MailMemory.Limit)
-                    memory.Put(person, account, new ThreadMail(new MailHeader("INBOX", 1, "m" + i, "t", "a@example.com", "s", DateTimeOffset.UtcNow, "", true, false, false, 1), [], [], null, new string('m', 512 * 1024 - 1000), [], []));
-            }
+            Fill(kit.Kit.App.Services);
 
             var answers = await Task.WhenAll(mails.Select(async mail =>
             {

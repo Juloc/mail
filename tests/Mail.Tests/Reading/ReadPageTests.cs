@@ -235,7 +235,8 @@ public sealed partial class ReadPageTests
         Assert.DoesNotContain("images=1", page);                                   // its only picture is its own: nothing to load
         await kit.PageAsync(a, ReadingKit.Address(a, simple.GmailId));
         var store = kit.Kit.App.Services.GetRequiredService<HtmlStore>();
-        Assert.Contains("data:image/png;base64,AQI=", store.Get(a.Id, a.Account, rich.GmailId));
+        Assert.Single(store.Get(a.Id, a.Account, rich.GmailId)!.Pictures);
+        Assert.Contains("data:image/png;base64,AQI=", await (await kit.GetAsync(a, ReadingKit.Address(a, rich.GmailId) + "/html")).Content.ReadAsStringAsync());
         Assert.Null(store.Get(a.Id, a.Account, simple.GmailId));
 
         var removed = await kit.RunAsync<MailboxPick, Base.Service.None>(a, s => ActivatorUtilities.CreateInstance<RemoveMailbox>(s), new MailboxPick(a.Account.ToString("D")));

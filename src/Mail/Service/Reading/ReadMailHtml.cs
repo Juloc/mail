@@ -21,25 +21,27 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
         if (!html.Ok) return html.Error!;
         var plain = html.Value!;
         // the fetcher is asked only for a mail this person may read (the read above said so), and only when the frame asks for the pictures
-        if (!c.In.Pictures || services.GetService<IOutsidePictures>() is not { } fetcher) return new MailHtml(plain);
+        if (!c.In.Pictures || services.GetService<IOutsidePictures>() is not { } fetcher) return new MailHtml(plain.Html, Own: Own(plain));
         try
         {
-            return new MailHtml(plain, await MailPictures.IntoAsync(plain, c.UserId, c.In.Account, fetcher, pictures, builds, c.Ct));
+            return new MailHtml(plain.Html, await MailPictures.IntoAsync(plain, c.UserId, c.In.Account, fetcher, pictures, builds, c.Ct), Own(plain));
         }
         // whatever goes wrong with the pictures, the frame gets the mail: an error page would take the readable one's place
         catch (Exception e) when (!c.Ct.IsCancellationRequested)
         {
             log.LogWarning("The pictures of a mail could not be put in: {Error}", e.GetType().Name);
-            return new MailHtml(plain);
+            return new MailHtml(plain.Html, Own: Own(plain));
         }
     }
 
-    private async ValueTask<Result<string>> ReadAsync(Call<MailHtmlQuery> c)
+    private static MarkedMail? Own(MarkedMail mail) => mail.Pictures.Count == 0 ? null : mail;
+
+    private async ValueTask<Result<MarkedMail>> ReadAsync(Call<MailHtmlQuery> c)
     {
         var q = c.In;
         if (!ConversationQuery.IsId(q.Id)) return ReadConversation.NotThere;
         if (frames.Get(c.UserId, q.Account, q.Id) is { } kept) return kept;           // kept under this person and account only
-        if (services.GetService<MailMemory>()?.Get(c.UserId, q.Account, q.Id) is { Html: { Length: > 0 } known } remembered) return Keep(c, MailShape.WithPictures(known, remembered.Pictures));
+        if (services.GetService<MailMemory>()?.Get(c.UserId, q.Account, q.Id) is { Html: { Length: > 0 } known } remembered) return Keep(c, MailShape.Marked(known, remembered.Pictures));
         if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return ReadConversation.NotThere;
         if (services.GetService<IMailServerFactory>() is null || services.GetService<MailSessions>() is not { } sessions) return MailAccess.NotConnected;
 
@@ -61,13 +63,13 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
             var mail = read.FirstOrDefault(m => m.Header.GmailId == q.Id);
             if (mail?.Html is not { Length: > 0 } html) return ReadConversation.NotThere;
             services.GetService<MailMemory>()?.Put(c.UserId, q.Account, mail);
-            return Keep(c, MailShape.WithPictures(html, mail.Pictures));
+            return Keep(c, MailShape.Marked(html, mail.Pictures));
         }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return MailAccess.Slow; }
         catch (MailServerException e) { return ReadConversation.Failed(e); }
     }
 
-    private string Keep(Call<MailHtmlQuery> c, string html)
+    private MarkedMail Keep(Call<MailHtmlQuery> c, MarkedMail html)
     {
         frames.Put(c.UserId, c.In.Account, c.In.Id, html);
         return html;

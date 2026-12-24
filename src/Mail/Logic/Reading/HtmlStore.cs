@@ -15,9 +15,10 @@ public sealed class HtmlStore : IDisposable
 
     private readonly record struct Key(Guid Owner, Guid Account, string Id);
 
-    private readonly record struct Entry(string Html, DateTimeOffset Until, long Order)
+    private readonly record struct Entry(MarkedMail Mail, DateTimeOffset Until, long Order)
     {
-        public long Size => Html.Length * 2L;
+        // two bytes per character, and the mail's own pictures as they are
+        public long Size => Mail.Html.Length * 2L + Mail.Pictures.Sum(p => (long)p.Data.Length);
     }
 
     private readonly Dictionary<Key, Entry> _entries = [];
@@ -37,9 +38,12 @@ public sealed class HtmlStore : IDisposable
     public int Count { get { lock (_gate) return _entries.Count; } }
 
     /// <summary>Keeps a mail's HTML; the oldest of the person, then of all, give way. A mail larger than the person's limit is not kept.</summary>
-    public void Put(Guid owner, Guid account, string mailId, string html)
+    public void Put(Guid owner, Guid account, string mailId, string html) => Put(owner, account, mailId, new MarkedMail(html, "", []));
+
+    /// <summary>The same with the marks and the mail's own pictures.</summary>
+    public void Put(Guid owner, Guid account, string mailId, MarkedMail mail)
     {
-        var entry = new Entry(html, _clock.GetUtcNow() + Keep, 0);
+        var entry = new Entry(mail, _clock.GetUtcNow() + Keep, 0);
         if (entry.Size > _person || entry.Size > _total) return;
         lock (_gate)
         {
@@ -53,10 +57,10 @@ public sealed class HtmlStore : IDisposable
     }
 
     /// <summary>The HTML of this person's mail, or null: never kept, too old, or another person's or account's.</summary>
-    public string? Get(Guid owner, Guid account, string mailId)
+    public MarkedMail? Get(Guid owner, Guid account, string mailId)
     {
         lock (_gate)
-            return _entries.TryGetValue(new Key(owner, account, mailId), out var e) && _clock.GetUtcNow() < e.Until ? e.Html : null;
+            return _entries.TryGetValue(new Key(owner, account, mailId), out var e) && _clock.GetUtcNow() < e.Until ? e.Mail : null;
     }
 
     /// <summary>Drops everything of one mailbox of a person.</summary>

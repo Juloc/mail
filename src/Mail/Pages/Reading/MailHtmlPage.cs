@@ -26,7 +26,7 @@ public sealed class MailHtmlPage(ReadMailHtml read, PictureBuilds builds) : Page
         if (!html.Ok) { c.Fail(html.Error!); return; }
         var mail = html.Value!;
         // the pictures are written into the HTML: the frame's policy lets nothing else in
-        var plain = LockedHtml.Answer(mail.Html, allowOutsideImages: false);
+        var plain = mail.Own is { } own ? LockedHtml.Answer(own.Html, own.Mark, own.Pictures) : LockedHtml.Answer(mail.Html, allowOutsideImages: false);
         c.File(mail.Pictures is not { } with ? plain : new SentMail(LockedHtml.Answer(with.Html, with.Mark, with.Pictures), plain, builds));
     }
 
@@ -35,12 +35,12 @@ public sealed class MailHtmlPage(ReadMailHtml read, PictureBuilds builds) : Page
 
 /// <summary>
 /// Sends the mail with its pictures; when that fails before anything has left, or when <see cref="PictureBuilds.SentAtOnce"/> such answers are being written already, the mail without them. A reader on a bad line gets all of
-/// it: 20 kB a second are enough, after 30 seconds to start; one who takes less is ended, so its place comes free.
+/// it: 20 kB a second are enough, as the average after 60 seconds (Kestrel counts from the start: with 30 a reader taking 25 kB a second was cut after 32); one who takes less is ended, so its place comes free.
 /// </summary>
 public sealed class SentMail(IFileAnswer full, IFileAnswer plain, PictureBuilds builds) : IFileAnswer
 {
     public const int SlowestBytesPerSecond = 20_000;
-    public static readonly TimeSpan SlowestAfter = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan SlowestAfter = TimeSpan.FromSeconds(60);
 
     public async Task ExecuteAsync(HttpContext httpContext)
     {
