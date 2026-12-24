@@ -22,25 +22,18 @@ public static class SharedSuffixes
         return Suffixes.Contains(host) || (labels.Length == 2 && labels[1].Length == 2 && Registries.Contains(labels[0]));
     }
 
-    // whether the name lies under such a suffix (or is one)
-    private static bool Shared(string host)
+    /// <summary>Whose a host name is (lower case, punycode, no closing dot): the one label before the longest known shared suffix it ends in (else before its last label), with that suffix; null for a name without a dot or a bare suffix.</summary>
+    public static string? Owner(string host)
     {
-        for (var at = 0; at >= 0; at = host.IndexOf('.', at) is var dot and >= 0 ? dot + 1 : -1)
-            if (IsSuffix(host[at..])) return true;
-        return false;
+        if (!host.Contains('.') || IsSuffix(host)) return null;
+        // Amazon's names come in too many forms to say which part is somebody's: there only the whole name is one owner
+        if (host.EndsWith(".amazonaws.com", StringComparison.Ordinal)) return host;
+        var labels = host.Split('.');
+        for (var from = 1; from < labels.Length - 1; from++)
+            if (IsSuffix(string.Join('.', labels[from..]))) return string.Join('.', labels[(from - 1)..]);
+        return string.Join('.', labels[^2..]);
     }
 
-    /// <summary>
-    /// Whether two host names (lower case, punycode, no closing dot) have one owner: the same registered domain (the last two parts); under a shared suffix only the same name, or one below the other. A name without a
-    /// dot and a bare suffix belong to nobody.
-    /// </summary>
-    public static bool SameOwner(string a, string b)
-    {
-        if (!a.Contains('.') || !b.Contains('.') || IsSuffix(a) || IsSuffix(b)) return false;
-        if (a == b) return true;
-        if (Shared(a) || Shared(b)) return a.EndsWith("." + b, StringComparison.Ordinal) || b.EndsWith("." + a, StringComparison.Ordinal);
-        return LastTwo(a) == LastTwo(b);
-
-        static string LastTwo(string host) => string.Join('.', host.Split('.')[^2..]);
-    }
+    /// <summary>Whether two host names have one owner (<see cref="Owner"/>).</summary>
+    public static bool SameOwner(string a, string b) => Owner(a) is { } owner && owner == Owner(b);
 }

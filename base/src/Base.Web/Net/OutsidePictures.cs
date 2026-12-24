@@ -46,6 +46,8 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
     private readonly Func<string, Task<IPAddress[]>> _lookup;
     private readonly ILogger _log;
     private int _said;
+    private Task<IPAddress[]>? _ownLookup;
+    private readonly Lock _ownGate = new();
 
     public OutsidePictures(PasskeySite site, ILogger<OutsidePictures> log) : this(() => site.Where?.RpId, Handler, PictureTime, log: log) { }
 
@@ -140,7 +142,10 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
     {
         try
         {
-            var found = await LookupAsync(own, ct).ConfigureAwait(false);
+            // beside the slots of the pictures, which strangers' names can fill: one lookup of the own name under way, shared by whoever asks meanwhile
+            Task<IPAddress[]> running;
+            lock (_ownGate) running = _ownLookup is { IsCompleted: false } under ? under : _ownLookup = _lookup(own);
+            var found = await running.WaitAsync(ct).ConfigureAwait(false);
             var list = new List<IPNetwork>();
             foreach (var address in found.Select(Outbound.Unwrap))
             {

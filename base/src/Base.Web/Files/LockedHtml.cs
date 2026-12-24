@@ -38,6 +38,8 @@ public static partial class LockedHtml
     /// the policy blocks is not seen, so no broken-picture mark stands in its place (its room stays). Only a look: what is loaded is the policy's alone (<see cref="Policy"/>).
     /// </summary>
     internal static string Look(bool allowOutsideImages) => "<style>body{overflow-wrap:break-word}a{overflow-wrap:anywhere}pre{white-space:pre-wrap}"
+        // only in a narrow frame (a phone): a picture written for a wide one stays inside it
+        + "@media (max-width:640px){img{max-width:100%!important;height:auto!important}}"
         + (allowOutsideImages ? "img[src^=\"http:\" i],img[src^=\"cid:\" i]" : "img:not([src^=\"data:\" i])") + "{opacity:0!important}</style>";
 
     /// <summary>What goes last: the real address of a link, at the foot of the frame, while it is hovered or has the focus (the browser's own status line is not there in a frame).</summary>
@@ -160,7 +162,12 @@ public static partial class LockedHtml
     /// <c>data:</c> address straight into the answer, a piece at a time, so no string and no buffer as large as the pictures is made (an image's heap has a hard ceiling). The mark must be one the HTML of a stranger cannot
     /// know (random for each answer). Pictures from outside stay blocked by the policy.
     /// </summary>
-    public static IFileAnswer Answer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) => new PictureAnswer(html, mark, pictures);
+    /// <exception cref="ArgumentException">The mark is shorter than <see cref="ShortestMark"/> (an empty one would stand everywhere); without a picture to write, answer with <see cref="Answer(string?, bool)"/>.</exception>
+    public static IFileAnswer Answer(string? html, string mark, IReadOnlyList<OutsidePicture> pictures) =>
+        mark is { Length: >= ShortestMark } ? new PictureAnswer(html, mark, pictures) : throw new ArgumentException("A mark for pictures is random and at least " + ShortestMark + " characters long.", nameof(mark));
+
+    /// <summary>The fewest characters a mark for pictures has.</summary>
+    public const int ShortestMark = 16;
 
     private static string DataHead(OutsidePicture picture) => "data:" + picture.Type + ";base64,";
 
