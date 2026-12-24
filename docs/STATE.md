@@ -48,7 +48,7 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `menu-b`):** page numbers on every mail list and endless scrolling (DECISIONS 59). `Components/MailRows.js` is not looked at in a browser; to base: page numbers for `Table` and `SplitList`, and a live part that keeps a numbered list's rows.
 
-- **24 Dec (branch `alltag`, 0.1.0-dev.20, not merged):** list page and reading page share one column as the accepted draft (DECISIONS 62). `base/` is a working copy of base `feat/split-forms`: sync again at its head.
+- **24 Dec (branch `alltag`, 0.1.0-dev.20, not merged):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
 
 ## Next steps, in this order
 
@@ -63,4 +63,4 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
 - Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
 - Open owner question: does the first live version delete mail for good (DECISIONS 41)? Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.
-- **24 Dec (branch `next-18`):** base v2.0.1-dev.92; the interim copy of the picture parts is gone, `OutsidePictures` and `LockedFrame` come from base. The lists filter with base's `FilterBar` only.
+- **24 Dec (branch `next-18`):** base v2.0.1-dev.94; the interim copy of the picture parts is gone, `OutsidePictures` and `LockedFrame` come from base. The lists filter with base's `FilterBar` only.
