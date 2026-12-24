@@ -87,6 +87,38 @@ public sealed partial class BesideTests
     }
 
     [Fact]
+    public async Task Putting_the_opened_mail_away_opens_the_next_of_its_list_at_the_end_the_one_above_and_the_last_one_leads_to_the_list()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Next");
+        var mails = await MailsAsync(kit, a, 4);          // newest first: 3, 2, 1, 0
+
+        async Task<string> Put(int mail, string step, string from = "/")
+        {
+            var answer = await kit.PostAsync(a, "/mail/act", [new("account", a.Account.ToString("D")), new("id", mails[mail].GmailId), new("next", from), new("page", Open(a, mails[mail].GmailId, from)), new("do", step)]);
+            Assert.Equal(HttpStatusCode.SeeOther, answer.StatusCode);
+            return answer.Headers.Location!.OriginalString;
+        }
+
+        Assert.StartsWith(ReadingKit.Address(a, mails[1].GmailId), await Put(2, "archive"));          // the one below
+        Assert.StartsWith(ReadingKit.Address(a, mails[1].GmailId), await Put(0, "trash"));            // nothing below the oldest: the one above
+        Assert.StartsWith(ReadingKit.Address(a, mails[3].GmailId), await Put(1, "archive"));
+        Assert.Equal("/", await Put(3, "trash"));                                                     // none is left: the list
+    }
+
+    [Fact]
+    public async Task A_mail_opened_outside_a_list_leads_back_to_where_it_came_from()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Coupon");
+        var mails = await MailsAsync(kit, a, 2);
+
+        var answer = await kit.PostAsync(a, "/mail/act", [new("account", a.Account.ToString("D")), new("id", mails[1].GmailId), new("next", "/coupons"), new("page", Open(a, mails[1].GmailId, "/coupons")), new("do", "archive")]);
+
+        Assert.Equal("/coupons", answer.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task The_subject_stands_once_on_a_phone_in_the_page_and_not_cut_in_the_bar()
     {
         await using var kit = await ReadingKit.StartAsync();

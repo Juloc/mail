@@ -107,7 +107,7 @@ public sealed partial class ReadingActionsTests
         Assert.Equal([All], FoldersOf(a.Server, archived));
 
         var undone = await UndoAsync(kit, a, answer);
-        Assert.Equal(Back, undone.Headers.Location!.OriginalString);
+        Assert.StartsWith("/mail/" + a.Account.ToString("D") + "/" + first.GmailId, undone.Headers.Location!.OriginalString);          // and opens it again
         Assert.Equal([Inbox], FoldersOf(a.Server, first));
     }
 

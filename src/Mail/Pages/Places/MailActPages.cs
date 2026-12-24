@@ -23,7 +23,7 @@ internal static class ReturnTo
 /// (also "unread": the page would mark the mails read again).
 /// </summary>
 [Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
-public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes) : Page
+public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes, ListMail lists) : Page
 {
     private enum Ask { None, Folder, Delete, Refused }
 
@@ -91,6 +91,9 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
                 _ => NotThere,
             });
 
+        // an opened mail that leaves its place makes room for the next one of the list; asked before the step, while it still stands there
+        var leaves = Conversation && action is MailActions.Archive or MailActions.Trash or MailActions.MoveTo;
+        var following = leaves ? await FollowingAsync(c) : null;
         var total = Conversation ? targets.Value.Count : _ids.Length;
         var undo = new List<Guid>();
         var count = 0;
@@ -125,8 +128,44 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var hint = failed ? (deleting ? "hint.org.deleted_partly" : "hint.org.partly") : "hint.org." + word + (missing > 0 ? "_gone" : "") + (labels ? "_labels" : "");
         (string, int)[] values = missing > 0 ? [("n", count), ("total", total), ("gone", missing)] : [("n", count)];
         // a star stays where the person reads; "unread" leaves the page, which would mark the mails read again
-        var next = Conversation && action is MailActions.Star or MailActions.Unstar ? _page : _next;
-        return PageResult.Redirect(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, next), "common.undo", Post: true));
+        var next = Conversation && action is MailActions.Star or MailActions.Unstar ? _page : following ?? _next;
+        // "Rückgängig" of a mail that left brings it back and opens it again
+        var back = leaves ? _page : next;
+        return PageResult.Redirect(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, back), "common.undo", Post: true));
+    }
+
+    /// <summary>
+    /// The mail to open when the opened one leaves: the one below it in the list it was opened from (with its filter, order, page or search), at the end the one above; null: none is left, or the mail was not opened from a list.
+    /// </summary>
+    private async ValueTask<string?> FollowingAsync(PageContext c)
+    {
+        var path = _next.Split('?')[0];
+        var segments = _page.Split('?')[0].Split('/');
+        if (segments is not ["", "mail", _, var opened] || (Place.All.All(p => p.Path != path) && BoxMenu.Find(c.Caller!.UserId, path) is null)) return null;
+        opened = Uri.UnescapeDataString(opened);
+        var beside = Mail.Reading.Beside.Of(c.Caller!.UserId, _next, _account, opened) with { Size = MailPages.Size(c), Locate = true };
+
+        var read = await c.Run(lists, beside.Query);
+        if (!read.Ok) return null;
+        var list = read.Value;
+        var rows = list.Items.Items;
+        var at = -1;
+        for (var i = 0; i < rows.Count && at < 0; i++)
+            if (rows[i].AccountId == _account && rows[i].GmailId == opened) at = i;
+        if (at < 0) return null;
+
+        bool Stays(MailRow r) => Mail.Reading.MailLink.CanOpen(r.GmailId) && !(r.AccountId == _account && _mails.Contains(r.GmailId, StringComparer.Ordinal));
+        string To(MailRow r, int page) => Mail.Reading.MailLink.To(r.AccountId, r.GmailId, MailTable.Address(beside.Place, beside.Choice, page));
+        async ValueTask<IReadOnlyList<MailRow>> PageOfAsync(int page)
+        {
+            var more = await c.Run(lists, beside.Query with { Page = page, Open = new OpenMail(_account, opened, Locate: false) });
+            return more.Ok ? more.Value.Items.Items : [];
+        }
+
+        if (rows.Skip(at + 1).FirstOrDefault(Stays) is { } below) return To(below, list.Number);
+        if (list.Number * (long)beside.Size < list.Total && (await PageOfAsync(list.Number + 1)).FirstOrDefault(Stays) is { } first) return To(first, list.Number);
+        if (rows.Take(at).LastOrDefault(Stays) is { } above) return To(above, list.Number);
+        return list.Number > 1 && (await PageOfAsync(list.Number - 1)).LastOrDefault(Stays) is { } last ? To(last, list.Number - 1) : null;
     }
 
     /// <summary>The list again, told that a step did not work (the list draws the words, <see cref="FailedStep"/>).</summary>
