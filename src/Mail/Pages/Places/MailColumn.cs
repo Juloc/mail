@@ -89,10 +89,15 @@ internal static class MailColumn
             SearchValue = choice.Search,
             SearchPlaceholderKey = "mail.search",
             Keep = [.. keep ?? [], .. several ? [] : choice.Accounts.Select(a => ("account", a.ToString("D"))), .. choice.Ordering()],
-            Views = new ViewSwitch(Arrangement.Param, arrangement,
-                new(Arrangement.Right, "mail.pane_right", Ic.PaneRight), new(Arrangement.Below, "mail.pane_below", Ic.PaneBelow), new(Arrangement.Off, "mail.pane_off", Ic.PaneOff)) { AsMenu = true, HideBelow = 1280 },
+            Views = Switch(arrangement),
+            KeyWord = true,
+            PhoneOnAsk = true,
         };
     }
+
+    /// <summary>The choice of where the reading pane stands: in the bar above the rows, and beside the title of a mail that stands alone.</summary>
+    public static ViewSwitch Switch(string arrangement) => new(Arrangement.Param, arrangement,
+        new(Arrangement.Right, "mail.pane_right", Ic.PaneRight), new(Arrangement.Below, "mail.pane_below", Ic.PaneBelow), new(Arrangement.Off, "mail.pane_off", Ic.PaneOff)) { AsMenu = true, HideBelow = 1280 };
 
     /// <summary>
     /// The mailboxes as tabs that set the account filter, only in the inbox of all accounts, only with more than one, and only under 900 px (base's <see cref="OnlyPhone"/>): a computer has them in the side menu.
@@ -212,10 +217,10 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
     public static int SenderColour(string from) => (int)(Shown.Of(Mail.Compose.ComposeChecks.AddressOf(from)).ToLowerInvariant().Aggregate(2166136261u, (x, ch) => (x ^ ch) * 16777619u) % 10);
 }
 
-/// <summary>The first words of a mail as a row shows them: without what newsletters pad them with, and no more than a wide screen holds (the line is cut with dots at its width, PERF-04).</summary>
+/// <summary>The first words of a mail as a row shows them: without what newsletters pad them with, and no more than the copy holds (the line is cut with dots at its width, PERF-04).</summary>
 internal static class Preview
 {
-    internal const int Length = 140;
+    internal const int Length = 200;          // what the copy holds
 
     private static readonly char[] InvisibleChars = ['\u00AD', '\u034F', '\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u180E', '\u2007'];
     private static readonly System.Buffers.SearchValues<char> Invisible = System.Buffers.SearchValues.Create(InvisibleChars);

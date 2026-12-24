@@ -49,8 +49,6 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     public override void Define(PageBody page)
     {
         Title(page);
-        // the search field stands in the column, so the phone's bar has no search key of its own
-        page.SearchInPage();
         page.Add(new ComposeScripts());
         page.Add(new MailMove());
         if (_gone is not null) page.Add(_gone);
