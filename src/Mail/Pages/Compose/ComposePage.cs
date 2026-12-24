@@ -73,7 +73,11 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
         if (c.Query("w") is { } step)          // the writing window's own posts
         {
             var answer = await window.PostAsync(c, form, step);
-            if (step == "discard" && form.Get("sure") != "1") _asked = form;
+            if (step == "discard" && form.Get("sure") != "1")
+            {
+                _asked = form;
+                c.ShowWindow();          // the page under the question loads again when it is closed: the window stays as it was
+            }
             return answer;
         }
         _mode = ModeOf(c, out var folder, out var uid, out var mail);
