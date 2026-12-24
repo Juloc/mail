@@ -19,7 +19,11 @@ namespace Base.Web.Net;
 /// <param name="Refused">Addresses or networks refused on top of everything else (code <c>outbound.own_network</c>), for example the ones the app's own public name leads to; judged on what the name resolves to when the socket connects.</param>
 /// <param name="OwnExceptions">Networks that an administrator allows although they are in an own network (the LAN the server itself sits in); it lifts only the <paramref name="BlockOwn"/> refusal, never <c>Never</c> and never the refusal of <paramref name="AllowPrivate"/> being false. See <see cref="Outbound.ParseNetworks"/>.</param>
 public sealed record OutboundRules(bool AllowPrivate = false, IReadOnlySet<int>? Ports = null, bool AllowLiterals = false, bool AllowLocalNames = false, bool SkipRefused = false,
-    bool BlockOwn = false, IReadOnlyList<System.Net.IPNetwork>? OwnExceptions = null, IReadOnlyList<System.Net.IPNetwork>? Refused = null);
+    bool BlockOwn = false, IReadOnlyList<System.Net.IPNetwork>? OwnExceptions = null, IReadOnlyList<System.Net.IPNetwork>? Refused = null)
+{
+    /// <summary>The name lookup at the connection when the caller bounds it (<c>OutsidePictures</c>); null: the system's.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>>? Lookup { get; init; }
+}
 
 /// <summary>
 /// The connection was refused by the rules (SEC-09): the address, the name or what it resolves to is not allowed. <see cref="Code"/> is one of the codes of <see cref="Outbound"/>
@@ -311,7 +315,8 @@ public static class Outbound
     {
         var form = CheckHost(host, port, rules);
         if (!form.Ok) throw new OutboundRefusedException(form.Error!.Code, form.Error.Message);
-        var resolved = TestResolve.Value is { } resolve ? resolve(host) : await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
+        var resolved = rules.Lookup is { } lookup ? await lookup(host, ct).ConfigureAwait(false)
+            : TestResolve.Value is { } resolve ? resolve(host) : await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
         var addresses = Select(resolved, rules, plain);
         if (resolved.Length == 0) throw new OutboundRefusedException("outbound.unresolved", "The name does not lead anywhere.");
         if (addresses.Length == 0)

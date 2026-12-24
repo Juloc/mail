@@ -10,6 +10,9 @@ class BLocked extends HTMLElement {
     second.tabIndex = -1;
     second.setAttribute('aria-hidden', 'true');
     second.addEventListener('load', () => {
+      // a frame without an origin tells nothing of itself; where the browser notes the status of the request (not every browser does), an error answer keeps the readable first frame
+      const answer = performance.getEntriesByName(second.src).pop();
+      if (answer?.responseStatus >= 400) return second.remove();
       first.remove();
       second.classList.remove('locked-behind');
       second.removeAttribute('tabindex');

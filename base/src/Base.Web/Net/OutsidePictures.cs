@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using Base.Accounts;
 using Base.Web.Files;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Base.Web.Net;
 
@@ -23,31 +24,51 @@ public interface IOutsidePictures
 /// <summary>
 /// The one fetcher of pictures from outside (decision 1000, SEC-09). Only <c>https</c> (an <c>http</c> or <c>//</c> address is tried as https), port 443, names only, public addresses only, judged on the address the socket
 /// connects to (<see cref="Outbound"/> with <see cref="OutboundRules.BlockOwn"/>). At most <see cref="MaxRedirects"/> redirects, followed by hand, each checked like the first address. Never this app itself:
-/// no name under its own domain and no address its own public name leads to (the setting <c>site.address</c>, <see cref="PasskeySite"/>; when the app has no public address set, nothing extra is refused; when it is set and
-/// its name cannot be looked up, nothing is fetched). Only PNG, JPEG, GIF and WebP, known by their first bytes. Bytes are counted while they are read; no length the server announces is believed.
+/// no name under its own domain and no address its own public name leads to (the setting <c>site.address</c>, <see cref="PasskeySite"/>). Without that setting NOTHING is fetched (said once in the log), and nothing when its name
+/// cannot be looked up. The gap this leaves: another address of the same server or home connection than the one the public name leads to is not known and not refused; a request there still needs a certificate that is
+/// valid for the name asked, which this server does not have for a stranger's name, and the own domain stays refused. At most <see cref="InAll"/> name lookups are under way at once; one is over only when the system's
+/// lookup has ended, not when its picture was given up. Only PNG, JPEG, GIF and WebP, known by their first bytes. Bytes are counted while they are read; no length the server announces is believed.
 /// No cookie, no referrer, no encoding asked for, one plain User-Agent, no trace headers.
 /// </summary>
 public sealed class OutsidePictures : IOutsidePictures, IDisposable
 {
     public const int MaxPictures = 60, MaxRedirects = 3, PerCall = 6, InAll = 24;
-    public const int PictureBytes = 5 * 1024 * 1024;
-    public const long TotalBytes = 16 * 1024 * 1024;
+    public const int PictureBytes = 3 * 1024 * 1024;
+    public const long TotalBytes = 6 * 1024 * 1024;
     public static readonly TimeSpan PictureTime = TimeSpan.FromSeconds(5);
     public const string UserAgent = "Mozilla/5.0";
 
     private const int MaxAddress = 4000;
-    private static readonly HashSet<string> Registries = new(StringComparer.OrdinalIgnoreCase) { "co", "com", "net", "org", "ac", "gov", "edu", "or", "ne", "gv" };
-
     private readonly Func<string?> _ownHost;
     private readonly Func<OutboundRules, HttpMessageHandler> _handler;
     private readonly TimeSpan _time;
-    private readonly SemaphoreSlim _all = new(InAll, InAll);
+    private readonly SemaphoreSlim _all = new(InAll, InAll), _lookups = new(InAll, InAll);
+    private readonly Func<string, Task<IPAddress[]>> _lookup;
+    private readonly ILogger _log;
+    private int _said;
 
-    public OutsidePictures(PasskeySite site) : this(() => site.Where?.RpId, Handler, PictureTime) { }
+    public OutsidePictures(PasskeySite site, ILogger<OutsidePictures> log) : this(() => site.Where?.RpId, Handler, PictureTime, log: log) { }
 
-    /// <summary>Only for tests: the own host, the handler and the time of one picture.</summary>
-    internal OutsidePictures(Func<string?> ownHost, Func<OutboundRules, HttpMessageHandler>? handler = null, TimeSpan? time = null) =>
-        (_ownHost, _handler, _time) = (ownHost, handler ?? Handler, time ?? PictureTime);
+    /// <summary>Only for tests: the own host, the handler, the time of one picture, the name lookup and the log.</summary>
+    internal OutsidePictures(Func<string?> ownHost, Func<OutboundRules, HttpMessageHandler>? handler = null, TimeSpan? time = null, Func<string, Task<IPAddress[]>>? lookup = null, ILogger? log = null) =>
+        (_ownHost, _handler, _time, _lookup, _log) = (ownHost, handler ?? Handler, time ?? PictureTime, lookup ?? SystemLookup, log ?? NullLogger.Instance);
+
+    private static Task<IPAddress[]> SystemLookup(string host) => Outbound.TestResolve.Value is { } test ? Task.FromResult(test(host)) : Dns.GetHostAddressesAsync(host);
+
+    // the slot is held until the lookup itself has ended: giving up on it does not stop the system's thread
+    private async Task<IPAddress[]> LookupAsync(string host, CancellationToken ct)
+    {
+        await _lookups.WaitAsync(ct).ConfigureAwait(false);
+        Task<IPAddress[]> running;
+        try { running = _lookup(host); }
+        catch
+        {
+            _lookups.Release();
+            throw;
+        }
+        _ = running.ContinueWith(t => { _ = t.Exception; _lookups.Release(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return await running.WaitAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>The guarded handler the fetcher uses: Outbound's, without a drain of refused answers, with short answer heads and without the headers of the request's trace.</summary>
     internal static SocketsHttpHandler Handler(OutboundRules rules)
@@ -59,7 +80,11 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
         return handler;
     }
 
-    public void Dispose() => _all.Dispose();
+    public void Dispose()
+    {
+        _all.Dispose();
+        _lookups.Dispose();
+    }
 
     public async Task<IReadOnlyDictionary<string, OutsidePicture?>> FetchAsync(IReadOnlyList<string> addresses, long totalBytes, CancellationToken ct)
     {
@@ -69,15 +94,19 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
         try
         {
             var own = _ownHost()?.Trim().TrimEnd('.').ToLowerInvariant();
-            var refused = new List<IPNetwork>();
-            if (own is { Length: > 0 })
+            if (own is not { Length: > 0 })
             {
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                limit.CancelAfter(_time);
-                if (await OwnNetworksAsync(own, limit.Token) is not { } found) return result;       // known but not to be looked up: fetch nothing
-                refused = found;
+                if (Interlocked.Exchange(ref _said, 1) == 0) _log.LogWarning("No pictures from outside are fetched: this app has no public address (the setting site.address).");
+                return result;
             }
-            var rules = new OutboundRules(Ports: new HashSet<int> { 443 }, BlockOwn: true, Refused: refused);
+            List<IPNetwork>? refused;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                limit.CancelAfter(_time);
+                refused = await OwnNetworksAsync(own, limit.Token);
+            }
+            if (refused is null) return result;       // known but not to be looked up: fetch nothing
+            var rules = new OutboundRules(Ports: new HashSet<int> { 443 }, BlockOwn: true, Refused: refused) { Lookup = LookupAsync };
             using var client = new HttpClient(_handler(rules), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
             var budget = new Budget(totalBytes);
             using var mine = new SemaphoreSlim(PerCall, PerCall);
@@ -107,11 +136,11 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
     }
 
     /// <summary>The addresses the app's own public name leads to (an IPv6 one with its /64, the network of a home connection), or null when it cannot be looked up.</summary>
-    private static async Task<List<IPNetwork>?> OwnNetworksAsync(string own, CancellationToken ct)
+    private async Task<List<IPNetwork>?> OwnNetworksAsync(string own, CancellationToken ct)
     {
         try
         {
-            var found = Outbound.TestResolve.Value is { } resolve ? resolve(own) : await Dns.GetHostAddressesAsync(own, ct).ConfigureAwait(false);
+            var found = await LookupAsync(own, ct).ConfigureAwait(false);
             var list = new List<IPNetwork>();
             foreach (var address in found.Select(Outbound.Unwrap))
             {
@@ -134,8 +163,9 @@ public sealed class OutsidePictures : IOutsidePictures, IDisposable
         host = host.TrimEnd('.').ToLowerInvariant();
         if (Under(host, own)) return true;
         var labels = own.Split('.');
-        if (labels.Length < 3 || (labels[^1].Length == 2 && Registries.Contains(labels[^2]) && labels.Length < 4)) return false;
-        return Under(host, string.Join('.', labels[1..]));
+        if (labels.Length < 3) return false;
+        var above = string.Join('.', labels[1..]);
+        return !SharedSuffixes.IsSuffix(above) && Under(host, above);
 
         static bool Under(string host, string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
     }
