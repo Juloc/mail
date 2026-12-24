@@ -34,7 +34,11 @@ html body .pillbox > nav.pill { display: flex !important; }
 @property --fade-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes fade-l { to { --fade-l: var(--s5); } }
 @keyframes fade-r { from { --fade-r: var(--s5); } }
-.tabs-scroll { position: relative; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; height: auto; display: flex; align-items: center; gap: 0; padding-inline: 0; -webkit-mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); animation: fade-l linear both, fade-r linear both; animation-timeline: scroll(self inline), scroll(self inline); animation-range: 0 var(--s5), calc(100% - var(--s5)) 100%; }
+.tabs-scroll { position: relative; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; height: auto; display: flex; align-items: center; gap: 0; padding-inline: 0; }
+/* a browser that cannot follow the row's own scroll place shows no soft edge at all (a still one would stay pale with nothing left) */
+@supports (animation-timeline: scroll()) {
+  .tabs-scroll { -webkit-mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); animation: fade-l linear both, fade-r linear both; animation-timeline: scroll(self inline), scroll(self inline); animation-range: 0 var(--s5), calc(100% - var(--s5)) 100%; }
+}
 .tabs-scroll::-webkit-scrollbar { display: none; }
 
 /* a place: icon over name; the slot is its width, the key (::before) is the slot minus 8 px */

@@ -15,6 +15,7 @@ fmt.date = {dd}/{mm}/{yyyy}
 fmt.short = {wd}, {d} {mon}
 fmt.short_year = {wd}, {d} {mon} {yyyy}
 fmt.axis = {d} {mon}
+fmt.column = {wd}, {d} {mon}
 fmt.stamp = {d} {mon} {yyyy}, {t}
 fmt.stamp_today = hari ini {t}
 fmt.stamp_yesterday = kemarin {t}

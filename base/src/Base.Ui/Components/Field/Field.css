@@ -79,6 +79,7 @@ b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
 b-date[data-range] > .bd-button { flex: 1 1 auto; }
 
 /* from Components/Dropdown/Dropdown.css */
+b-dropdown:has(> .dd-button) > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
 
 /* from Components/FilterBar/FilterBar.css */

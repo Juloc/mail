@@ -24,7 +24,7 @@
 .ur-list { container: ur-list / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ur-list > li { display: flex; margin: 0; padding: 0; border: 0; }
 .ur-list > li > .row { flex: 1; min-width: 0; margin: 0; width: auto; height: 68px; gap: var(--s3); align-items: center; padding: 8px 8px 8px 12px; overflow: hidden; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
-.ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); }
+@media (hover: hover) { .ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); } }
 .ur-list .row > .g { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .ur-nl { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: start; max-width: 100%; }
 .ur-name { font-weight: 600; font-size: var(--text-ml); color: var(--text); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,9 +116,13 @@
 @container ur-list (max-width: 559px) {
   .ur-row.ur-two .ur-slot { width: var(--touch); }
 }
-/* a part of the caller's own in the first place (UpdateRow.Do, decision 999): one width in every state, the round size on a narrow list; a finished row keeps the room of "Skip" there too */
+/* a part of the caller's own in the first place (UpdateRow.Do, decision 999): one width in every state, the round size on a narrow list; a finished row keeps the room of "Skip" there too.
+   In the place of a row's own key (is-own, decision 1025) it keeps its words on a narrow list too, in one smaller width that leaves the name its room (the words are small there, JobKeys.css): such a row has no second place. */
 .ur-row.has-do .ur-slot { width: 10.5rem; justify-items: stretch; }
 .ur-do { display: flex; justify-content: center; min-width: 0; }
 .ur-do > form, .ur-do > form > .btn, .ur-do > .btn { width: 100%; justify-content: center; }
-@container ur-list (max-width: 559px) { .ur-row.has-do .ur-slot { width: var(--touch); } }
+@container ur-list (max-width: 559px) {
+  .ur-row.has-do:not(.is-own) .ur-slot { width: var(--touch); }
+  .ur-row.has-do.is-own .ur-slot { width: 10.25rem; }
+}
 @container ur-list (max-width: 479px) { .ur-row.has-do.is-ok .ur-skip { display: inline-flex; } }

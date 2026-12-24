@@ -67,6 +67,12 @@ public sealed class TextCatalog(IReadOnlyDictionary<string, TextSet> sets)
 public static class PageHost
 {
     /// <summary>
+    /// The files of the look that the base makes at start instead of shipping them: <c>swatches.css</c> (the classes of the colour swatches) and <c>zone-flags.css</c> (the flags of the time zones), by the name
+    /// a page asks for with <c>h.Use</c>. <see cref="AddUi(IServiceCollection, Assembly[])"/> serves them by itself; a host that serves the look without it (a preview of drafts) takes them from here.
+    /// </summary>
+    public static IReadOnlyDictionary<string, byte[]> MadeFiles() => new Dictionary<string, byte[]> { [AccentPresets.SwatchFile] = AccentPresets.SwatchCss(), [Flag.ZoneFile] = Flag.ZoneCss() };
+
+    /// <summary>
     /// Registers what pages need: the texts and the files of the base and of the app (read and compressed once, now), and the compression of
     /// pages (Brotli at the fastest level, else gzip). Services come from <c>AddServices</c> of Base.Service.
     /// </summary>
@@ -78,7 +84,7 @@ public static class PageHost
         Assembly[] all = [typeof(Page).Assembly, .. appAssemblies];
         services.AddSingleton(new TextCatalog(Texts.Load(languages, all)));
         services.AddSingleton<InlineParts>();
-        services.AddSingleton(new Assets(all, new Dictionary<string, byte[]> { [AccentPresets.SwatchFile] = AccentPresets.SwatchCss(), [Flag.ZoneFile] = Flag.ZoneCss() }));
+        services.AddSingleton(new Assets(all, MadeFiles()));
         services.AddSingleton(sp => new ErrorPages(sp.GetRequiredService<TextCatalog>(), sp.GetRequiredService<Assets>(), sp.GetService<ShellInfo>(), sp.GetService<AppId>()));
         services.AddResponseCompression(o =>
         {
@@ -726,6 +732,12 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the action bars of the page do not stay in the page: the frame writes them in its top bar (a phone) and in the page's head (a computer), see PageActions
             List<ActionBar>? bars = null;
             foreach (var c in body.Children) if (c is ActionBar bar) (bars ??= []).Add(bar);
+            // a bar that stands in the content (ActionPlace.Under) is written by its Here, with the actions of all the page's bars
+            if (bars?.FirstOrDefault(static x => x.Place == ActionPlace.Under) is not null)
+            {
+                var dock = !inDesk && shell.DocksActions ? PageActions.Of(bars) : null;
+                foreach (var x in bars) if (x.Place == ActionPlace.Under) { x.Registered = true; x.Dock = dock; }
+            }
             // a page's toolbar on a phone (decision of 14 Dec): its filters become icons in the top bar and the lines of its "⋮" join the top bar's one "⋮"; the toolbar keeps them for a wide screen
             var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault() ?? body.Children.OfType<FilterBar>().FirstOrDefault(static f => f.Strip)?.PhoneKeys();
             var headItems = body.HeadMenuItems;
@@ -736,7 +748,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             ctx.Request.Cookies.TryGetValue(fromName, out var fromCookie);
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body));
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle || body.BarText is not null ? null : body.TitleKey, body.BarText ?? (body.NoBarTitle ? null : body.TitleText), body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, ownHeading: body.OwnHeading, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body));
             if (body.Large || body.SearchStays || body.FitTitle || body.TabsInHead is not null) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);

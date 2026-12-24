@@ -19,6 +19,15 @@ public sealed record SplitRow(string Id, string Href, string Title, string When)
 
     /// <summary>The row whose entry is shown beside the list.</summary>
     public bool Current { get; init; }
+
+    /// <summary>
+    /// The group the row belongs to (a day: <c>Words.Key("mail.today")</c>). Its name is written as a heading in an item of its own before the first row of the group; give every row of the group the same. It is not drawn while the list stands
+    /// beside or above an entry. Further rows of a <see cref="Pager"/>, below or above, do not begin a heading a second time.
+    /// </summary>
+    public Words? Group { get; init; }
+
+    /// <summary>Whether the row can be chosen and swiped (<see cref="SplitList.Gestures"/>); false: it has no check box and only opens.</summary>
+    public bool Choosable { get; init; } = true;
 }
 
 /// <summary>
@@ -30,6 +39,9 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
     /// <summary>The page with the next rows of this list (a cursor in its address). Its rows are added by scrolling (<see cref="Pager.Endless"/>); without script it is a link that loads that page.</summary>
     public string? MoreHref { get; init; }
 
+    /// <summary>Swipe, long press and Ctrl/Shift click on the rows; every row then holds a check box of the gestures' form (<see cref="RowGestures"/>). Null (the default): none, the markup is as before.</summary>
+    public RowGestures? Gestures { get; init; }
+
     /// <summary>The anchor of a row, for a page that leads back to it (<c>page.Back($"/mail#{SplitList.Anchor(id)}")</c>, with <c>RowList</c> rows that have this <see cref="ListRow.Id"/>).</summary>
     public static string Anchor(string id) => "row-" + id;
 
@@ -37,23 +49,46 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
     {
         h.Use("c/SplitList.first.js");
         h.Open(Tag.Ul); h.Class("list"u8); h.Class("card"u8); h.Class("split-list"u8); h.Set(Attr.Id, RowsId(address)); h.AttrT(Attr.AriaLabel, labelKey);
-        foreach (var r in rows) Row(ref h, r);
+        if (Gestures is not null) { h.Flag(Attr.Data("gestures")); h.Flag(Attr.Data("swipes")); }     // data-swipes: the page's own swipe (SwipeNav) leaves these rows alone
+        Words? group = null;
+        foreach (var r in rows)
+        {
+            if (r.Group is { } next && !(group is { } last && last.Same(next))) Heading(ref h, next);
+            group = r.Group;
+            Row(ref h, r, Gestures);
+        }
         h.Close(Tag.Ul);
+        Gestures?.Write(ref h, RowsId(address));
         new Pager(MoreHref) { Into = RowsId(address), Back = address, LabelKey = "pager.more" }.Write(ref h);
         // after the rows: when the parser makes this element, every row is there and the place can be set before anything is painted
         h.Open(Tag.BSplitList); h.Set(Attr.Data("list"), address); h.Close(Tag.BSplitList);
     }
 
-    // two lists of one page have two addresses, so two ids; the same on every page of one list
-    private static string RowsId(string address) => "rows-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address)))[..12];
+    /// <summary>The id of the rows of the list at <paramref name="address"/>, for a pager of its own beside it (<see cref="Pager.Numbered"/>): two lists of one page have two addresses, so two ids; the same on every page of one list.</summary>
+    public static string RowsId(string address) => "rows-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address)))[..12];
 
-    private static void Row(ref Html h, SplitRow r)
+    private static void Heading(ref Html h, Words words)
+    {
+        h.Open(Tag.Li); h.Class("split-group"u8);
+        h.Open(Tag.H3); words.Write(ref h); h.Close(Tag.H3);
+        h.Close(Tag.Li);
+    }
+
+    private sealed class Tick(SplitRow r, RowGestures gestures) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Class("rg-tick"u8); h.Set(Attr.NameOf, gestures.TickName); h.Set(Attr.Value, r.Id); h.Set(Attr.FormId, gestures.FormId); h.Set(Attr.AriaLabel, r.Title);
+        }
+    }
+
+    private static void Row(ref Html h, SplitRow r, RowGestures? gestures)
     {
         var anchor = Anchor(r.Id);
         var href = r.Href.Contains('#') ? r.Href : r.Href + "#" + Uri.EscapeDataString(anchor);
         new ListRow(r.Lead, new Head(r), r.Line is null ? null : new Plain(r.Line))
         {
-            Href = href, Id = anchor, Current = r.Current, Extra = r.Third is null ? null : [new Third(r.Third)],
+            Href = href, Id = anchor, Before = gestures is null || !r.Choosable ? null : new Tick(r, gestures), Current = r.Current, Extra = r.Third is null ? null : [new Third(r.Third)],
         }.Write(ref h);
     }
 

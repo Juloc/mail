@@ -3,7 +3,7 @@
 // on a wide screen, a sheet from below on a phone). Keyboard in the calendar: arrows move by a day or a week, Page keys by a month, Home and End to the ends of the week, Enter or Space chooses, Escape closes and
 // the focus goes back to the button. With data-range (two inputs, the ISO names of a from and a to) ONE field and ONE calendar choose a range: the first press is the start, the second the end (an end before the
 // start swaps), the days between show as a set-in band, a hover previews it, and the two values are written when the end is picked or Clear is pressed. The words (previous, next, clear, empty) come from data- attributes written by the server; names of months and days come from Intl in the page's language.
-import { h, icon, nextId, word } from './dom.js';
+import { h, icon, nextId, onlyCloses, word } from './dom.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isWide = () => matchMedia('(min-width: 600px)').matches;
@@ -257,7 +257,7 @@ class BDate extends HTMLElement {
     }
     pop.addEventListener('keydown', (e) => this.#onKey(e));
     // the ground behind the sheet takes the whole press, so the click does not fall on what lies under it (as in Dropdown.js)
-    const outside = (e) => { if (e.target !== scrim && !pop.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    const outside = (e) => { if (e.target !== scrim && !pop.contains(e.target) && !this.#button.contains(e.target)) { this.#close(false); onlyCloses(e, this.closest('.fb-form, .fb-stack')); } };
     scrim?.addEventListener('click', () => this.#close(false));
     const reposition = (e) => { if (!e || !pop.contains(e.target)) this.#place(); };
     document.addEventListener('pointerdown', outside, true);

@@ -3,7 +3,7 @@
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
 // that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
 // stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they are long, or "n chosen" (in a filter bar: see #paintWords). The words (search, nothing found, any, chosen) come from data- attributes written by the server.
-import { h, icon, nextId, word } from './dom.js';
+import { h, icon, nextId, onlyCloses, word } from './dom.js';
 import { fitNames } from './FitNames.js';
 
 const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -247,7 +247,7 @@ class BDropdown extends HTMLElement {
     optionsEl.addEventListener('click', (e) => { const el = e.target.closest('.dd-option'); this.#choose(this.#items.find((i) => i.el === el)); });
     optionsEl.addEventListener('pointermove', (e) => { const el = e.target.closest('.dd-option'), item = this.#items.find((i) => i.el === el); if (item && item !== this.#items[this.#active]) this.#setActive(item, false); });
     // on a phone the ground behind the list takes the whole press: gone at pointerdown, the click would fall on what lies under it (the filter sheet's own ground, which closes it and with it the choice just made)
-    const outside = (e) => { if (e.target !== scrim && !list.contains(e.target) && !this.#button.contains(e.target)) this.#close(false); };
+    const outside = (e) => { if (e.target !== scrim && !list.contains(e.target) && !this.#button.contains(e.target)) { this.#close(false); onlyCloses(e, this.closest('.fb-form, .fb-stack')); } };
     scrim?.addEventListener('click', () => this.#close(false));
     const reposition = (e) => { if (!(e?.target instanceof Node && list.contains(e.target))) this.#place(); };      // a resize comes from the window, which is no node
     document.addEventListener('pointerdown', outside, true);

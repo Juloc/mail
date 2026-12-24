@@ -79,11 +79,15 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
         return x;
     }
 
+    /// <summary>What stands in the item before the row (the check box of <see cref="RowGestures"/>).</summary>
+    internal IComponent? Before { get; init; }
+
     public void Write(ref Html h)
     {
         if (Fold is not null && Href is not null) throw new InvalidOperationException("A row that folds open is no link (Fold or Href).");
         h.Open(Tag.Li); if (Id is not null) h.Set(Attr.Id, Id); if (Mid is not null) { h.Use("c/RowMid.css"); h.Class("has-mid"u8); }
         if (Slot is not null) { h.Use("c/RowSlot.css"); h.Class("has-slot"u8); }
+        Before?.Write(ref h);
         if (Fold is not null) { h.Use("c/RowFold.css"); h.Class("has-fold"u8); h.Open(Tag.Details); if (Open) h.Flag(Attr.Open); h.Open(Tag.Summary); }
         else h.Open(Href is null ? Tag.Div : Tag.A);
         h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");

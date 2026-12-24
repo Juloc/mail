@@ -53,6 +53,8 @@ internal static class PageDocument
             (false, true) => "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
             (true, true) => "width=device-width, initial-scale=1, interactive-widget=resizes-content, maximum-scale=1, user-scalable=no",
         });
+        // light or dark before the first stylesheet is there: without it the browser draws the empty page white, a white flash between two pages of a dark app. The scheme the page is fixed to, else the one of the device
+        h.Open(Tag.Meta); h.Set(Attr.NameOf, "color-scheme"); h.Set(Attr.Content, scheme is "light" or "dark" ? scheme : caller?.Theme is "light" or "dark" ? caller.Theme : "light dark");
         // the nonce of a page that declared StyleNonce, for its script to read (SEC-02); no other page has the element
         if (styleNonce is not null) { h.Open(Tag.Meta); h.Set(Attr.NameOf, "style-nonce"); h.Set(Attr.Content, styleNonce); }
         // an app that opted in to the dock (decision 475) names the origin of the desk that frames it, taken from its own settings by the server (the one it allows in frame-ancestors), never from a request; dock.js posts to that origin only

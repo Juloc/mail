@@ -32,4 +32,103 @@ internal static partial class CatalogueExamples
             new SplitPane(new Card("catalog.nav.open", new El(Tag.P, new Text("Hello Alex, does Thursday at 3 pm suit you? I bring the papers, then we go through them together. If you prefer, we can also talk by video. The list of open points is attached to this mail. Kind regards, Lena (lena@example.com)")))) { Title = "Meeting on Thursday" }) { Divider = SplitDivider.Side };
         // end
     }
+
+    [Example("Frame", "List and entry, the open look", "<c>Look = SplitLook.Open</c>: the list without a card from 1280 px, the name, the bar and the rows beginning at the same x, a start width of 40 %, dense rows and a title that grows with the window. <c>SplitRow.Group</c> writes a day's name before its first row (seen where the list stands alone), <c>SplitPane.Line</c> a quiet line under the entry's title, and <c>Narrow = SplitNarrow.List</c> shows the list, not the empty entry, where there is room for one pane.", typeof(SplitLook), typeof(SplitNarrow), typeof(RowGestures), typeof(SwipeAction), typeof(SwipeTone), typeof(ActionPlace), Wide = true)]
+    private static IComponent SplitViewOpenExample()
+    {
+        // show
+        SplitRow[] rows =
+        [
+            new("open-0", "/base/catalog/mail-split?m=1", "Lena Example", "18:37") { Group = Words.Key("catalog.split.today"), Lead = new Avatar("Lena Example"), Line = "Meeting on Thursday", Unread = true },
+            new("open-1", "/base/catalog/mail-split?m=2", "Example Utilities", "15:49") { Group = Words.Key("catalog.split.today"), Lead = new Avatar("Example Utilities") { Cat = 1 }, Line = "Your yearly bill", Current = true },
+            new("open-2", "/base/catalog/mail-split?m=3", "Max Example", "Fri") { Group = Words.Key("catalog.split.earlier"), Lead = new Avatar("Max Example") { Cat = 2 }, Line = "Photos of the weekend" },
+        ];
+        return new SplitView(
+            new SplitPane(new SplitList("/base/catalog/mail-split", "catalog.split.list", rows)) { TitleKey = "catalog.split.list" },
+            new SplitPane(new Card(null, new El(Tag.P, new Text("Dear customer, your bill for meter 4711 is attached.")))) { Title = "Your yearly bill", Line = new Text("2 mails · Private") })
+        { Look = SplitLook.Open };
+        // end
+    }
+}
+
+/// <summary>
+/// A sample page of a mail-like list in the open look (<see cref="SplitLook.Open"/>): <c>?m=n</c> opens an entry, without it the list's own page (<see cref="SplitNarrow.List"/>); <c>?below=1</c> puts the entry below; <c>?after=n</c>
+/// is the next page of the list. Its rows swipe (right archives, left deletes: <see cref="RowGestures"/>) and send the selection form, its bar holds the arrangement as a menu (<see cref="ViewSwitch.AsMenu"/>) and an opened entry has its keys under the newest
+/// mail (<see cref="ActionPlace.Under"/>; <c>?long=1</c> makes that mail long).
+/// </summary>
+[Page("/base/catalog/mail-split", Base.Service.Permissions.Session)]
+internal sealed class CatalogueMailSplitPage : Page
+{
+    private const int Total = 45, Step = 15;
+    private int _entry, _after;
+    private bool _below, _long;
+    private const string Select = "mail-act";
+
+    public override ValueTask Load(PageContext c)
+    {
+        _entry = Math.Clamp(c.QueryInt("m") ?? 0, 0, Total);
+        _after = Math.Clamp(c.QueryInt("after") ?? 0, 0, Total);
+        _below = c.Query("below") == "1" || c.Query("way") == "below";
+        _long = c.Query("long") == "1";
+        return ValueTask.CompletedTask;
+    }
+
+    // the sample keeps nothing: the address says what was asked of which rows
+    public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
+        ValueTask.FromResult(PageResult.Redirect("/base/catalog/mail-split?did=" + Uri.EscapeDataString(form.Get("do") ?? "") + "&rows=" + Uri.EscapeDataString(string.Join(",", form.GetAll("m")))));
+
+    private static string Subject(int n) => n % 3 == 0 ? "Your yearly bill" : n % 3 == 1 ? "Meeting on Thursday" : "Photos of the weekend";
+
+    public override void Define(PageBody page)
+    {
+        var way = _below ? "&below=1" : "";
+        var list = "/base/catalog/mail-split" + (_below ? "?below=1" : "");
+        var shown = Math.Min(_after + Step, Total);
+        var rows = Enumerable.Range(_after + 1, shown - _after).Select(n => new SplitRow("m" + n, "/base/catalog/mail-split?m=" + n + way, "Sender " + n + " Example", n < 9 ? "18:37" : "Mon")
+        {
+            Group = Words.Key(n < 9 ? "catalog.split.today" : n < 25 ? "catalog.split.yesterday" : "catalog.split.earlier"),
+            Lead = new Avatar("Sender " + n) { Cat = n % 10 },
+            Line = Subject(n) + " – Dear Alex, here is the text of the mail with all that belongs to it.",
+            Unread = n % 4 == 1,
+            Current = n == _entry,
+            Marks = n % 5 == 2 ? [new(Ic.Paperclip, "catalog.split.attachment")] : null,
+        });
+        var pane = new SplitList(list, "catalog.split.list", rows)
+        {
+            MoreHref = shown < Total ? "/base/catalog/mail-split?after=" + shown + way : null,
+            Gestures = new RowGestures(Select) { Right = new SwipeAction("archive", "catalog.split.archive"), Left = new SwipeAction("delete", "catalog.split.delete", SwipeTone.Danger, Ic.Trash) },
+        };
+        var arrangement = _below ? "below" : "right";
+        var bar = new FilterBar("catalog.split.list", "/base/catalog/mail-split", [FilterItem.Toggle("unread", "catalog.split.unread_only", false)])
+        {
+            SearchPlaceholderKey = "common.search",
+            Views = new ViewSwitch("way", arrangement, new("right", "catalog.split.way_right", Ic.PaneRight), new("below", "catalog.split.way_below", Ic.PaneBelow), new("off", "catalog.split.way_off", Ic.PaneOff)) { AsMenu = true, HideBelow = 1280 },
+        };
+        if (_entry == 0) page.Title("catalog.split.list");
+        else page.TitleOf(Subject(_entry)).Back(list);
+        Button Key(string value, string text, string icon, ButtonKind kind = ButtonKind.Quiet) => new(text, kind) { FormId = Select, Name = "do", Value = value, IconName = icon };
+        var keys = new ActionBar(null, null, _entry == 0
+            ? [new LinkButton(list, "catalog.split.compose", ButtonKind.Primary) { IconName = Ic.Plus }]
+            : [new LinkButton(list, "catalog.split.reply", ButtonKind.Primary) { IconName = Ic.Reply }, Key("archive", "catalog.split.archive", Ic.Archive), Key("delete", "catalog.split.delete", Ic.Trash, ButtonKind.QuietDanger)])
+        {
+            Pill = true,
+            Place = _entry == 0 ? ActionPlace.Dock : ActionPlace.Under,
+            SelectionForm = Select,
+            SelectionActions = [Key("archive", "catalog.split.archive", Ic.Archive), Key("delete", "catalog.split.delete", Ic.Trash, ButtonKind.QuietDanger)],
+        };
+        page.Add(keys);
+        page.Add(new Form("/base/catalog/mail-split") { Id = Select, Layout = "" });
+        IComponent Mail(string text) => new Card(null, new El(Tag.P, new Text(text)));
+        var newest = Mail("Hello Alex, does Thursday at 3 pm suit you? I bring the papers, then we go through them together." + (_long ? " " + string.Concat(Enumerable.Repeat("The list of open points is long and every point has its own paragraph. ", 120)) : ""));
+        page.Add(new SplitView(
+            new SplitPane(pane) { TitleKey = "catalog.split.list", Bar = bar },
+            _entry == 0
+                ? new SplitPane(new EmptyState(Ic.Inbox, "catalog.split.none"))
+                : new SplitPane(new El(Tag.Div, newest, keys.Here, Mail("The mail before it: here is the plan for next week.")).Class("stack")) { Title = Subject(_entry), Line = new Text("2 mails · Private") })
+        {
+            Look = SplitLook.Open,
+            Narrow = _entry == 0 ? SplitNarrow.List : SplitNarrow.Entry,
+            Divider = _below ? SplitDivider.Below : SplitDivider.Side,
+        });
+    }
 }

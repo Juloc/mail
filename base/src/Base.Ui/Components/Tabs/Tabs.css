@@ -39,7 +39,8 @@
 .tabbar.wraps > .tabbar-item { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 599px) { .tabbar.wraps { width: 100%; } }
 
-/* the swipe edge (legacy-late-5 sets it for any .swipe): the fade room at the end of a tab bar that swipes sideways on a phone, kept here because the tab bar's own padding is in the layer parts and wins over that rule */
+/* a phone: tabs that all fit share the whole width equally (as the head tabs do); when they do not, each keeps its words and the row swipes, with a soft edge only where something is left (Swipe.js) */
 @media (max-width: 599px) {
-  .tabbar.swipe { padding-inline-end: var(--s5); }
+  .tabbar.swipe, .capsule.swipe { display: flex; width: 100%; }
+  .tabbar.swipe > .tabbar-item, .capsule.swipe > .capsule-item { flex: 1 1 0; min-width: max-content; }
 }

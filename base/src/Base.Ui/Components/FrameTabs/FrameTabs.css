@@ -8,6 +8,7 @@
 .frame-tabs.left .frame-tabs-list { flex-direction: column; }
 .frame-tab { flex: 0 1 210px; min-width: 92px; height: 34px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s1) 0 var(--s2); border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
 .frame-tabs.left .frame-tab { flex: none; width: 100%; height: 40px; }
+.frame-tab:not(:has(.frame-tab-x)) { padding-right: var(--s2); }
 .frame-tab:hover { background: var(--accent-soft); }
 .frame-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 .frame-tab-sign { flex: none; display: inline-grid; place-items: center; }

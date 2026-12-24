@@ -68,7 +68,7 @@ public static partial class IconSprite
     private static readonly HashSet<string> Yielding = new(StringComparer.Ordinal)
     {
         Ic.ArrowLeft, Ic.ArrowRight, Ic.Ban, Ic.Barcode, Ic.Bed, Ic.Branch, Ic.Bulb, Ic.Calculator, Ic.Camera, Ic.Cards, Ic.Cast, Ic.Chat, Ic.ChefHat, Ic.Code, Ic.Container, Ic.Contrast, Ic.Crop, Ic.Cursor, Ic.Eraser,
-        Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
+        Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.HeartLine, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
         Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.PaneRight, Ic.PaneBelow, Ic.PaneOff, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Restart, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
         Ic.Snowflake, Ic.Steps, Ic.Stop, Ic.Table, Ic.Target, Ic.Thermometer, Ic.Timer, Ic.TrendDown, Ic.TrendUp, Ic.Trophy, Ic.Tv, Ic.Undo, Ic.Update, Ic.UserPlus, Ic.Users, Ic.VolumeOff, Ic.WifiOff, Ic.Window,
     };

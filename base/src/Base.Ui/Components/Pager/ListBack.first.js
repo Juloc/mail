@@ -40,7 +40,7 @@
   };
 
   // the rows of a list: the entries of a table (also in groups), else what the list holds
-  const rowsOf = (list) => (list.tagName === 'TABLE' ? [...list.querySelectorAll(':scope > tbody > tr.t-row')] : [...list.children]);
+  const rowsOf = (list) => (list.tagName === 'TABLE' ? [...list.querySelectorAll(':scope > tbody > tr.t-row')] : [...list.children].filter((row) => !row.matches('li.split-group')));
 
   // the nearest area around an element that scrolls up and down by itself; null is the page
   const scrollerOf = (element) => {

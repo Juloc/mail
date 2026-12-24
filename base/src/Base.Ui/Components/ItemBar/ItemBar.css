@@ -42,7 +42,8 @@
   .list-bar:not(:has(.list-bar-chips, .list-bar-search:target, .list-bar-search:focus-within, .list-bar-search input[value]:not([value=""]))) { display: none; }
   .list-bar { position: static; margin: 0 0 var(--s3); padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
   .list-bar-row:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[value]:not([value=""]))) { display: none; }
-  .list-bar-chips { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 1px; margin-inline: calc(var(--s1) * -1); padding-inline: var(--s1); }
+  .list-bar-chips { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 1px; margin-inline: calc(var(--s1) * -1); padding-inline: var(--s1); -webkit-mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); animation: fade-l linear both, fade-r linear both; animation-timeline: scroll(self inline), scroll(self inline); animation-range: 0 var(--s5), calc(100% - var(--s5)) 100%; overscroll-behavior-x: contain; }
+  /* the soft edge only on the side where something is left (as the bottom bar, Dock.css); a browser without scroll timelines shows none */
   .list-bar-chips::-webkit-scrollbar { display: none; }
   .list-bar-chips > * { flex: none; }
   /* the section tabs (a capsule of places) on a phone: a scrolling row; the track is SET-IN and the current place is the white RAISED key (the same materials as a wide screen, owner 19 Dec), no underline */

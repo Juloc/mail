@@ -47,6 +47,7 @@ public sealed record JobKeyState
 /// Without script the form posts and the page leads back, as ever. With script (<c>JobKey.js</c>) the press posts the form's own body in the background and the key, and the page's named parts in <see cref="Parts"/>, take over what the server
 /// wrote. While it runs, the key asks <see cref="Source"/> (a <see cref="Part"/> that writes the same <see cref="JobKey"/>s by id, and may write named <see cref="SwapPart"/>s with them) when the stream names <see cref="Region"/>
 /// (<c>LiveHub.PublishRegion(topic, region)</c>), and every second only while the stream is lost or there is none. All keys of a page share one stream connection and one request per <see cref="Source"/> address, so give them the same one.
+/// It may be an action of a page's bar wherever a button or link may (<see cref="ActionBar"/>, decision 1027); then it needs an <see cref="Id"/>.
 /// Inside a <see cref="LiveRegion"/> that writes the key's state itself, leave <see cref="Source"/> null: the key never asks by itself and the region updates it in place.
 /// </summary>
 /// <param name="action">Where the form posts to (a path of this server).</param>
@@ -94,7 +95,7 @@ public sealed class JobKey(string action, string labelKey) : IComponent
     public string DoneKey { get; init; } = "jobkey.done";
     public string OpenKey { get; init; } = "jobkey.open";
 
-    /// <summary>A total of several jobs ("update all"): the key has room for "3 of 7", shown where there is room.</summary>
+    /// <summary>A total of several jobs ("update all"): the key has room for "3 of 7", shown where there is room and from two jobs on.</summary>
     public bool Counts { get; init; }
 
     /// <summary>A small round key with a sign on a phone (a row of a list); the percent is read in the circle.</summary>
@@ -103,11 +104,23 @@ public sealed class JobKey(string action, string labelKey) : IComponent
     private static string? Local(string? value, string name) => value is null ? null : RequestChecks.LocalOrNull(value) ?? throw new ArgumentException("A job key asks and links only this server.", name);
 
     private static readonly Attr DataState = Attr.Data("state"), DataSource = Attr.UrlOf("data-source"), DataStream = Attr.UrlOf("data-stream"), DataRegion = Attr.Data("region"), DataParts = Attr.Data("parts"),
-        DataLost = Attr.Data("t-lost"), DataName = Attr.Data("t-name"), AriaNow = Attr.Of("aria-valuenow"), AriaDisabled = Attr.Of("aria-disabled"), AriaLive = Attr.Of("aria-live"), AriaDescribedBy = Attr.Of("aria-describedby");
+        DataLost = Attr.Data("t-lost"), DataJob = Attr.Data("job"), DataName = Attr.Data("t-name"), AriaNow = Attr.Of("aria-valuenow"), AriaDisabled = Attr.Of("aria-disabled"), AriaLive = Attr.Of("aria-live"), AriaDescribedBy = Attr.Of("aria-describedby");
 
     private static readonly string[] Share = PartWords.Steps("dial-p");
 
-    public void Write(ref Html h)
+    public void Write(ref Html h) => Write(ref h, Id, Kind, null);
+
+    /// <summary>
+    /// The key as an action of a page's bar (decision 1027): the same key as anywhere, with the look the bar gives (<paramref name="kind"/>: filled for the main action, else tonal) and the bar's classes. With a <paramref name="place"/>
+    /// it is one of the copies a frame writes of one bar action (top bar, dock, "⋮"): its id is <c>Id-place</c> and <c>data-job</c> names the job, so <c>JobKey.js</c> keeps every copy in step. Without one (the bar in place) the id stays.
+    /// </summary>
+    internal void WriteBar(ref Html h, string? place, ButtonKind kind, string classes)
+    {
+        if (Id is null) throw new InvalidOperationException("A job key in a page's bar has an Id: the frame may write it more than once.");
+        Write(ref h, place is null ? Id : Id + "-" + place, kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : kind, "jk-bar " + classes, place is null ? null : Id);
+    }
+
+    private void Write(ref Html h, string? id, ButtonKind kind, string? classes, string? job = null)
     {
         if (Id is null && (Source is not null || Region is not null)) throw new InvalidOperationException("A job key that follows its job has an Id.");
         if (Stream is not null && (Region is null || Source is null)) throw new InvalidOperationException("A stream needs a Region and a Source: without them the key would never hear of its job.");
@@ -118,10 +131,11 @@ public sealed class JobKey(string action, string labelKey) : IComponent
         h.Use("c/JobKeys.css");
         if (Question is not null) h.Use("c/DialogHost.js");
         var s = State;
-        var say = Id is null ? null : Id + "-say";
+        var say = id is null ? null : id + "-say";
         var reason = s.Name is "failed" or "locked";
-        h.Open(Tag.BJobKey); h.Class("jk"u8); if (PhoneRound) h.Class("jk-round"u8);
-        if (Id is not null) h.Set(Attr.Id, Id);
+        h.Open(Tag.BJobKey); h.Class("jk"u8); if (classes is not null) h.Class(classes); else if (PhoneRound) h.Class("jk-round"u8);
+        if (id is not null) h.Set(Attr.Id, id);
+        if (job is not null) h.Set(DataJob, job);
         h.Set(DataState, s.Name);
         if (Source is not null) h.Set(DataSource, Source);
         if (Stream is not null) h.Set(DataStream, Stream);
@@ -133,17 +147,17 @@ public sealed class JobKey(string action, string labelKey) : IComponent
         var pressable = s.Name is "ready" or "failed";
         var running = s.Name == "running";
         var link = s.Name == "done" && s.Href is not null;
-        if (Question is not null) Key(ref h, s, pressable, running, link, say, reason, asLink: true);
+        if (Question is not null) Key(ref h, kind, s, pressable, running, link, say, reason, asLink: true);
         else
         {
             Form.Begin(ref h, _action, "jk-form");
             if (Confirms is { } purpose) Form.WriteConfirms(ref h, purpose);
             foreach (var f in Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
-            Key(ref h, s, pressable, running, link, say, reason, asLink: false);
+            Key(ref h, kind, s, pressable, running, link, say, reason, asLink: false);
             h.Close(Tag.Form);
         }
         // the link of a done job stands in the same cell; without one it is there, unseen, so its words count for the width
-        h.Open(Tag.A); ButtonLook.Classes(ref h, Kind, false, false); h.Class("jk-link"u8); if (link) { h.Set(Attr.Href, s.Href!); if (s.NewTab) h.NewTab(); }
+        h.Open(Tag.A); ButtonLook.Classes(ref h, kind, false, false); h.Class("jk-link"u8); if (link) { h.Set(Attr.Href, s.Href!); if (s.NewTab) h.NewTab(); }
         Icon.WriteSmall(ref h, Ic.Right);
         h.Open(Tag.Span); h.Class("jk-text"u8); h.T(OpenKey); h.Close(Tag.Span);
         h.Close(Tag.A);
@@ -154,9 +168,9 @@ public sealed class JobKey(string action, string labelKey) : IComponent
         h.Close(Tag.BJobKey);
     }
 
-    private void Key(ref Html h, JobKeyState s, bool pressable, bool running, bool link, string? say, bool reason, bool asLink)
+    private void Key(ref Html h, ButtonKind kind, JobKeyState s, bool pressable, bool running, bool link, string? say, bool reason, bool asLink)
     {
-        h.Open(asLink ? Tag.A : Tag.Button); ButtonLook.Classes(ref h, Kind, false, false); h.Class("jk-key"u8);
+        h.Open(asLink ? Tag.A : Tag.Button); ButtonLook.Classes(ref h, kind, false, false); h.Class("jk-key"u8);
         if (running && s.Percent is { } p) h.Class(Share[p]); else if (running) h.Class("jk-unknown"u8);
         if (asLink) { if (pressable) { h.Set(Attr.Href, Question!); h.Flag(Attr.DataDialog); } }
         else h.Set(Attr.Type, pressable ? "submit" : "button");      // a key that cannot be pressed sends nothing without script either and keeps the focus
@@ -179,8 +193,9 @@ public sealed class JobKey(string action, string labelKey) : IComponent
         h.Open(Tag.Span); h.Class("jk-text"u8); h.T(running && s.TextKey is { } words ? words : RunningKey); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("jk-pct"u8); if (running && s.Percent is null) h.Class("none"u8);
         h.T("jobkey.percent", ("n", running ? (s.Percent ?? 100).ToString(CultureInfo.InvariantCulture) : "100")); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("jk-of"u8); if (!Counts) h.Flag(Attr.Hidden);
-        else h.T("jobkey.of", ("n", running ? s.Step.ToString(CultureInfo.InvariantCulture) : "99"), ("total", running ? s.Of.ToString(CultureInfo.InvariantCulture) : "99"));
+        // "1 of 1" says nothing: a total is shown from two jobs on (the width stays reserved for it)
+        h.Open(Tag.Span); h.Class("jk-of"u8); if (!Counts || running && s.Of < 2) h.Flag(Attr.Hidden);
+        if (Counts) h.T("jobkey.of", ("n", running ? s.Step.ToString(CultureInfo.InvariantCulture) : "99"), ("total", running ? s.Of.ToString(CultureInfo.InvariantCulture) : "99"));
         h.Close(Tag.Span);
         h.Close(Tag.Span);
         Label(ref h, "jk-done", Ic.Check, s.Name == "done" && s.TextKey is { } done ? done : DoneKey);

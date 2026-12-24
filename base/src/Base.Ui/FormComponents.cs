@@ -607,7 +607,7 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
 }
 
 /// <summary>
-/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; with script (<c>Range.js</c>) its bar fills up to the knob. The label stands above
+/// A slider for a number in a range (airy look, 1.3): a real <c>input type="range"</c>, so it posts and works with the keyboard without script; its bar is a groove filled up to the knob from the first byte, and with script (<c>kit.js</c>) while the knob moves. The label stands above
 /// (FORM-01). The value is what was entered, else <paramref name="start"/>; the browser keeps it inside the range.
 /// </summary>
 public sealed class FormSlider(string name, string labelKey, FormState state, int min, int max, int start, int step = 1) : IComponent
@@ -620,7 +620,8 @@ public sealed class FormSlider(string name, string labelKey, FormState state, in
         h.Use("kit.js");
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Label); h.Set(Attr.For, id); h.T(labelKey); h.Open(Tag.B); h.Class("rv"u8); h.Text(value); h.Close(Tag.B); h.Close(Tag.Label);
-        h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
+        h.Open(Tag.Input); h.Class("rng"u8); PercentClass.Write(ref h, max > min && double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var at) && double.IsFinite(at) ? (int)Math.Round((Math.Clamp(at, min, max) - min) * 100 / (max - min)) : 0);
+        h.Set(Attr.Id, id); h.Set(Attr.NameOf, name); h.Set(Attr.Type, "range"); h.Set(Attr.Value, value);
         h.Set(Attr.Min, min.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Max, max.ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Set(Attr.Step, step.ToString(System.Globalization.CultureInfo.InvariantCulture));
         FieldFrame.Described(ref h, id, null, error);

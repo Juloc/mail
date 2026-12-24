@@ -41,7 +41,6 @@
 
   .btn.dock-act:not(.no-icon){ width: auto; min-width: 50px;}
 
-  .actions-dock.short .btn.dock-act:not(.no-icon){ width: 50px;}
 
   .btn.page-more-btn.dock-act{ width: 50px;}
 }

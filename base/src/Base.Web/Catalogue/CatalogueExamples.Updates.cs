@@ -58,7 +58,11 @@ internal static partial class CatalogueExamples
         UpdateRow Own(string name, string id, UpdateRowState state) => new(name, "/base/catalog?part=update-list&update=" + id)
         {
             From = "1.0.0", To = "1.1.0", State = state, Step = 1, StepPercent = 40, Now = "Download · 24 of 61 MB", NowShort = "Download", SkipAddress = "/base/catalog", SkipFields = Of(id),
-            Do = new PostButton("/base/catalog", "updaterow.go") { Kind = ButtonKind.Outline, Mini = true, IconName = Ic.Refresh, Fields = Of(id), PhoneRound = true },
+            Do = new JobKey("/base/catalog", "updaterow.go")
+            {
+                Kind = ButtonKind.Outline, Fields = Of(id), PhoneRound = true,
+                State = state switch { UpdateRowState.Running => JobKeyState.Running(40), UpdateRowState.Done => JobKeyState.Done(), _ => JobKeyState.Ready },
+            },
         };
         return new El(Tag.Div,
             new UpdateList([

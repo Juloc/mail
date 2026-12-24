@@ -92,10 +92,6 @@
   .btn.top-act.round:not(.no-icon) { height: var(--touch);}
   .btn.dock-act:not(.no-icon) { height: 46px; min-height: 0; gap: var(--s2); padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-btn);}
   .btn.dock-act:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: nowrap; }
-  .actions-dock.short .btn.dock-act:not(.no-icon) { padding: 0;}
-  .actions-dock.short .btn.dock-act:not(.no-icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-  .action-pill b-pillsel.short > .btn.lg:has(> .icon):not(.pill-sel-clear) { width: 46px; padding: 0; }     /* the pill of chosen rows with too little room: icon keys, as the dock's */
-  .action-pill b-pillsel.short > .btn.lg:has(> .icon) > .act-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   .btn.page-more-btn.dock-act { height: 46px; min-height: 0; padding: 0; border-radius: var(--r-btn);}
 }
 @media (pointer: coarse), (max-width: 899px) {
@@ -106,6 +102,16 @@
   .btn.field-h { min-height: var(--input-h); }
   .btn.lg.icon-only { height: 46px;}
   .btn.field-h.icon-only { height: var(--input-h);}
+}
+/* the delete key of a page (decision 1015, PageActions): from 900 px a red key with its word, last and set apart by a clear gap; below that it is only the last line of the "⋮", with a gap before it */
+.del-line { margin-top: var(--s3); }
+@media (max-width: 899px) { .btn.btn.bar-del, .bar-del.jk-bar.jk-bar, .bar-del-form { display: none; } }
+@media (min-width: 900px) {
+  .btn.top-act.bar-del:not(.no-icon) { display: inline-flex; width: auto; height: auto; min-height: var(--control-h); gap: var(--s2); padding: 0 18px 0 14px; border-radius: var(--r-btn); margin-inline-start: var(--s4); }
+  .btn.top-act.bar-del:not(.no-icon) > .act-label { position: static; width: auto; height: auto; margin: 0; clip-path: none; white-space: nowrap; }
+  .btn.dock-act.bar-del:not(.no-icon) { height: 46px; }
+  .bar-del-form { margin-inline-start: var(--s4); }
+  .menu > .del-line, .btn.btn.page-more-btn.del-only { display: none; }
 }
 /* a button of the foot of a dialog at the start (Delete) is an icon on a phone; its words stay for a screen reader */
 @media (max-width: 599px) {

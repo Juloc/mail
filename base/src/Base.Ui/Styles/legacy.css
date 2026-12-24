@@ -426,6 +426,10 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }
 .facts dd { margin-bottom: var(--s2); }
 @media (min-width: 600px) { .facts { grid-template-columns: max-content minmax(0, 1fr); } .facts dt { font-size: inherit; } .facts dd { margin-bottom: 0; } }
+.facts.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }     /* Facts.TwoColumns: a pair is one cell */
+.facts.pairs > div { display: flex; flex-wrap: wrap; align-content: start; gap: 0 var(--s3); min-width: 0; }     /* the name beside its value where both have room, else over it */
+.facts.pairs > div > dt { flex: 0 0 6rem; }
+.facts.pairs > div > dd { flex: 1 1 4rem; min-width: 0; margin: 0; }
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }
@@ -703,7 +707,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich :is(th, td):first-child { padding-left: var(--s4); }
 .table.rich :is(th, td):last-child { padding-right: var(--s4); }
 .table.rich tr.t-row.clickable { cursor: pointer; }
-.table.rich tr.t-row:hover > td { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+@media (hover: hover) { .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: color-mix(in oklab, var(--accent) 7%, transparent); } }
 .table.rich tr.t-row.opened > td { background: var(--surface-1); }
 .table.rich tr.t-row.selected > td { background: var(--accent-soft); }
 .table.rich tr.t-detail > td { background: var(--surface-1); height: auto; border-top: 0; padding: 4px var(--s4) 18px var(--s7); white-space: normal; }
@@ -760,7 +764,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .table.rich tr.t-child.t-top.t-bot.t-end1 > td.c-title ~ td:not(:last-child) { box-shadow: var(--t-seam-all); }
 .table.rich tr.t-child.t-bot.t-end1 > td.c-title::before, .table.rich tr.t-child.t-bot.t-end1 > td:last-child::after { bottom: calc(var(--t-gap) * 2); }
 /* hover and choice tint the row's own block */
-.table.rich tr.t-child:hover > td.c-title ~ td:not(:last-child), .table.rich tr.t-child:hover > td.c-title::before, .table.rich tr.t-child:hover > td:last-child::after { background: color-mix(in oklab, var(--accent) 9%, var(--t-own)); }
+@media (hover: hover) { .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td.c-title ~ td:not(:last-child), .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td.c-title::before, .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td:last-child::after { background: color-mix(in oklab, var(--accent) 9%, var(--t-own)); } }
 .table.rich tr.t-child.selected > td.c-title ~ td:not(:last-child), .table.rich tr.t-child.selected > td.c-title::before, .table.rich tr.t-child.selected > td:last-child::after { background: var(--accent-soft); }
 .table.rich tr.t-row:not(.t-child) + tr.t-child > td, .table.rich tr.t-child + tr.t-row:not(.t-child) > td { border-top-color: transparent; }
 .table.rich .c-sel { width: 44px; padding-right: 0; }

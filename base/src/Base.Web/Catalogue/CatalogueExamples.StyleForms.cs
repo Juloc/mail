@@ -18,7 +18,7 @@ internal static partial class CatalogueExamples
         // show
         Both(form => new El(Tag.Ul,
             FormRow("catalog.sf.backup", "catalog.sf.paused", new PostButton(Here, "catalog.postbutton.resume") { Form = form, Tint = ButtonTint.Ok, IconName = "play" }),
-            FormRow("catalog.sf.share", "catalog.sf.until", new PostButton(Here, "catalog.postbutton.take_back") { Form = form, IconName = Ic.Refresh }),
+            FormRow("catalog.sf.share", "catalog.sf.until", new PostButton(Here, "catalog.postbutton.take_back") { Form = form, IconName = Ic.Undo }),
             FormRow("catalog.sf.device", "catalog.sf.last", new PostButton(Here, "catalog.postbutton.forget") { Form = form, Kind = ButtonKind.QuietDanger, IconName = Ic.Trash })).Class("list"));
         // end
 

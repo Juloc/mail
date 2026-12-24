@@ -215,7 +215,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     private int[] Needs(ref Html h)
     {
         var needs = new int[filters.Length];
-        var taken = (HasSearch ? Room.Search : 0) + (Strip ? Room.Tray : 0) + (Views is { } v ? v.Choices.Count * Room.View + 1 + Room.Gap : 0);
+        var taken = (HasSearch ? Room.Search : 0) + (Strip ? Room.Tray : 0) + (Views is { } v ? (v.AsMenu ? Room.MenuKey : v.Choices.Count * Room.View + 1) + Room.Gap : 0);
         for (var i = 0; i < filters.Length; i++)
         {
             var f = filters[i];
@@ -346,7 +346,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     // the widths of the line in rem (Field.css, FilterBar.css) and the classes that hide what does not fit: FilterBar.css has one rule per step
     private static class Room
     {
-        public const double Search = 16, Field = 11, Range = 16.5, Box = 2, Letter = 0.42, Key = 7.5, View = 2.4, Tray = 1, Gap = 0.5;
+        public const double Search = 16, Field = 11, Range = 16.5, Box = 2, Letter = 0.42, Key = 7.5, View = 2.4, MenuKey = 3, Tray = 1, Gap = 0.5;
 
         /// <summary>Up to this width nothing hides (narrower is the phone's line, where all hide); above the last step a filter is never in the line.</summary>
         internal const int First = 40, Last = 128, Size = 4, Never = Last + Size;

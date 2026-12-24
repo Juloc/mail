@@ -360,8 +360,8 @@ internal sealed class AiChangePage(ReadAiChange read, ReadToolUndo readUndo, Rea
             body.Add(new Side("aiact.before", change.Before));
             body.Add(new Side("aiact.after", change.After));
             if (change.ArchiveId is not null) body.Add(new Muted(!change.ArchiveKept ? "aiact.gone_hint" : change.RestoredAt is null ? "aiact.restore_hint" : "aiact.restored_hint"));
-            if (d.CanUndo) end.Add(new PostButton(AddressOf(change.Id), "aiact.undo") { IconName = Ic.Refresh, Fields = [("do", "undo")] });
-            if (change.ArchiveId is not null && change.ArchiveKept && change.RestoredAt is null) end.Add(new PostButton(AddressOf(change.Id), "aiact.restore") { Kind = ButtonKind.Primary, IconName = Ic.Refresh, Fields = [("do", "restore")] });
+            if (d.CanUndo) end.Add(new PostButton(AddressOf(change.Id), "aiact.undo") { IconName = Ic.Undo, Fields = [("do", "undo")] });
+            if (change.ArchiveId is not null && change.ArchiveKept && change.RestoredAt is null) end.Add(new PostButton(AddressOf(change.Id), "aiact.restore") { Kind = ButtonKind.Primary, IconName = Ic.Undo, Fields = [("do", "restore")] });
         }
         IComponent[] stacked = [new El(Tag.Div, [.. body]).Class("stack")];
         page.Title("aiact.title").AddDialog(new DialogCard("aiact.change_title", AiActivityPage.Address, stacked, [], [.. end]));

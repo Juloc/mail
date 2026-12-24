@@ -112,7 +112,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
 
     /// <summary>A part of the caller's own in the place of the first key, written in every state (ready, running, done, failed, put back), for one that shows its progress itself (decision 999). The row then writes no key of its own, no
     /// percent, no state badge and no "put back" tag; the step marks and <see cref="Now"/> stay. The place has one width (on a narrow list the round size of a key), so nothing moves between states. Not together with
-    /// <see cref="Key"/>, <see cref="Open"/> or <see cref="ActionAddress"/>; a row with <see cref="Undo"/> ignores it.</summary>
+    /// <see cref="Open"/> or <see cref="ActionAddress"/>; a row with <see cref="Undo"/> ignores it. With a <see cref="Key"/> the part stands where that key would and the row stays what the key makes it: no update (the head does not count it), a failed one shows its second line (decision 1025).</summary>
     public IComponent? Do { get; init; }
 
     /// <summary>The purpose of the dangerous step the key "Update" posts to (<see cref="PostButton.Confirms"/>: the press is the confirmation); null for none.</summary>
@@ -146,7 +146,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     public void Write(ref Html h)
     {
         var mine = Undo ? null : Do;
-        if (mine is not null && (Key is not null || Open is not null || _action is not null)) throw new ArgumentException("A row with a part of its own (Do) has no key, link or action of the row beside it.", nameof(Do));
+        if (mine is not null && (Open is not null || _action is not null)) throw new ArgumentException("A row with a part of its own (Do) has no link or action of the row beside it.", nameof(Do));
         h.Use("c/UpdateRow.css");
         h.Use("c/RowKeys.css");
         h.Use("c/UpdateBadge.css");
@@ -237,7 +237,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (_skip is not null)
         {
             h.Open(Tag.Span); h.Class(Undo ? "ur-undo" : "ur-skip");
-            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, Mini = true, IconName = Undo ? "refund" : Ic.X, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title", ShortKey = Undo ? "updaterow.undo_short" : null }.Write(ref h);
+            new PostButton(_skip, Undo ? "updaterow.undo" : "updaterow.skip") { Kind = ButtonKind.Outline, Mini = true, IconName = Undo ? Ic.Undo : Ic.X, Fields = SkipFields, PhoneRound = !Undo, TitleKey = Undo ? null : "updaterow.skip_title", ShortKey = Undo ? "updaterow.undo_short" : null }.Write(ref h);
             h.Close(Tag.Span);
         }
         if (More is not null) { h.Open(Tag.Span); h.Class("ur-more"u8); More.Write(ref h); h.Close(Tag.Span); }
@@ -290,6 +290,9 @@ public sealed class UpdateList(IReadOnlyList<UpdateRow> rows) : IComponent
     /// in place of "up to date". Needs a <see cref="Title"/>.</summary>
     public Badge? Tag { get; init; }
 
+    /// <summary>The rows post in the background and exchange these named parts of the page (<see cref="Base.Ui.SwapPart"/>, decision 1025): the list stands inside the <c>b-swap</c> element, so "Skip", "Show it again" and a row's own key act in place. A <see cref="JobKey"/> in a row still handles its own form. Null (the default): the rows post as ever.</summary>
+    public IReadOnlyList<string>? SwapParts { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/UpdateRow.css");
@@ -314,9 +317,11 @@ public sealed class UpdateList(IReadOnlyList<UpdateRow> rows) : IComponent
             h.Close(Base.Ui.Tag.Div);
         }
         if (Current) { h.Close(Base.Ui.Tag.Section); return; }
+        var swaps = Swap.Open(ref h, SwapParts);
         h.Open(Base.Ui.Tag.Ul); h.Class("list"u8); h.Class("ur-list"u8);
         foreach (var row in rows) row.Write(ref h);
         h.Close(Base.Ui.Tag.Ul);
+        if (swaps) h.Close(Base.Ui.Tag.BSwap);
         h.Close(Base.Ui.Tag.Section);
     }
 }
