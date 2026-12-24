@@ -110,7 +110,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             for (var i = 0; i < v.Mails.Count; i++)
             {
                 var mail = v.Mails[i];
-                parts.Add(new Card(null, [Head(mail, v.Address), .. Body(mail), .. Files(mail)]));
+                parts.Add(new Card(null, [Head(mail, v.Address, OneMenu(v, mail)), .. Body(mail), .. Files(mail)]));
                 if (i == 0 && keys is not null) parts.Add(keys.Here);          // the pill stands under the newest mail
             }
             if (v.Older > 0) parts.Add(new MoreLink(Older(), "mail.older", Ic.Down));
@@ -161,11 +161,21 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         return address + (address.Contains('?') ? "&all=1" : "?all=1");
     }
 
-    private static IComponent Head(ShownMail m, string own)
+    // in a conversation of two or more, one mail can go to the trash alone; the page then shows the rest of it, at the address of another of its mails when the opened one left
+    private Menu? OneMenu(Conversation v, ShownMail m)
+    {
+        if (!_mayWrite || v.Slow || v.InTrash || v.Mails.Count + v.Older < 2 || v.Mails.FirstOrDefault(o => o.Id != m.Id) is not { } other) return null;
+        var stays = m.Id == _id ? MailLink.To(_account, other.Id, _back) : MailLink.To(_account, _id, _back);
+        return new Menu("common.more_choices", MenuItem.Post("mail.trash_only", ListAddress.Act, Ic.Trash, true,
+            ("account", _account.ToString("D")), ("id", m.Id), ("do", MailActions.Trash), ("next", _back), ("page", stays), ("stay", "1")));
+    }
+
+    private static IComponent Head(ShownMail m, string own, Menu? menu)
     {
         var name = Shown.Of(SenderName.Of(m.From));
         var address = Shown.Of(ComposeChecks.AddressOf(m.From));
-        return new RowList(new ListRow(new Avatar(name) { Cat = MailListRows.SenderColour(m.From) }, new Sender(name, address, m.Own), new Sent(m, own)));
+        IComponent[] end = menu is null ? [] : [menu];
+        return new RowList(new ListRow(new Avatar(name) { Cat = MailListRows.SenderColour(m.From) }, new Sender(name, address, m.Own), new Sent(m, own), end));
     }
 
     /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin. Pictures from outside are fetched by the server into a second frame (DECISIONS 61).</summary>

@@ -50,6 +50,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **24 Dec (0.1.0-dev.20):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
 
+- **24 Dec (branch `threads`, 0.1.0-dev.21, not merged):** one row per conversation (DECISIONS 63), migration 026 (an index only). Not looked at in a browser; not run against the real Gmail; going back to dev.20 on a filled database not tried.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

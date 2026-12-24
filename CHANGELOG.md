@@ -2,6 +2,12 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.21
+
+- A conversation is one row in the lists ("Lena Muster · 4"); unread numbers count conversations. Drafts, starred and searches show single mails.
+- Archive, trash, move, read and star on such a row take all its mails there; the answer says how many, and "Undo" brings all of them back.
+- In an opened conversation, the three dots at a mail move only this mail to the trash.
+
 ## 0.1.0-dev.20
 
 - The list and the opened mail share one left column: name, search, filters and rows stand at the same place when a mail is opened.

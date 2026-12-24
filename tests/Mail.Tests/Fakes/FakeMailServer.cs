@@ -342,16 +342,23 @@ public sealed class FakeMailServer : IMailServer
 
     public Task<Stream> AttachmentAsync(string folderId, uint uid, string partId, CancellationToken ct) => Task.FromResult<Stream>(new MemoryStream([1, 2, 3]));
 
+    /// <summary>Mails a move leaves where they are: it moves the others and then fails, as a server that does a command only in part.</summary>
+    public HashSet<string> RefusedMails { get; } = [];
+
     public Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
         FailWrite(folderId);
         if (FailingTargets.Contains(targetFolderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         var shown = In(folderId);
+        var refused = false;
         foreach (var uid in uids)
         {
+            var mail = shown.FirstOrDefault(m => m.Uid == uid);
+            if (mail is not null && RefusedMails.Contains(mail.GmailId)) { refused = true; continue; }
             Moves.Add((folderId, uid, targetFolderId));
-            if (shown.FirstOrDefault(m => m.Uid == uid) is { } moved) Move(moved, folderId, targetFolderId);
+            if (mail is { } moved) Move(moved, folderId, targetFolderId);
         }
+        if (refused) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         LoseAnswer();
         return Task.CompletedTask;
     }

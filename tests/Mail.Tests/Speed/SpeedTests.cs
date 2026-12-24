@@ -29,6 +29,36 @@ public sealed class SpeedTests
     private static Task DrainedAsync(SpeedKit s) => s.Kit.App.Services.GetRequiredService<ReadMarks>().DrainedAsync();
 
     [Fact]
+    public async Task A_page_of_conversations_of_the_large_mailbox_is_quick()
+    {
+        await using var s = await SpeedKit.StartAsync();
+
+        async Task<(long Ms, Mail.Inbox.MailList List)> PageAsync(bool threads, int page)
+        {
+            var best = long.MaxValue;
+            Mail.Inbox.MailList? list = null;
+            for (var i = 0; i < 4; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                list = (await s.RunAsync(sp => sp.GetRequiredService<Mail.Inbox.ListMail>(), new Mail.Inbox.MailQuery("inbox", Page: page, Threads: threads))).Value;
+                best = Math.Min(best, watch.ElapsedMilliseconds);
+            }
+            return (best, list!);
+        }
+
+        foreach (var threads in new[] { false, true })
+        {
+            var first = await PageAsync(threads, 1);
+            var late = await PageAsync(threads, 100);
+            var said = $"{(threads ? "conversations" : "mails")}: {first.List.Total} rows, page 1 {first.Ms} ms, page {late.List.Number} {late.Ms} ms";
+            TestContext.Current.TestOutputHelper!.WriteLine(said);
+            if (Environment.GetEnvironmentVariable("MAIL_SPEED_FILE") is { Length: > 0 } file) await File.AppendAllTextAsync(file, said + "\n");
+            Assert.Equal(50, first.List.Items.Items.Count);
+            Assert.True(first.Ms < 1000 && late.Ms < 1000, said);
+        }
+    }
+
+    [Fact]
     public async Task Opening_takes_few_questions_and_under_a_second_and_a_half_and_the_second_time_none()
     {
         await using var s = await SpeedKit.StartAsync();

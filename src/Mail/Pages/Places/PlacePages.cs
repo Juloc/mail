@@ -88,7 +88,8 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         var chosen = _mayWrite ? Selection(place, switches.DeleteForever) : null;
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = chosen is null ? null : MailListRows.SelectForm, SelectionActions = chosen });
         if (chosen is not null)
-            page.Add(new Form(ListAddress.Act + "?next=" + Uri.EscapeDataString(ListAddress.Of(place, choice, _view.Number)), new NoScriptKeys(chosen)) { Id = MailListRows.SelectForm, Layout = "" });
+            // "threads": a chosen row stands for its conversation (the swipes send this form too)
+            page.Add(new Form(ListAddress.Act + "?next=" + Uri.EscapeDataString(ListAddress.Of(place, choice, _view.Number)), choice.Grouped(place) ? [new HiddenField("threads", "1"), new NoScriptKeys(chosen)] : [new NoScriptKeys(chosen)]) { Id = MailListRows.SelectForm, Layout = "" });
     }
 
     /// <summary>

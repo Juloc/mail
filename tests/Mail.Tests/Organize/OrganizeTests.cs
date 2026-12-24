@@ -205,8 +205,8 @@ public class OrganizeTests
         // Bo cannot take back Mia's step, and cannot find her rows by their ids
         Assert.Equal("organize.undo_none", (await h.RunAsync(bo, h.Svc<UndoOrganize>(), step.Value.Id)).Error!.Code);
         var rowId = (await h.Data.Write.QueryAsync("select row_id from mail_header where owner_id = $1 and uid = $2 and folder_id = $3", r => r.GetGuid(0), Ct, mia.Id, (long)m.Uid, Inbox)).Single();
-        Assert.Single((await h.RunAsync(mia, h.Svc<ResolveRows>(), (IReadOnlyList<Guid>)[rowId])).Value);
-        Assert.Empty((await h.RunAsync(bo, h.Svc<ResolveRows>(), (IReadOnlyList<Guid>)[rowId])).Value);
+        Assert.Single((await h.RunAsync(mia, h.Svc<ResolveRows>(), new RowChoice([rowId]))).Value.Mails);
+        Assert.Empty((await h.RunAsync(bo, h.Svc<ResolveRows>(), new RowChoice([rowId], Threads: true))).Value.Mails);
 
         Assert.Empty(h.Server.Moves);
         Assert.Empty(h.Server.Deleted);

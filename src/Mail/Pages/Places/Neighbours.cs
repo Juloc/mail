@@ -4,13 +4,13 @@ using Mail.Reading;
 
 namespace Mail.Places;
 
-/// <summary>Where the opened mail stands among the rows of a list; -1 when it does not.</summary>
+/// <summary>Where the opened mail (or the conversation that holds it) stands among the rows of a list; -1 when it does not.</summary>
 public static class RowPlace
 {
     public static int Of(IReadOnlyList<MailRow> rows, Guid account, string id)
     {
         for (var i = 0; i < rows.Count; i++)
-            if (rows[i].AccountId == account && rows[i].GmailId == id) return i;
+            if (rows[i].AccountId == account && (rows[i].GmailId == id || rows[i].HoldsOpen)) return i;
         return -1;
     }
 }
@@ -29,7 +29,7 @@ internal sealed class Neighbours(PageContext c, ListMail lists, Beside beside, M
 
     private int At() => RowPlace.Of(list.Items.Items, account, opened);
 
-    private bool Stays(MailRow r) => MailLink.CanOpen(r.GmailId) && !(r.AccountId == account && gone.Contains(r.GmailId, StringComparer.Ordinal));
+    private bool Stays(MailRow r) => MailLink.CanOpen(r.GmailId) && !r.HoldsOpen && !(r.AccountId == account && gone.Contains(r.GmailId, StringComparer.Ordinal));
 
     private async ValueTask<IReadOnlyList<MailRow>> PageOfAsync(int page)
     {

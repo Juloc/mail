@@ -190,6 +190,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
                     : h.Plain("mail.row_to").Replace("{name}", Shown.Of(first) + (more > 0 ? " +" + more.ToString(CultureInfo.InvariantCulture) : ""), StringComparison.Ordinal);
             }
             else (name, sender) = (Shown.Of(SenderName.Of(r.From)), r.From);
+            var title = r.Count >= 2 ? name + " · " + r.Count.ToString(CultureInfo.InvariantCulture) : name;          // the conversation's mails
             var subject = r.Subject.Length == 0 ? h.Plain("mail.nosubject") : Shown.Of(r.Subject);
             var start = Preview.Of(r.Snippet);
             List<SplitMark> marks = [];
@@ -199,13 +200,13 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
             var draft = place.Role == "drafts" && openable;
             var id = r.RowId != Guid.Empty ? r.RowId.ToString("D") : r.AccountId.ToString("N") + "-" + (openable ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(CultureInfo.InvariantCulture));
             var href = draft ? "/compose?account=" + r.AccountId.ToString("D") + "&draft=" + Uri.EscapeDataString(r.GmailId) : openable ? MailLink.To(r.AccountId, r.GmailId, from) : from;
-            split[i] = new SplitRow(id, href, name, written)
+            split[i] = new SplitRow(id, href, title, written)
             {
                 Lead = new Avatar(recipients ? SenderName.Of(sender) : name) { Cat = SenderColour(sender) },
                 Line = start.Length > 0 ? subject + " – " + start : subject,
                 Marks = marks,
                 Unread = !r.Seen,
-                Current = open is { } o && r.AccountId == o.Account && r.GmailId == o.Id,
+                Current = open is { } o && r.AccountId == o.Account && (r.GmailId == o.Id || r.HoldsOpen),
                 Choosable = r.RowId != Guid.Empty,
                 Group = grouped ? Words.Key(day) : null,
             };

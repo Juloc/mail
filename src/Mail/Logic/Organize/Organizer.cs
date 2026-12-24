@@ -121,7 +121,7 @@ public static class Organizer
     /// Moves mails by their id: asks the server for the UIDs they have NOW in the source and moves those, after writing down their labels and that the move is being tried. One that is not in the source is looked for in the target.
     /// A move into the inbox is the person's: the clean-up never judges these mails (DECISIONS 26, 36). <paramref name="step"/> names the step each id belongs to.
     /// </summary>
-    public static async Task<Moving> MoveMailsAsync(IMailServer server, Route r, IReadOnlyList<string> ids, Func<string, Guid> step, CancellationToken ct)
+    public static async Task<Moving> MoveMailsAsync(IMailServer server, Route r, IReadOnlyList<string> ids, Func<string, Guid> step, CancellationToken ct, bool partly = false)
     {
         var result = new Moving();
         var wanted = IdsOf(ids);
@@ -145,7 +145,11 @@ public static class Organizer
             catch (MailServerException)
             {
                 await DropFailedTriesAsync(server, r, move, ct);
-                throw;
+                var went = partly ? await WentAsync(server, r, move, ct) : [];
+                if (went.Count == 0) throw;
+                foreach (var id in went) result.Moved[id] = before[id];
+                result.Checked = false;          // the rest is where it was: said as not done
+                return result;
             }
             foreach (var id in move) result.Moved[id] = before[id];
         }
@@ -185,6 +189,20 @@ public static class Organizer
                 insert into mail_move_try (owner_id, account_id, step, from_id, to_id, gmail_id, labels) values ($1, $2, $3, $4, $5, $6, $7)
                 on conflict (account_id, step, from_id, to_id, gmail_id) do update set labels = excluded.labels, made = now()
                 """, ct, r.Owner, r.Account, step(id), r.From, r.To, id, labels);
+    }
+
+    // which mails of a failed move are in the target all the same: gone from the source and found there. When the server cannot say, none
+    private static async Task<IReadOnlyCollection<string>> WentAsync(IMailServer server, Route r, IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        if (r.FromAll) return [];
+        try
+        {
+            var still = await server.FindAsync(r.From, ids, ct);
+            string[] left = [.. ids.Where(i => !still.ContainsKey(i))];
+            // none left in the source: a lost answer, not a refusal, and the next try finds them (as for any other fault)
+            return still.Count == 0 || left.Length == 0 ? [] : [.. (await server.FindAsync(r.To, left, ct)).Keys];
+        }
+        catch (MailServerException) { return []; }
     }
 
     /// <summary>After a move that failed: a mail that is still in the source was not moved, so its record goes (else a later move by somebody else would count as ours). When the server cannot say, the record stays.</summary>
@@ -336,7 +354,7 @@ public static class Organizer
         var route = new Route(db, p.Owner, p.Account.Id, from, to, from == p.Folder && p.Role == "all");
         using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [from, to], ct);
         Moving? moving = null;
-        var failed = await OnServerAsync(p, async s => moving = await MoveMailsAsync(s, route, p.Ids, static _ => ListStep, ct), ct);
+        var failed = await OnServerAsync(p, async s => moving = await MoveMailsAsync(s, route, p.Ids, static _ => ListStep, ct, partly: true), ct);
         if (failed is not null) return failed;
         var done = moving!;
         // the Undo first, at once and on its own: from here on the mails are moved, whatever becomes of this request (trash_mail runs without a question because it can be taken back)
@@ -426,6 +444,28 @@ public static class Organizer
         var done = rows[0].Kind == "move" ? await UndoMoveAsync(services, tx, owner, rows[0], ct) : await UndoFlagAsync(services, tx, owner, rows[0], ct);
         if (done.Ok && !done.Value.Retry) await tx.ExecAsync("delete from mail_undo where owner_id = $1 and id = $2", ct, owner, id);
         return done;
+    }
+
+    /// <summary>Joins the records of steps of one kind on one folder of one account into one; answers the ids that are left.</summary>
+    public static async Task<IReadOnlyList<Guid>> JoinUndoAsync(SqlTx tx, Guid owner, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("select id, account_id, kind, folder_id, target_id, flag, gmail_ids, before, labels::text from mail_undo where owner_id = $1 and id = any($2)",
+            static r => (Id: r.GetGuid(0), Step: new Step(r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
+                r.GetFieldValue<string[]>(6), r.GetFieldValue<bool[]>(7), r.GetString(8))), ct, owner, ids.ToArray());
+        var left = new List<Guid>();
+        foreach (var same in rows.GroupBy(r => (r.Step.Account, r.Step.Kind, r.Step.Folder, r.Step.Target, r.Step.Flag)))
+        {
+            var parts = same.ToList();
+            left.Add(parts[0].Id);
+            if (parts.Count == 1) continue;
+            var labels = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var part in parts)
+                foreach (var (id, its) in System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string[]>>(part.Step.Labels) ?? []) labels[id] = its;
+            await tx.ExecAsync("update mail_undo set gmail_ids = $3, before = $4, labels = $5::text::jsonb where owner_id = $1 and id = $2", ct, owner, parts[0].Id,
+                parts.SelectMany(p => p.Step.GmailIds).ToArray(), parts.SelectMany(p => p.Step.Before).ToArray(), System.Text.Json.JsonSerializer.Serialize(labels));
+            await tx.ExecAsync("delete from mail_undo where owner_id = $1 and id = any($2)", ct, owner, parts.Skip(1).Select(p => p.Id).ToArray());
+        }
+        return left;
     }
 
     /// <summary>One row of <c>mail_undo</c>.</summary>

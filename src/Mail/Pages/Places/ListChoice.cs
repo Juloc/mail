@@ -65,7 +65,10 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
 
     /// <summary>The question for one numbered page, of a list and of a search alike.</summary>
     public MailQuery Query(Place place, int page, int size) =>
-        new(place.Role, null, size, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending, Page: page);
+        new(place.Role, null, size, States, Search, place.Account is { } one ? [one] : Accounts, From, To, Sort: Sort, Ascending: Ascending, Page: page, Threads: Grouped(place));
+
+    /// <summary>Whether the list of this place shows one row per conversation: not for drafts and starred, never for a search.</summary>
+    public bool Grouped(Place place) => place.Role is not ("drafts" or "starred") && Search.Length == 0;
 }
 
 /// <summary>What the numbered pages of the mail lists share (base's page numbers, LIST-01): the address says <c>page</c>, the rows of a page are the person's choice of the list (a cookie).</summary>
