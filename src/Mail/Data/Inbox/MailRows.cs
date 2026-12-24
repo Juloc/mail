@@ -9,8 +9,9 @@ namespace Mail.Inbox;
 /// mail (the server answers it, not the cache); <paramref name="After"/> is the cursor of the previous page. <paramref name="Page"/> from 1 asks for that numbered page of <c>Limit</c> rows with the total of the
 /// list instead (the cursor is not read; a page behind the last one is the last one); 0 is the cursor. <paramref name="Open"/> is the mail shown beside the list, for a numbered page only. <paramref name="Remembered"/>: a search may be answered by the person's last answer in memory and, when
 /// it must be asked again, fails as an error after the reading time limit (the list beside an opened mail).
+/// <paramref name="Threads"/>: a numbered page shows one row per conversation (account, folder and thread; a mail without a thread number is its own). Not for drafts, starred and searches, which are about single mails.
 /// </summary>
-public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false, string Sort = MailSort.Date, bool Ascending = false, int Page = 0, OpenMail? Open = null)
+public sealed record MailQuery(string Place, string? After = null, int Limit = PageRequest.DefaultLimit, IReadOnlyList<string>? States = null, string? Search = null, IReadOnlyList<Guid>? Accounts = null, DateOnly? From = null, DateOnly? To = null, bool Remembered = false, string Sort = MailSort.Date, bool Ascending = false, int Page = 0, OpenMail? Open = null, bool Threads = false)
 {
     public const string Unread = "unread", Starred = "starred", Attachments = "attachments";
     public static readonly string[] AllStates = [Unread, Starred, Attachments];
@@ -38,8 +39,8 @@ public static class MailSort
     public const string Recipient = "to";
 }
 
-/// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link), the row id is what a selection or a row's menu names it with (a row without one cannot be chosen); the account's name is for the small chip. <c>Date</c> is shown; <c>Arrived</c> (when the server took the mail in, where known) is what the list sorts by.</summary>
-public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null, string SortText = "", string To = "");
+/// <summary>One line of a list: the head of a mail and its flags, with the snippet of at most 200 characters. The account and the mail's lasting id open its page (no id: no link), the row id is what a selection or a row's menu names it with (a row without one cannot be chosen); the account's name is for the small chip. In a list of conversations the row is the newest mail of its conversation in that folder, with <c>Seen</c>, <c>Starred</c> and <c>HasAttachments</c> said for all of them there, <c>Count</c> the conversation's mails (also those of other folders, not the trash) and <c>HoldsOpen</c> whether the opened mail is one of them. <c>Date</c> is shown; <c>Arrived</c> (when the server took the mail in, where known) is what the list sorts by.</summary>
+public sealed record MailRow(string FolderId, long Uid, string From, string Subject, DateTimeOffset Date, string Snippet, bool Seen, bool Starred, bool HasAttachments, Guid AccountId = default, string AccountName = "", string GmailId = "", Guid RowId = default, DateTimeOffset? Arrived = null, string SortText = "", string To = "", int Count = 0, bool HoldsOpen = false);
 
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);
