@@ -101,9 +101,10 @@ a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { --fill: color-mix(in okl
   .calgrid .tg-hour { padding-right: 4px; font-size: 10px; }
   .gd-n { width: 34px; height: 34px; font-size: 18px; }
   .calgrid.tg-cols-7 .gd-n { width: 28px; height: 28px; font-size: 14px; }
-  /* several narrow columns: up to two lines that break only between words; a word too long for its column stays whole on one line and fades out at the end */
+  /* several narrow columns: a plate of one day is one line, its first word with a soft end; a bar over several days has room for two lines that break only between words */
   .calgrid:not(.tg-cols-1) .ad-chip { height: 30px; padding: 1px 3px; font-size: 11px; line-height: 13px; border-radius: 5px; }
-  .calgrid:not(.tg-cols-1) .ad-t { max-height: 26px; white-space: normal; hyphens: manual; overflow-wrap: normal; word-break: normal; -webkit-mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); }
+  .calgrid:not(.tg-cols-1) .ad-t { max-height: 26px; -webkit-mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); }
+  .calgrid:not(.tg-cols-1) .ad-bar:is(.ad-w2, .ad-w3, .ad-w4, .ad-w5, .ad-w6, .ad-w7) .ad-t { white-space: normal; hyphens: manual; }
   .calgrid.tg-cols-7 .tg-block { margin: 1px 0; padding-inline: 2px; border-radius: 5px; }
   .calgrid.tg-cols-7 .tg-block:is(.tg-l2-0, .tg-l2-1) { width: calc(50% - 1px); }
   .calgrid.tg-cols-7 .tg-block:is(.tg-l3-0, .tg-l3-1, .tg-l3-2) { width: calc(33.333% - 1.333px); }

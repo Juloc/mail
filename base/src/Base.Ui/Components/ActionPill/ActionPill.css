@@ -27,10 +27,7 @@
   /* a key is its icon and its name (the main action the accent key, "+ New"); what has no room goes into the "⋮" (ActionPill.js) */
   body .shell.docked-acts .shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h)); }     /* the last row scrolls clear of the dock */
   .actions-dock .menu.act-menu[popover] { inset: auto; position-area: top; margin: 0 0 var(--s2); min-width: 200px; }
-  /* ActionPlace.Under: the dock stands in the content where the server wrote it and sticks to the bottom of its column while that place is further down */
-  .action-bar.actions-dock.under { position: sticky; inset: auto auto 16px auto; translate: none; transform: none; align-self: center; width: max-content; max-width: none; margin: var(--s3) auto 0; z-index: 20; }
 }
-@media (scripting: none) { .action-bar.actions-dock.under { width: auto; max-width: 100%; } }
 
 /* the pill of chosen rows on a computer is one line (decision 977): what does not fit goes into its "⋮" (ActionPill.js), which opens upward as the dock's does */
 @media (min-width: 900px) {

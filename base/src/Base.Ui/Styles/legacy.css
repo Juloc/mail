@@ -21,6 +21,7 @@ a { color: var(--accent-ink); text-underline-offset: 0.18em; }
 img, svg { display: block; max-width: 100%; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+dialog:focus-visible { outline: none; }
 ::selection { background: var(--accent-soft); color: var(--on-accent-soft); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -574,8 +575,6 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .swipe.more-right { --fade-r: 28px; }
 .tabbar-item, .capsule-item { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: calc(var(--control-h) - 8px); padding: 0 var(--s4); border: 0; border-radius: var(--r-row); background: none; color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); white-space: nowrap; text-decoration: none; cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); -webkit-user-select: none; user-select: none; }
 .tabbar-item .icon { width: 18px; height: 18px; }
-.tabbar-item:hover { color: var(--text); background: none; }
-.capsule-item:hover { color: var(--text); background: none; }
 .tabbar-item:focus-visible, .capsule-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .tabbar-count { min-width: 20px; padding: 2px 6px; border-radius: calc(8px * var(--r-k)); background: color-mix(in oklab, currentColor 12%, transparent); font-size: 11px; text-align: center; }
 .tabbar.s .tabbar-item { min-height: 30px; padding: 0 var(--s3); font-size: 12px; }

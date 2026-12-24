@@ -47,6 +47,7 @@ public sealed class SplitList(string address, string labelKey, IEnumerable<Split
 
     public void Write(ref Html h)
     {
+        h.Use("c/SplitView.css");      // its rows' look, also where no SplitView stands around the list
         h.Use("c/SplitList.first.js");
         h.Open(Tag.Ul); h.Class("list"u8); h.Class("card"u8); h.Class("split-list"u8); h.Set(Attr.Id, RowsId(address)); h.AttrT(Attr.AriaLabel, labelKey);
         if (Gestures is not null) { h.Flag(Attr.Data("gestures")); h.Flag(Attr.Data("swipes")); }     // data-swipes: the page's own swipe (SwipeNav) leaves these rows alone

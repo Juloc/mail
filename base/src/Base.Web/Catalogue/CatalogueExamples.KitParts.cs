@@ -216,6 +216,29 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    private sealed record MeterMachine(string Name, double Used, int All, int? Cpu);
+
+    [Example("Charts", "Meter in one line", "Words and bar in one line (Meter with Inline): WarnAt and DangerAt pick the tone, null is a dash, InlineSize the narrow or upright form. A script writes data-value (percent) and data-text on the element.", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
+    private static IComponent KitMeterInlineExample()
+    {
+        // show
+        static Meter Line(string label, double? used, int all, string? text) => new(used, all) { Inline = true, LabelText = label, Text = text, WarnAt = 75, DangerAt = 90 };
+        MeterMachine[] machines = [new("atlas", 21.4, 32, 23), new("boreas", 14.9, 16, 81), new("cirrus", 0, 64, null)];
+        Column<MeterMachine>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, MeterMachine m) => h.Text(m.Name)),
+            new("catalog.meter.memory", (ref Html h, MeterMachine m) => Line("Memory", m.Cpu is null ? null : m.Used, m.All, FormattableString.Invariant($"{m.Used} / {m.All} GB")).Write(ref h)) { Width = ColumnWidth.Medium },
+            new("catalog.meter.processor", (ref Html h, MeterMachine m) => Line("Processor", m.Cpu, 100, null).Write(ref h)) { Width = ColumnWidth.Medium },
+        ];
+        return new El(Tag.Div,
+            new Table<MeterMachine>(machines, columns, "catalog.empty.title") { LabelKey = "catalog.meter.label" },
+            new El(Tag.Div, new Meter(62, 100) { Inline = true, InlineSize = MeterSize.Narrow, LabelText = "Memory", WarnAt = 75 }).Class("card"),
+            new El(Tag.Div,
+                new Meter(23, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Processor" },
+                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 }).Class("cluster")).Class("stack");
+        // end
+    }
+
     [Example("Messages", "State chip, countdown, late text and tint dot", "Small marks of a state: the chip of a step that is not final (a ring that turns, a check, a cross, a quiet pause mark), the tag that counts down to a moment (calm, amber within the hour, red when passed), the red words of something late (no tag) and the dot in the colour of a calendar.", typeof(StateChip), typeof(CountdownTag), typeof(LateText), typeof(TintDot))]
     private static IComponent KitMarksExample()
     {

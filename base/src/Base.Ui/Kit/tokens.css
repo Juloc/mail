@@ -412,6 +412,7 @@
   --raised: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1.5px var(--m-edge) var(--m-bot), 0 6px 12px -7px var(--m-drop);
   --raised-small: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) var(--m-bot), 0 3px 6px -4px var(--m-drop);     /* the SMALL size of the one material, for tiny things (check box, chip, swatch, small icon tile, tag) */
   --raised-down: inset 0 1px var(--m-edge) var(--m-top), inset 0 -1px var(--m-edge) var(--m-bot);     /* pressed: the part moves one pixel down, no shadow */
+  --over-set-in: color-mix(in oklab, var(--key-fill) 62%, transparent);     /* the pointer over a key of a set-in bar: a light plate */
   --raised-line: var(--raised), 0 0 0 1px light-dark(oklch(0.5 0 0 / 0.2), oklch(1 0 0 / 0.16));     /* the white button with a fine neutral line (outline) */
   --tag-fill: light-dark(color-mix(in oklab, var(--tone, var(--accent)) 20%, var(--surface)), color-mix(in oklab, var(--tone, var(--accent)) 30%, var(--surface)));     /* a tag and a banner: its tone (--tone: a status colour or the accent) thinned out over the surface, clearly coloured */
   --tag-ink: light-dark(oklch(from var(--tone, var(--accent)) 0.38 min(c, 0.17) h), oklch(from var(--tone, var(--accent)) 0.9 min(c, 0.12) h));     /* its text: the same tone, dark enough (light) or light enough (dark) to read at 4.5:1 */

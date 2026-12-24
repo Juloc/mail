@@ -157,7 +157,9 @@ class BDate extends HTMLElement {
     pop.style.left = Math.max(margin, Math.min(r.left, innerWidth - width - margin)) + 'px';
     pop.style.top = '0'; pop.style.bottom = '';
     const need = pop.offsetHeight, below = innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
-    if (need <= below || below >= above) pop.style.top = r.bottom + gap + 'px';
+    // neither above nor below has room for the whole calendar (a field in the middle of a low window): it stays inside the window and covers the field, never cut at an edge
+    if (need > below && need > above) pop.style.top = Math.max(margin, Math.min(below >= above ? r.bottom + gap : r.top - gap - need, innerHeight - margin - need)) + 'px';
+    else if (need <= below || below >= above) pop.style.top = r.bottom + gap + 'px';
     else { pop.style.top = 'auto'; pop.style.bottom = innerHeight - r.top + gap + 'px'; }
   }
 

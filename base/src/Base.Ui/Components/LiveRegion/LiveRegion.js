@@ -5,7 +5,7 @@
 // How it puts it in: the region keeps the server's last answer (at load: a copy of what the server wrote, taken before any other script of the page runs, so this module is linked first) and compares THAT with the new answer, not
 // the page. So what a script or the person did on the page (a tick, a typed value, an open state, the menus Table.js copies into the rows) is no difference and stays. An element of the same tag and key (id, data-id, data-key, a
 // row's check box or link) keeps its node; only the attributes and texts the server changed are written, and only where the page still has the old ones. Rows are matched by key, so a new one is inserted at its place and a gone one
-// removed. A custom element this cannot look inside (all but a table, a menu, a context and a swap) is replaced only when the server's markup for it differs. Changed and new rows glow, never the whole list.
+// removed. A custom element this cannot look inside (all but a table, a menu, a context, a swap and a list of needs) is replaced only when the server's markup for it differs. Changed and new rows glow, never the whole list.
 //
 // While the person is busy in the region (a typed text field with the focus, an open menu, list, dialog or sheet, a drag) the update waits, and is asked for once when that ends.
 //
@@ -15,7 +15,7 @@ import { fragment, styled } from './dom.js';
 import { subscribe } from './stream.js';
 
 const LIMIT_MS = 20000;
-const INSIDE = new Set(['b-table', 'b-menu', 'b-context', 'b-swap']);
+const INSIDE = new Set(['b-table', 'b-menu', 'b-context', 'b-swap', 'b-needs']);
 // a job key (JobKey.js, decision 995) takes over its own new state: it may have gone ahead of the region (a press), so attributes are not compared one by one; it keeps its node and its focus and nothing glows
 const OWN = 'b-jobkey';
 const ROW = 'tr, li, [data-id], [data-key]';

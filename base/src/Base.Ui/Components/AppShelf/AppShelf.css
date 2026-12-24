@@ -53,7 +53,9 @@
 .as-two .as-do { width: 10.5rem; display: flex; }
 .as-two .as-do > form, .as-two .as-do .btn { width: 100%; justify-content: center; }
 .as-more { position: relative; z-index: 2; flex: none; }
-.as-two .as-app:has(details[open]) { z-index: 5; }
+.as-two .as-app:has(details[open]), .as-menus .as-app:has(details[open]) { z-index: 5; }
+/* AppShelf.OneColumn: one row below the other at every width (as specific as the two-places grid above, and after it) */
+.as-shelf.as-one .as-list, .as-shelf.as-one .as-well.large .as-list { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 599px) {
   .as-two .as-do { width: var(--touch); }
 }

@@ -1,9 +1,7 @@
 // <b-sortable>: the drag of a list the person puts in order (CODE-06). Without this script the up and down buttons of every row post the move; with it a grip stands in their place. A finger drags by the grip, a mouse by the whole row, the arrow keys on the grip
 // move the row, Escape lets go without a move. The order travels as the hidden fields of the rows, in the order they stand, with the page's own form.
 // After every move that changed the order the list says "sorted" (bubbling): detail.key now stands before the row with the key detail.before (null: at the end).
-
-const SLIDE = { duration: 180, easing: 'ease-out' };
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { SLIDE, still } from './glide.js';
 
 class BSortable extends HTMLElement {
   #drag = null;

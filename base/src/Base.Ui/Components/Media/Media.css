@@ -119,10 +119,10 @@ b-picture { display: none; }
 .media-hero.has-shot:dir(rtl) { --hs-dir: to left; }
 .media-hero.tone-0 { --hs-tone: var(--cat-0); } .media-hero.tone-1 { --hs-tone: var(--cat-1); } .media-hero.tone-2 { --hs-tone: var(--cat-2); } .media-hero.tone-3 { --hs-tone: var(--cat-3); }
 .media-hero.tone-4 { --hs-tone: var(--cat-4); } .media-hero.tone-5 { --hs-tone: var(--cat-5); } .media-hero.tone-6 { --hs-tone: var(--cat-6); } .media-hero.tone-7 { --hs-tone: var(--cat-7); }
-.media-hero.has-shot > .media-bg > img { object-position: left top; }
+.media-hero.has-shot > .media-bg > img { position: static; object-position: left top; }
 @media (max-width: 899px) { .media-hero-back.wide-only { display: none; } }
 @media (max-width: 899px) { .media-hero-more.wide-only { display: none; } }
-.media-hero.has-shot > .media-bg { inset: auto var(--s4) 0; height: clamp(120px, 40vw, 190px); overflow: hidden; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-window); }
+.media-hero.has-shot > .media-bg { background: none; inset: auto var(--s4) 0; height: clamp(120px, 40vw, 190px); overflow: hidden; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-window); }
 .card.media-hero.has-shot.has-shot { align-items: flex-start; padding-block-end: calc(clamp(120px, 40vw, 190px) + var(--s4)); }
 .card.media-hero.has-shot.has-shot::before { content: none; }     /* the window stands beside or under the words: nothing to darken */
 @media (min-width: 600px) {
@@ -457,13 +457,13 @@ b-viewsize { display: contents; }
 /* the back key of a details banner: a white 3D pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */
 .media-hero-back { position: absolute; z-index: 2; top: var(--s2); inset-inline-start: var(--s2); }
 b-back { display: contents; }
-.card.media-hero.has-back { padding-block-start: calc(var(--s5) + var(--s2) * 3); }     /* the key (10 px from the top, 39 px high) and a gap: the words start below it */
+.card.media-hero.menu-wide, .card.media-hero.has-back { padding-block-start: calc(var(--s5) + var(--s2) * 3); }     /* the key (10 px from the top, 39 px high) and a gap: the words start below it. A banner whose "⋮" the phone's bar holds (MenuWideOnly) keeps the same room */
 /* a details banner (not compact): wide the poster at the left, the words at the right; facts, progress and keys inside the banner */
 .media-hero:not(.compact) > .media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: none; }
 @media (min-width: 600px) {
   .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: min(clamp(10.5rem, 18vw, 15rem), 38%) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
   .media-hero:not(.compact).has-image > .stack { max-width: none; }
-  .media-hero:not(.compact).has-image > .stack > p { max-width: 44rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
+  .media-hero:not(.compact, .has-shot).has-image > .stack > p { max-width: 44rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
   .media-hero:not(.compact) > .media-hero-poster { position: relative; inset: auto; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
 }
 .media-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin: 0; font: 550 var(--text-s)/1.35 var(--font); }     /* the facts of a details head: plain words in one line that wraps, a middle dot between them, no pills (owner, 22 Dec) */
@@ -487,7 +487,7 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
   .media-hero:not(.compact) h2 { font-size: var(--text-l); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .media-hero:not(.compact) > .media-hero-poster { display: none; }
   .media-hero:not(.compact) .media-actions { display: grid; grid-template-columns: 1fr 1fr; }     /* the main button over the full width, the others two to a row (a button that posts stands in its form) */
-  .media-hero:not(.compact) .media-actions > :is(:is(.btn.go, form:has(.btn.go)):first-child, :is(.btn.go, form:has(.btn.go)):first-child ~ :last-child:nth-child(even), :first-child:last-child) { grid-column: 1 / -1; }     /* and a last one that stands alone in its row: its words never run out of the key */
+  .media-hero:not(.compact, .has-shot) .media-actions > :is(:is(.btn.go, form:has(.btn.go)):first-child, :is(.btn.go, form:has(.btn.go)):first-child ~ :last-child:nth-child(even), :first-child:last-child) { grid-column: 1 / -1; }     /* and a last one that stands alone in its row: its words never run out of the key */
   .media-hero:not(.compact) .media-facts { flex-wrap: wrap; white-space: normal; }     /* every fact stays to be read: the line wraps instead of being cut */
   .media-hero .media-text-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }     /* ShortOnPhone: four lines, "More" opens the rest */
   .media-hero:has(.media-more[open]) .media-text-cut { display: block; -webkit-line-clamp: none; }

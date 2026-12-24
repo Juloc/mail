@@ -795,7 +795,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     public void Write(ref Html h) => WriteSlot(ref h, IconOnly, null);
 
     /// <summary>The button as the top bar and the selection bar write it (<see cref="PageActions"/>): <paramref name="extra"/> is a class; with <paramref name="slot"/> the label stays in a span the stylesheet shows on a computer and hides on a phone (the label is still the button's name for a screen reader).</summary>
-    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false, ButtonKind? as_ = null)
+    internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false, ButtonKind? as_ = null, bool tip = false)
     {
         h.Open(Tag.Button);
         if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); }
@@ -811,6 +811,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
         if (Disabled) h.Flag(Attr.Disabled);
         if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.Button); return; }
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        if (tip && !iconOnly) h.AttrT(Attr.Title, labelKey);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot, ButtonLook.Large(iconOnly, Size, extra));
         h.Close(Tag.Button);
     }

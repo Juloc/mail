@@ -112,12 +112,12 @@ public sealed class JobKey(string action, string labelKey) : IComponent
 
     /// <summary>
     /// The key as an action of a page's bar (decision 1027): the same key as anywhere, with the look the bar gives (<paramref name="kind"/>: filled for the main action, else tonal) and the bar's classes. With a <paramref name="place"/>
-    /// it is one of the copies a frame writes of one bar action (top bar, dock, "⋮"): its id is <c>Id-place</c> and <c>data-job</c> names the job, so <c>JobKey.js</c> keeps every copy in step. Without one (the bar in place) the id stays.
+    /// it is one of the copies a frame writes of one bar action (top bar, dock, "⋮"): its id is <c>Id-place</c> and <c>data-job</c> names the job, so <c>JobKey.js</c> keeps every copy in step. Without one (the bar in place) the id stays; <c>data-job</c> is there too, so an answer keeps the bar's classes.
     /// </summary>
     internal void WriteBar(ref Html h, string? place, ButtonKind kind, string classes)
     {
         if (Id is null) throw new InvalidOperationException("A job key in a page's bar has an Id: the frame may write it more than once.");
-        Write(ref h, place is null ? Id : Id + "-" + place, kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : kind, "jk-bar " + classes, place is null ? null : Id);
+        Write(ref h, place is null ? Id : Id + "-" + place, kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : kind, "jk-bar " + classes, Id);          // also the bar in place: an answer's plain key keeps the classes of the bar
     }
 
     private void Write(ref Html h, string? id, ButtonKind kind, string? classes, string? job = null)

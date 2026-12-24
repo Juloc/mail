@@ -1,0 +1,6 @@
+/* SplitPane.TitleEnd: the title's line holds one part at its right end. A file of its own, linked only by a page that has one */
+.split-pane.split-ended { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: var(--s3); align-content: start; }
+.split-pane.split-ended:has(> .split-bar) { grid-template-rows: auto auto minmax(0, 1fr); }
+.split-pane.split-ended > .split-title { display: block; grid-column: 1; grid-row: 1; align-self: center; min-width: 0; margin-bottom: 0; }
+.split-ended > .split-end { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; }
+.split-ended > :is(.split-bar, .split-scroll) { grid-column: 1 / -1; }

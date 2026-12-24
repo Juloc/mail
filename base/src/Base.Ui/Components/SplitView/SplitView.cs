@@ -16,7 +16,8 @@ public enum SplitLook
     Card,
     /// <summary>
     /// The list without a card from 1280 px of window: the list's name, its bar and the ground of the rows begin at the same x and nothing reaches past the column. The list starts at 40 % (its limits stay), the entry's title is 22 px
-    /// (26 from 900 px of window, 30 from 1900), the rows are dense (larger from 1900 px) and the entry's text has no measure of its own.
+    /// (26 from 900 px of window, 30 from 1900), the rows are dense (larger from 1900 px) and the entry's text has no measure of its own. Where the list stands alone and has <see cref="SplitRow.Group"/>s,
+    /// each group is a card of its own under its name from 900 px; below that one card and no names.
     /// </summary>
     Open,
 }
@@ -41,6 +42,9 @@ public sealed class SplitPane(IComponent body)
     /// The entry's pane only: one quiet line right under its title ("4 mails · Private"). The title and this line then stand on every width, so where the entry stands alone the frame's bar and head do not say the title a second time.
     /// </summary>
     public IComponent? Line { get; init; }
+
+    /// <summary>The entry's pane only: one part at the right end of the title's line (a <see cref="ViewSwitch.At"/>). The title then stands on every width, as with <see cref="Line"/>.</summary>
+    public IComponent? TitleEnd { get; init; }
 
     /// <summary>The name of the heading as a swapped part (<see cref="SwapPart"/>), when a form on the page changes what is chosen without a load. Null: the heading stays until the next load.</summary>
     public string? TitlePart { get; init; }
@@ -87,7 +91,7 @@ public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent, IM
             var marks = PageMarks.None;
             // a list page has no entry title: with the open look or the list alone on a narrow screen the list's name is the column's heading all the same
             if (list is not null && !Below && (Titled(entry) || (Titled(list) && (Look == SplitLook.Open || Alone == SplitAlone.List)))) marks |= PageMarks.SplitTitle;
-            if (entry.Line is not null && Titled(entry) && !ListNarrow) marks |= PageMarks.SplitLine;
+            if ((entry.Line is not null || entry.TitleEnd is not null) && Titled(entry) && !ListNarrow) marks |= PageMarks.SplitLine;
             return marks;
         }
     }
@@ -95,6 +99,8 @@ public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent, IM
     public void Write(ref Html h)
     {
         h.Use("c/SplitView.css");
+        if (Look == SplitLook.Open) h.Use("c/SplitDays.css");
+        if (entry.TitleEnd is not null) h.Use("c/SplitEnd.css");
         var narrow = list is null ? null : Narrow;
         var divider = list is null ? null : Divider;
         if (divider is not null) { h.Use("c/SplitDivider.first.js"); h.Use("c/SplitDivider.js"); }
@@ -117,13 +123,13 @@ public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent, IM
             h.Set(Attr.Data("arrange"), way == SplitDivider.Side ? "side" : "below");
             h.Close(Tag.BSplitDivider);
         }
-        h.Open(Tag.Div); h.Class("split-pane"u8); h.Class("split-entry"u8); if (entry.Line is not null) h.Class("split-lined"u8);
-        Pane(ref h, entry, Tag.Div, entry.Line);
+        h.Open(Tag.Div); h.Class("split-pane"u8); h.Class("split-entry"u8); if (entry.Line is not null) h.Class("split-lined"u8); if (entry.TitleEnd is not null) h.Class("split-ended"u8);
+        Pane(ref h, entry, Tag.Div, entry.Line, entry.TitleEnd);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }
 
-    private static void Pane(ref Html h, SplitPane pane, Tag heading, IComponent? line = null)
+    private static void Pane(ref Html h, SplitPane pane, Tag heading, IComponent? line = null, IComponent? end = null)
     {
         if (pane.TitleKey is not null || pane.Title is not null)
         {
@@ -131,6 +137,7 @@ public sealed class SplitView(SplitPane? list, SplitPane entry) : IComponent, IM
             if (pane.TitleKey is { } key) h.T(key); else h.Text(pane.Title!);
             h.Close(heading);
         }
+        if (end is not null) { h.Open(Tag.Div); h.Class("split-end"u8); end.Write(ref h); h.Close(Tag.Div); }
         if (pane.Bar is not null) { h.Open(Tag.Div); h.Class("split-bar"u8); pane.Bar.Write(ref h); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("split-scroll"u8);
         if (line is not null) { h.Open(Tag.Div); h.Class("split-line"u8); line.Write(ref h); h.Close(Tag.Div); }

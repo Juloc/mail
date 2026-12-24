@@ -27,7 +27,7 @@
 .media-hero.has-image .media-actions .btn.ghost:not(:hover) { --btn-ink: var(--on-scrim); }     /* a quiet key is words on the picture: white as the others */
 .media-hero > .media-hero-back a.btn.ghost { --own: var(--surface); --btn-ink: var(--text); --btn-edge: var(--raised); gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); font-size: var(--text-s); font-weight: 500; }     /* the white 3D key of the look, no glass (owner, 22 Dec) */
 @media (max-width: 599px) {
-  .media-hero:not(.compact) .media-actions .btn { width: 100%; min-width: 0; padding-inline: var(--s2); white-space: normal; line-height: 1.15; }
+  .media-hero:not(.compact, .has-shot) .media-actions .btn { width: 100%; min-width: 0; padding-inline: var(--s2); white-space: normal; line-height: 1.15; }
 }
 .media-item-acts :is(.btn, summary).icon-only:not(.top-act) { width: var(--key); height: var(--key); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }     /* one size for every key of a row */
 .media-item-acts .btn.go.icon-only:not(.top-act) { --own: var(--btn-fill); --btn-ink: var(--accent-ink); --btn-edge: var(--raised-line); --icon-area: currentColor; }     /* calm at rest: the key of every row in the full accent was a wall of buttons; the row under the pointer has it */
@@ -66,3 +66,14 @@
 /* the "⋮" of a banner (decision 956): the glass of its way back */
 .media-hero-more summary.btn { border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(10px); }
 .media-hero.has-menu:not(.has-image) .media-hero-more summary.btn { background: var(--btn-fill); color: var(--text); box-shadow: var(--raised); }
+/* the keys of the window form of a banner and of its carousel (MediaWindow.css, decision 1038): small glass keys, as its approved draft has them */
+.media-hero.has-shot > .media-hero-back a.btn.ghost { --own: var(--glass-fill); --btn-ink: var(--on-scrim); --btn-edge: var(--glass-key); background: var(--glass-fill); backdrop-filter: blur(10px); }
+.media-hero.has-shot:not(.compact) .media-actions > .btn:not(.go) { background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(14px); }
+.hero-carousel:has(.media-hero.has-shot) .hero-controls > a.btn:not(.top-act) { width: 34px; height: 34px; --btn-ink: var(--on-scrim); --btn-edge: var(--glass-key); background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(12px); }
+.hero-carousel:has(.media-hero.has-shot) .hero-pill > .btn.hero-pause:not(.top-act) { width: 22px; height: 22px; --own: transparent; --btn-ink: var(--on-scrim); --btn-edge: none; background: transparent; }
+.hero-carousel:has(.media-hero.has-shot) .hero-pill > .btn.hero-pause::before { content: none; }
+.hero-carousel:has(.media-hero.has-shot) .hero-pill > .btn.hero-pause:not(.top-act) .icon { width: 12px; height: 12px; stroke-width: 2.6; }
+.hero-carousel:has(.media-hero.has-shot) .hero-pill > .btn.hero-pause:not(.top-act):hover { background: color-mix(in oklab, var(--on-scrim) 14%, transparent); }
+@media (max-width: 599px) {
+  .media-hero.has-shot:not(.compact) .media-actions > .btn.go { grid-column: 1 / -1; }
+}

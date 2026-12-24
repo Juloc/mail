@@ -21,6 +21,9 @@ internal sealed class PageActions
     private ActionBar? _selection;
     /// <summary>A bar of the page says <see cref="ActionPlace.Under"/>: the dock stands in the content, not floating over it.</summary>
     public bool Under { get; private set; }
+    /// <summary>A bar says <see cref="ActionBar.IconsWhenNarrow"/>: the pill in the content may show signs alone.</summary>
+    public bool Icons { get; private set; }
+    private bool _signs;      // while such a pill is written
     private readonly Dictionary<IComponent, string> _fit = new(ReferenceEqualityComparer.Instance);      // the actions that may leave the bar, with the class that says from which width on they stand in it
 
     private PageActions() { }
@@ -34,6 +37,7 @@ internal sealed class PageActions
         {
             if (bar is { Pill: true, SelectionForm: not null } && acts._selection is null) acts._selection = bar;
             if (bar.Place == ActionPlace.Under) acts.Under = true;
+            if (bar.IconsWhenNarrow) acts.Icons = true;
             var first = true;
             foreach (var a in bar.Actions)
             {
@@ -127,8 +131,8 @@ internal sealed class PageActions
         switch (a)
         {
             case JobKey j: Job(ref h, j, place, cls); break;
-            case LinkButton l: l.WriteSlot(ref h, false, l.IconName is null ? cls + " no-icon" : cls, true); break;
-            case Button b: b.WriteSlot(ref h, false, b.IconName is null ? cls + " no-icon" : cls, true); break;
+            case LinkButton l: l.WriteSlot(ref h, false, l.IconName is null ? cls + " no-icon" : _signs && l.IconOnly ? cls + " pill-icon" : cls, true, tip: _signs && l.IconName is not null); break;
+            case Button b: b.WriteSlot(ref h, false, b.IconName is null ? cls + " no-icon" : _signs && b.IconOnly ? cls + " pill-icon" : cls, true, tip: _signs && b.IconName is not null); break;
             case DaySelectButton { IconName: not null } d: d.WriteSlot(ref h, false, cls, true); break;
             case PageKey k: k.WriteKey(ref h, cls); break;
             default: a.Write(ref h); break;
@@ -206,10 +210,39 @@ internal sealed class PageActions
         var acts = HasActions;
         h.Use("c/ActionPill.js");      // fits the dock: names beside the icons, or icons only when the names do not fit
         h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (under) h.Class("under"u8); if (!acts) h.Class("sel-only"u8);
+        if (under && Icons) { h.Class("pill-icons"u8); h.Class(WordSteps[(WordsStep(ref h) - StepFirst) / StepSize]); }
         h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
+        _signs = under && Icons;
         WriteButtons(ref h, menuId, "dock-acts", dock: true);
+        _signs = false;
         _selection?.WriteSelection(ref h);
         h.Close(Tag.Div);
+    }
+
+    // the widths of the pill's keys in px (Button.css: 68 for the sign and the paddings of a key, then its letters), a little generous so the words never overflow into the "⋮" where signs would have fitted; PillIcons.css has one rule per step
+    private const int KeySign = 50, KeyRoom = 68, Letter = 8, KeyGap = 4, PillEdges = 18, StepFirst = 320, StepSize = 40, StepLast = 1600;
+    private static readonly string[] WordSteps = [.. Enumerable.Range(0, (StepLast - StepFirst) / StepSize + 1).Select(i => "pn-" + (StepFirst + i * StepSize).ToString(CultureInfo.InvariantCulture))];
+
+    /// <summary>The column width, rounded up to a step, from which on every key of the pill has its word.</summary>
+    private int WordsStep(ref Html h)
+    {
+        var need = PillEdges;
+        var keys = new List<IComponent>(_change);
+        if (_main is not null) keys.Add(_main);
+        if (_head is not null) keys.Add(_head);
+        foreach (var a in _rest) if (IsInline(a)) keys.Add(a);
+        foreach (var a in keys)
+            need += KeyGap + a switch
+            {
+                LinkButton { IconName: not null, IconOnly: true } or Button { IconName: not null, IconOnly: true } => KeySign,
+                LinkButton l => KeyRoom + h.Plain(l.LabelKey).Length * Letter,
+                Button b => KeyRoom + h.Plain(b.LabelKey).Length * Letter,
+                _ => KeyRoom * 2,
+            };
+        if (_rest.Any(a => !IsInline(a))) need += KeyGap + KeySign;
+        if (_delete is LinkButton or Button) need += KeyGap + KeyRoom + 10 + h.Plain(_delete is LinkButton d ? d.LabelKey : ((Button)_delete).LabelKey).Length * Letter;
+        else if (_delete is not null) need += KeyGap + KeyRoom * 3;
+        return Math.Clamp((need + StepSize - 1) / StepSize * StepSize, StepFirst, StepLast);
     }
 
     /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>

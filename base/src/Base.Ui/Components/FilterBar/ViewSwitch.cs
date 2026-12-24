@@ -29,6 +29,26 @@ public sealed class ViewSwitch
     /// <summary>One key with the sign of the present view, in the format of the "Filter" key, and a menu under it with every view's sign, name and a check mark at the present one; null/false: the row of icon buttons.</summary>
     public bool AsMenu { get; init; }
 
+    /// <summary>The same switch as a part of its own, outside a filter bar (<see cref="SplitPane.TitleEnd"/>): each choice leads to <paramref name="address"/> with its value under <see cref="Name"/>.</summary>
+    public IComponent At(string address) => new Placed(this, address);
+
+    private sealed class Placed(ViewSwitch views, string address) : IComponent
+    {
+        public void Write(ref Html h) => views.Write(ref h, value => views.With(address, value));
+    }
+
+    /// <summary><paramref name="address"/> with this switch's value: one it already holds is replaced, a fragment stays at the end.</summary>
+    internal string With(string address, string value)
+    {
+        var hash = address.IndexOf('#');
+        var (head, tail) = hash < 0 ? (address, "") : (address[..hash], address[hash..]);
+        var query = head.IndexOf('?');
+        var name = Uri.EscapeDataString(Name) + "=";
+        var parts = query < 0 ? [] : head[(query + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.StartsWith(name, StringComparison.Ordinal)).ToList();
+        parts.Add(name + Uri.EscapeDataString(value));
+        return (query < 0 ? head : head[..query]) + "?" + string.Join('&', parts) + tail;
+    }
+
     /// <summary>The window width under which the switch is not shown: 600, 900 or 1280 px; 0 (the default): always shown.</summary>
     public int HideBelow
     {
@@ -60,6 +80,7 @@ public sealed class ViewSwitch
 
     internal void Write(ref Html h, Func<string, string> address)
     {
+        if (AsMenu || HideBelow > 0) h.Use("c/ViewMenu.css");
         if (AsMenu) { WriteMenu(ref h, address); return; }
         h.Open(Tag.Div); h.Class("view-switch"u8); Hiding(ref h); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "viewswitch.label");
         foreach (var c in Choices)

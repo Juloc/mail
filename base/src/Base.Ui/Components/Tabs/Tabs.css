@@ -44,3 +44,13 @@
   .tabbar.swipe, .capsule.swipe { display: flex; width: 100%; }
   .tabbar.swipe > .tabbar-item, .capsule.swipe > .capsule-item { flex: 1 1 0; min-width: max-content; }
 }
+
+/* what a key of a set-in bar does is seen at once (decision 1036, every app): under the pointer a light plate (only where there is a pointer, so nothing stays lit after a tap), pressed it goes down, chosen or open it is the raised key; the keyboard has its
+ * line. No state changes a size. A bar a script builds: .capsule with buttons .capsule-item, the open one aria-expanded="true". */
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { cursor: pointer; transition: background 0.14s, box-shadow 0.14s, transform 0.08s; }
+@media (hover: hover) {
+  :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):hover { background: var(--over-set-in); color: var(--text); }
+}
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):is([aria-current="page"], [aria-selected="true"], [aria-expanded="true"]) { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):active { background: var(--key-fill); box-shadow: var(--raised-down); transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) { :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { transition: none; } }

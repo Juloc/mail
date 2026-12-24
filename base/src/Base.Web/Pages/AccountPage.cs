@@ -32,7 +32,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
             var key = "history." + e.Event;
             if (e.Event == "login.failed") Badge.Write(ref h, key, BadgeKind.Danger);
             else if (h.Texts.Has(key)) h.T(key);
-            else h.Text(e.Event);       // an event the base has no words for stays readable as its code
+            else h.T("history.other");       // an event without words (a line carried over from an older install) is said in general words, never as its code
         }),
         new("history.when", static (ref Html h, AuditEntry e) => h.Stamp(e.At)) { PhoneHide = false },
         new("history.from", static (ref Html h, AuditEntry e) => { if (e.Ip is not null) h.Text(e.Ip); }) { From = ColumnFrom.M },

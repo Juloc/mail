@@ -370,6 +370,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "App shelf in one column", "The same shelf as a list to read down: OneColumn (one row below the other at every width) and Menus (every row ends in its own \"⋮\"; no place is held for a key). The count stands in the head.", typeof(AppShelf), typeof(ShelfApp))]
+    private static IComponent AppShelfListExample()
+    {
+        // show
+        return new AppShelf("Sources", [
+            new ShelfApp("Lantern apps", "/base/catalog") { Line = "https://apps.example.com/lantern/catalogue.git", Tags = [Badge.OfText("3 apps")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) },
+            new ShelfApp("Harbour apps", "/base/catalog") { Line = "https://apps.example.com/harbour.git", Tags = [Badge.OfText("Not readable")], More = new Menu("shell.head_more", MenuItem.Link("catalog.media.details", "/base/catalog", Ic.Info)) }]) { OneColumn = true, Menus = true };
+        // end
+    }
+
     [Example("Media", "App pictures", "The pictures of an app on its page (AppGallery): large, 16:10, side by side in a well that is swiped, scrolled or, with the focus on it, moved with the arrow keys; each opens in full in a new tab. At most 12, each a path of this server with a caption.", typeof(AppGallery))]
     private static IComponent AppGalleryExample()
     {

@@ -33,7 +33,7 @@ public sealed class ShelfApp(string name, string href)
     /// <summary>The one key: a link or a post button of the page.</summary>
     public IComponent? Action { get; init; }
 
-    /// <summary>The app's "⋮", the second place of a shelf with <see cref="AppShelf.TwoPlaces"/>.</summary>
+    /// <summary>The app's "⋮", the second place of a shelf with <see cref="AppShelf.TwoPlaces"/>, or the end of a row with <see cref="AppShelf.Menus"/>.</summary>
     public Menu? More { get; init; }
 
     private static string? Own(string? path, string what) =>
@@ -75,10 +75,16 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
     /// <summary>Every plate ends in two places of one width: the key (<see cref="ShelfApp.Action"/>; the place stays without one) and the "⋮" (<see cref="ShelfApp.More"/>). On a narrow screen both are round keys.</summary>
     public bool TwoPlaces { get; init; }
 
+    /// <summary>The rows stand in ONE column at every width: a list to read down (the sources of a store), not a shelf to look over.</summary>
+    public bool OneColumn { get; init; }
+
+    /// <summary>A plate ends in its "⋮" (<see cref="ShelfApp.More"/>) also without <see cref="TwoPlaces"/>: no place is held for a key, so a row may have the "⋮" alone.</summary>
+    public bool Menus { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css"); if (TwoPlaces) h.Use("c/RowKeys.css");
-        h.Open(Tag.Section); h.Class("as-shelf"u8); if (TwoPlaces) h.Class("as-two"u8);
+        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css"); if (TwoPlaces || Menus) h.Use("c/RowKeys.css");
+        h.Open(Tag.Section); h.Class("as-shelf"u8); if (TwoPlaces) h.Class("as-two"u8); if (OneColumn) h.Class("as-one"u8); if (Menus) h.Class("as-menus"u8);
         h.Open(Tag.Div); h.Class("as-head"u8);
         h.Open(Tag.Div);
         h.Open(Tag.H2); h.Class("ct"u8); h.Text(title); h.Close(Tag.H2);
@@ -109,7 +115,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
             if (app.Line is not null) { h.Open(Tag.Span); h.Class("as-line"u8); h.Text(app.Line); h.Close(Tag.Span); }
             h.Close(Tag.Div);
             if (app.Action is not null || TwoPlaces) { h.Open(Tag.Div); h.Class("as-do"u8); app.Action?.Write(ref h); h.Close(Tag.Div); }
-            if (TwoPlaces && app.More is { } more) { h.Open(Tag.Div); h.Class("as-more"u8); more.Write(ref h); h.Close(Tag.Div); }
+            if ((TwoPlaces || Menus) && app.More is { } more) { h.Open(Tag.Div); h.Class("as-more"u8); more.Write(ref h); h.Close(Tag.Div); }
             h.Close(Tag.Div);
             h.Close(Tag.Li);
         }

@@ -3,7 +3,8 @@
  * the row or the sheet (:where(.psh) adds no weight), so nothing of one part reaches the other. The look of its buttons with .btn is in Button.css. */
 .rs2.rs-phone > .rs-top, .rs2.rs-phone > .term-tabs { display: none; }
 .rs2.rs-phone > .rs-bot { background: var(--surface); border: 0; padding: 0; }
-.rs2 :where(.prow, .psh) .xi { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.rs2 :where(.prow, .psh) .xi { flex: none; width: 19px; height: 19px; }
+.rs2 :where(.prow, .psh) .xi:not(.icon) { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .rs2 .prow button, .rs2 .psh button { font: inherit; color: inherit; border: 0; background: none; box-shadow: none; min-width: 0; translate: none; transform: none; padding: 0; margin: 0; cursor: pointer; }
 .rs2 :is(.prow, .psh) button:where(:not(.mdock .btn)) { min-height: 0; }     /* a key of a docked panel keeps its size for a finger (Button.css) */
 .rs2 .prow { position: relative; display: flex; align-items: center; height: calc(38px + env(safe-area-inset-bottom)); padding: 0 2px calc(4px + env(safe-area-inset-bottom)) 3px; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -17,8 +18,12 @@
 .rs2 .prow .pright .pk { width: 38px; min-width: 38px; padding: 0; }
 .rs2 .prow .pright .a-more.mic::before { content: ""; position: absolute; top: 4px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
 .rs2 .prow .pwho { width: 38px; min-width: 38px; height: 34px; padding: 0; }
-.rs2 .prow .pld { width: 27px; min-width: 27px; padding: 0; }          /* the load of the machine as three small columns (SessionBar.css .ldb); a tap shows the numbers */
+.rs2 .prow .pld { width: 36px; min-width: 36px; padding: 0; }          /* the load of the machine as three small columns (SessionBar.css .ldb); a tap shows the numbers */
 .rs2 .prow .pld[hidden] { display: none; }
+.rs2 .prow .ldb { height: 24px; }
+.rs2 .prow .ldb i { width: 8px; border-radius: 4px; --c: var(--accent); }
+.rs2 .prow .ldb i.amb { --c: var(--warn); } .rs2 .prow .ldb i.red { --c: var(--danger); }
+.rs2 .prow .pright .pk.on { background: var(--key-fill); box-shadow: var(--raised); border-radius: 999px; }
 .rs2 .pwho .mk { --s: 28px; margin: 0; }
 .rs2 .psc { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; --a: 0px; --b: 0px; mask-image: linear-gradient(90deg, transparent, black var(--a), black calc(100% - var(--b)), transparent); }
 .rs2 .psc::-webkit-scrollbar { display: none; }
@@ -27,7 +32,7 @@
 .rs2 .prow .pend { display: none; position: absolute; inset: 0 2px; height: 30px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 13.5px; font-weight: 650; }
 .rs2 .pedit .pend { display: block; }
 .rs2 .pedit .pright .pk { visibility: hidden; }
-.rs2 .pedit .psc { touch-action: none; }
+.rs2 .pedit .psc { touch-action: none; box-sizing: content-box; margin-top: -10px; padding-top: 10px; }     /* room above the keys for their X, which stands out of the row */
 .rs2 .pedit .psc .pk:not(.padd) { background: var(--surface-2); box-shadow: var(--ring-in-surface); }
 .rs2 .pedit .psc .pk.lift { background: var(--accent-soft); }
 .rs2 .pk .px { position: absolute; top: -7px; right: -3px; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: var(--surface); }
@@ -43,9 +48,12 @@
 .rs2 .psh { position: absolute; z-index: 55; left: 0; right: 0; bottom: var(--bb, 38px); max-height: calc(100% - var(--bb, 38px)); display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .rs2 .psh[hidden] { display: none; }
 .rs2 .psb { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 12px 10px 8px; font-size: 14px; }
-.rs2 .pst { flex: none; display: flex; margin: 0 10px 6px; padding: 3px; border-radius: 12px; background: var(--side-fill); }
-.rs2 .psh .pst button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 11px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.rs2 .pst { flex: none; display: flex; margin: 0 10px 6px; gap: 2px; padding: 3px; border-radius: 999px; background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.rs2 .psh .pst button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .rs2 .psh .pst button.on { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+.rs2 .psh .pst button .xi { color: var(--accent-ink); }
+.rs2 .psh .pst button:active { background: var(--key-fill); box-shadow: var(--raised-down); }
+.rs2 .psh .pt { margin: 0 0 4px; padding: 2px 10px 4px; font-size: 18px; font-weight: 700; line-height: 1.3; }
 .rs2 .psh .pst button:disabled { opacity: .3; }
 .rs2 .psh .pst button.mic { position: relative; }
 .rs2 .psh .pst button.mic::after { content: ""; position: absolute; top: 6px; right: calc(50% - 16px); width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }

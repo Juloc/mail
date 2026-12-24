@@ -10,6 +10,7 @@ an-opened-task
 app-grid-with-a-folder
 app-pictures
 app-shelf
+app-shelf-in-one-column
 app-shelf-large
 appearance-card
 apply-steps-with-states
@@ -187,6 +188,7 @@ media-row
 menu
 menu-badge
 menu-with-the-person-s-own-entries
+meter-in-one-line
 meter-with-a-threshold-mark
 money
 monotext
@@ -194,6 +196,8 @@ month-grid
 month-with-bars-and-times
 more-link
 move-and-new-in-a-time-grid
+needs-columns
+needs-list
 notices-and-badges
 notification-buttons
 notifications
