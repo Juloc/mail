@@ -7,6 +7,9 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// </summary>
 public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false, string? Needs = null, string? If = null, string? Unless = null, bool InRow = false)
 {
+    /// <summary>The key of <see cref="PageKeys"/> that presses this entry's action, shown at its end on a computer (decision 950); not written where the person turned the keys off.</summary>
+    public string? Key { get; init; }
+
     /// <summary>In the menu of a table's row (<see cref="TableMenu{TRow}.Flags"/>): the entry stands only in a row that has this word.</summary>
     public MenuItem Only(string flag) => this with { If = flag };
 
@@ -134,6 +137,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     {
         if (it.IconName is not null) Icon.WriteSmall(ref h, it.IconName);
         h.Open(Tag.Span); h.Class("grow"u8); PartWords.Put(ref h, it.TextKey, it.Text); h.Close(Tag.Span);
+        if (it.Key is { } key && !h.KeysOff) { h.Use("c/PageKeys.css"); h.Open(Tag.Kbd); h.Class("menu-key"u8); h.Set(Attr.AriaHidden, "true"); h.Text(Shortcut.Cap(key)); h.Close(Tag.Kbd); }
         if (it.Current) Icon.WriteSmall(ref h, Ic.Check);
     }
 }

@@ -71,3 +71,4 @@
 }
 .btn.speak.icon-only { width: 44px; }
 .btn.copy-btn.icon-only { width: 44px; }
+.gal-nav > .btn.icon-only { width: 44px; flex: none; }

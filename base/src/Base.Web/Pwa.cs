@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -49,15 +50,26 @@ internal static class Pwa
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
         foreach (var (path, (type, bytes)) in files.Where(f => !own.GetFileInfo(f.Key).Exists))
+        {
+            // decision 994: an app with a name per language has one manifest per language of the request (the browser sends no cookie for it, so its Accept-Language); the ETag is that language's, Vary tells a cache
+            var perLanguage = path == "/manifest.webmanifest" && options.LocalName is not null ? new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal) : null;
             app.MapGet(path, (HttpContext ctx) =>
             {
-                var data = bytes.Value;
+                byte[] data;
+                if (perLanguage is null) data = bytes.Value;
+                else
+                {
+                    var language = ctx.RequestServices.GetRequiredService<Base.Ui.TextCatalog>().For(null, ctx.Request.Headers.AcceptLanguage).Language;
+                    data = perLanguage.GetOrAdd(language, l => Encoding.UTF8.GetBytes(Manifest(info, options, page, l)));
+                    ctx.Response.Headers.Vary = "Accept-Language";
+                }
                 var etag = "\"" + Convert.ToHexStringLower(SHA256.HashData(data))[..20] + "\"";
                 ctx.Response.Headers.ETag = etag;
                 ctx.Response.Headers.CacheControl = "no-cache";                  // the browser asks every time (ETag), so an update arrives at once
                 if (ctx.Request.Headers.IfNoneMatch == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
                 return Results.Bytes(data, type);
             }).ExcludeFromDescription();
+        }
     }
 
     // ---------- colours ----------
@@ -134,18 +146,20 @@ internal static class Pwa
 
     // ---------- manifest ----------
 
-    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page)
+    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page, string? language = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true }))
         {
             var german = o.Description?.De is { Length: > 0 };
+            var local = language is not null && o.LocalName is not null;
+            var name = local ? o.NameFor(language!) : o.Name;
             w.WriteStartObject();
             w.WriteString("id", "/");
-            w.WriteString("name", o.Name);
-            w.WriteString("short_name", ShortName(o.Name));
-            w.WriteString("description", (german ? o.Description!.De : o.Description?.En) ?? o.Name);
-            w.WriteString("lang", german || o.Description is null ? "de" : "en");
+            w.WriteString("name", name);
+            w.WriteString("short_name", ShortName(name));
+            w.WriteString("description", local ? o.Description?.For(language!) ?? name : (german ? o.Description!.De : o.Description?.En) ?? o.Name);
+            w.WriteString("lang", local ? language : german || o.Description is null ? "de" : "en");
             w.WriteString("start_url", o.Start);
             w.WriteString("scope", "/");
             w.WriteString("display", "standalone");
@@ -282,7 +296,7 @@ internal static class Pwa
               <main class="auth">
                 <div class="auth-card">
                   <div class="state" role="status">
-                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
+                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{glyph}}</svg></span>
                     <h1 class="auth-title">Keine Verbindung <span class="muted">/ No connection</span></h1>
                     <p class="auth-line">Die App braucht eine Verbindung zum Server. Sobald sie wieder da ist, geht es hier weiter.</p>
                     <p class="auth-line">The app needs a connection to its server. As soon as it is back, it goes on here.</p>

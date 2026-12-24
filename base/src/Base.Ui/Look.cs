@@ -34,11 +34,13 @@ public enum PartForm { App, A, B }
 public enum AreaForm { App, Plate, Band, Columns }
 
 /// <summary>
-/// The default forms of an app, one per part (the charts and small measures of decision 953; the post button of a row, the quiet link, read aloud and copy of decision 984), said once: <c>Look.Default with { Forms = new(Meter: PartForm.B) }</c>. A part may still name its own (<c>new Meter(..) { Form = PartForm.A }</c>).
+/// The default forms of an app, one per part (the charts and small measures of decision 953; the post button of a row, the quiet link, read aloud, copy, the sortable list, the weekdays, the choice chips and the gallery of decision 984), said once: <c>Look.Default with { Forms = new(Meter: PartForm.B) }</c>. A part may still name its own (<c>new Meter(..) { Form = PartForm.A }</c>).
 /// <c>App</c> or an unknown value here reads as <c>A</c> (areas: <c>Plate</c>).
 /// </summary>
 public sealed record PartForms(PartForm Bars = PartForm.A, PartForm Rows = PartForm.A, PartForm Spark = PartForm.A, PartForm Meter = PartForm.A, PartForm Ring = PartForm.A, AreaForm Area = AreaForm.Plate,
-    PartForm PostButton = PartForm.A, PartForm QuietLink = PartForm.A, PartForm Speak = PartForm.A, PartForm Copy = PartForm.A)
+    PartForm PostButton = PartForm.A, PartForm QuietLink = PartForm.A, PartForm Speak = PartForm.A, PartForm Copy = PartForm.A,
+    PartForm Sortable = PartForm.A, PartForm Weekdays = PartForm.A, PartForm Chips = PartForm.A, PartForm Gallery = PartForm.A,
+    PartForm Zone = PartForm.A, PartForm Symbol = PartForm.A)
 {
     public static PartForms Default { get; } = new();
 

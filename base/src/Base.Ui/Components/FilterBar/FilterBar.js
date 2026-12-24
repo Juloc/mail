@@ -1,6 +1,6 @@
 // The filter bar's instant apply (FilterBar.cs; PAGE-01: the bar is a plain GET form that works alone, this script only sends it sooner). With script every change of a filter submits the form at once: a choice,
 // each date (picked or cleared), the yes-or-no box, a box of the "several choices" list when its list closes; the search submits when typing pauses (400 ms) and on Enter, and the caret comes back to the search
-// after the page has loaded again. The Apply button is hidden (data-auto on the form); without script it stays. The phone's sheet holds the same controls in a form of its own and applies the same way (the
+// after the page has loaded again. The stylesheet shows Apply only without script. The phone's sheet holds the same controls in a form of its own and applies the same way (the
 // page loads again, so the sheet is closed afterwards).
 import { onPage } from './dom.js';
 
@@ -54,12 +54,26 @@ document.addEventListener('change', (e) => {
   send(form);
 });
 
-// data-auto hides the Apply button; a bar that arrives later gets it too
-const mark = () => { for (const form of document.querySelectorAll('.fb-form:not([data-auto]), .fb-stack:not([data-auto])')) form.dataset.auto = ''; };
-new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true });
+// The back key brings the kept page as it was left: with the choice that was just made in its fields, over a list and an address that do not have it. The fields take back what the server wrote (the forms say
+// autocomplete="off", so a page that is read again is not filled in by the browser either). A plain event on the field only repaints its button: it does not bubble, so nothing is sent.
+const written = new Map();
+const now = (el) => (el.options ? [...el.options].map((o) => o.selected) : el.type === 'checkbox' ? el.checked : el.value);
+onPage(() => {
+  written.clear();
+  for (const form of document.querySelectorAll(BAR)) for (const el of form.elements) if (el.name) written.set(el, now(el));
+});
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  for (const [el, was] of written) {
+    if (String(now(el)) === String(was)) continue;
+    if (el.options) [...el.options].forEach((o, i) => { o.selected = was[i]; });
+    else if (el.type === 'checkbox') el.checked = was;
+    else el.value = was;
+    el.dispatchEvent(new Event('change'));
+  }
+});
 
 onPage(() => {
-  mark();
   if (!sessionStorage.getItem(KEY)) return;
   sessionStorage.removeItem(KEY);
   const search = document.querySelector('.fb-form .list-bar-search input');

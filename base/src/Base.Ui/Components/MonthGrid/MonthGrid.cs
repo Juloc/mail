@@ -14,7 +14,7 @@ public readonly record struct MonthChip(string Text, bool Muted = false, int? Ca
 public sealed record MonthDay(int Total, IReadOnlyList<MonthChip> Chips, string? Href = null);
 
 /// <summary>
-/// The month as a grid (decision 413, KIT-02): weeks in rows, seven days across, the person's first day of the week (Monday unless the page says otherwise), today marked, the days of the neighbouring months quiet and empty. Every day that has
+/// The month as a grid (decision 413, KIT-02): weeks in rows, seven days across, the person's first day of the week (Monday unless the page says otherwise), today marked, the days of the neighbouring months quiet and empty (<see cref="Neighbours"/>: with their entries, paler). Every day that has
 /// entries shows a few chips and a count and is a link (<see cref="MonthDay.Href"/>, usually the anchor of that day in a <see cref="DayList{TRow}"/> beside it); a day without entries is a link to <see cref="Add"/> when the page gives one, so a click
 /// on the day starts a new entry. The month itself is chosen with a <see cref="PeriodStepper"/> above it: the grid is only the picture of the period it is given. It is a real table, so it reads without style or script (PAGE-01); on a phone the
 /// chips give way to the count (a dot with a number), but chips with a category colour stay, tiny (the first <see cref="MaxChips"/> and "+n"), as in a calendar. The grid writes no style attribute and loads no script. The days are the page's data: one query for the month, passed as a dictionary.
@@ -29,6 +29,17 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
 
     /// <summary>The address a day without entries leads to (a new entry for that day); null for no link.</summary>
     public Func<DateOnly, string>? Add { get; init; }
+
+    /// <summary>The days of the neighbouring months that fill the first and the last week are drawn with their entries, paler, and are links like the others; <c>false</c> (the default) leaves them empty. The page passes these days too
+    /// (<see cref="Weeks"/> names the first and the last).</summary>
+    public bool Neighbours { get; init; }
+
+    /// <summary>The first and the last day of the weeks a grid of <paramref name="month"/> draws.</summary>
+    public static (DateOnly From, DateOnly To) Weeks(Period month, DayOfWeek firstDay = DayOfWeek.Monday)
+    {
+        var from = month.From.AddDays(-(((int)month.From.DayOfWeek - (int)firstDay + 7) % 7));
+        return (from, from.AddDays((month.To.DayNumber - from.DayNumber) / 7 * 7 + 6));
+    }
 
     // the most chips a tall day can show; the classes of the extra chips and of the "+n" of each count
     private const int TallChips = 10;
@@ -45,10 +56,8 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
 
     public void Write(ref Html h)
     {
-        var first = month.From;
-        var lead = ((int)first.DayOfWeek - (int)FirstDay + 7) % 7;            // days of the month before in the first row
-        var start = first.AddDays(-lead);
-        var weeks = (lead + (month.To.DayNumber - first.DayNumber + 1) + 6) / 7;
+        var (start, end) = Weeks(month, FirstDay);
+        var weeks = (end.DayNumber - start.DayNumber + 1) / 7;
         _cats = days.Values.Any(d => d.Chips.Any(c => c.Cat is not null));
         h.Open(Tag.Table); h.Class("mgrid"u8); if (_cats) h.Class("cats"u8); h.AttrT(Attr.AriaLabel, labelKey);
         h.Open(Tag.Thead); h.Open(Tag.Tr);
@@ -74,8 +83,9 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
     {
         var inMonth = day >= month.From && day <= month.To;
         days.TryGetValue(day, out var entry);
-        var has = inMonth && entry is { Total: > 0 };
-        var href = !inMonth ? null : has ? entry!.Href : Add?.Invoke(day);
+        var drawn = inMonth || Neighbours;
+        var has = drawn && entry is { Total: > 0 };
+        var href = !drawn ? null : has ? entry!.Href : Add?.Invoke(day);
         h.Open(Tag.Td); h.Class("mg-cell"u8);
         if (!inMonth) h.Class("out"u8);
         if (day == today) h.Class("today"u8);

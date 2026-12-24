@@ -265,7 +265,7 @@ public sealed class FormControl : IComponent
         var error = _state.Error(_name);
         var value = _echo ? _state.ValueIn(h.FormId, _name, _start) : "";
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (_labelHidden) h.Class("sr-only"u8); h.Set(Attr.For, _id); h.T(_labelKey); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (h.TakeRowLabel(_labelKey) || _labelHidden) h.Class("sr-only"u8); h.Set(Attr.For, _id); h.T(_labelKey); h.Close(Tag.Label);
         var focus = _autofocus || (error is not null && _state.ClaimFocus());
         if (_kind is ControlKind.Multiline or ControlKind.Code)
         {
@@ -287,7 +287,7 @@ public sealed class FormControl : IComponent
         {
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
-            if (_kind == ControlKind.Date) DatePickerOpen(ref h);
+            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -395,7 +395,7 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -434,6 +434,78 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
     public string? PlainLabel { get; init; }
 
+    /// <summary>A field of a filter bar (<see cref="FilterBar"/>): the field says its symbol and which names are chosen, as many as fit, or its own name.</summary>
+    internal FieldWords? Words { get; init; }
+
+    // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
+    private Choice[] Shown => Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+
+    /// <summary>
+    /// The text of the several-choices field, the same rule as Dropdown.js (<c>chosenText</c>): the names joined while they are short, else "first +n", else "n chosen". A rule of length and not of measuring, so the server writes it and
+    /// the script changes nothing when the page has loaded.
+    /// </summary>
+    internal static string ChosenText(IReadOnlyList<string> names, string any, string chosen)
+    {
+        if (names.Count == 0) return any;
+        var joined = string.Join(", ", names);
+        if (names.Count == 1 || joined.Length <= NamesFit) return joined;
+        var first = names[0] + " +" + (names.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return first.Length <= NamesFit ? first : chosen.Replace("{n}", names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private const int NamesFit = 18;
+
+    // the button in the look of a field, written finished (Dropdown.js only wires it); without script the stylesheet shows the select instead
+    private void WriteButton(ref Html h, string id, string chosen, string? error)
+    {
+        var shown = Shown;
+        Choice? selected = null;
+        List<string> names = [];
+        foreach (var c in shown)
+        {
+            if (Multiple) { if (Chosen is not null && Chosen.Contains(c.Value)) names.Add(c.Text ?? h.Plain(c.TextKey)); }
+            else if (c.Value == chosen) selected = c;
+        }
+        if (!Multiple && selected is null && shown.Length > 0) selected = shown[0];      // what the browser would pick
+        var none = Multiple ? names.Count == 0 : selected is null;
+        var text = Multiple ? ChosenText(names, h.Plain("dropdown.any"), h.Plain("dropdown.chosen")) : selected is { } one ? one.Text ?? h.Plain(one.TextKey) : "";
+        var sub = Multiple ? null : selected?.Sub;
+        h.Open(Tag.Button); h.Class("dd-button"u8); h.Set(Attr.Type, "button");     // the combobox attributes come with the script that makes it one (Dropdown.js): nothing seen, and the page stays small
+        if (names.Count > 1) h.Set(Attr.Title, string.Join(", ", names));
+        FieldFrame.Described(ref h, id, _hintKey, error);
+        h.Open(Tag.Span); h.Class("dd-value"u8); if (sub is not null) h.Class("two"u8); if (none) h.Class("none"u8);
+        if (LabelInside)
+        {
+            h.Open(Tag.Span); h.Class("dd-prefix"u8); h.Text((PlainLabel ?? h.Plain(labelKey)) + ": "); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("dd-v"u8); h.Text(text); h.Close(Tag.Span);
+        }
+        else h.Text(text);
+        if (sub is not null) { h.Open(Tag.Span); h.Class("dd-sub"u8); h.Text(sub); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Button);
+    }
+
+    // the button of a filter bar's field, the same as Dropdown.js (#paintWords): the symbol, then the names that fit, or the field's name while nothing is chosen; the title and what a screen reader hears always name the field
+    private void WriteWords(ref Html h, FieldWords words, string id, string chosen)
+    {
+        var label = PlainLabel ?? h.Plain(labelKey);
+        List<string> names = [];
+        foreach (var c in choices)
+            if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen && chosen != words.Neutral) names.Add(c.Text ?? h.Plain(c.TextKey));
+        var (head, tail) = names.Count > 0 ? FitNames.Fit(names, words.Fit) : (label, "");
+        var full = names.Count > 0 ? label + ": " + string.Join(", ", names) : label;
+        h.Open(Tag.Button); h.Class("dd-button"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Title, full); h.Set(Attr.AriaLabel, full);
+        FieldFrame.Described(ref h, id, _hintKey, null);
+        h.Open(Tag.Span); h.Class("fb-sign"u8); Icon.WriteSmall(ref h, words.IconName); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("dd-value"u8); if (names.Count == 0) h.Class("none"u8);
+        h.Open(Tag.Span); h.Class("dd-v"u8); h.Text(head); h.Close(Tag.Span);
+        if (tail.Length > 0) { h.Open(Tag.Span); h.Class("dd-n"u8); h.Text(tail); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Button);
+    }
+
     public void Write(ref Html h)
     {
         var id = Id ?? "f-" + name;
@@ -441,24 +513,30 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel || !LabelInside && PlainLabel is null && h.TakeRowLabel(labelKey)) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
             h.Open(Tag.BDropdown); h.Class("dd"u8); h.Set(DataIcons, h.Icons.File);
-            if (LabelInside) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
+            if (LabelInside && Words is null) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
+            if (Words is { } w)
+            {
+                if (PlainLabel is null) h.AttrT(DataLabel, labelKey); else h.Set(DataLabel, PlainLabel);
+                h.Set(DataFit, w.Fit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (!Multiple) h.Set(DataNeutral, w.Neutral);
+            }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
-            if (Multiple) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
+            if (Multiple && Words is null) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
+            if (Words is { } words) WriteWords(ref h, words, id, chosen); else WriteButton(ref h, id, chosen, error);
         }
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
         if (Multiple) h.Flag(Attr.Multiple);
         if (error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
         FieldFrame.Described(ref h, id, _hintKey, error);
         string? group = null;
-        // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
-        var shown = Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+        var shown = Shown;
         foreach (var c in shown)
         {
             if (c.Group != group)
@@ -468,6 +546,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
                 if (group is not null) { h.Open(Tag.Optgroup); h.Set(Attr.Label, group); }
             }
             h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen) h.Flag(Attr.Selected);
+            if (Words is not null && Multiple) h.Set(DataN, Array.IndexOf(choices, c).ToString(System.Globalization.CultureInfo.InvariantCulture));
             state.WhenAttr(ref h, name, c.Value);
             if (c.Sub is not null) h.Set(DataSub, c.Sub);
             if (c.Badge is not null) h.Set(DataBadge, c.Badge);
@@ -773,8 +852,10 @@ public sealed class Hint : IComponent
         }
         var action = _action is { } a && h.Texts.Has(a.LabelKey) && RequestChecks.IsLocalPath(a.Href) ? a : (HintAction?)null;
         // the region of the 0.x toasts (fixed above the menu); without script nothing removes the line, so the stylesheet fades it out after a few seconds (pages.css; later when it has a link)
+        h.Use("c/Toast.css");
         h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Open(Tag.Div); h.Class("toast"u8); h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, "status");
+        Toast.Sign(ref h, Ic.Check, true);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         if (named) h.T(key, WordsOf(_values, _name!));
         else if (_values.Length > 0) h.T(key, _values);

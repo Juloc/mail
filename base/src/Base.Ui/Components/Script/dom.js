@@ -23,7 +23,6 @@ export function icon(host, name) {
   const filled = host.dataset.pack === 'filled';
   svg.setAttribute('class', filled ? 'icon filled' : 'icon');
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
   const use = document.createElementNS(SVG, 'use');
   use.setAttribute('href', host.dataset.icons + '#' + name.replace(/-filled$/, ''));
   svg.append(use);
@@ -74,14 +73,22 @@ export function onPage(run) {
 }
 
 /**
+ * What of a fetched page or part must never come into this page: a script, and what stands there for a browser without script. A noscript is parsed without script here, so its content is real elements: the refresh of a job panel
+ * would run and read the page again every few seconds. Every script that takes nodes from an answer calls this on them first.
+ */
+export function inert(root) {
+  for (const node of root.querySelectorAll('script, noscript')) node.remove();
+  return root;
+}
+
+/**
  * The ONE place that turns text into nodes (SEC-05): a fragment that the own server wrote (a part that arrives later). The caller has checked that the answer came from this origin. The markup
- * is parsed inertly (a template), and any script element in it is dropped; the people's own texts in it were encoded by the server's writer.
+ * is parsed inertly (a template), and any script or noscript element in it is dropped; the people's own texts in it were encoded by the server's writer.
  */
 export function fragment(markup) {
   const template = document.createElement('template');
   template.innerHTML = markup;
-  for (const script of template.content.querySelectorAll('script')) script.remove();
-  return template.content;
+  return inert(template.content);
 }
 
 let say = null;

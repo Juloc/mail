@@ -45,4 +45,41 @@ internal static partial class CatalogueExamples
             new CopyText("https://example.com/invite/4f9c2a7e") { Form = form },
             new CopyText("test-key-192.0.2.1-9c3f2e7a41d5") { Form = form }).Class("stack"));
         // end
+
+    [Example("Forms", "Forms of the sortable list", "A list the person puts in order: form A every row a raised card with a hollow where the dragged one lands, form B one set-in surface with numbers where only the held row is coloured. A finger drags by the grip, a mouse by the row.", typeof(SortableList), typeof(PartForm), Wide = true)]
+    private static IComponent SortableFormsExample() =>
+        // show
+        Both(form => new SortableList("order-" + form, "shown-" + form, "move-" + form, "catalog.general.sort.label",
+            new SortItem("files", "catalog.sf.files", true, SubKey: "catalog.sf.files_sub"),
+            new SortItem("space", "catalog.sf.space", true, SubKey: "catalog.sf.space_sub"),
+            new SortItem("backups", "catalog.sf.backups", false, SubKey: "catalog.sf.backups_sub"),
+            new SortItem("activity", "catalog.sf.activity", true, SubKey: "catalog.sf.activity_sub")) { Form = form });
+        // end
+
+    [Example("Forms", "Forms of the weekday chips", "The days of the week in form A (seven round keys, white is off) and form B (one set-in track, neighbouring days grow together).", typeof(WeekdayChips), typeof(PartForm), Wide = true)]
+    private static IComponent WeekdayFormsExample() =>
+        // show
+        Both(form => new El(Tag.Div,
+            new El(Tag.Span, new T("catalog.sf.repeat")).Class("field-label"),
+            new WeekdayChips("days-" + form, "catalog.kp.days", [1, 2, 3, 5]) { Form = form, Plain = true }).Class("stack"));
+        // end
+
+    [Example("Forms", "Forms of the choice chips", "Choices from data in form A (a key with its symbol, tinted with a ring and a check when ticked) and form B (tiles with a symbol and a box).", typeof(CheckChips), typeof(CheckChip), typeof(PartForm), Wide = true)]
+    private static IComponent ChipFormsExample() =>
+        // show
+        Both(form => new El(Tag.Div,
+            new El(Tag.Span, new T("catalog.kp.labels")).Class("field-label"),
+            new CheckChips("labels-" + form, "catalog.kp.labels",
+                [new("home", "Home", 3) { IconName = "home" }, new("work", "Work", 6) { IconName = "briefcase" }, new("errands", "Errands", 1) { IconName = "cart" }, new("someday", "Someday", 9) { IconName = "clock" }],
+                ["work", "errands"]) { Form = form }).Class("stack"));
+        // end
+
+    [Example("Icons and marks", "Forms of the gallery", "Pictures in form A (cards, a tap shows one large) and form B (one large picture with arrows and previews, a swipe on a phone). Without script every card and preview is a link to the full picture.", typeof(Gallery), typeof(GalleryItem), typeof(PartForm), Wide = true)]
+    private static IComponent GalleryFormsExample() =>
+        // show
+        Both(form => new Gallery(
+            new GalleryItem("/base/catalog/sample/screen-1.svg", "Merkliste") { IconName = Ic.List },
+            new GalleryItem("/base/catalog/sample/screen-2.svg", "Einstellungen") { IconName = Ic.Sliders },
+            new GalleryItem("/base/catalog/sample/screen-3.svg", "Profil") { IconName = Ic.User }) { Form = form });
+        // end
 }

@@ -491,7 +491,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
             h.Close(Tag.Div);
             if (!formB)
             {
-                h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+                h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.AriaHidden, "true");
                 // what Chart.js needs to stack a plate again when a layer is hidden (decision 534): the top of the scale and the radius of the plate's shoulders
                 if (isArea && area == AreaForm.Plate) { h.Set(DataTop, top.ToString("R", CultureInfo.InvariantCulture)); h.Set(DataRadius, ChartMath.Num(ShoulderY)); }
                 for (var g = 25; g <= 75; g += 25) { h.Open(Tag.Path); h.Class("ch-guide"u8); h.Set(Attr.D, "M0 " + (100 - g) + "H100"); h.Close(Tag.Path); }
@@ -600,7 +600,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
             for (var k = count - 2; k >= 0; k--) baseline[order[k]] = Math.Min(baseline[order[k]], baseline[order[k + 1]] - TargetRow);
         }
 
-        h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Class("ch-target"u8); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("ch-svg"u8); h.Class("ch-target"u8); h.Set(Attr.AriaHidden, "true");
         string At(int t) => ChartMath.Num(horizontal ? share[t] * 100 : 100 - share[t] * 100) + "%";
         for (var t = 0; t < count; t++)           // all lines first: a name is drawn over a line that runs through it
         {
@@ -767,7 +767,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
     private void OpenLayer(ref Html h, string shape, int s)
     {
         h.Open(Tag.Svg); h.Class(shape); h.Class("ch-layer"u8); h.Class(SeriesClass(s)); h.Set(DataKey, s.ToString(CultureInfo.InvariantCulture));
-        h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(PreserveAspectRatio, "none");
     }
 
     // the top line once more, moved up by some px: a part of the shade of a plate
@@ -843,7 +843,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         for (var k = 1; k < order.Length; k++) at[order[k]] = Math.Max(at[order[k]], at[order[k - 1]] + 22);
         at[order[^1]] = Math.Min(at[order[^1]], Height - 10);
         for (var k = order.Length - 2; k >= 0; k--) at[order[k]] = Math.Min(at[order[k]], at[order[k + 1]] - 22);
-        h.Open(Tag.Svg); h.Class("ch-chips"u8); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("ch-chips"u8); h.Set(Attr.AriaHidden, "true");
         for (var s = 0; s < series.Count; s++)
         {
             var text = format(points[n - 1].Values[s]);
@@ -908,7 +908,7 @@ public sealed partial class Chart(string id, IReadOnlyList<ChartSeries> series, 
         h.Open(Tag.Div); h.Class("ch-donut"u8);
         var radius = formB ? "44.5" : "42";      // the ring's form (decision 953): A a groove with a raised disc in the middle, B a slimmer open ring
         h.Open(Tag.Div); h.Class("ch-ring"u8); if (formB) h.Class("f-b"u8); h.Set(Attr.AriaHidden, "true");
-        h.Open(Tag.Svg); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Set(Attr.Viewbox, "0 0 100 100");
         h.Open(Tag.Circle); h.Class("ch-seg"u8); h.Class("ch-track"u8); h.Set(CircleX, "50"); h.Set(CircleY, "50"); h.Set(CircleR, radius); h.Close(Tag.Circle);
         double at = 0;
         for (var s = 0; s < series.Count; s++)

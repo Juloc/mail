@@ -3,7 +3,11 @@ using System.Globalization;
 namespace Base.Ui;
 
 /// <summary>One entry of a day of an <see cref="Agenda"/>: its title, when it is ("09:00–10:30 · To-do", "all day": the page writes it), a category colour (0 to 9), where it leads, an optional icon name before the title and its <see cref="BlockState"/>.</summary>
-public readonly record struct AgendaEntry(string Title, string When, int Cat = 0, string? Href = null, string? Mark = null, BlockState State = BlockState.Normal);
+public readonly record struct AgendaEntry(string Title, string When, int Cat = 0, string? Href = null, string? Mark = null, BlockState State = BlockState.Normal)
+{
+    /// <summary>The page behind <see cref="Href"/> opens as a dialog over this one (<see cref="LinkButton.Dialog"/>); without script it is a page of its own.</summary>
+    public bool Dialog { get; init; }
+}
 
 /// <summary>One day of an <see cref="Agenda"/>: the day, its entries in the order to show and, perhaps, the page of the day (the weekday and date at the left are then a link).</summary>
 public sealed record AgendaDay(DateOnly Day, IReadOnlyList<AgendaEntry> Entries, string? Href = null);
@@ -41,6 +45,7 @@ public sealed class Agenda(string labelKey, DateOnly today, IReadOnlyList<Agenda
             {
                 h.Open(e.Href is null ? Tag.Div : Tag.A); h.Class("se"u8); h.Class(PartWords.Category(e.Cat)); TimeGrid.StateClass(ref h, e.State);
                 if (e.Href is not null) h.Set(Attr.Href, e.Href);
+                if (e is { Href: not null, Dialog: true }) TimeGrid.OpensDialog(ref h);
                 h.Open(Tag.B); TimeGrid.Marks(ref h, e.Mark, e.State); h.Text(e.Title); TimeGrid.StateWord(ref h, e.State); h.Close(Tag.B);
                 h.Open(Tag.Span); h.Text(e.When); h.Close(Tag.Span);
                 h.Close(e.Href is null ? Tag.Div : Tag.A);

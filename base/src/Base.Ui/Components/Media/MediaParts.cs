@@ -51,10 +51,10 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
 
     internal static readonly string[] SizeClass = ["media-size-1", "media-size-2", "media-size-3", "media-size-4", "media-size-5", "media-size-6", "media-size-7"];
 
-    // a round button that scrolls the row by a page; hidden until the script is there (without script the row scrolls by hand)
+    // a round button that scrolls the row by a page; drawn from the first paint with script and not without (the row then scrolls by hand)
     private static void WriteArrow(ref Html h, string key, string icon, string step)
     {
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); if (step == "-1") h.Flag(Attr.Disabled);     // the row starts at its beginning
         h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key); h.Set(Attr.Data("step"), step);
         Icon.Write(ref h, icon);
         h.Close(Tag.Button);
@@ -131,10 +131,16 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>A screenshot of the thing the banner is about (a path of this server), shown as a window at the right on the ground of <see cref="Tone"/>; null for none.</summary>
     public string? Shot { get; init; }
 
+    /// <summary>A small picture (an app's icon) shown whole and about 160 px at the right of the ground of <see cref="Tone"/>, never stretched or cut; on a phone under the words. Not together with <see cref="Image"/> or <see cref="Shot"/>.</summary>
+    public string? Mark { get; init; }
+
     /// <summary>The category colour of the ground behind <see cref="Shot"/>, 0 to 7 (<c>--cat-0</c> to <c>--cat-7</c>); set with <see cref="Shot"/> only.</summary>
     public int? Tone { get; init; }
 
     public LinkButton? Primary { get; init; }
+
+    /// <summary>A key of its own in the place of <see cref="Primary"/>: a <see cref="JobKey"/> that shows its job in itself (decision 995). It wins over <see cref="Primary"/>.</summary>
+    public IComponent? PrimaryKey { get; init; }
     public LinkButton? Secondary { get; init; }
 
     /// <summary>A lower banner for a start page (about two poster widths high, a little lower on a phone) with the title at its size and at most two lines (three on a phone).</summary>
@@ -145,6 +151,12 @@ public sealed class MediaHero(string title, string text) : IComponent
 
     /// <summary>The way back stands in the banner from 900 px only: a page with <see cref="PageBody.Back"/> has it in the phone's bar already.</summary>
     public bool BackWideOnly { get; init; }
+
+    /// <summary>The "⋮" of the banner (decision 956): the actions of the thing it is about that are not buttons (repair, remove), as a glass key at the top right; empty writes none.</summary>
+    public MenuItem[] Menu { get; init; } = [];
+
+    /// <summary>The "⋮" of <see cref="Menu"/> only from 900 px: for a page whose phone bar holds the same lines in its own "⋮" (<see cref="PageBody.HeadMenu"/>), so a phone shows one.</summary>
+    public bool MenuWideOnly { get; init; }
 
     /// <summary>The address of the poster drawn at the right of the banner (decoration, empty alt: the buttons lead on); null for none.</summary>
     public string? Poster { get; init; }
@@ -168,11 +180,13 @@ public sealed class MediaHero(string title, string text) : IComponent
     {
         MediaStyles.Use(ref h);
         if (Shot is not null && Image is not null) throw new ArgumentException("A banner has a picture behind the words (Image) or a window (Shot), not both.", nameof(Shot));
-        if ((Shot is null) != (Tone is null)) throw new ArgumentException("A window (Shot) stands on a ground (Tone): both or none.", nameof(Tone));
+        if (Mark is not null && (Shot is not null || Image is not null)) throw new ArgumentException("A banner has one picture: Image, Shot or Mark.", nameof(Mark));
+        if ((Shot is null && Mark is null) != (Tone is null)) throw new ArgumentException("A window (Shot) or a mark stands on a ground (Tone): both or none.", nameof(Tone));
+        if (Mark is not null && !Base.Service.RequestChecks.IsOwnImagePath(Mark)) throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(Mark));
         if (Tone is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(Tone), "A tone is a category colour from 0 to 7.");
         if (Shot is not null && !Base.Service.RequestChecks.IsOwnImagePath(Shot)) throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(Shot));
-        var picture = Shot ?? Image;
-        h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (picture is not null) h.Class("has-image"u8); if (Tone is { } tone) { h.Class("has-shot"u8); h.Class("tone-" + tone.ToString(System.Globalization.CultureInfo.InvariantCulture)); } if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8);
+        var picture = Shot ?? Mark ?? Image;
+        h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (picture is not null) h.Class("has-image"u8); if (Tone is { } tone) { h.Class("has-shot"u8); h.Class("tone-" + tone.ToString(System.Globalization.CultureInfo.InvariantCulture)); } if (Mark is not null) h.Class("has-mark"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8); if (Menu.Length > 0) h.Class("has-menu"u8);
         if (picture is not null)
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
@@ -186,6 +200,12 @@ public sealed class MediaHero(string title, string text) : IComponent
             h.Open(Tag.BBack);
             new LinkButton(Back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }.Write(ref h);
             h.Close(Tag.BBack);
+            h.Close(Tag.Div);
+        }
+        if (Menu.Length > 0)
+        {
+            h.Open(Tag.Div); h.Class("media-hero-more"u8); if (MenuWideOnly) h.Class("wide-only"u8);
+            new Ui.Menu("shell.head_more", Menu).Write(ref h);
             h.Close(Tag.Div);
         }
         if (Poster is not null)
@@ -213,10 +233,10 @@ public sealed class MediaHero(string title, string text) : IComponent
             new Meter(pr.Percent, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (Primary is not null || Secondary is not null || More.Length > 0)
+        if (PrimaryKey is not null || Primary is not null || Secondary is not null || More.Length > 0)
         {
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-actions"u8);
-            Primary?.Write(ref h);
+            if (PrimaryKey is { } key) key.Write(ref h); else Primary?.Write(ref h);
             Secondary?.Write(ref h);
             foreach (var b in More) b.Write(ref h);
             h.Close(Tag.Div);

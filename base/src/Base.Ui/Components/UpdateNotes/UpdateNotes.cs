@@ -1,6 +1,6 @@
 namespace Base.Ui;
 
-/// <summary>The kind of a note: <c>Plain</c> is a line without a kind (a small dot, no word); the others have a coloured tile and their word.</summary>
+/// <summary>The kind of a note: <c>Plain</c> is a line without a kind (only its words, no mark and no word); the others have a coloured tile and their word.</summary>
 public enum UpdateNoteKind { Plain, New, Better, Fixed, Security }
 
 /// <summary>One note of a version: a short head and, if there is one, a sentence under it (both the app's words, encoded).</summary>

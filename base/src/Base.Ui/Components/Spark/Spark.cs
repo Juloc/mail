@@ -83,7 +83,7 @@ public sealed class Spark(IReadOnlyList<double> values) : IComponent
     private void WriteLine(ref Html h, string line, string area)
     {
         h.Open(Tag.Svg); h.Class("spark"u8); if (Tone.Length > 0) h.Class(Tone); if (Cat is { } cat) h.Class(PartWords.Category(cat));
-        h.Set(Attr.Viewbox, "0 0 100 32"); h.Set(PreserveAspect, "none"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.Viewbox, "0 0 100 32"); h.Set(PreserveAspect, "none");
         var named = PartWords.Has(LabelKey, Label);
         if (named) { h.Set(Attr.Role, "img"); PartWords.Attribute(ref h, Attr.AriaLabel, LabelKey, Label); } else h.Set(Attr.AriaHidden, "true");
         if (named) { h.Open(Tag.Title); PartWords.Put(ref h, LabelKey, Label); h.Close(Tag.Title); }

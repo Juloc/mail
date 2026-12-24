@@ -101,3 +101,24 @@
 .ur-sp-80 { --sp: 80%; }
 .ur-sp-90 { --sp: 90%; }
 .ur-sp-100 { --sp: 100%; }
+/* a row with a "⋮" (decision 956): its open menu lies over the next rows; a running row keeps the room */
+.ur-more { display: inline-flex; }
+.ur-row.is-run .ur-more { visibility: hidden; }
+.ur-list > li > .row:has(.ur-more) { overflow: visible; }
+.ur-row:has(details[open]) { z-index: 5; }
+/* a list of apps (UpdateRow.TwoPlaces): two places of one width in every row, the key and the "⋮" */
+.ur-row.ur-two .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-row.ur-two .ur-pct { align-self: center; text-align: center; }
+.ur-row.ur-two .ur-one { display: flex; }
+.ur-row.ur-two .ur-one > form, .ur-row.ur-two .ur-one .btn { width: 100%; justify-content: center; }
+.ur-row.ur-two.is-run .ur-more { visibility: visible; }
+.ur-row.ur-two .ur-state { display: none; }
+@container ur-list (max-width: 559px) {
+  .ur-row.ur-two .ur-slot { width: var(--touch); }
+}
+/* a part of the caller's own in the first place (UpdateRow.Do, decision 999): one width in every state, the round size on a narrow list; a finished row keeps the room of "Skip" there too */
+.ur-row.has-do .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-do { display: flex; justify-content: center; min-width: 0; }
+.ur-do > form, .ur-do > form > .btn, .ur-do > .btn { width: 100%; justify-content: center; }
+@container ur-list (max-width: 559px) { .ur-row.has-do .ur-slot { width: var(--touch); } }
+@container ur-list (max-width: 479px) { .ur-row.has-do.is-ok .ur-skip { display: inline-flex; } }

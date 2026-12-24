@@ -12,7 +12,7 @@ import { programBar } from './ProgramBar.js';
 import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
 import { DeskGroupsView } from './DeskGroupsView.js';
 import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
@@ -293,7 +293,11 @@ class BDesk extends HTMLElement {
     body.replaceChildren(frame);
     win.classList.add('live');
     // a page that loaded wants nothing until it says so (dock.js says it again after its load)
-    frame.addEventListener('load', () => { this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame); });
+    frame.addEventListener('load', () => {
+      this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame);
+      // decision 996: a desk without zoom asks every program it frames for the same (a pinch in a frame would zoom the whole desk); dock.js of the program checks the sender
+      if (document.documentElement.classList.contains('app-touch')) this.#tell(win, { t: 'base.desk.nozoom' });
+    });
   }
 
   // the title of a window follows the title of the page it shows (decision 508): read on every load and when the page's <title> changes; a frame of another origin cannot be read and keeps what baseDesk.title says
@@ -1037,7 +1041,7 @@ class BDesk extends HTMLElement {
     const have = this.#all.find((w) => w.dataset.app === this.#places && absolute(w.dataset.href ?? '') === absolute(path));
     if (have) { if (title) this.#retitle(have, title); this.#focus(have); return have; }
     const name = this.dataset.placesName ?? '';
-    const win = this.#make(this.#places, name, path, symbol ?? this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
+    const win = this.#make(this.#places, name, path, symbol ?? this.#placeSymbol(path) ?? this.querySelector('template#d-ptpl')?.content.querySelector('.ico'));
     if (win && title) this.#retitle(win, title);
     return win;
   }
@@ -1053,6 +1057,13 @@ class BDesk extends HTMLElement {
     shell.setAttribute('aria-hidden', 'true');
     shell.append(svg.cloneNode(true));
     return shell;
+  }
+
+  // a place no link opened (a deep link, an address an app asks for): the picture of the desk's own link to it (its tile, its pin, its line in the start menu), the longest path that holds it; null: the places' own symbol
+  #placeSymbol(path) {
+    const links = [...document.querySelectorAll('b-desk a[href], .d-start a[href]')].filter((a) => !a.hasAttribute('data-frame') && !a.closest('.d-win') && a.querySelector('.ico, svg.icon'));
+    const i = longestPlace(path, links.map((a) => this.#placeAt(a.getAttribute('href') ?? '')));
+    return i < 0 ? null : this.#symbolOf(links[i]);
   }
 
   // ?open= of a deep link (decision 503): the place opens as a window; on a phone it fills the screen between the shell's bars (the class sw-app is Switch.js's mode)

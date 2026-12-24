@@ -179,7 +179,7 @@ public sealed class CalendarList(string id, params CalendarGroup[] groups) : ICo
     // the same box as .cl-box: 18 px, a border of 2 px, outer corners of 6 px
     private static void FreeBox(ref Html h, string hex, bool on)
     {
-        h.Open(Tag.Svg); h.Class("cl-box"u8); h.Class("cl-free"u8); h.Set(Attr.Viewbox, "0 0 18 18"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("cl-box"u8); h.Class("cl-free"u8); h.Set(Attr.Viewbox, "0 0 18 18"); h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Rect); h.Set(Attr.X, "1"); h.Set(Attr.Y, "1"); h.Set(Attr.Width, "16"); h.Set(Attr.Height, "16"); h.Set(Attr.Rx, "5");
         h.Set(Attr.Fill, on ? hex : "none"); h.Set(Stroke, hex); h.Set(StrokeWidth, "2");
         h.Close(Tag.Rect);

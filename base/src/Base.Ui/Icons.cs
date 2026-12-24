@@ -69,7 +69,7 @@ public static partial class IconSprite
     {
         Ic.ArrowLeft, Ic.ArrowRight, Ic.Ban, Ic.Barcode, Ic.Bed, Ic.Branch, Ic.Bulb, Ic.Calculator, Ic.Camera, Ic.Cards, Ic.Cast, Ic.Chat, Ic.ChefHat, Ic.Code, Ic.Container, Ic.Contrast, Ic.Crop, Ic.Cursor, Ic.Eraser,
         Ic.FastForward, Ic.FilePlus, Ic.Film, Ic.Flag, Ic.FolderOpen, Ic.FolderPlus, Ic.Fullscreen, Ic.FullscreenExit, Ic.Gauge, Ic.Grip, Ic.History, Ic.Layers, Ic.Library, Ic.MailOpen, Ic.MapPin, Ic.Metronome, Ic.Mic, Ic.MicOff,
-        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
+        Ic.MoreVertical, Ic.Network, Ic.Package, Ic.Palette, Ic.PaneRight, Ic.PaneBelow, Ic.PaneOff, Ic.Percent, Ic.Pin, Ic.Print, Ic.Qr, Ic.Redo, Ic.Repeat, Ic.Restart, Ic.Rewind, Ic.Rotate, Ic.Save, Ic.Scale, Ic.Scan, Ic.Server, Ic.Settings, Ic.Shuffle, Ic.SkipBack, Ic.SkipNext,
         Ic.Snowflake, Ic.Steps, Ic.Stop, Ic.Table, Ic.Target, Ic.Thermometer, Ic.Timer, Ic.TrendDown, Ic.TrendUp, Ic.Trophy, Ic.Tv, Ic.Undo, Ic.Update, Ic.UserPlus, Ic.Users, Ic.VolumeOff, Ic.WifiOff, Ic.Window,
     };
 
@@ -307,7 +307,7 @@ public static class Ic
         SkipNext = "skip-next", Snowflake = "snowflake", Steps = "steps", Stop = "stop", Table = "table", Target = "target", Thermometer = "thermometer", Timer = "timer", TrendDown = "trend-down",
         TrendUp = "trend-up", Trophy = "trophy", Tv = "tv", Undo = "undo", Update = "update", UserPlus = "user-plus", Users = "users", VolumeOff = "volume-off", WifiOff = "wifi-off", Window =
         "window", Expand = "expand", Collapse = "collapse", Bug = "bug", Heart = "heart", HeartLine = "heart-line", StarLine = "star-line", BookmarkLine = "bookmark-line",
-        Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square";
+        Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square", Restart = "restart", PaneRight = "pane-right", PaneBelow = "pane-below", PaneOff = "pane-off";
 }
 
 /// <summary>
@@ -333,7 +333,7 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void Write(ref Html h, string name, string? cls, bool filled)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Use); h.IconHref(h.Icons.As(filled), name); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }
@@ -342,7 +342,7 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void Write(ref Html h, string name, string? cls = null)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (h.Icons.Filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Use); h.IconHref(h.Icons, name); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }
@@ -351,7 +351,7 @@ public sealed class Icon(string name, string? cls = null) : IComponent
     public static void WriteSmall(ref Html h, string name, string? cls = null)
     {
         h.Open(Tag.Svg); h.Class("icon"u8); if (h.Icons.Filled) h.Class("filled"u8); if (cls is not null) h.Class(cls);
-        h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Use); h.IconHref(h.Icons, name, small: true); h.Close(Tag.Use);
         h.Close(Tag.Svg);
     }

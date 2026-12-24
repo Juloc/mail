@@ -48,8 +48,8 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     /// <summary>Words of a person or an app instead of the text key (written encoded, SEC-05): the buttons of a notification.</summary>
     internal string? Text { get; init; }
 
-    /// <summary>A round icon key on a phone (the words stay for a screen reader and as its tooltip), a key with words on a computer (<c>phone-round</c>, the rows of an updates page).</summary>
-    internal bool PhoneRound { get; init; }
+    /// <summary>A round icon key on a phone (the words stay for a screen reader and as its tooltip), a key with words on a computer (<c>phone-round</c>, the rows of an updates page and of a list with two places).</summary>
+    public bool PhoneRound { get; init; }
 
     /// <summary>The words of the tooltip and of a screen reader when they say more than the label.</summary>
     internal string? TitleKey { get; init; }

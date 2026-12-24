@@ -26,6 +26,20 @@
 .rs2 .pcrow .xst:hover { background: var(--accent-soft); }
 .rs2 .pcrow .xst.amb { color: var(--warn-figure); font-weight: 700; }
 .rs2 .pcrow .xst.red { color: var(--danger); font-weight: 700; }
+/* how busy the machine is (decision 989): three numbers in the row, as quiet as those of the line beside them; when the row is narrow (.lean) three small columns (.ldb), which a phone has in its row of keys */
+.rs2 .pcrow .xload { display: inline-flex; flex: none; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 9px; font-size: 12.5px; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rs2 .pcrow .xload[hidden] { display: none; }
+.rs2 .pcrow .xload:hover, .rs2 .pcrow .xload[aria-expanded="true"] { background: var(--accent-soft); }
+.rs2 .pcrow .xload .amb { color: var(--warn-figure); font-weight: 700; }
+.rs2 .pcrow .xload .red { color: var(--danger); font-weight: 700; }
+.rs2 .pcrow .xload .ldb, .rs2 .pcrow.lean .xload > span:not(.ldb) { display: none; }
+.rs2 .pcrow.lean .xload .ldb { display: inline-flex; }
+.rs2 .ldb { display: inline-flex; align-items: stretch; gap: 3px; height: 16px; }
+.rs2 .ldb i { width: 5px; border-radius: 2px; --c: var(--text-2); background: linear-gradient(to top, var(--c) var(--v, 0%), var(--set-in-fill-deep) 0); }
+.rs2 .ldb i.amb { --c: var(--warn); }
+.rs2 .ldb i.red { --c: var(--danger); }
+.rs2 .is-old { opacity: .45; }
+.rs2 .ldl { display: grid; gap: 14px; min-width: 250px; padding: 10px 12px 14px; }          /* the exact sizes: rows of Meter */
 :where(.pcrow) .xsig { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
 :where(.pcrow) .xsig i { width: 3px; border-radius: 2px; background: var(--text-2); }
 :where(.pcrow) .xsig i.h1 { height: 5.5px; } :where(.pcrow) .xsig i.h2 { height: 8px; } :where(.pcrow) .xsig i.h3 { height: 10.5px; } :where(.pcrow) .xsig i.h4 { height: 13px; }
