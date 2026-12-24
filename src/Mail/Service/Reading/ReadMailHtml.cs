@@ -11,7 +11,7 @@ namespace Mail.Reading;
 
 /// <summary>The HTML of one mail with its own pictures inside, for the locked frame: from the memory the reading page filled a moment ago, else from the mailbox. Only a mail of the person's own account; anything else is "not found". Marks nothing as read.</summary>
 [NoTool("the HTML is for the frame of the person's page; the AI reads the text with read_mail")]
-public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, FrameMailboxes mailboxes, ReadLimits limits, PictureStore pictures, PictureBuilds builds, ILogger<ReadMailHtml> log) : Service<MailHtmlQuery, MailHtml>
+public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, FrameMailboxes mailboxes, ReadLimits limits, PictureStore pictures, PictureBuilds builds, KeptPictures keptAhead, ILogger<ReadMailHtml> log) : Service<MailHtmlQuery, MailHtml>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
 
@@ -24,7 +24,9 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
         if (!c.In.Pictures || services.GetService<IOutsidePictures>() is not { } fetcher) return new MailHtml(plain.Html, Own: Own(plain));
         try
         {
-            return new MailHtml(plain.Html, await MailPictures.IntoAsync(plain, c.UserId, c.In.Account, fetcher, pictures, builds, c.Ct), Own(plain));
+            var with = await MailPictures.IntoAsync(plain, c.UserId, c.In.Account, fetcher, pictures, builds, c.Ct,
+                ahead: (addresses, ct) => keptAhead.OfAsync(c.UserId, c.In.Account, c.In.Id, addresses, ct));          // fetched when the mail arrived (decision 62): asked of nobody
+            return new MailHtml(plain.Html, with, Own(plain));
         }
         // whatever goes wrong with the pictures, the frame gets the mail: an error page would take the readable one's place
         catch (Exception e) when (!c.Ct.IsCancellationRequested)

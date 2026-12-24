@@ -119,8 +119,8 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                     """, ct, owner, folder.Id, folder.Name, folder.Role, folder.Unread, account);
                 if (folder.Validity > 0 && await ForgetRenumberedAsync(owner, account, folder, ct))
                     log.LogWarning("Sync of account {Account}, folder role {Role}: the server gave the folder new numbers (UIDVALIDITY); Mail's copy of it is read again.", account, folder.Role);
-                var (last, lowUid, complete, refusedAt, refusals) = (await db.QueryAsync("select last_uid, low_uid, complete, refused_at, refusals from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
-                    r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2), r.IsDBNull(3) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4)), ct, owner, folder.Id, account))[0];
+                var (last, lowUid, complete, refusedAt, refusals, syncedBefore) = (await db.QueryAsync("select last_uid, low_uid, complete, refused_at, refusals, synced_at is not null from mail_sync where owner_id = $1 and account_id = $3 and folder_id = $2",
+                    r => (r.GetInt64(0), r.IsDBNull(1) ? (long?)null : r.GetInt64(1), r.GetBoolean(2), r.IsDBNull(3) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetBoolean(5)), ct, owner, folder.Id, account))[0];
                 if (refusedAt is { } at && clock.GetUtcNow() < at + Backoff(refusals)) { skipped++; continue; }       // the server refused this folder lately: not asked again yet
 
                 if (lowUid is null)
@@ -136,6 +136,8 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                         lowUid = newest.Min(h => (long)h.Uid);
                     }
                     complete = newest.Count < MaxNew;
+                    // an inbox that was empty at its first sync: what is there now is new
+                    if (syncedBefore) await QueuePicturesAsync(owner, account, folder, newest, ct);
                 }
                 else
                 {
@@ -147,6 +149,7 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
                         await Upsert(owner, account, folder.Id, fresh, ct);
                         added += fresh.Count;
                         last = fresh.Max(h => (long)h.Uid);
+                        if (syncedBefore) await QueuePicturesAsync(owner, account, folder, fresh, ct);
                     }
 
                     // 1c. one backfill batch of older mail, newest to oldest, until the oldest mail of the folder is cached
@@ -230,6 +233,14 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped, folders.FirstOrDefault(f => f.Role == "inbox")?.Id, backfilling);
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
+    }
+
+    // new inbox mail waits for its pictures (decision 62); never the first sync of a folder. Whatever goes wrong here, the round goes on
+    private async Task QueuePicturesAsync(Guid owner, Guid account, MailFolder folder, IReadOnlyList<MailHeader> fresh, CancellationToken ct)
+    {
+        if (folder.Role != "inbox") return;
+        try { await Mail.Reading.KeptPictures.QueueAsync(db, clock, owner, account, fresh, ct); }
+        catch (Exception e) when (!SyncFailure.IsStop(e, ct)) { log.LogWarning("The new mail of account {Account} could not be noted for its pictures: {Cause}.", account, SyncFailure.Cause(e)); }
     }
 
     /// <summary>Sets read and star of the folder's cached mails to what the server's lists say, in one statement that writes only the rows that differ.</summary>

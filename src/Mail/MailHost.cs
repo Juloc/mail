@@ -6,6 +6,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Npgsql;
 
 namespace Mail;
 
@@ -97,6 +98,12 @@ public static class MailHost
         builder.Services.TryAddSingleton<Base.Web.Net.IOutsidePictures, Base.Web.Net.OutsidePictures>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.PictureStore(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
         builder.Services.TryAddSingleton<Mail.Reading.PictureBuilds>();
+        // and the pictures of new mail, fetched when it arrives and kept sealed in the data folder (DECISIONS 62)
+        var pictureFolder = Path.Combine(builder.Configuration["BASE_DATA"] ?? definition.DataFolder, "pictures");
+        builder.Services.TryAddSingleton(sp => new Mail.Reading.KeptPictures(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<SecretBox>(), sp.GetRequiredService<TimeProvider>(), pictureFolder));
+        builder.Services.TryAddSingleton<Mail.Reading.PictureAhead>();
+        builder.Services.AddSingleton<Mail.Workers.PictureWorker>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Workers.PictureWorker>());
         // ready connections for what a person waits for, the texts of mails opened a moment ago (memory only), reading, marking read and what is made ready beside a list (DECISIONS 51)
         builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));

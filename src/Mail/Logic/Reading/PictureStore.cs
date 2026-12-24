@@ -148,7 +148,9 @@ public static class MailPictures
         IntoAsync(new MarkedMail(html, MailShape.NewMark(), []), owner, account, fetcher, store, builds, ct, wait);
 
     /// <summary>The same for a mail that already has marks for its own pictures: the outside ones are numbered after them, under the same mark.</summary>
-    public static async Task<MarkedMail?> IntoAsync(MarkedMail mail, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null)
+    /// <param name="ahead">What was fetched when the mail arrived (<see cref="KeptPictures.OfAsync"/>): it comes first, and its addresses are asked of nobody.</param>
+    public static async Task<MarkedMail?> IntoAsync(MarkedMail mail, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null,
+        Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, OutsidePicture?>>>? ahead = null)
     {
         var html = mail.Html;
         var addresses = MailShape.OutsideAddresses(html, ct).Take(OutsidePictures.MaxPictures).ToList();
@@ -162,8 +164,9 @@ public static class MailPictures
         var have = new Dictionary<string, OutsidePicture?>(StringComparer.Ordinal);
         var missing = new List<string>();
         long used = 0;
+        var before = ahead is null ? null : await ahead(addresses, ct);
         foreach (var address in addresses)
-            if (!store.TryGet(owner, account, address, out var kept)) missing.Add(address);
+            if ((before is null || !before.TryGetValue(address, out var kept)) && !store.TryGet(owner, account, address, out kept)) missing.Add(address);
             else if (kept is null || used + kept.Data.Length <= OutsidePictures.TotalBytes) { have[address] = kept; used += kept?.Data.Length ?? 0; }
         if (missing.Count > 0)
             foreach (var (address, picture) in await fetcher.FetchAsync(missing, OutsidePictures.TotalBytes - used, deadline.Token))

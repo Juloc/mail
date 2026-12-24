@@ -47,7 +47,11 @@ public static class Organizer
     public const string ForgetSql = "delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = any($4)";
 
     /// <summary>The same in every folder of the account: the trash and spam take every label off. $1 owner, $2 account, $3 ids.</summary>
-    private const string ForgetEverywhereSql = "delete from mail_header where owner_id = $1 and account_id = $2 and gmail_id = any($3)";
+    private const string ForgetEverywhereSql = """
+        with pictures as (delete from mail_picture where owner_id = $1 and account_id = $2 and gmail_id = any($3)),
+             jobs as (delete from mail_picture_job where owner_id = $1 and account_id = $2 and gmail_id = any($3))
+        delete from mail_header where owner_id = $1 and account_id = $2 and gmail_id = any($3)
+        """;
 
     private const string ForgetTriesSql = "delete from mail_move_try where owner_id = $1 and account_id = $2 and from_id = $3 and to_id = $4 and gmail_id = any($5)";
 
