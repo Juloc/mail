@@ -1,0 +1,231 @@
+using System.Globalization;
+using Base.Ui;
+using Mail.Components;
+using Mail.Inbox;
+using Mail.Reading;
+
+namespace Mail.Places;
+
+/// <summary>What a list of mail needs to be drawn: the place, what the person chose (search and filters) and the answer. The list page and the reading page draw their left column from it.</summary>
+public sealed record MailListView(Place Place, ListChoice Choice, MailList List)
+{
+    /// <summary>The page shown; 1 for a search.</summary>
+    public int Number => List.Number;
+}
+
+/// <summary>A place of the menu that lists mail: its role (the key of the place for <see cref="ListMail"/>), its address, its text key and its mark.</summary>
+public sealed record Place(string Role, string Path, string Key, string Icon)
+{
+    public static readonly Place Inbox = new("inbox", "/", "inbox", Ic.Inbox), Drafts = new("drafts", "/drafts", "drafts", Ic.Edit), Sent = new("sent", "/sent", "sent", Ic.Share),
+        Starred = new("starred", "/starred", "starred", Ic.Star), Trash = new("trash", "/trash", "trash", Ic.Trash);
+
+    public static readonly Place[] All = [Inbox, Drafts, Sent, Starred, Trash];
+
+    /// <summary>The one account whose folder this is; null: the place holds the mail of every account.</summary>
+    public Guid? Account { get; init; }
+
+    /// <summary>The name of a folder of one account with the account ("Posteingang · Privat"), in the person's language; null: the text of <see cref="Key"/>.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>A folder of one account. An own folder is named by its id behind a slash, which no role is, so a label called "sent" is not the place "sent".</summary>
+    public static Place OfBox(Box box, TextSet words) => OfBox(box) with
+    {
+        Name = (box.IsMain || box.Role == "junk" ? Base.Web.Notifications.PersonTexts.Plain(words, "nav." + box.Role) : Shown.Of(box.Name)) + " · " + Shown.Of(box.AccountName),
+    };
+
+    public static Place OfBox(Box box) => All.FirstOrDefault(p => p.Role == box.Role && box.IsMain) is { } known
+        ? known with { Path = box.Path, Account = box.AccountId }
+        : new Place(MailQuery.Folder(box.FolderId), box.Path, "folder", Ic.Folder) { Account = box.AccountId };
+
+    /// <summary>The place of a role; the inbox for anything that is no place (a query is never trusted).</summary>
+    public static Place Of(string? role) => All.FirstOrDefault(p => p.Role == role) ?? Inbox;
+}
+
+/// <summary>The addresses of a list: the list itself, its live part and where its rows are posted.</summary>
+public static class ListAddress
+{
+    /// <summary>The address the actions of the list post to (F2): the same list again afterwards, so the toast and its Undo stand on the page the person was on.</summary>
+    public const string Act = "/mail/act";
+
+    private static string Join(List<string> parts, ListChoice choice, int page)
+    {
+        if (choice.Search.Length > 0) parts.Add("q=" + Uri.EscapeDataString(choice.Search));
+        foreach (var (name, value) in choice.Pairs()) parts.Add(name + "=" + Uri.EscapeDataString(value));
+        if (page > 1) parts.Add("page=" + page.ToString(CultureInfo.InvariantCulture));          // always the last part
+        return parts.Count == 0 ? "" : "?" + string.Join('&', parts);
+    }
+
+    /// <summary>The address of the list with the search, the filters and a page kept; an empty value is left out.</summary>
+    public static string Of(Place place, ListChoice choice, int page = 1) => place.Path + Join([], choice, page);
+
+    /// <summary>The address of the live part for this view (what the region asks again when new mail came): the same place, search, filters, page and rows of a page.</summary>
+    public static string Part(MailListView v, int? size)
+    {
+        List<string> parts = [v.Place.Account is null ? "place=" + v.Place.Role : "box=" + Uri.EscapeDataString(v.Place.Path)];
+        if (size is { } rows && rows != ListPlace.DefaultSize) parts.Add("size=" + rows.ToString(CultureInfo.InvariantCulture));
+        return "/mail/list" + Join(parts, v.Choice, v.Number);
+    }
+}
+
+/// <summary>
+/// The left column of the list page and of the reading page, one builder for both so that name, search, filters and first row stand at the same pixels: base's <see cref="FilterBar"/> (search, state, account, days and the
+/// arrangement), the mailbox tabs of a phone, the rows as base's <see cref="SplitList"/> in a live region and the numbered pager.
+/// </summary>
+internal static class MailColumn
+{
+    /// <summary>The bar above the rows. <paramref name="path"/> is where the form asks and <paramref name="keep"/> what it carries along: on the reading page its own address and the list it came from.</summary>
+    public static FilterBar Bar(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts, string arrangement, string path, IEnumerable<(string Name, string Value)>? keep = null)
+    {
+        var filters = new List<FilterItem>(3)
+        {
+            FilterItem.Multi("state", "mail.state", [.. MailQuery.AllStates.Select(s => new CheckRow(s, "mail.filter." + s, choice.States.Contains(s)))]).Sign(Ic.Inbox),
+        };
+        // the account filter only when the person has more than one; accounts an address names are kept all the same
+        var several = accounts.Count > 1 && place.Account is null;
+        if (several) filters.Add(FilterItem.Multi("account", "mail.col.account", [.. accounts.Select(a => new CheckRow(a.Id.ToString("D"), null, choice.Accounts.Contains(a.Id), a.Label))]).Sign(Ic.User));
+        filters.Add(FilterItem.Range("from", "to", "mail.col.date", ListChoice.Day(choice.From), ListChoice.Day(choice.To)));
+        return new FilterBar("mail.filter", path, [.. filters])
+        {
+            SearchValue = choice.Search,
+            SearchPlaceholderKey = "mail.search",
+            Keep = [.. keep ?? [], .. several ? [] : choice.Accounts.Select(a => ("account", a.ToString("D"))), .. choice.Ordering()],
+            Views = new ViewSwitch(Arrangement.Param, arrangement,
+                new(Arrangement.Right, "mail.pane_right", Ic.PaneRight), new(Arrangement.Below, "mail.pane_below", Ic.PaneBelow), new(Arrangement.Off, "mail.pane_off", Ic.PaneOff)) { AsMenu = true, HideBelow = 1280 },
+        };
+    }
+
+    /// <summary>
+    /// The mailboxes as tabs that set the account filter, only in the inbox of all accounts, only with more than one, and only under 900 px (base's <see cref="OnlyPhone"/>): a computer has them in the side menu.
+    /// </summary>
+    public static IComponent? Tabs(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts)
+    {
+        if (place.Account is not null || place.Role != "inbox" || accounts.Count < 2) return null;
+        NavLink[] links =
+        [
+            new(ListAddress.Of(place, choice with { Accounts = [] }), "mail.tabs_all", choice.Accounts.Count == 0),
+            .. accounts.Select(a => new NavLink(ListAddress.Of(place, choice with { Accounts = [a.Id] }), "", choice.Accounts is [var only] && only == a.Id) { Text = Shown.Of(a.Label) }),
+        ];
+        return new OnlyPhone(new Capsule("nav.accounts", links));
+    }
+
+    /// <summary>The group of one page's parts.</summary>
+    public sealed class Stack(IReadOnlyList<IComponent> parts) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            foreach (var p in parts) p.Write(ref h);
+        }
+    }
+}
+
+/// <summary>
+/// The rows of a list, two lines each: who (sent mail and drafts: whom to) with the time, the clip and the star, then subject and first words. By date they stand under the day's heading (where the list stands alone). A draft
+/// opens in the writing window. Subjects, senders and snippets come from outside and are written as text (SEC-05). With <paramref name="gestures"/> (the list page of a person who may change mail) the rows are swiped and chosen;
+/// a hit of a search that Mail's copy does not hold has no id of its own and cannot.
+/// </summary>
+internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? open, bool gestures) : IComponent
+{
+    public const string SelectForm = "sel";
+
+    public void Write(ref Html h)
+    {
+        var (place, choice, list) = v;
+        // a search Gmail has not answered in full says which account is missing, so a short or empty list is never silent
+        if (list.Missing is { Count: > 0 } missing)
+        {
+            h.Open(Tag.P); h.Class("muted"u8); h.Class("small"u8);
+            h.T("search.missing", "accounts", string.Join(", ", missing.Select(Shown.Of)));
+            h.Text(" · ");
+            h.Open(Tag.A); h.Set(Attr.Href, ListAddress.Of(place, choice, v.Number)); h.T("search.again"); h.Close(Tag.A);
+            h.Close(Tag.P);
+        }
+        var rows = list.Items.Items;
+        if (rows.Count == 0)
+        {
+            (choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(place.Icon, place.Key + ".empty", EmptyText(place, list.Synced))).Write(ref h);
+        }
+        else new SplitList(ListAddress.Of(place, choice), "mail.list", Rows(ref h)) { Gestures = gestures ? Gestures(place) : null }.Write(ref h);
+        new MailRows(v.Number).Write(ref h);
+    }
+
+    /// <summary>Under "nothing here": an inbox that is connected says that mail comes by itself, every other place what it is for.</summary>
+    private static string EmptyText(Place place, bool synced) => synced && place.Key == "inbox" ? "mail.empty.text" : place.Key + ".empty.text";
+
+    // swiping right archives (in the trash: back to the inbox), left puts into the trash; only steps with an "Undo", and nothing is deleted for good by a swipe
+    private static RowGestures Gestures(Place place) => new(SelectForm)
+    {
+        Right = place.Role == "trash" ? new SwipeAction(MailActions.Restore, "org.restore", SwipeTone.Accent, Ic.Refresh)
+            : place.Role is "inbox" or "starred" ? new SwipeAction(MailActions.Archive, "org.archive", SwipeTone.Accent, Ic.Archive) : null,
+        Left = place.Role == "trash" ? null : new SwipeAction(MailActions.Trash, "org.trash", SwipeTone.Danger, Ic.Trash),
+    };
+
+    private SplitRow[] Rows(ref Html h)
+    {
+        var (place, choice, list) = v;
+        var rows = list.Items.Items;
+        var from = ListAddress.Of(place, choice, v.Number);          // every row knows the page it stands on, for the way back
+        var zone = h.Context.Zone;
+        var now = h.Context.Now;
+        var grouped = choice.DefaultOrder;
+        var recipients = place.Role is "sent" or "drafts";
+        var split = new SplitRow[rows.Count];
+        Span<char> when = stackalloc char[Format.BufferSize];
+        for (var i = 0; i < split.Length; i++)
+        {
+            var r = rows[i];
+            var today = TimeZoneInfo.ConvertTime(r.Date, zone).Date == TimeZoneInfo.ConvertTime(now, zone).Date;
+            var length = today ? Format.Clock(when, r.Date, zone) : Format.ShortDate(when, r.Date, now, zone, h.Texts.Format);
+            string name, sender;
+            if (recipients)
+            {
+                var (first, more) = SenderName.Recipients(r.To);
+                sender = SenderName.Lines(r.To).FirstOrDefault() ?? "";
+                name = first.Length == 0 ? h.Plain("mail.no_recipient")
+                    : h.Plain("mail.row_to").Replace("{name}", Shown.Of(first) + (more > 0 ? " +" + more.ToString(CultureInfo.InvariantCulture) : ""), StringComparison.Ordinal);
+            }
+            else (name, sender) = (Shown.Of(SenderName.Of(r.From)), r.From);
+            var subject = r.Subject.Length == 0 ? h.Plain("mail.nosubject") : Shown.Of(r.Subject);
+            var start = Preview.Of(r.Snippet);
+            List<SplitMark> marks = [];
+            if (r.HasAttachments) marks.Add(new SplitMark(Ic.Paperclip, "mail.attachments"));
+            if (r.Starred) marks.Add(new SplitMark(Ic.Star, "mail.starred"));
+            var openable = MailLink.CanOpen(r.GmailId);
+            var draft = place.Role == "drafts" && openable;
+            var id = r.RowId != Guid.Empty ? r.RowId.ToString("N") : r.AccountId.ToString("N") + "-" + (openable ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(CultureInfo.InvariantCulture));
+            var href = draft ? "/compose?account=" + r.AccountId.ToString("D") + "&draft=" + Uri.EscapeDataString(r.GmailId) : openable ? MailLink.To(r.AccountId, r.GmailId, from) : from;
+            split[i] = new SplitRow(id, href, name, new string(when[..length]))
+            {
+                Lead = new Avatar(recipients ? SenderName.Of(sender) : name) { Cat = SenderColour(sender) },
+                Line = start.Length > 0 ? subject + " – " + start : subject,
+                Marks = marks,
+                Unread = !r.Seen,
+                Current = open is { } o && r.AccountId == o.Account && r.GmailId == o.Id,
+                Choosable = r.RowId != Guid.Empty,
+                Group = grouped ? Words.Key(DayGroup.Key(r.Date, now, zone)) : null,
+            };
+        }
+        return split;
+    }
+
+    /// <summary>One colour per sender, the same on every visit.</summary>
+    public static int SenderColour(string from) => (int)(Shown.Of(Mail.Compose.ComposeChecks.AddressOf(from)).ToLowerInvariant().Aggregate(2166136261u, (x, ch) => (x ^ ch) * 16777619u) % 10);
+}
+
+/// <summary>The first words of a mail as a row shows them: without what newsletters pad them with, and no more than a wide screen holds (the line is cut with dots at its width, PERF-04).</summary>
+internal static class Preview
+{
+    internal const int Length = 140;
+
+    private static readonly char[] InvisibleChars = ['\u00AD', '\u034F', '\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u180E', '\u2007'];
+    private static readonly System.Buffers.SearchValues<char> Invisible = System.Buffers.SearchValues.Create(InvisibleChars);
+
+    public static string Of(string snippet)
+    {
+        if (snippet.AsSpan().IndexOfAny(Invisible) >= 0) snippet = string.Join(' ', string.Concat(snippet.Split(InvisibleChars)).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        snippet = Shown.Of(snippet);
+        if (snippet.Length <= Length) return snippet;
+        var cut = Length;
+        if (char.IsHighSurrogate(snippet[cut - 1])) cut--;
+        return snippet[..cut] + "…";
+    }
+}

@@ -2,6 +2,16 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.20
+
+- The list and the opened mail share one left column: name, search, filters and rows stand at the same place when a mail is opened.
+- Rows have two lines (who and when, subject and first words) and stand under "Today", "Yesterday", "This week" and "Older" where the list stands alone.
+- The reading pane stands right, below or not at all, as you choose next to "Filter" on a wide screen; the choice is yours on every device.
+- Swipe a row to the right to archive it (in the trash: bring it back), to the left to put it in the trash, with "Undo". Hold a row, or click it with Ctrl or Shift, to choose several.
+- The keys of an opened mail stand under its newest mail; without a reading pane they have "Previous" and "Next".
+- On a phone the inbox has tabs for the mailboxes.
+- The table with its columns, its sorting headers and the menu of a row are gone. Addresses that name an order still work.
+
 ## 0.1.0
 
 - The filters of a mail list show what is chosen by name ("Unread, Starred", "+3") behind their sign, in one line; on a phone they stand behind "Filter".

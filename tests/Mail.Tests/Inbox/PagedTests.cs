@@ -120,7 +120,7 @@ public sealed class PagedTests
         return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
     }
 
-    private static int Rows(string html) => Regex.Matches(html, "<tr[^>]* data-id=\"").Count;
+    private static int Rows(string html) => Regex.Matches(html, "class=\"split-who").Count;
 
     [Fact]
     public async Task The_list_page_says_its_page_keeps_sort_filters_and_size_and_opens_an_old_address_at_the_top()
@@ -131,14 +131,11 @@ public sealed class PagedTests
 
         var first = await HtmlAsync(h, mia, "/");
         Assert.Contains("data-page=\"1\" data-size=\"50\" data-total=\"130\" data-key=\"mail\"", first);
-        Assert.Contains("data-into=\"mail-rows\"", first);
+        Assert.Contains("data-into=\"" + Base.Ui.SplitList.RowsId("/") + "\"", first);
         Assert.Contains("class=\"btn ghost pg-key", first);
         Assert.Contains("<mail-rows data-page=\"1\"", first);
         Assert.Contains("\"/mail/list?place=inbox\"", first);
         Assert.Equal(50, Rows(first));
-        // the script that gives the table's rows their id runs before the pager's (modules run in the order they are linked)
-        var mine = first.IndexOf("/m/MailRows.js", StringComparison.Ordinal);
-        Assert.InRange(mine, 1, first.IndexOf("/c/Pager.js", StringComparison.Ordinal) - 1);
 
         var old = await HtmlAsync(h, mia, "/?after=abc");
         Assert.Contains("data-page=\"1\"", old);
@@ -183,7 +180,7 @@ public sealed class PagedTests
         var html = await HtmlAsync(h, mia, "/?q=Harvest");
         Assert.Contains("data-total=\"130\"", html);
         // rows of the server's hits are told apart, though Mail's copy holds none of them
-        Assert.Equal(50, Regex.Matches(html, "<tr[^>]* data-id=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().Count());
+        Assert.Equal(50, Regex.Matches(html, "<li [^>]*id=\"(row-[^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().Count());
 
         for (var i = 131; i <= 1010; i++) h.Server.Add("INBOX", "Ben <ben@example.com>", "Harvest " + i, "words");
         await PageAsync(h, mia, new MailQuery("inbox", Search: "Harvest", Page: 1));          // the first page asks anew, further pages go on from the kept answer
@@ -219,21 +216,21 @@ public sealed class PagedTests
     }
 
     [Fact]
-    public async Task Only_a_starred_row_shows_a_filled_star_and_an_unread_row_has_one_span_on_its_own_line()
+    public async Task Only_a_starred_row_has_the_star_mark_and_an_unread_row_is_bold()
     {
         await using var h = await ToolHarness.StartAsync(background: false);
         var mia = await h.AddAsync("Mia");
         await InsertAsync(h, mia, mia.Account, "INBOX", "inbox", 1, 1);          // one unread mail without a star
 
-        var page = await HtmlAsync(h, mia, "/");
-
-        var row = Regex.Match(page, "<tr[^>]* data-id=\".*?</tr>", RegexOptions.Singleline).Value;
+        string Row(string page) => Regex.Match(page, "<li [^>]*id=\"row-.*?</li>", RegexOptions.Singleline).Value;
+        var row = Row(await HtmlAsync(h, mia, "/"));
+        Assert.Contains("split-who unread", row);
         Assert.DoesNotContain("#star\"", row);
-        Assert.Contains("<b class=\"sr-only\">", row);
-        Assert.DoesNotContain("<span class=\"sr-only\">", row);
-        // "star this" is the outline, "remove the star" the filled one
-        Assert.Matches("value=\"star\"[^>]*>(?:(?!</button>).)*#star-line\"", page);
-        Assert.Matches("value=\"unstar\"[^>]*>(?:(?!</button>).)*#star\"", page);
+
+        await h.Data.Write.ExecAsync("update mail_header set starred = true, seen = true where owner_id = $1", Ct, mia.Id);
+        var starred = Row(await HtmlAsync(h, mia, "/"));
+        Assert.Contains("#star\"", starred);
+        Assert.DoesNotContain("split-who unread", starred);
     }
 
     [Fact]

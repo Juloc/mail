@@ -148,25 +148,9 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
 
         var read = await c.Run(lists, beside.Query);
         if (!read.Ok) return null;
-        var list = read.Value;
-        var rows = list.Items.Items;
-        var at = -1;
-        for (var i = 0; i < rows.Count && at < 0; i++)
-            if (rows[i].AccountId == _account && rows[i].GmailId == opened) at = i;
-        if (at < 0) return null;
-
-        bool Stays(MailRow r) => Mail.Reading.MailLink.CanOpen(r.GmailId) && !(r.AccountId == _account && _mails.Contains(r.GmailId, StringComparer.Ordinal));
-        string To(MailRow r, int page) => Mail.Reading.MailLink.To(r.AccountId, r.GmailId, MailTable.Address(beside.Place, beside.Choice, page));
-        async ValueTask<IReadOnlyList<MailRow>> PageOfAsync(int page)
-        {
-            var more = await c.Run(lists, beside.Query with { Page = page, Open = new OpenMail(_account, opened, Locate: false) });
-            return more.Ok ? more.Value.Items.Items : [];
-        }
-
-        if (rows.Skip(at + 1).FirstOrDefault(Stays) is { } below) return To(below, list.Number);
-        if (list.Number * (long)beside.Size < list.Total && (await PageOfAsync(list.Number + 1)).FirstOrDefault(Stays) is { } first) return To(first, list.Number);
-        if (rows.Take(at).LastOrDefault(Stays) is { } above) return To(above, list.Number);
-        return list.Number > 1 && (await PageOfAsync(list.Number - 1)).LastOrDefault(Stays) is { } last ? To(last, list.Number - 1) : null;
+        var around = new Neighbours(c, lists, beside, read.Value, _account, opened, _mails);
+        var found = await around.NextAsync() ?? await around.PreviousAsync();
+        return found?.Address(beside);
     }
 
     /// <summary>The list again, told that a step did not work (the list draws the words, <see cref="FailedStep"/>).</summary>
@@ -266,14 +250,14 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         if (_ask == Ask.Delete)
         {
             hidden.Insert(0, new HiddenField("do", MailActions.DeleteForeverYes));
-            page.Title("org.delete_forever").AddDialog(new ConfirmDialog("org.delete_title", [new Muted("org.delete_text")], "org.delete_do", MailTable.ActAddress, cancel) { Fields = [.. hidden], TitleValues = [("n", _count.ToString(System.Globalization.CultureInfo.InvariantCulture))] });
+            page.Title("org.delete_forever").AddDialog(new ConfirmDialog("org.delete_title", [new Muted("org.delete_text")], "org.delete_do", ListAddress.Act, cancel) { Fields = [.. hidden], TitleValues = [("n", _count.ToString(System.Globalization.CultureInfo.InvariantCulture))] });
             return;
         }
         const string id = "move-form";
         hidden.Insert(0, new HiddenField("do", MailActions.MoveTo));
         hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : "") { Search = _choices.Count >= 8 });          // a long list is searched by typing
         page.Title("org.move_title").AddDialog(new DialogCard("org.move_title", cancel,
-            [new Muted("org.move_text"), new Form(MailTable.ActAddress, [.. hidden]) { Id = id, Layout = "stack" }],
+            [new Muted("org.move_text"), new Form(ListAddress.Act, [.. hidden]) { Id = id, Layout = "stack" }],
             [],
             [new LinkButton(cancel, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("org.move_do", ButtonKind.Primary) { FormId = id, IconName = Ic.Folder }], 's'));
     }

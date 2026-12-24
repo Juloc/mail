@@ -12,7 +12,7 @@ namespace Mail.Tests.Inbox;
 /// <summary>Slice D: the sync round, the cache and the lists of mail, with a mailbox of its own per person (<see cref="PerPersonMailboxes"/>). Made-up mail only (SEC-06).</summary>
 public sealed partial class InboxTests
 {
-    [GeneratedRegex("<tr class=\"t-row\"")]
+    [GeneratedRegex("class=\"split-who")]
     private static partial Regex Senders();          // one a mail of the list
 
     [GeneratedRegex("href=\"([^\"]+)\"[^>]*rel=\"next\"|rel=\"next\"[^>]*href=\"([^\"]+)\"")]
@@ -174,14 +174,14 @@ public sealed partial class InboxTests
         var first = await PageAsync(kit, "/", a.Token);
         Assert.Equal(50, Senders().Count(first));
         Assert.Contains("Paged mail 60", first);                  // newest first
-        Assert.DoesNotContain("Paged mail 10<", first);
+        Assert.DoesNotContain("Paged mail 10 –", first);
         var next = Next().Match(first);
         Assert.True(next.Success, "the first page has a link to the next one");
         var href = System.Net.WebUtility.HtmlDecode(next.Groups[1].Success ? next.Groups[1].Value : next.Groups[2].Value);
 
         var second = await PageAsync(kit, href, a.Token);
         Assert.Equal(10, Senders().Count(second));
-        Assert.Contains("Paged mail 1<", second);
+        Assert.Contains("Paged mail 1 –", second);
         Assert.DoesNotContain("rel=\"next\"", second);
     }
 
@@ -216,7 +216,6 @@ public sealed partial class InboxTests
         var all = await PageAsync(kit, "/", a.Token);
         Assert.Contains("Home mail", all);
         Assert.Contains("Work mail", all);
-        Assert.Contains("class=\"badge cat-soft fit\"", all);                                         // the badge of the account
         Assert.Contains("name=\"account\"", all);                                            // and the filter of the accounts, only with several
         var onlyWork = await PageAsync(kit, "/?account=" + work.Id, a.Token);
         Assert.Contains("Work mail", onlyWork);

@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Settings;
 using Mail.Inbox;
 using Mail.Outbox;
 
@@ -11,7 +12,7 @@ namespace Mail.Places;
 /// person's own memory of folders and again by every statement of the list (DATA-01). A folder that is not the person's, or is gone, is "not found".
 /// </summary>
 [Page("/box/{account}/{folder}", "mail.read"), Budget(Trips = 5, Calls = 4, Kb = 140)]
-public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes boxes, Mail.Organize.OrganizeSwitches switches, TextCatalog texts) : MailPlacePage(list, outbox, switches, Place.Inbox)
+public sealed class BoxPage(ListMail list, ReadOutboxState outbox, ReadBoxes boxes, Mail.Organize.OrganizeSwitches switches, SaveSettings save, TextCatalog texts) : MailPlacePage(list, outbox, switches, save, Place.Inbox)
 {
     protected override async ValueTask<Place?> PlaceAsync(PageContext c)
     {

@@ -99,6 +99,8 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         select coalesce(sum(case when s.complete then (select count(*) from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) else s.unread end), 0)::int
         from mail_sync s where s.owner_id = $1 and (s.role = $2 or s.folder_id = $2 or '/' || s.folder_id = $2) and ($3::uuid[] is null or s.account_id = any($3))
         """;
+    // the person's arrangement of the reading pane (Arrangement), read in the list's own trip so no page asks for it again
+    private const string PaneSql = "select value #>> '{}' from user_settings where user_id = $1 and key = 'mail.pane'";
     private const string SyncedSql = "select count(*)::int from mail_sync where owner_id = $1";
     private const string AccountsSql = "select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id";
 
@@ -148,7 +150,13 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         var search = (c.In.Search ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         var sort = MailSort.All.Contains(c.In.Sort) ? c.In.Sort : MailSort.Date;
-        if (search.Length > 0) return await Searched(c, search, chosen, limit, place, sort == MailSort.From && place is "sent" or "drafts" ? MailSort.Recipient : sort);
+        if (search.Length > 0)
+        {
+            var searched = await Searched(c, search, chosen, limit, place, sort == MailSort.From && place is "sent" or "drafts" ? MailSort.Recipient : sort);
+            if (!searched.Ok) return searched;
+            var chosenPane = await c.Sql.QueryAsync(PaneSql, static r => r.GetString(0), c.Ct, c.UserId);
+            return searched.Value with { Pane = Arrangement.Of(chosenPane.Count > 0 ? chosenPane[0] : null) };
+        }
 
         if (sort == MailSort.From && place is "sent" or "drafts") sort = MailSort.Recipient;          // those lists show whom the mail went to
         var order = Order(sort, c.In.Ascending);
@@ -190,6 +198,7 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
         var boxes = batch.Add(BoxMenu.Sql, BoxMenu.Read, c.UserId);          // the menu beside the list, in the same trip
+        var pane = batch.Add(PaneSql, static r => r.GetString(0), c.UserId);
         await batch.RunAsync(c.Ct);
         BoxMenu.Set(c.UserId, boxes.Items);
         // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
@@ -224,7 +233,7 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
             }
         }
         var answer = numbered ? new Page<MailRow>(found, null) : Page<MailRow>.From(found, limit, r => CursorOf(order, r));
-        return new MailList(answer, synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items, Total: count, Number: number);
+        return new MailList(answer, synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items, Total: count, Number: number, Pane: Arrangement.Of(pane.Items.Count > 0 ? pane.Items[0] : null));
     }
 
     private static MailRow Held(Npgsql.NpgsqlDataReader r) => new(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8),

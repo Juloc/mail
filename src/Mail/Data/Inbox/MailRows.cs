@@ -44,8 +44,8 @@ public sealed record MailRow(string FolderId, long Uid, string From, string Subj
 /// <summary>An account of the person as a chip of the list: its id and the name (or address) it is shown with.</summary>
 public sealed record AccountChip(Guid Id, string Label);
 
-/// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter. A numbered page also has the <c>Total</c> of rows with the filters and its page <c>Number</c>.</summary>
-public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null, long Total = 0, int Number = 1, bool More = false);
+/// <summary>A page of mail, whether a mailbox has been synced at all (else the page says to connect), and the unread number of the place (null when it has none), and the person's accounts for the account filter. A numbered page also has the <c>Total</c> of rows with the filters and its page <c>Number</c>; <c>Pane</c> is the person's <see cref="Arrangement"/>, read in the same trip.</summary>
+public sealed record MailList(Page<MailRow> Items, bool Synced, int? Unread, IReadOnlyList<AccountChip>? Accounts = null, IReadOnlyList<string>? Missing = null, long Total = 0, int Number = 1, bool More = false, string Pane = Arrangement.Right);
 
 /// <summary>
 /// One hit of a search as the person's kept answer holds it: which mail (the account and its lasting id, else the folder and number), the moment it is ordered by (from Mail's copy, or between its neighbours) and, only for a mail

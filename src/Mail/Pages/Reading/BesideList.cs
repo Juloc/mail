@@ -1,6 +1,5 @@
 using Base.Core;
 using Base.Ui;
-using Mail.Components;
 using Mail.Inbox;
 using Mail.Places;
 using Place = Mail.Places.Place;
@@ -31,71 +30,22 @@ internal sealed record Beside(Place Place, ListChoice Choice, string From, Guid 
     public MailQuery Query => Choice.Query(Place, Page, Size) with { Remembered = true, Open = new OpenMail(Account, Id, Locate) };
 
     /// <summary>The address of the list without a page: what names it (its scroll place, the id of its rows).</summary>
-    public string ListAddress => MailTable.Address(Place, Choice);
+    public string Address => ListAddress.Of(Place, Choice);
 
-    private string Part => "/mail/beside?account=" + Account.ToString("D") + "&id=" + Uri.EscapeDataString(Id) + "&from=" + Uri.EscapeDataString(ListAddress);
+    private string Part => "/mail/beside?account=" + Account.ToString("D") + "&id=" + Uri.EscapeDataString(Id) + "&from=" + Uri.EscapeDataString(Address);
 
     /// <summary>The address of the live part of this list, for the page shown.</summary>
     public string PartAddress(int page) => Part + "&size=" + Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "&page=" + page.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The pager of the list beside the mail (base's numbered pager, without the key "Page x of y"): the rows go on both ways, each further page asked of the live part. Its links without script are this mail's page with
-    /// <c>page</c>. It stands after the live part, so new mail never starts it over. Base's <see cref="SplitList"/> takes no page numbers, so the id of its rows is computed here as it does (a stopgap, to base).
+    /// <c>page</c>. It stands after the live part, so new mail never starts it over.
     /// </summary>
     public IComponent? Pager(MailList list) => list.Items.Items.Count == 0 ? null
-        : Base.Ui.Pager.Numbered(ListPlace.At("beside", list.Number, Size, list.Total, MailLink.To(Account, Id, ListAddress)), RowsId(ListAddress), Part);
+        : Base.Ui.Pager.Numbered(ListPlace.At("beside", list.Number, Size, list.Total, MailLink.To(Account, Id, Address)), SplitList.RowsId(Address), Part);
 
-    internal static string RowsId(string address) => "rows-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(address)))[..12];
-}
-
-/// <summary>The rows beside an opened mail: base's <see cref="SplitList"/>, in the order of the list, the open mail marked. Every row keeps <c>from</c> with the page it stands on, so the list stays the same from mail to mail and the way back lands on it.</summary>
-internal sealed class BesideRows(Beside beside, MailList list) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        var rows = list.Items.Items;
-        if (rows.Count == 0)
-        {
-            (beside.Choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(beside.Place.Icon, beside.Place.Key + ".empty", MailTable.EmptyText(beside.Place, true))).Write(ref h);
-            return;
-        }
-        var from = MailTable.Address(beside.Place, beside.Choice, list.Number);
-        var several = (list.Accounts?.Count ?? 0) > 1 && beside.Place.Account is null;
-        var split = new SplitRow[rows.Count];
-        Span<char> when = stackalloc char[Format.BufferSize];
-        for (var i = 0; i < split.Length; i++)
-        {
-            var r = rows[i];
-            var zone = h.Context.Zone;
-            var today = TimeZoneInfo.ConvertTime(r.Date, zone).Date == TimeZoneInfo.ConvertTime(h.Context.Now, zone).Date;
-            var length = today ? Format.Clock(when, r.Date, zone) : Format.ShortDate(when, r.Date, h.Context.Now, zone, h.Texts.Format);
-            // sent mail and drafts say whom they are to
-            var recipients = beside.Place.Role is "sent" or "drafts";
-            var (first, more) = recipients ? SenderName.Recipients(r.To) : (SenderName.Of(r.From), 0);
-            var name = first.Length == 0 ? h.Plain("mail.no_recipient") : Shown.Of(first) + (more > 0 ? " +" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
-            var snippet = Shown.Of(r.Snippet);
-            if (several && r.AccountName.Length > 0) snippet = snippet.Length > 0 ? Shown.Of(r.AccountName) + " · " + snippet : Shown.Of(r.AccountName);
-            List<SplitMark> marks = [];
-            if (r.HasAttachments) marks.Add(new SplitMark(Ic.Paperclip, "mail.attachments"));
-            if (r.Starred) marks.Add(new SplitMark(Ic.Star, "mail.starred"));
-            var open = MailLink.CanOpen(r.GmailId);
-            split[i] = new SplitRow(r.AccountId.ToString("N") + "-" + (open ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                open ? MailLink.To(r.AccountId, r.GmailId, from) : from, name, new string(when[..length]))
-            {
-                Lead = new Avatar(name) { Cat = SenderColour(recipients ? SenderName.Lines(r.To).FirstOrDefault() ?? "" : r.From), Size = AvatarSize.Row },
-                Line = r.Subject.Length == 0 ? h.Plain("mail.nosubject") : Shown.Of(r.Subject),
-                Third = snippet.Length > 0 ? snippet : null,
-                Marks = marks,
-                Unread = !r.Seen,
-                Current = r.AccountId == beside.Account && r.GmailId == beside.Id,
-            };
-        }
-        new SplitList(beside.ListAddress, "mail.list", split).Write(ref h);
-        new MailRows(list.Number).Write(ref h);
-    }
-
-    /// <summary>One colour per sender, the same on every visit.</summary>
-    public static int SenderColour(string from) => (int)(Shown.Of(Mail.Compose.ComposeChecks.AddressOf(from)).ToLowerInvariant().Aggregate(2166136261u, (x, ch) => (x ^ ch) * 16777619u) % 10);
+    /// <summary>The rows beside the mail, the open one marked: the list page's rows (<see cref="MailListRows"/>) without gestures.</summary>
+    public IComponent Rows(MailList list) => new MailListRows(new MailListView(Place, Choice, list), (Account, Id), gestures: false);
 }
 
 /// <summary>The list beside an opened mail as a part, for its live region: new mail appears without a reload. Only the caller's mail, as on the list page.</summary>
@@ -114,5 +64,5 @@ public sealed class MailBesidePart(ListMail list) : Part
         _list = result.Value;
     }
 
-    public override IComponent Define() => new BesideRows(_beside, _list);
+    public override IComponent Define() => _beside.Rows(_list);
 }

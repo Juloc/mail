@@ -57,6 +57,9 @@ public static class BoxMenu
         Persons[owner] = new Kept(boxes, [.. boxes.GroupBy(b => b.AccountId).Select(Fold)], boxes.Where(b => b.Role == "inbox").Sum(b => b.Count));
     }
 
+    /// <summary>How many accounts the menu knows of this person.</summary>
+    public static int Accounts(Guid owner) => Persons.TryGetValue(owner, out var kept) ? kept.Folds.Count : 0;
+
     /// <summary>After a mailbox was added, renamed or removed: the folders known stay, a new account has its inbox until the first sync.</summary>
     public static void Keep(Guid owner, IReadOnlyList<Mail.Data.Mailbox.MailAccount> accounts)
     {

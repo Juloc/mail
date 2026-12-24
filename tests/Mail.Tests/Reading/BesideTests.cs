@@ -31,7 +31,7 @@ public sealed partial class BesideTests
     }
 
     private static List<string> Ids(string html, Reader who) =>
-        [.. Regex.Matches(html, $"href=\"/mail/{who.Account:D}/([^\"?#]+)[^\"]*\"").Select(m => m.Groups[1].Value).Distinct()];
+        [.. Regex.Matches(html, $"href=\"/mail/{who.Account:D}/([^\"?#]+)(?=[\"#]|\\?from=)[^\"]*\"").Select(m => m.Groups[1].Value).Distinct()];
 
     private static string Open(Reader who, string id, string from) => ReadingKit.Address(who, id) + "?from=" + Uri.EscapeDataString(from);
 
@@ -52,7 +52,7 @@ public sealed partial class BesideTests
             var side = Side(await kit.PageAsync(a, Open(a, open.GmailId, from)));
             Assert.Equal(list, Ids(side, a).Where(list.Contains).ToList());
             if (from != "/?state=unread") Assert.Equal(list, Ids(side, a).Take(list.Count).ToList());         // the open mail is read by now, so the unread list has lost it
-            Assert.Contains($"action=\"{from.Split('?')[0]}\"", side);
+            Assert.Contains($"name=\"list\" value=\"{from}\"", side);          // the bar asks the mail's own address and carries the list
             if (from != "/") Assert.Contains("?from=" + Uri.EscapeDataString(from) + "#row-", side);       // every row keeps the list and its page
         }
     }
@@ -69,7 +69,7 @@ public sealed partial class BesideTests
         {
             var side = Side(await kit.PageAsync(a, Open(a, mails[1].GmailId, from)));
             Assert.Contains("data-page=\"2\" data-size=\"50\" data-total=\"55\"", side);
-            var row = Regex.Match(side, "<a [^>]*aria-current[^>]*>", RegexOptions.Singleline).Value;
+            var row = Regex.Match(side, "<a [^>]*class=\"row wrap\"[^>]*aria-current[^>]*>", RegexOptions.Singleline).Value;
             Assert.Contains("from=" + Uri.EscapeDataString("/?page=2"), row);
             // the pager adds its rows to the list above it, asked of the live part
             var id = Regex.Match(side, "<ul [^>]*id=\"(rows-[0-9a-f]{12})\"").Groups[1].Value;
@@ -153,11 +153,11 @@ public sealed partial class BesideTests
 
         var side = Side(await kit.PageAsync(a, ReadingKit.Address(a, mails[3].GmailId)));
 
-        var row = Regex.Match(side, "<a [^>]*aria-current[^>]*>.*?</a>", RegexOptions.Singleline).Value;
+        var row = Regex.Match(side, "<a [^>]*class=\"row wrap\"[^>]*aria-current[^>]*>.*?</a>", RegexOptions.Singleline).Value;
         Assert.Contains($"/{mails[3].GmailId}#row-", row);
         Assert.DoesNotContain("unread", row);
         Assert.Contains("split-who unread", side);                     // mail 0 still is
-        Assert.Single(Regex.Matches(side, "aria-current"));
+        Assert.Single(Regex.Matches(side, "class=\"row wrap\"[^>]*aria-current"));
     }
 
     [Fact]

@@ -237,7 +237,7 @@ public sealed partial class ReadingActionsTests
         var page = await kit.PageAsync(a, ReadingKit.Address(a, binned.GmailId));
         Assert.Contains("value=\"restore\"", page);
         Assert.Contains("value=\"delete_forever\"", page);
-        foreach (var action in new[] { "archive", "move", "trash", "star", "unread" }) Assert.DoesNotContain($"value=\"{action}\"", page);
+        foreach (var action in new[] { "archive", "move", "trash", "star", "unread" }) Assert.DoesNotContain($"name=\"do\" value=\"{action}\"", page);
 
         var restored = await kit.PostAsync(a, "/mail/act", await FormAsync(kit, a, binned, "restore"));
         Assert.Equal(Back, restored.Headers.Location!.OriginalString);

@@ -1,26 +1,17 @@
 // <mail-rows> (stopgap, to base): base's LiveRegion and base's numbered Pager together for a list of mail. It stands in the region after the rows.
-// 1. base's Table gives its tbody no id, but a pager with page numbers names its rows by one: the tbody gets "mail-rows", and the pager is told where the rows of a fetched page are. (Set here and not by the server's
-//    markup: the region compares its own copy, taken before this runs.)
-// 2. The region writes what the server's page holds now, so new mail pushes the last rows of that page out, although the rows after them are on the screen: they are put back.
-// 3. A mail the pager had added and the server now holds in its page stands once.
-// 4. A person who has scrolled keeps the row under their eyes where it was.
-// 5. A mail chosen from the list beside a mail stays where it was chosen: base's SplitList puts back a scroll position, but the new page's list starts with another page of rows, so the row moved.
-const rowsOf = (region) => region.querySelector('b-table tbody, ul.split-list');
+// 1. The region writes what the server's page holds now, so new mail pushes the last rows of that page out, although the rows after them are on the screen: they are put back.
+// 2. A mail the pager had added and the server now holds in its page stands once.
+// 3. A person who has scrolled keeps the row under their eyes where it was.
+// 4. A mail chosen from the list stays where it was chosen: base's SplitList puts back a scroll position, but the new page's list starts with another page of rows, so the row moved.
+const rowsOf = (region) => region.querySelector('ul.split-list');
 const keyOf = (row) => window.baseList.rowKey(row);
-
-const listOf = window.baseList.listOf;
-window.baseList.listOf = (pager, doc) => (pager.dataset.into === 'mail-rows' ? doc.querySelector('b-table[data-key="mail"] tbody') : listOf(pager, doc));
 
 function watch(region, start) {
   let order = [];          // the rows as they stood last
   let anchor = null;       // the first row seen, and where
 
-  const rows = () => {
-    const list = rowsOf(region);
-    if (!list) return [];
-    if (list.localName === 'tbody') list.id = 'mail-rows';
-    return [...list.children];
-  };
+  // the headings of the days are base's, and no rows
+  const rows = () => [...(rowsOf(region)?.children ?? [])].filter((r) => !r.classList.contains('split-group'));
 
   const look = () => {
     const list = rowsOf(region);
@@ -28,7 +19,7 @@ function watch(region, start) {
     const box = window.baseList.scrollerOf(list);
     const top = box ? box.getBoundingClientRect().top : Math.max(0, document.querySelector('.shell-head')?.getBoundingClientRect().bottom ?? 0);
     const scrolled = (box ? box.scrollTop : scrollY) > 0 && list.getBoundingClientRect().top < top;
-    const row = scrolled ? [...list.children].find((r) => r.getBoundingClientRect().bottom > top + 8) : null;
+    const row = scrolled ? rows().find((r) => r.getBoundingClientRect().bottom > top + 8) : null;
     anchor = row ? { row, box, top: row.getBoundingClientRect().top } : null;
   };
 
@@ -86,7 +77,7 @@ const CHOSEN = 'mail.beside';
 
 function stay(region) {
   const box = region.closest('.split-scroll');
-  if (!box) return;          // the table of a list page
+  if (!box) return;          // a list that stands alone, without a pane
   const offset = (row) => row.getBoundingClientRect().top - box.getBoundingClientRect().top;
   region.addEventListener('click', (event) => {
     const row = event.target.closest?.('.split-list a.row');

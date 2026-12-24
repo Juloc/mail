@@ -22,11 +22,11 @@ internal sealed class ReadingKit : IAsyncDisposable
     public required FakePictures Pictures { get; init; }          // another fetcher was given: this one is not asked
 
     /// <param name="deleteForever">Switches deleting for good on; else the app's own switch (off).</param>
-    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false, Base.Web.Net.IOutsidePictures? pictures = null)
+    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false, Base.Web.Net.IOutsidePictures? pictures = null, bool listen = false)
     {
         var boxes = new PerPersonMailboxes();
         var fake = new FakePictures();          // no test ever asks a real server
-        var kit = await AppKit.StartAsync(background: false, services: s =>
+        var kit = await AppKit.StartAsync(background: false, listen: listen, services: s =>
         {
             s.AddSingleton<IMailServerFactory>(boxes);
             s.AddSingleton(pictures ?? fake);

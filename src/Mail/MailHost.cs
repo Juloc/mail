@@ -27,6 +27,8 @@ public static class MailHost
         Icon = "inbox",
         AccentColor = "#89cff0",          // the same colour as --accent-color in Assets/app.css (COLOR-01): a baby blue, as Caddy's
         FilePick = new FilePickOptions(),
+        // where the reading pane stands, the person's own choice (Mail.Inbox.Arrangement, OPS-03)
+        Settings = [SettingRule.OneOf(Mail.Inbox.Arrangement.Key, SettingScope.Person, Mail.Inbox.Arrangement.All)],
         Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
         // the menu: all inboxes, the starred mails, the person's accounts, the tools; the settings at the foot
         Places =
