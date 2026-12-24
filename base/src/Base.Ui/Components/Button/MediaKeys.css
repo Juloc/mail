@@ -14,6 +14,7 @@
 .hero-pill > .btn.hero-pause:not(.top-act):hover { --own: var(--accent); --btn-ink: var(--on-accent); }
 @media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
 .media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
+@media (hover: hover) { .media-row-tools > .btn.media-arrow:not(.top-act):hover { background: var(--over-icon); } }
 @media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
 .media-bar .media-bar-tools .btn:not(.top-act) { height: var(--bar-key); min-height: 0; padding-inline: var(--s2); border-radius: var(--r-btn); }
 @container (max-width: 599px) {     /* a narrow bar: round keys as high as the search field, with the icon alone (Media.css) */
@@ -66,6 +67,7 @@
 /* the "⋮" of a banner (decision 956): the glass of its way back */
 .media-hero-more summary.btn { border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(10px); }
 .media-hero.has-menu:not(.has-image) .media-hero-more summary.btn { background: var(--btn-fill); color: var(--text); box-shadow: var(--raised); }
+.entry-grid b-stepper > .btn { width: calc(var(--input-h) - 6px); min-width: 0; height: calc(var(--input-h) - 6px); min-height: 0; }     /* the two keys of a count inside a field's height (EntryFields) */
 /* the keys of the window form of a banner and of its carousel (MediaWindow.css, decision 1038): small glass keys, as its approved draft has them */
 .media-hero.has-shot > .media-hero-back a.btn.ghost { --own: var(--glass-fill); --btn-ink: var(--on-scrim); --btn-edge: var(--glass-key); background: var(--glass-fill); backdrop-filter: blur(10px); }
 .media-hero.has-shot:not(.compact) .media-actions > .btn:not(.go) { background: var(--glass-fill); color: var(--on-scrim); box-shadow: var(--glass-key); backdrop-filter: blur(14px); }

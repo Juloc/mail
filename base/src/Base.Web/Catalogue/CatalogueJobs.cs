@@ -11,12 +11,12 @@ namespace Base.Web.Catalogue;
 internal sealed class CatalogueJobs(LiveHub hub, TimeProvider time)
 {
     public const int MostPeople = 100;
-    public const string Stream = "/api/live/catalog-jobs", Region = "jobs", RegionExample = "job-region";
+    public const string Stream = "/api/live/catalog-jobs", Region = "jobs", RegionExample = "job-region", RegionPanel = "job-panel";
 
     public static string Topic(Guid person) => "catalog-jobs:" + person.ToString("N");
 
     /// <summary>The seconds a job takes; <c>c</c> fails after two the first time.</summary>
-    private static readonly Dictionary<string, int> Seconds = new(StringComparer.Ordinal) { ["a"] = 5, ["b"] = 4, ["c"] = 4, ["ask"] = 4, ["row"] = 8, ["bar"] = 7, ["region"] = 9, ["all"] = 9, ["slow"] = 30 };
+    private static readonly Dictionary<string, int> Seconds = new(StringComparer.Ordinal) { ["a"] = 5, ["b"] = 4, ["c"] = 4, ["ask"] = 4, ["row"] = 8, ["bar"] = 7, ["region"] = 9, ["all"] = 9, ["slow"] = 30, ["panel"] = 5 };
 
     private sealed class Person
     {
@@ -65,6 +65,7 @@ internal sealed class CatalogueJobs(LiveHub hub, TimeProvider time)
             bool running;
             lock (_gate) { var p = Of(person); running = Seconds.Keys.Any(k => State(p, k).Name == "running"); if (!running || i == 90) p.Ticking = false; }
             hub.PublishRegion(topic, Region);
+            hub.PublishRegion(topic, RegionPanel);
             if (i % 3 == 0 || !running) hub.PublishRegion(topic, RegionExample);
             if (!running) return;
         }
@@ -86,11 +87,20 @@ internal sealed class CatalogueJobs(LiveHub hub, TimeProvider time)
     public bool Gone(Guid person) { lock (_gate) return Of(person).GoneUntil > time.GetUtcNow(); }
     public bool Running(Guid person) { lock (_gate) { var p = Of(person); return Seconds.Keys.Any(k => State(p, k).Name == "running"); } }
     public int Done(Guid person) { lock (_gate) { var p = Of(person); return Seconds.Keys.Count(k => State(p, k).Name == "done"); } }
+    /// <summary>The same job as a job panel reads it; null when it was never started.</summary>
+    public JobProgress? Progress(Guid person)
+    {
+        var s = State(person, "panel");
+        return s.Name switch { "running" => new("running", "copy", (s.Percent ?? 0) / 20, 5, null), "done" => new("done", null, 5, 5, null), _ => null };
+    }
+
     public long Beat() => time.GetUtcNow().ToUnixTimeSeconds() % 1000;
 
     // ---- the markup the page and its parts share ----
 
-    public const string Path = "/base/catalog/jobs", PartPath = "/base/catalog/jobs/part", RegionPath = "/base/catalog/jobs/region";
+    public const string Path = "/base/catalog/jobs", PartPath = "/base/catalog/jobs/part", RegionPath = "/base/catalog/jobs/region", PanelPage = "/base/catalog/jobs/panel", PanelPart = "/base/catalog/jobs/panel/part";
+
+    public static JobPanel Panel(JobProgress? job) => new(job, PanelPage, PanelPage) { StepPrefix = "catalog.job.step." };
 
     private JobKey Key(Guid person, string job, string label) => new(Path, label)
     {
@@ -192,5 +202,48 @@ internal sealed class CatalogueJobsPage(CatalogueJobs jobs) : Page
             new El(Tag.Div, new PostButton(CatalogueJobs.Path, "catalog.jobs.gone") { Fields = [("job", "gone")] }, new PostButton(CatalogueJobs.Path, "catalog.jobs.reset") { Fields = [("job", "reset")] }).Class("cluster")).Class("stack"));
         page.Add(new ActionBar(null, null, jobs.Bar(_who)) { Pill = true });
         if (jobs.Running(_who)) page.Add(new NoScriptRefresh(2));
+    }
+}
+
+/// <summary>The panel of the sample's job, as the live region of <see cref="CatalogueJobPanelPage"/> asks for it.</summary>
+[Part(CatalogueJobs.PanelPart, Permissions.Session)]
+internal sealed class CatalogueJobPanelPart(CatalogueJobs jobs) : Part
+{
+    private JobProgress? _job;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _job = jobs.Progress(c.Caller!.UserId);
+        return ValueTask.CompletedTask;
+    }
+
+    public override IComponent Define() => CatalogueJobs.Panel(_job);
+}
+
+/// <summary>A job page (<see cref="JobPanel"/> in a live region): when the job ends, the page loads again and shows the result (JobPanel.js).</summary>
+[Page(CatalogueJobs.PanelPage, Permissions.Session)]
+internal sealed class CatalogueJobPanelPage(CatalogueJobs jobs) : Page
+{
+    private JobProgress? _job;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _job = jobs.Progress(c.Caller!.UserId);
+        return ValueTask.CompletedTask;
+    }
+
+    public override ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        jobs.Press(c.Caller!.UserId, form.Get("job") == "reset" ? "reset" : "panel");
+        return ValueTask.FromResult(PageResult.Redirect(CatalogueJobs.PanelPage));
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("catalog.jobs.panel");
+        if (_job is null) { page.Add(new PostButton(CatalogueJobs.PanelPage, "catalog.live.jobkey.update")); return; }
+        page.Add(new LiveRegion(CatalogueJobs.RegionPanel, CatalogueJobs.PanelPart, CatalogueJobs.Stream, CatalogueJobs.Panel(_job)));
+        if (_job.Value.State == "done")
+            page.Add(new El(Tag.Div, new El(Tag.P, new T("catalog.jobs.result")), new PostButton(CatalogueJobs.PanelPage, "catalog.jobs.reset") { Fields = [("job", "reset")] }).Class("stack").Set(Attr.Id, "job-result"));
     }
 }

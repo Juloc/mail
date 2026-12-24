@@ -724,7 +724,7 @@ internal static class ShellFrame
 
         // the body: the head (phone), then the page
         h.Open(Tag.Div); h.Class("shell-body"u8);
-        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly, searchInPage, fitTitle, ownHeading);
+        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly, searchInPage, fitTitle, ownHeading, Both(Alarm(info, scope, caller, badges, administration: true), Alarm(info, scope, caller, badges, administration: false)));
         h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
     }
 
@@ -732,7 +732,7 @@ internal static class ShellFrame
     /// The top bar of the menu frame (look 3D, Part 12): the way back or the brand, the title, the page's search (an icon on a phone, a set-in field "In app" on a wide screen, drawn where the page has a search), the filters and
     /// the page's icon actions, the spark when the app has AI on (wide), the "⋮" with the page's other actions (phone) and the person: the avatar opens the person menu, which holds the notifications, and carries their count.
     /// </summary>
-    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, bool ownHeading = false)
+    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, bool ownHeading = false, MenuBadge? alert = null)
     {
         h.Use("c/TopBar.css");
         h.Open(Tag.Header); h.Class("shell-head"u8); if (ownHeading) h.Class("own-heading"u8); if (back is not null) h.Class("has-back"u8);
@@ -751,7 +751,7 @@ internal static class ShellFrame
         FilterLinks(ref h, toolbar, fit.Filters);
         acts?.WriteButtons(ref h, PageMoreHead, "top-acts", round: true, fit: fit.Fit);
         HeadMore(ref h, info, headMenu, acts, groups, groups is null ? -1 : Current(info, scope, path, place), fit, toolbar, headSlot, searchInPage);
-        Profile.PhoneKeys(ref h, caller.Name, ProfileState.Of(info, caller), Fits(path, Bell.Address));
+        Profile.PhoneKeys(ref h, caller.Name, ProfileState.Of(info, caller), Fits(path, Bell.Address), alert);
         acts?.WriteSelection(ref h, SelMoreHead);
         h.Close(Tag.Header);
     }
@@ -956,7 +956,7 @@ internal static class ShellFrame
         WriteFrameBar(ref h, frameBar);       // on a phone one plate with the places, on a wide screen a plate of its own (FrameBar.css)
         // every place is a slot and the row swipes sideways (decision 477 undone by 806: no "More"); the soft edge at a cut is the row's own (CSS, only where more follows); the dock script scrolls the current one into view
         var tabs = new List<int>();
-        for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea && !info.Places[i].Foot) tabs.Add(i);   // the places of work; the administration and the settings (the foot) follow as the last two slots
+        for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea && !info.Places[i].Foot) tabs.Add(i);   // the places of work; on a phone the administration and the settings stand in the profile's menu (decision 1028)
         var more = tabs.Exists(i => info.Places[i].PhoneBar);       // the app named its phone bar (Place.PhoneBar): those places and "More", which opens the whole menu
         if (more) tabs.RemoveAll(i => !info.Places[i].PhoneBar);
         h.Open(Tag.Nav); h.Class("shell-tabs"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
@@ -987,20 +987,6 @@ internal static class ShellFrame
             h.Open(Tag.Span); h.T("shell.more"); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
-        else
-        {
-            // the last two places of the bar (owner, 21 Dec): the administration (only for whoever may open an area of it, a short name) and the settings; they stand nowhere else on a phone (no person menu holds them)
-            var inSettings = InSettings(info, path);
-            var inAdmin = inSettings && InAdmin(info, path);
-            var own = SideHead(info, scope, path)?.AdminHref;
-            if (HasAdmin(info, scope)) EndTab(ref h, own ?? AdministrationPath, Ic.ShieldUser, "shell.admin_tab", own is null ? inAdmin : Fits(path, own));
-            foreach (var p in info.Places)
-            {
-                if (!p.Foot || p.MenuOnly || p.IsArea || !Visible(scope, p)) continue;
-                EndTab(ref h, p.Path, p.Icon, p.TextKey, !inAdmin && (inSettings || Fits(path, p.Path)));       // a page of the administration may lie under the settings: one mark, not two
-                break;
-            }
-        }
         h.Close(Tag.Div);
         h.Close(Tag.Nav);
         h.Close(Tag.Div);
@@ -1011,7 +997,7 @@ internal static class ShellFrame
         if (info.DocksActions && dock is not null) { if (!dock.Under || inDesk) dock.WriteDock(ref h, PageMorePage); }
         else dock?.SelectionBar?.WriteSelectionOnly(ref h);
 
-        PopoverOf(ref h, info, caller, next);
+        PopoverOf(ref h, info, caller, next, bar: MenuLines(info, scope, caller, path, badges));
         NotifyHost.Write(ref h);
         ZoneReporter.Write(ref h, caller);
         h.Close(Tag.Div);
@@ -1026,13 +1012,12 @@ internal static class ShellFrame
         {
             h.Open(Tag.Nav); h.Class("nav"u8); h.Class("more-nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
             string? group = null;
-            for (var pass = 0; pass < 2; pass++)
-                for (var i = 0; i < info.Places.Count; i++)
+            for (var i = 0; i < info.Places.Count; i++)
                 {
                     var p = info.Places[i];
-                    if (!Visible(scope, p) || p.MenuOnly || p.IsArea || p.Foot != (pass == 1)) continue;
-                    if (pass == 0 && p.NavGroup is not null && p.NavGroup != group) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T(p.NavGroup); h.Close(Tag.Div); }
-                    if (pass == 0) group = p.NavGroup;
+                    if (!Visible(scope, p) || p.MenuOnly || p.IsArea || p.Foot) continue;       // the foot and the administration are lines of the profile's menu (decision 1028)
+                    if (p.NavGroup is not null && p.NavGroup != group) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T(p.NavGroup); h.Close(Tag.Div); }
+                    group = p.NavGroup;
                     // a place under a head is written under the head's name (decision 876)
                     if (p.Under is not null) continue;
                     if (NavGroups.IsHead(info.Places, p))
@@ -1052,7 +1037,6 @@ internal static class ShellFrame
                     }
                     NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
                 }
-            if (HasAdmin(info, scope)) AdminItem(ref h, false);
             h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, Profile.AccountAt);
             Icon.WriteSmall(ref h, Ic.Shield);
             h.Open(Tag.Span); h.Text(caller.Name); h.Close(Tag.Span);
@@ -1083,18 +1067,38 @@ internal static class ShellFrame
         return lines;
     }
 
-    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next, List<(string Href, string Icon, string TextKey)>? phone = null, MenuItem[]? page = null)
+    /// <summary>On a phone the administration and the settings are no places of the bottom bar (decision 1028): they are lines of the profile's menu, each only for whom it is there, with the red number that hangs on it.</summary>
+    private static List<(string Href, string Icon, string TextKey, MenuBadge Badge)> MenuLines(ShellInfo info, RequestScope scope, Caller caller, string path, List<(string Path, MenuBadge Badge)>? badges)
     {
-        var role = info.RoleName?.Invoke(caller.Role, h.Texts.Language) ?? "";
-        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/", phone, page);       // the path alone: nothing of the query is written back into the page
+        var lines = new List<(string, string, string, MenuBadge)>(2);
+        if (HasAdmin(info, scope)) lines.Add((SideHead(info, scope, path)?.AdminHref ?? AdministrationPath, Ic.ShieldUser, "shell.admin", Alarm(info, scope, caller, badges, administration: true)));
+        foreach (var p in info.Places)
+            if (p.Foot && !p.MenuOnly && !p.IsArea && Visible(scope, p)) { lines.Add((p.Path, p.Icon, p.TextKey, Alarm(info, scope, caller, badges, administration: false))); break; }
+        return lines;
     }
 
-    private static void EndTab(ref Html h, string path, string icon, string textKey, bool current)
+    // what hangs on the administration (its areas) or on the settings (the foot place and their areas) as ONE red number or "!": quiet and other tones are good to know and stay out
+    private static MenuBadge Alarm(ShellInfo info, RequestScope scope, Caller caller, List<(string Path, MenuBadge Badge)>? badges, bool administration)
     {
-        h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, path); h.Set(Attr.DataNav, path); if (current) h.Set(Attr.AriaCurrent, "page");
-        h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.T(textKey); h.Close(Tag.Span);
-        h.Close(Tag.A);
+        var sum = 0;
+        var mark = false;
+        foreach (var p in info.Places)
+        {
+            if (!(administration ? p.IsArea && p.IsAdminArea : p.IsArea && !p.IsAdminArea || p.Foot && !p.MenuOnly && !p.IsArea) || !Visible(scope, p)) continue;
+            var badge = BadgeOf(badges, p, info, caller);
+            if (badge.Tone != MenuBadgeTone.Alert) continue;
+            mark |= badge.IsMark;
+            sum += badge.Count;
+        }
+        return sum > 0 ? MenuBadge.Of(sum) : mark ? MenuBadge.Mark : MenuBadge.None;
+    }
+
+    private static MenuBadge Both(MenuBadge a, MenuBadge b) => a.Count + b.Count > 0 ? MenuBadge.Of(a.Count + b.Count) : a.IsMark || b.IsMark ? MenuBadge.Mark : MenuBadge.None;
+
+    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next, List<(string Href, string Icon, string TextKey)>? phone = null, MenuItem[]? page = null, List<(string Href, string Icon, string TextKey, MenuBadge Badge)>? bar = null)
+    {
+        var role = info.RoleName?.Invoke(caller.Role, h.Texts.Language) ?? "";
+        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/", phone, page, bar);       // the path alone: nothing of the query is written back into the page
     }
 
     /// <summary>The desktop shell has the same menu (the person's places, light, language, sign out), set by its own class where the menu bar puts it.</summary>

@@ -26,6 +26,7 @@
 .st-name small { color: var(--text-2); font-size: 13px; }
 .st-big .st-name small { font-size: 14px; }
 .st-go { flex: none; height: 46px; padding: 0 22px; font-size: 15px; background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-accent); }
+@media (hover: hover) { .st-go:hover { --own: var(--accent); background: var(--over-filled); } }
 .st-many .st-rest .st-cap { gap: 13px; padding: 9px 6px 5px; }
 .st-many .st-rest .st-name strong { font-size: 14.5px; }
 .st-many .st-rest .st-cap .mk { --s: 28px; }

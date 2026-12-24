@@ -65,6 +65,7 @@ public readonly record struct MenuBadge
         }
         h.Open(Tag.Span); h.Class("sr-only"u8);
         if (IsDot) h.T("shell.badge_new");
+        else if (Tone == MenuBadgeTone.Quiet) h.Number(_count);      // good to know, nothing to attend to
         else { if (!IsMark) { h.Number(_count); h.Text(" "); } h.T("shell.badge_attention"); }
         h.Close(Tag.Span);
         h.Close(Tag.Span);

@@ -27,7 +27,16 @@
 @media (prefers-reduced-motion: reduce) { .btn.jk-key .jk-ring { animation: none; } .btn.jk-key .jk-fill { transition: none; } }
 /* the key as an action of a page's bar (decision 1027; its place and width: JobKey.css): the size of the key there */
 .dock-acts > .jk-bar .btn:is(.jk-key, .jk-link) { height: 46px; min-height: 0; border-radius: var(--r-btn); }
-.menu > .jk-bar .btn:is(.jk-key, .jk-link) { width: 100%; }
+/* in a menu (the "⋮") the key is a line like the others: the sign at the left, the word, no raised key; running, the quiet fill behind the line and the percent at its end */
+.menu > .jk-bar .btn:is(.jk-key, .jk-link) { width: 100%; justify-content: flex-start; min-height: var(--control-h); padding: 0 var(--s3); border-radius: var(--hl-r); background: none; box-shadow: none; --btn-edge: none; font: 500 var(--text-s)/1.3 var(--font); letter-spacing: 0.1px; }
+.menu > .jk-bar .jk-words { flex: 1; justify-items: stretch; }
+.menu > .jk-bar .jk-l { justify-content: flex-start; gap: var(--s3); }
+.menu > .jk-bar .jk-l > .icon { width: 20px; height: 20px; color: var(--text-2); }     /* the sign of a menu line: as large as its neighbours, so the words start alike */
+.menu > .jk-bar .jk-pct { margin-inline-start: auto; }
+.menu > .jk-bar .btn.jk-link { gap: var(--s3); }     /* done: the link is the line, with its sign and word where the others have them */
+.menu > .jk-bar .jk-link > .icon { width: 20px; height: 20px; color: var(--text-2); }
+.menu > .jk-bar .jk-l.jk-running > .icon, .menu > .jk-bar .jk-l.jk-starting > .icon { display: block; }     /* a line of a menu keeps its sign while it runs */
+.menu > .jk-bar > .jk-link:not([href]), .menu > .jk-bar:has(> .jk-link[href]) .jk-key { display: none; }     /* one of the two takes the line, the other none */
 /* the bar in place (a window of the desk): the large key of the floating bar */
 .float-bar > .jk-bar .btn:is(.jk-key, .jk-link) { height: 46px; min-height: 46px; }
 .float-bar > .jk-bar .jk-l > .icon { width: 16px; height: 16px; }

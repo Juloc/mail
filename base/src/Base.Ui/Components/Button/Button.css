@@ -32,11 +32,9 @@
 .btn.solid, .btn.solid.ghost { --own: var(--danger); --btn-ink: var(--on-danger); --btn-edge: var(--raised); overflow: hidden; }
 /* a word in the accent that acts (the toast's "Undo"): no fill, no edge, no height of its own */
 .btn.link { --own: transparent; --btn-ink: var(--accent-ink); --btn-edge: none; min-height: 0; height: auto; padding: 0 var(--s1); border-radius: var(--r-xs); font-weight: 700;}
-.btn.link:hover { --own: transparent; text-decoration: underline; }
 .btn.link::after { content: ""; position: absolute; inset: -12px -6px; }                         /* the target around the word is 44 px for a finger */
 /* no fill and no edge (a key in a bar that has its own plate: the selection in the head) */
 .btn.bare { --own: transparent; --btn-ink: var(--text); --btn-edge: none; }
-.btn.bare:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
 .selection-bar > .btn:is(.ghost, .quiet):not(.dgo) { --btn-ink: var(--bg); }     /* the bar of chosen rows is the other scheme's colour (--text under --bg): a key with no plate of its own is written in the bar's ink */
 /* on a dark screen (the terminal's keys) */
 .btn.screen { --own: var(--screen-key); --btn-ink: var(--screen-key-ink); --btn-edge: none; }
@@ -127,10 +125,23 @@
 }
 
 /* ---------- states ---------- */
-.btn.ghost:hover { --own: var(--accent-soft); transform: none; }
-.btn.ghost.icon-only:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
-.btn.outline.icon-only:hover { --btn-ink: var(--text); }
-.btn.quiet:hover { --own: var(--accent-soft); --btn-ink: var(--text); transform: none; }
+/* under the mouse (decision 1037), only where there is one to hover with, so nothing stays lit after a tap: a solid key is a shade darker (dark: lighter), a tinted one takes more of its word colour, a white one takes a trace of the accent,
+   a key without a fill gets a soft ground. No movement and no size; pressing moves every kind down. A disabled or busy key takes no pointer at all (below). */
+@media (hover: hover) {
+  .btn:where(:not(.ghost:not(.dgo, .solid), .quiet, .bare, .link, .screen)):hover { background: var(--over-plate); }
+  .btn:is(.go, .strong, .solid, .speaking):hover, b-copy.copied > .btn.copy-btn:hover { background: var(--over-filled); }
+  .btn.f-b:is(.tone-accent, .tone-ok, .tone-bad):hover { background: var(--over-tinted); color: var(--over-ink); }
+  .btn.ghost:where(:not(.dgo, .solid)):hover { --own: var(--over-soft); }
+  .btn.ghost.icon-only:where(:not(.dgo, .solid)):hover { --own: var(--over-icon); }
+  .btn.outline.icon-only:hover { --btn-ink: var(--text); }
+  .btn.quiet:hover { --own: var(--over-soft); --btn-ink: var(--text); }
+  .btn.quiet.icon-only:hover { --own: var(--over-icon); }
+  .btn.bare:hover { --own: var(--over-icon); }
+  .btn.screen:hover { --own: var(--screen-key-hover); }
+  .btn.link:hover { text-decoration: underline; }
+  .btn.dgo:where(:not(.solid, .go, .strong)):hover { background: var(--over-danger-plate); --btn-ink: var(--over-danger-ink); }
+  .btn.quiet.danger-ink:hover { --btn-ink: var(--over-danger-ink); }
+}
 .btn:active { transform: translateY(1px); --btn-edge: var(--raised-down); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }     /* the one disabled look of the kit (decision 810): half opacity, the not-allowed cursor, no hover, no tap; the label stays readable */
@@ -161,7 +172,7 @@ b-copy.copied > .btn.copy-btn { --own: var(--tile-ok); --btn-ink: var(--on-tile)
 .rs2 .phmsg .ph-line > .btn { height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
 .rs2 .mdock .btn { min-height: 44px; height: auto; }
 .rs2 .rs-panel.sp-menu .btn.togl { justify-content: flex-start; gap: 11px; height: auto; min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; box-shadow: none; font-weight: 550; font-size: 14px; }
-.rs2 .rs-panel.sp-menu .btn.togl:hover { background: var(--accent-soft); }
+@media (hover: hover) { .rs2 .rs-panel.sp-menu .btn.togl:hover { background: var(--over-soft); } }
 .st-add .btn { height: 36px; min-height: 36px; padding: 0 16px 0 12px; font-size: 14.5px; }
 @media (max-width: 700px) { .st-add .btn { height: 40px; min-height: 40px; padding: 0; font-size: 0; } }
 /* the flat keys of the bar when the system is dark and the person chose no scheme (the button's dark look sits in a media query then) */

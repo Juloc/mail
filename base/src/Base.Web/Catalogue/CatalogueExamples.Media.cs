@@ -309,6 +309,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Entry fields", "A short entry as the editor of a list has it (decision 1039): EntryLayout puts the short fields (EntryGrid), the note, the scores, the lists (EntryChecks) and the foot (EntryFoot) in level rows, on a very wide screen with the note in the middle, on a phone in one column. ScoreField is a number one types and a slider one pulls; inside a ScoreSet the scores give their average to the total until the person sets it.", typeof(EntryLayout), typeof(EntryGrid), typeof(ScoreSet), typeof(ScoreField), typeof(EntryChecks), typeof(EntryFoot))]
+    private static IComponent EntryFieldsExample()
+    {
+        // show
+        ScoreField Score(string name, decimal? score) => new("entry-" + name, "", FormState.Empty, 10, 0.1m, score) { Label = name, Pull = 0.5m };
+        return new PanelCard(new Form("/base/catalog", new ScoreSet(new EntryLayout(
+            new EntryGrid(new FormSelect("entry-status", "catalog.title", FormState.Empty, [new Choice("now", "", Text: "Watching"), new Choice("done", "", Text: "Done")], "now"),
+                new ScoreField("entry-total", "catalog.media.details", FormState.Empty, 10, 0.1m, 8.2m) { OwnName = "entry-own" }, new FormStepper("entry-n", "catalog.title", FormState.Empty, 0, 25, 14)),
+            new FormControl("entry-note", "catalog.media.details", FormState.Empty, ControlKind.Multiline, 200),
+            new EntryGrid(Score("Story", 8), Score("Characters", 7.5m), Score("Pictures", null), Score("Fun", 9)) { Columns = 4 },
+            new EntryChecks("catalog.title", new FormCheck("entry-list", "", FormState.Empty, true) { PlainLabel = "With friends" }),
+            new EntryFoot(new Text("Every change is saved at once."), Button.Neutral("catalog.media.details", Ic.Trash))))));
+        // end
+    }
+
     [Example("Media", "Continue reading", "The way back to what a person was in the middle of, as a line of the kit's list row: the poster as the lead, the title, the unit (\"Volume 16\", \"S3 · F1\"), the kit's meter, the one link \"Continue\" and the kit's small menu. The row itself is no link, so the menu is a separate control.", typeof(ContinueReading))]
     private static IComponent ContinueReadingExample()
     {

@@ -24,7 +24,8 @@
 .ur-list { container: ur-list / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ur-list > li { display: flex; margin: 0; padding: 0; border: 0; }
 .ur-list > li > .row { flex: 1; min-width: 0; margin: 0; width: auto; height: 68px; gap: var(--s3); align-items: center; padding: 8px 8px 8px 12px; overflow: hidden; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
-@media (hover: hover) { .ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); } }
+@media (hover: hover) { .ur-list > li > .row:hover { background: var(--over-plate); } }
+.ur-list > li > .row:active:not(:has(.btn:active)) { transform: translateY(1px); box-shadow: var(--raised-down); }
 .ur-list .row > .g { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .ur-nl { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: start; max-width: 100%; }
 .ur-name { font-weight: 600; font-size: var(--text-ml); color: var(--text); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

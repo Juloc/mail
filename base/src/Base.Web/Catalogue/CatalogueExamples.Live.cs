@@ -90,6 +90,7 @@ internal static partial class CatalogueExamples
         JobKey Round(JobKeyState state) => Key(state, round: true);
         return new El(Tag.Div,
             new LinkButton("/base/catalog/jobs", "catalog.jobs.title"),
+            new LinkButton("/base/catalog/jobs/panel", "catalog.jobs.panel"),
             new El(Tag.Div, Round(JobKeyState.Ready), Round(JobKeyState.Waiting), Round(JobKeyState.Running(42)), Round(JobKeyState.Running()), Round(JobKeyState.Done()),
                 Round(JobKeyState.Done(href: "/base/catalog")), Round(JobKeyState.RolledBack()), Round(JobKeyState.Failed("err.failed")), Round(JobKeyState.Locked("catalog.live.jobkey.locked"))).Class("cluster"),
             Key(JobKeyState.Ready), Key(JobKeyState.Waiting), Key(JobKeyState.Running(42)), Key(JobKeyState.Running()),

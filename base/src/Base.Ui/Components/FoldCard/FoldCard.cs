@@ -17,6 +17,9 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
     public IComponent? Values { get; init; }
     public bool Open { get; init; }
 
+    /// <summary>A part over the full width under the name, in the head (decision 1044): a choice for everything the card holds (<see cref="FormSegmented"/>), seen folded and open. A press on its controls never folds the card.</summary>
+    public IComponent? Under { get; init; }
+
     /// <summary>A few fields folded away quietly: no card, one small accent line with a chevron (the look of "more", <c>more-toggle</c>). The title is its words; lead, actions, values and the sub line are a card's and are left out. Open it when a field in it has a value or an error.</summary>
     public bool Quiet { get; init; }
 
@@ -46,7 +49,8 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
             return;
         }
         h.Open(Tag.Details); if (Id is { } id) h.Set(Attr.Id, id); h.Class("panel"u8); h.Class("fold-card"u8); if (Open) h.Flag(Attr.Open); PartWords.Data(ref h, Data);
-        h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Values is not null) h.Class("has-values"u8);
+        if (Under is not null) h.Use("c/FoldUnder.css");
+        h.Open(Tag.Summary); h.Class("fold-toggle"u8); if (Under is not null) h.Class("has-under"u8); if (Values is not null) h.Class("has-values"u8);
         Icon.WriteSmall(ref h, Ic.Down, "fold-chevron");
         Lead?.Write(ref h);
         h.Open(Tag.Span); h.Class("fold-text"u8);
@@ -61,6 +65,7 @@ public sealed class FoldCard(string titleKey, params IComponent[] body) : ICompo
             foreach (var a in Actions) a.Write(ref h);
             h.Close(Tag.Div);
         }
+        if (Under is { } under) { h.Open(Tag.Div); h.Class("fold-under"u8); under.Write(ref h); h.Close(Tag.Div); }
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("fold-body"u8);
         foreach (var c in body) c.Write(ref h);

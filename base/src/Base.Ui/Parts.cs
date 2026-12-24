@@ -376,6 +376,9 @@ public readonly record struct NavLink(string Href, string TextKey, bool Current 
 {
     /// <summary>Words of the data (a name a person typed), written escaped instead of the text of <see cref="TextKey"/> (which may then be empty); null (the default): the key.</summary>
     public string? Text { get; init; }
+
+    /// <summary>In a dialog over the page the link loads its card into that dialog (<c>data-dialog</c>, decision 1044): the ways of one window. Without script, and in a card that is the page itself, it is the link it always is.</summary>
+    public bool Dialog { get; init; }
 }
 
 /// <summary>
@@ -392,7 +395,7 @@ public sealed class Capsule(string labelKey, params NavLink[] items) : IComponen
         h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); if (IconsOnly) h.Class("icons"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
-            h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
+            h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page"); if (i.Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
             if (IconsOnly && i.IconName is null) throw new InvalidOperationException("A capsule of icons alone needs an icon for every item.");
             if (IconsOnly) { if (i.Text is { } name) { h.Set(Attr.AriaLabel, name); h.Set(Attr.Title, name); } else { h.AttrT(Attr.AriaLabel, i.TextKey); h.AttrT(Attr.Title, i.TextKey); } }
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
@@ -885,6 +888,9 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
     /// </summary>
     public bool AsSheet { get; init; }
 
+    /// <summary>A quiet sentence over the keys of the foot, over the full width (what the main key will do, in figures), or null (decision 1044). A sheet (<see cref="AsSheet"/>) with one key and none at the start has that key over the full width.</summary>
+    public IComponent? FootLine { get; init; }
+
     /// <summary>The cross loads the card of its address into the dialog that is open (a choice asked from a window leads back to that window) instead of closing it; without script it is the link it always is.</summary>
     public bool CrossGoesBack { get; init; }
 
@@ -910,8 +916,11 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         h.Close(Tag.Div);
         if (!AsSheet || start.Length + end.Length > 0)
         {
-        if (start.Length > 0) h.Use("c/DialogFoot.css");
-            h.Open(Tag.Div); h.Class("sheet-foot"u8);
+            if (start.Length > 0) h.Use("c/DialogFoot.css");
+            var one = AsSheet && start.Length == 0 && end.Length == 1;
+            if (one || FootLine is not null) h.Use("c/DialogSheet.css");
+            h.Open(Tag.Div); h.Class("sheet-foot"u8); if (one) h.Class("one-key"u8); if (FootLine is not null) h.Class("with-line"u8);
+            if (FootLine is not null) { h.Open(Tag.Div); h.Class("sheet-foot-line"u8); FootLine.Write(ref h); h.Close(Tag.Div); }
             if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }
             h.Open(Tag.Div); h.Class("sheet-foot-end"u8); foreach (var e in end) SheetFoot.Key(ref h, e, start: false); h.Close(Tag.Div);
             h.Close(Tag.Div);

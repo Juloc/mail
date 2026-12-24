@@ -176,7 +176,8 @@ const sending = new WeakSet();
 
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[data-dialog][href]') : null;
-  if (!a || a.closest('dialog.blocking') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
+  // a way of a window (NavLink.Dialog) in a card that is the page itself is followed: there is no dialog to load it into
+  if (!a || (a.matches('.capsule-item') && a.closest('dialog.as-page')) || a.closest('dialog.blocking') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
   if (!dialogUrl(a.href, location.href)) return;
   e.preventDefault();
   open(a, a.href);

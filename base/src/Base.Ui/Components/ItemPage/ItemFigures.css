@@ -19,7 +19,8 @@
 }
 .ih-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--s3) var(--s4); margin: 0; padding: 0; list-style: none; }
 .ih-tile { display: flex; align-items: center; gap: var(--s3); min-height: 48px; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-m); }
-a.ih-tile:hover { background: var(--surface-2); }
+@media (hover: hover) { a.ih-tile:hover { background: var(--over-plate); } }
+a.ih-tile:active { transform: translateY(1px); box-shadow: var(--raised-down); }
 .ih-tile > .dot { flex: none; }
 .ih-tile > .ih-g { display: flex; flex-direction: column; min-width: 0; }
 .ih-tile b { font-weight: 600; overflow-wrap: anywhere; }

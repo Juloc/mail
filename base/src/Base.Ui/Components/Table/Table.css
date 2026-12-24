@@ -256,7 +256,7 @@ b-table { display: block; }
 @container t-table (min-width: 640px) {
   /* the fill of a card and of the strip is an inset shadow as wide as the row (--t-fill), under the edges of the material: Chromium paints the background of a table ROW square at its start and round at its end, a shadow follows the row's radius at both ends */
   .t-explorer .table.rich tr.t-row { border-radius: var(--r-s); --own: var(--t-fill, var(--key-fill)); background: none; box-shadow: var(--raised-small-filled); }
-  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { --t-fill: var(--surface-1); } }
+  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { --t-fill: var(--over-row); } }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected) { --t-fill: var(--accent-soft); }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected, :hover):has(.t-fold-in:checked) { --t-fill: var(--surface-1); }
   .t-explorer .table.rich tr.t-row > td { border-bottom: 0; background: transparent; }
@@ -277,7 +277,7 @@ b-table { display: block; }
   .t-explorer .table.rich tbody { padding: var(--s2) var(--s3) var(--s1); }
 }
 @container t-table (max-width: 639px) {
-  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--surface-1); } }
+  @media (hover: hover) { .t-explorer .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--over-row); } }
   .t-explorer .table.rich tr.t-row:is(.opened, .selected) { background: var(--accent-soft); }
 }
 
@@ -345,7 +345,7 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
 .table-panel.v-tiles .table.rich tr.t-group > td:empty { display: none; }
 .table-panel.v-tiles .table.rich tr.t-group > td.c-act { flex: none; width: auto; }
 .table-panel.v-tiles .table.rich tr.t-row { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); }
-@media (hover: hover) { .table-panel.v-tiles .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--surface-2); } }
+@media (hover: hover) { .table-panel.v-tiles .table.rich tr.t-row:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover { background: var(--over-row); } }
 .table-panel.v-tiles .table.rich tr.t-row > td { width: auto; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: transparent; }
 .table-panel.v-tiles .table.rich tr.t-row .t-name { display: block; }
 .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text:not(.wrap), .table-panel.v-tiles .table.rich tr.t-row td.c-title .t-text a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -69,15 +69,16 @@ b-needs.nl-columns { container: needs-box / inline-size; }
   .nl .nl-side > li > .row { flex-wrap: nowrap; }
   .nl .nl-side > li > .row > .nl-keys { flex: 0 0 var(--nl-keys, 312px); }
 }
-@media (max-width: 899px) {
-  .nl .nl-tray { padding: 0; background: none; box-shadow: none; }
-  .nl .nl-know > li > .row { padding-block: 6px; }
-}
 /* the list: heading with the count, one look for every row, the keys 296 px together */
 b-needs.nl-listform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; container: needs / inline-size; --nl-keys: 296px; }
 .nl-listform .nl-head { height: 32px; }
 .nl-open { color: var(--text-2); font-size: var(--text-s); font-weight: 500; font-variant-numeric: tabular-nums; }
+.nl-listform ul.nl-tray { gap: 6px; padding: 7px; border-radius: calc(24px * var(--r-k)); }
 b-needs.nl-listform .nl-tray > li > .row { padding: 10px 12px; }
+@media (max-width: 899px) {
+  .nl ul.nl-tray { padding: 0; background: none; box-shadow: none; }
+  .nl .nl-know > li > .row { padding-block: 6px; }
+}
 /* the row that left, while it fades at its old place (NeedsList.js) */
 .nl .nl-ghost { position: absolute; z-index: 1; pointer-events: none; }
 .nl .nl-ghost > .nl-tray { padding: 0; background: none; box-shadow: none; }

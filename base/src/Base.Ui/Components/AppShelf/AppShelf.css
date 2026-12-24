@@ -7,7 +7,8 @@
 .as-count { flex: none; white-space: nowrap; font-size: var(--text-m); color: var(--text-2); }
 .as-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .as-app { position: relative; display: flex; flex-direction: column; min-width: 0; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
-.as-app:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); }
+@media (hover: hover) { .as-app:has(a.as-name):hover { background: var(--over-plate); } }
+.as-app:has(a.as-name):active:not(:has(.btn:active)) { transform: translateY(1px); box-shadow: var(--raised-down); }
 .as-foot { flex: 1 0 auto; display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: 8px 8px 8px 12px; min-height: 52px; }
 .as-pic { flex: none; width: 48px; height: 48px; display: grid; place-items: center; }
 .as-pic img { width: 48px; height: 48px; display: block; object-fit: contain; }

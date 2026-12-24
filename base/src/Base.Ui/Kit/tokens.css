@@ -254,7 +254,7 @@
   --side-w: 280px;
   --head-h: 56px;
   --bar-h: 72px;                 /* the top bar of a wide screen: room for a title, a set-in search and the actions */
-  --pill-h: 64px;                /* the pill of a phone: one floating box, the page leaves room for it */
+  --pill-h: 74px;                /* the pill of a phone: one floating box, the page leaves room for it */
   --input-h: 44px;               /* fields and dropdowns: as high as a finger needs (B2: was 46) */
   --row-h: 64px;                 /* the least height of a list row: the density of the look sets it (data-density, at the end of this file) */
   --pad-card: 12px 22px 14px;     /* the padding of a card: the density sets it too */
@@ -340,6 +340,12 @@
   --tile-fill: light-dark(oklch(from var(--accent) 0.94 min(c, 0.05) h), oklch(from var(--accent) 0.34 min(c, 0.06) h));     /* the small symbol tile: a pale tint of the accent behind the symbol */
   --on-tile: oklch(1 0 0);                                                          /* the symbol on a state tile */
   --btn-fill: light-dark(var(--surface), oklch(0.33 0 0));                          /* the white button (secondary, Cancel) */
+  /* UNDER THE MOUSE (decision 1037): every pressable thing answers, from these tokens and those of the block "RAISED, resolved per element" below, only inside @media (hover: hover). No state moves or changes a size. */
+  --over-tint: light-dark(oklch(from var(--accent) 0.55 c h), oklch(from var(--accent) 0.7 c h));     /* what a white plate takes under the mouse: the accent's hue at ONE lightness, so a near black accent does not look dirty and a pale one still shows (the violet of the look is the accent itself) */
+  --over-soft: light-dark(oklch(from var(--accent-base) 0.55 min(c, 0.15) h / 0.11), oklch(from var(--accent-base) 0.8 min(c, 0.12) h / 0.14));     /* a key without a fill: the soft ground, as strong with a neutral accent as with a colour */
+  --over-row: color-mix(in oklab, var(--over-tint) 10%, var(--key-fill));             /* a raised row of a white key whose fill another token names (the explorer table) */
+  --over-icon: color-mix(in oklab, var(--text) 8%, transparent);                   /* a key without a fill: a round soft ground */
+  --over-danger-ink: color-mix(in oklab, var(--danger) 80%, var(--text));          /* red words on a hovered white key: the plate takes some of their contrast, the word gets it back */
   --m-lift: 1;                                                                      /* how strong the fall of a raised part is (the elevation step "strong" raises it) */
   --tile-ok: oklch(0.62 0.16 150);     /* the tile of a state: its own colour for the fill and for the edges, never the accent */
   --tile-warn: oklch(0.62 0.16 75);
@@ -437,6 +443,12 @@
   --raised-step-fail: var(--raised), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
   --raised-result-ok: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--tile-ok) 55%, transparent);
   --raised-result-fail: var(--raised-small), inset 0 0 0 1.5px color-mix(in oklab, var(--danger) 50%, transparent);
+  --over-plate: color-mix(in oklab, var(--over-tint) 10%, var(--own));                 /* under the mouse, a white raised plate: its own fill with a trace of the accent */
+  --over-danger-plate: color-mix(in oklab, var(--danger) 10%, var(--own));          /* under the mouse, a white key with red words (.btn.dgo): a trace of the red, not of the accent */
+  --over-shade: light-dark(oklch(from var(--own) clamp(0, (0.45 - l) * 1000, 1) 0 0), oklch(from var(--own) clamp(0, (0.78 - l) * 1000, 1) 0 0));     /* what a solid key is mixed with, by the lightness of its fill: black (light) or white (dark), and the other one where the fill has no room left that way */
+  --over-ink: light-dark(oklch(from var(--btn-ink) min(l, 0.46) c h), var(--btn-ink));     /* the word of a tinted key under the mouse: in light never paler than this, so it stays readable on the deeper ground also with a pale accent */
+  --over-filled: color-mix(in oklab, var(--over-shade) 9%, var(--own));             /* under the mouse, a solid key: its own fill, a shade darker (dark: lighter) */
+  --over-tinted: color-mix(in oklab, var(--btn-ink) 12%, var(--own));               /* under the mouse, a tinted key: a little more of its own word colour (--btn-ink), so the hue stays; darker in light, lighter in dark by itself */
 }
 
 @supports (transition-timing-function: linear(0, 1)) {

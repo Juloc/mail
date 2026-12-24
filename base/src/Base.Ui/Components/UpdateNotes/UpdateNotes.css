@@ -21,6 +21,8 @@
 .nt-key, .nt-link { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); cursor: pointer; }
 .nt-key::after, .nt-link::after { content: ""; position: absolute; inset: -8px; }
 .nt-key .icon, .nt-link .icon { width: 16px; height: 16px; }
+@media (hover: hover) { .nt-key:hover, .nt-link:hover { --own: var(--accent-soft); --btn-ink: var(--accent-ink); background: var(--over-tinted); } }     /* a small tinted key: a little more of its own word colour (decision 1037) */
+.nt-key:active, .nt-link:active { transform: translateY(1px); }
 .ur-nl > .nt-link { display: none; }
 /* the popover */
 .nt-pop { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 16px; border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--plate-float); }

@@ -26,7 +26,12 @@
 .trio > .has-icon > .number-spark { grid-column: 1 / -1; }
 .trio.many.raised { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
 .trio.many.raised > * { padding: var(--s3); border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }
-.trio.many.raised > a:hover { box-shadow: var(--shadow-float); }
+.trio.many > a:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+@media (hover: hover) {
+  .trio.many > a:hover { --own: var(--secondary-soft); background: var(--over-plate); }
+  .trio.many.raised > a:hover { --own: var(--glass); background: var(--over-plate); }
+  .trio.many.raised > a.selected:hover { --own: var(--key-fill); background: var(--over-plate); }
+}
 .trio.many.raised > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .trio.many.raised > .selected { background: var(--key-fill); color: var(--accent-ink); box-shadow: var(--raised); outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 600; }
 @media (max-width: 559px) { .trio.many.raised { grid-template-columns: minmax(0, 1fr); } }

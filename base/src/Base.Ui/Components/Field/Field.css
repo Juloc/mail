@@ -84,7 +84,7 @@ b-date[data-range] > .input { flex: 1 1 0; min-width: 0; }
 b-date[data-range] > .bd-button { flex: 1 1 auto; }
 
 /* from Components/Dropdown/Dropdown.css */
-b-dropdown:has(> .dd-button) > select[multiple].dd-native { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
+b-dropdown:has(> .dd-button) > select[multiple] { box-sizing: border-box; height: var(--input-h); overflow: hidden; }
 b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
 
 /* from Components/FilterBar/FilterBar.css */
@@ -217,4 +217,11 @@ b-marked.marked-field { display: block; min-width: 0; }
 @media (pointer: coarse) {
   :root:root:root:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .code, .head-field-input), select, textarea, [contenteditable]:not([contenteditable="false"]), .mf-mirror, .dd-button:not(.fb-form *), .bd-button:not(.fb-form *)) { font-size: 1rem; }
   .fb-form .list-bar-search .input::placeholder { font-size: var(--text-s); }
+}
+
+/* the fields of a short entry (EntryFields): digits of one width, and closer edges where two stand beside each other on a phone or the number is beside its slider */
+.score-field .input { font-variant-numeric: tabular-nums; }
+@container entry (max-width: 33.99rem) {
+  .entry-grid :is(.input, .dd-button, .select) { padding-inline: 10px; }
+  .pulled > .input { padding-inline: var(--s2); text-align: center; }
 }

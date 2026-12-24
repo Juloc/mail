@@ -588,7 +588,8 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .trio.n4 { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 479px) { .trio.n4 { grid-template-columns: repeat(2, 1fr); gap: 12px 8px; } }
 .trio b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: nowrap; }
-.trio > a:hover b { color: var(--accent-ink); }
+/* under the mouse only the ground of a number that leads somewhere changes, its words keep their colour (decision 1037) */
+@media (hover: hover) { .trio > a:hover:not(.selected) { background: var(--over-plate); } }
 .trio > * > span:last-child { color: var(--text-2); font-size: 12px; }
 .number-change { display: inline-flex; align-items: center; gap: 2px; font: 700 var(--text-xs)/1 var(--font); letter-spacing: 0; color: var(--text-2); }
 .number-change .icon { width: 12px; height: 12px; }
