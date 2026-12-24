@@ -20,7 +20,10 @@ public static partial class MailShape
     // no "<" in an unquoted part of a tag: a row of tags that are never closed is then left behind one after the other, not searched again and again
     private const string Inside = @"(?:[\s/](?>(?:[^>""'<]+|""[^""]*""|'[^']*')*))?";          // atomic: a tag that does not end is walked once
 
-    [GeneratedRegex(@"<!--(?:-?>|.*?(?:--!?>|$))|<style(?<styletag>" + Inside + @")>(?<css>.*?)(?=</style|$)|<(?<name>[a-z][a-z0-9:-]*)(?<attrs>" + Inside + @")>",
+    /// <summary>The elements whose content a browser takes as text up to their end tag: no tag and no comment begins inside.</summary>
+    internal const string RawNames = "title|textarea|xmp|noembed|noframes|iframe|script";
+
+    [GeneratedRegex(@"<!--(?:-?>|.*?(?:--!?>|$))|<(?<raw>" + RawNames + @")(?![^\s/>])" + Inside + @">.*?(?=</\k<raw>[\s/>]|$)|<style(?<styletag>" + Inside + @")>(?<css>.*?)(?=</style|$)|<(?<name>[a-z][a-z0-9:-]*)(?<attrs>" + Inside + @")>",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant, 500)]
     private static partial Regex Pieces();
 

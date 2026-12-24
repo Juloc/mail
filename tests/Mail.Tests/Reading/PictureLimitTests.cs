@@ -50,23 +50,17 @@ public sealed class PictureLimitTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class Place : IDisposable
-    {
-        public bool Free;
-        public void Dispose() => Free = true;
-    }
-
     [Fact]
     public async Task When_the_mail_with_pictures_cannot_be_written_the_one_without_is_sent()
     {
         var sent = "";
-        var place = new Place();
-        await using (var answer = new SentMail(new Answer(_ => throw new OutOfMemoryException("made up")), new Answer(_ => { sent = "plain"; return Task.CompletedTask; }), place))
-        {
+        using var builds = new PictureBuilds();
+        await using (var answer = new SentMail(new Answer(_ => throw new OutOfMemoryException("made up")), new Answer(_ => { sent = "plain"; return Task.CompletedTask; }), builds))
             await answer.ExecuteAsync(new DefaultHttpContext());
-            Assert.False(place.Free);
-        }
         Assert.Equal("plain", sent);
-        Assert.True(place.Free);
+        var free = Enumerable.Range(0, PictureBuilds.SentAtOnce).Select(_ => builds.TrySend()).ToList();
+        Assert.DoesNotContain(null, free);
+        Assert.Null(builds.TrySend());
+        foreach (var place in free) place!.Dispose();
     }
 }

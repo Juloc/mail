@@ -16,10 +16,16 @@ public sealed class FakePictures : IOutsidePictures
     /// <summary>The fetcher fails altogether.</summary>
     public bool Fails { get; set; }
 
-    public Task<IReadOnlyDictionary<string, OutsidePicture?>> FetchAsync(IReadOnlyList<string> addresses, long totalBytes, CancellationToken ct)
+    /// <summary>How long an answer takes, at most (a random part of it); like the real fetcher it gives up with nothing when it is cancelled.</summary>
+    public TimeSpan Slow { get; set; }
+
+    public async Task<IReadOnlyDictionary<string, OutsidePicture?>> FetchAsync(IReadOnlyList<string> addresses, long totalBytes, CancellationToken ct)
     {
         if (Fails) throw new OutOfMemoryException("made up");
         lock (Asked) Asked.AddRange(addresses);
-        return Task.FromResult<IReadOnlyDictionary<string, OutsidePicture?>>(addresses.ToDictionary(a => a, a => Refused.Contains(a) ? null : Picture));
+        if (Slow > TimeSpan.Zero)
+            try { await Task.Delay(Slow * Random.Shared.NextDouble(), ct); }
+            catch (OperationCanceledException) { return new Dictionary<string, OutsidePicture?>(); }
+        return addresses.ToDictionary(a => a, a => Refused.Contains(a) ? null : Picture);
     }
 }

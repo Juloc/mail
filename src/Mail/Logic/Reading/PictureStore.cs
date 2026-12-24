@@ -93,14 +93,17 @@ public sealed class PictureStore : IDisposable
     }
 }
 
-/// <summary>At most <see cref="AtOnce"/> mails with pictures are made at the same time in the whole app: the heap has a hard ceiling (Dockerfile) and each takes tens of megabytes. One for the app.</summary>
+/// <summary>
+/// The two bounds on mails with pictures, one for the app (the heap has a hard ceiling, Dockerfile): at most <see cref="AtOnce"/> are made at the same time, held only while they are made, and at most <see cref="SentAtOnce"/> answers
+/// with pictures are being written, however slowly their readers take them.
+/// </summary>
 public sealed class PictureBuilds : IDisposable
 {
-    public const int AtOnce = 2;
+    public const int AtOnce = 2, SentAtOnce = 8;
 
-    private readonly SemaphoreSlim _slots = new(AtOnce, AtOnce);
+    private readonly SemaphoreSlim _slots = new(AtOnce, AtOnce), _sent = new(SentAtOnce, SentAtOnce);
 
-    /// <summary>A place, held until it is disposed; null when none came free before <paramref name="deadline"/>.</summary>
+    /// <summary>A place to make one, held until it is disposed; null when none came free before <paramref name="deadline"/>.</summary>
     public async Task<IDisposable?> EnterAsync(CancellationToken deadline)
     {
         try { await _slots.WaitAsync(deadline); }
@@ -108,7 +111,14 @@ public sealed class PictureBuilds : IDisposable
         return new Place(_slots);
     }
 
-    public void Dispose() => _slots.Dispose();
+    /// <summary>A place to write an answer with pictures, held until it is disposed; null when all are taken (nobody waits for a slow reader).</summary>
+    public IDisposable? TrySend() => _sent.Wait(0) ? new Place(_sent) : null;
+
+    public void Dispose()
+    {
+        _slots.Dispose();
+        _sent.Dispose();
+    }
 
     private sealed class Place(SemaphoreSlim slots) : IDisposable
     {
@@ -122,7 +132,7 @@ public sealed class PictureBuilds : IDisposable
 }
 
 /// <summary>The HTML with <paramref name="Mark"/> and a number wherever a picture belongs.</summary>
-public sealed record MarkedMail(string Html, string Mark, IReadOnlyList<OutsidePicture> Pictures, IDisposable? Place);
+public sealed record MarkedMail(string Html, string Mark, IReadOnlyList<OutsidePicture> Pictures);
 
 /// <summary>The pictures of one mail: from the store, the rest from the fetcher until <see cref="Wait"/> is over, within the limits of one mail.</summary>
 public static class MailPictures
@@ -130,44 +140,39 @@ public static class MailPictures
     /// <summary>How long the frame with pictures waits for its turn and for them; what is missing then stays empty.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(4);
 
-    /// <summary>The HTML with marks where its pictures belong (base's <c>LockedHtml.Answer</c> writes them into the answer), and the place it holds until it has been sent. Without pictures: the HTML as it is, no place.</summary>
-    public static async Task<MarkedMail> IntoAsync(string html, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null)
+    /// <summary>
+    /// The HTML with marks where its pictures belong (base's <c>LockedHtml.Answer</c> writes them into the answer); null when there is no picture to put in (none named, none fetched, no turn in time, HTML too large): the mail is
+    /// then sent as it is. The place to make it is free again when this returns, on every way.
+    /// </summary>
+    public static async Task<MarkedMail?> IntoAsync(string html, Guid owner, Guid account, IOutsidePictures fetcher, PictureStore store, PictureBuilds builds, CancellationToken ct, TimeSpan? wait = null)
     {
         var addresses = MailShape.OutsideAddresses(html, ct).Take(OutsidePictures.MaxPictures).ToList();
-        var none = new MarkedMail(html, "", [], null);
-        if (addresses.Count == 0) return none;
+        if (addresses.Count == 0) return null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(wait ?? Wait);
-        var place = await builds.EnterAsync(deadline.Token);
+        using var place = await builds.EnterAsync(deadline.Token);          // nothing may stand between this and its end
         ct.ThrowIfCancellationRequested();
-        if (place is null) return none;
-        try
-        {
-            var have = new Dictionary<string, OutsidePicture?>(StringComparer.Ordinal);
-            var missing = new List<string>();
-            long used = 0;
-            foreach (var address in addresses)
-                if (!store.TryGet(owner, account, address, out var kept)) missing.Add(address);
-                else if (kept is null || used + kept.Data.Length <= OutsidePictures.TotalBytes) { have[address] = kept; used += kept?.Data.Length ?? 0; }
-            if (missing.Count > 0)
-                foreach (var (address, picture) in await fetcher.FetchAsync(missing, OutsidePictures.TotalBytes - used, deadline.Token))
-                {
-                    have[address] = picture;
-                    store.Put(owner, account, address, picture);
-                }
-            var mark = "data:,mail-" + Guid.NewGuid().ToString("N") + "-";          // a mail cannot know it
-            var pictures = new List<OutsidePicture>();
-            var marked = MailShape.WithOutsidePictures(html, have, ct, picture =>
+        if (place is null) return null;
+
+        var have = new Dictionary<string, OutsidePicture?>(StringComparer.Ordinal);
+        var missing = new List<string>();
+        long used = 0;
+        foreach (var address in addresses)
+            if (!store.TryGet(owner, account, address, out var kept)) missing.Add(address);
+            else if (kept is null || used + kept.Data.Length <= OutsidePictures.TotalBytes) { have[address] = kept; used += kept?.Data.Length ?? 0; }
+        if (missing.Count > 0)
+            foreach (var (address, picture) in await fetcher.FetchAsync(missing, OutsidePictures.TotalBytes - used, deadline.Token))
             {
-                pictures.Add(picture);
-                return mark + (pictures.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ";";
-            });
-            return new MarkedMail(marked, mark, pictures, place);
-        }
-        catch
+                have[address] = picture;
+                store.Put(owner, account, address, picture);
+            }
+        var mark = "data:,mail-" + Guid.NewGuid().ToString("N") + "-";          // a mail cannot know it
+        var pictures = new List<OutsidePicture>();
+        var marked = MailShape.WithOutsidePictures(html, have, ct, picture =>
         {
-            place.Dispose();
-            throw;
-        }
+            pictures.Add(picture);
+            return mark + (pictures.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ";";
+        });
+        return pictures.Count == 0 ? null : new MarkedMail(marked, mark, pictures);
     }
 }

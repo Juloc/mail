@@ -8,6 +8,7 @@ using Mail.Tests.Fakes;
 namespace Mail.Tests.Reading;
 
 /// <summary>What a mail made to hurt must not be able to do (security review of the pictures, DECISIONS 61): cost minutes, fill the heap, pass as confirmed or take the readable mail away.</summary>
+[Collection(nameof(Alone))]
 public sealed class PictureReviewTests
 {
     private const string From = "Shop <news@evil.example.net>";
@@ -49,6 +50,62 @@ public sealed class PictureReviewTests
     [InlineData("<a href=https://evil.example.net/ x<>www.paypal.example.com</a>")]
     [InlineData("<a href=\"https://evil.example.net/\">www.pay<x<>pal.example.com</a>")]
     public void A_link_that_hides_its_lie_is_still_suspicious(string html) => Assert.True(SuspiciousMail.Is(From, Good, html, spam: false, own: false));
+
+    [Theory]
+    [InlineData("<a href=\"https://evil.example.net/\"><style></a></style>www.paypal.example.com</a>")]
+    [InlineData("<title><!--</title><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
+    [InlineData("<textarea><a title=\"</textarea><a href=\"https://evil.example.net/\">www.paypal.example.com</a>")]
+    [InlineData("<a ='x' href=\"https://paypal.example.com/\" href=\"https://evil.example.net/\">www.paypal.example.com</a>")]
+    [InlineData("<a href=\"https://evil.example.net/\"><script></a></script>www.paypal.example.com</a>")]
+    [InlineData("<a href=\"https://evil.example.net/\"><iframe></a></iframe>www.paypal.example.com</a>")]
+    [InlineData("<xmp><!--</xmp><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
+    [InlineData("<noembed><!--</noembed><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
+    [InlineData("<noframes><!--</noframes><a href=\"https://evil.example.net/\">www.paypal.example.com</a><!-- -->")]
+    public void What_a_browser_takes_as_text_hides_no_link(string html) => Assert.True(SuspiciousMail.Is(From, Good, html, spam: false, own: false));
+
+    [Fact]
+    public void Nothing_inside_a_text_element_is_a_picture()
+    {
+        const string Html = "<textarea><img src=\"https://a.example.net/1\"></textarea><title><!--</title><img src=\"https://a.example.net/2\"><script><!--</script><img src=\"https://a.example.net/3\">";
+        Assert.Equal(["https://a.example.net/2", "https://a.example.net/3"], MailShape.OutsideAddresses(Html));
+    }
+
+    [Theory]
+    [InlineData("news.shop.co.uk", "www.shop.co.uk", true)]
+    [InlineData("a.github.io", "b.github.io", false)]
+    [InlineData("evil.me.uk", "victim.me.uk", false)]
+    public void An_owner_is_the_label_before_the_shared_suffix(string one, string other, bool same) => Assert.Equal(same, Domains.Same(one, other));
+
+    [Fact]
+    public async Task Making_the_pictures_holds_its_place_no_longer_than_it_takes()
+    {
+        using var builds = new PictureBuilds();
+        using var store = new PictureStore(TimeProvider.System);
+        for (var i = 0; i < 3; i++)
+            await MailPictures.IntoAsync("<img src=\"https://a.example.net/p.png\">", Guid.NewGuid(), Guid.NewGuid(), new FakePictures(), store, builds, CancellationToken.None);
+        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        using var one = await builds.EnterAsync(soon.Token);
+        using var two = await builds.EnterAsync(soon.Token);
+        Assert.True(one is not null && two is not null);
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td>no picture from outside</td></tr></table>")]
+    [InlineData("<table><tr><td>one that gives nothing<img src=\"https://img.example.net/gone.png\"></td></tr></table>")]
+    public async Task A_frame_with_no_picture_to_put_in_answers_with_the_mail(string html)
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        kit.Pictures.Refused.Add("https://img.example.net/gone.png");
+        var a = await kit.PersonAsync("Anna None");
+        var mail = a.Server.InThread("r", "INBOX", "Ben <ben@example.com>", "Offer", "x");
+        a.Server.Body(mail, null, html);
+        await kit.SyncAsync(a);
+
+        var answer = await kit.GetAsync(a, ReadingKit.Address(a, mail.GmailId) + "/html?pictures=1").WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("<table>", await answer.Content.ReadAsStringAsync());
+    }
 
     [Fact]
     public void A_link_with_more_words_than_are_read_is_suspicious() => Assert.True(SuspiciousMail.Is(From, Good,

@@ -67,6 +67,29 @@ public static partial class SuspiciousMail
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "csv", "jpg", "jpeg", "png", "gif", "webp", "svg", "html", "htm", "php", "asp", "aspx", "js", "exe", "ics", "vcf",
     };
 
+    private static readonly HashSet<string> Raw = new([.. MailShape.RawNames.Split('|'), "style"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Shown = new(["textarea", "xmp"], StringComparer.OrdinalIgnoreCase);
+
+    private static int EndOf(string html, string name, int from)
+    {
+        var close = "</" + name;
+        for (var at = html.IndexOf(close, from, StringComparison.OrdinalIgnoreCase); at >= 0; at = html.IndexOf(close, at + close.Length, StringComparison.OrdinalIgnoreCase))
+            if (at + close.Length >= html.Length || html[at + close.Length] is '>' or '/' || char.IsWhiteSpace(html[at + close.Length])) return at;
+        return html.Length;
+    }
+
+    // a "=" that belongs to no name: a browser makes it part of a name, and the attributes after it may then be read otherwise here than there
+    private static bool StrayEquals(string attributes)
+    {
+        var at = 0;
+        foreach (Match a in MailShape.Attributes().Matches(attributes))
+        {
+            if (attributes.AsSpan(at, a.Index - at).Contains('=')) return true;
+            at = a.Index + a.Length;
+        }
+        return attributes.AsSpan(at).Contains('=');
+    }
+
     private sealed class OpenLink(string attributes)
     {
         public string Attributes { get; } = attributes;
@@ -90,12 +113,22 @@ public static partial class SuspiciousMail
         var links = 0;
         var at = 0;
         OpenLink? link = null;
-        foreach (Match m in Markup().Matches(html))
+        var next = 0;
+        while (Markup().Match(html, next) is { Success: true } m)
         {
             ct.ThrowIfCancellationRequested();
             if (Unclosed(html.AsSpan(at, m.Index - at), link is not null) || (link is not null && !link.Add(html.AsSpan(at, m.Index - at)))) return true;
-            at = m.Index + m.Length;
+            at = next = m.Index + m.Length;
             var name = m.Groups["name"].Value;
+            if (StrayEquals(m.Groups["attrs"].Value)) return true;
+            if (!m.Groups["close"].Success && Raw.Contains(name))
+            {
+                // text up to the end tag, as a browser reads it: what looks like a tag or a comment in there is none
+                var end = EndOf(html, name, at);
+                if (link is not null && Shown.Contains(name) && !link.Add(html.AsSpan(at, end - at))) return true;
+                at = next = end;
+                continue;
+            }
             if (name.Equals("a", StringComparison.OrdinalIgnoreCase))
             {
                 if (link is not null && Lies(link, sender)) return true;
