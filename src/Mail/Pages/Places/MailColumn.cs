@@ -155,7 +155,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
     private static RowGestures Gestures(Place place) => new(SelectForm)
     {
         Right = place.Role == "trash" ? new SwipeAction(MailActions.Restore, "org.restore", SwipeTone.Accent, Ic.Refresh)
-            : place.Role is "inbox" or "starred" ? new SwipeAction(MailActions.Archive, "org.archive", SwipeTone.Accent, Ic.Archive) : null,
+            : place.Role == "inbox" ? new SwipeAction(MailActions.Archive, "org.archive", SwipeTone.Accent, Ic.Archive) : null,
         Left = place.Role == "trash" ? null : new SwipeAction(MailActions.Trash, "org.trash", SwipeTone.Danger, Ic.Trash),
     };
 
@@ -192,7 +192,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
             if (r.Starred) marks.Add(new SplitMark(Ic.Star, "mail.starred"));
             var openable = MailLink.CanOpen(r.GmailId);
             var draft = place.Role == "drafts" && openable;
-            var id = r.RowId != Guid.Empty ? r.RowId.ToString("N") : r.AccountId.ToString("N") + "-" + (openable ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(CultureInfo.InvariantCulture));
+            var id = r.RowId != Guid.Empty ? r.RowId.ToString("D") : r.AccountId.ToString("N") + "-" + (openable ? r.GmailId : r.FolderId + "-" + r.Uid.ToString(CultureInfo.InvariantCulture));
             var href = draft ? "/compose?account=" + r.AccountId.ToString("D") + "&draft=" + Uri.EscapeDataString(r.GmailId) : openable ? MailLink.To(r.AccountId, r.GmailId, from) : from;
             split[i] = new SplitRow(id, href, name, written)
             {
