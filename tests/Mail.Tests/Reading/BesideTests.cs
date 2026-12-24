@@ -87,6 +87,19 @@ public sealed partial class BesideTests
     }
 
     [Fact]
+    public async Task The_subject_stands_once_on_a_phone_in_the_page_and_not_cut_in_the_bar()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Once");
+        var mails = await MailsAsync(kit, a, 1);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mails[0].GmailId));
+
+        Assert.Contains("class=\"page-head keep-title\"", page);
+        Assert.DoesNotContain("<h2>Plan", page);
+    }
+
+    [Fact]
     public async Task The_open_mail_stays_in_a_list_of_unread_mails()
     {
         await using var kit = await ReadingKit.StartAsync();
