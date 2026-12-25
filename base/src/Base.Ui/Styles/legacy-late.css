@@ -72,5 +72,13 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 
 /* ---------- connect: the consent page ----------
  * The origin of the app that asks is the one thing to read first; the return address under it can be long and breaks anywhere. */
-.connect-origin { margin: 0; font-family: var(--font-head, inherit); font-size: 1.6rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; word-break: break-all; }
+.connect-origin { margin: 0; font-family: var(--font-head, inherit); font-size: clamp(1.1rem, 5vw, 1.6rem); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .connect-return { overflow-wrap: anywhere; word-break: break-all; }
+/* the consent page (decision 1055): the name the app gives itself over its address; with a name the address is the second line, still large enough to check */
+.connect-name { margin: 0; font-family: var(--font-head, inherit); font-size: 1.6rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.connect-name + .connect-origin { font-family: var(--font); font-size: var(--text-l); font-weight: 500; }
+.connect-off .check { color: var(--text-2); cursor: default; }
+.connect-off input { opacity: 0.4; }
+.connect-off > .muted { margin: var(--s1) 0 var(--s2) calc(26px + var(--s4)); }
+.connect-wants { margin-block: var(--s4) var(--s2); font-size: var(--text-l); }
+.connect-wants ~ .muted, .connect-wants ~ form > .muted { margin-top: var(--s3); }

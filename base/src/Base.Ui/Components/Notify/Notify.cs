@@ -54,6 +54,9 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
     /// <summary>Whether the head with the two forms for the whole list stands above it (the page and the centre say yes; a part that only lists says no).</summary>
     public bool Bulk { get; init; } = true;
 
+    /// <summary>The form of the desk's panel (<c>DeskFrame.NoticeKeys</c>, decision 1048): no head; after the list one bar with "Mark all read", "Clear all" and the way to the page. <see cref="Bulk"/> is not used then.</summary>
+    public bool Keys { get; init; }
+
     private void Hidden(ref Html h, string name, string value)
     {
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
@@ -79,9 +82,10 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
             h.Open(Tag.Div); h.Class("notice-list"u8);
             new EmptyState(Ic.Bell, "notif.none", "notif.none_text").Write(ref h);
             h.Close(Tag.Div);
+            if (Keys) NoticeKeyBar.Write(ref h, action, next, canRead: false, canClear: false);
             return;
         }
-        if (Bulk)
+        if (Bulk && !Keys)
         {
             h.Open(Tag.Div); h.Class("notice-bulk"u8);
             h.Open(Tag.H2); h.Class("grid-title"u8); h.T("notif.title"); h.Close(Tag.H2);
@@ -126,6 +130,7 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
             h.Close(Tag.Section);
         }
         h.Close(Tag.Div);
+        if (Keys) NoticeKeyBar.Write(ref h, action, next, canRead: entries.Any(e => !e.Read), canClear: true);
     }
 
     /// <summary>The time of day of today's entries, the short date of the others.</summary>
@@ -134,6 +139,38 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
         h.Open(Tag.Span); h.Class("notice-time"u8);
         if (Format.DayNumber(at, h.Context.Zone) == Format.DayNumber(h.Context.Now, h.Context.Zone)) h.Clock(at); else h.ShortDate(at);
         h.Close(Tag.Span);
+    }
+}
+
+/// <summary>The three keys under the list of the desk's panel (decision 1048): one plate, three equal shares, a sign over its word. The two that post keep their places when there is nothing to do, only off.</summary>
+internal static class NoticeKeyBar
+{
+    public static void Write(ref Html h, string action, string? next, bool canRead, bool canClear)
+    {
+        h.Use("c/NoticeKeys.css"); h.Use("c/StackKey.css");
+        h.Open(Tag.Div); h.Class("notice-keys"u8);
+        Post(ref h, action, next, "all", "notif.read_all_short", Ic.CheckAll, canRead, false);
+        Post(ref h, action, next, "clear", "notif.clear", Ic.Trash, canClear, true);
+        h.Open(Tag.A); Look(ref h, false); h.Set(Attr.Href, Bell.Address);
+        ButtonLook.Inside(ref h, "notif.open", Ic.Bell, false);
+        h.Close(Tag.A);
+        h.Close(Tag.Div);
+    }
+
+    private static void Look(ref Html h, bool danger)
+    {
+        h.Class("btn"u8); h.Class("quiet"u8); h.Class("stack-key"u8); if (danger) h.Class("danger-ink"u8);
+    }
+
+    private static void Post(ref Html h, string action, string? next, string what, string labelKey, string icon, bool on, bool danger)
+    {
+        Form.Begin(ref h, action, "");
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "do"); h.Set(Attr.Value, what);
+        if (next is not null && RequestChecks.IsLocalPath(next)) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next); }
+        h.Open(Tag.Button); Look(ref h, danger); h.Set(Attr.Type, "submit"); if (!on) h.Flag(Attr.Disabled);
+        ButtonLook.Inside(ref h, labelKey, icon, false);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
     }
 }
 
@@ -221,10 +258,13 @@ public static class NotifyHost
 /// </summary>
 public static class DeskPanel
 {
-    public static void Write(ref Html h, int unread)
+    /// <summary>The panel part asked for the form with the keys under the list (<see cref="NoticeList.Keys"/>).</summary>
+    public const string KeysQuery = "keys";
+
+    public static void Write(ref Html h, int unread, bool keys = false)
     {
         h.Use("c/DeskFrame.css");
-        h.Open(Tag.Div); h.Class("notice-panel"u8); h.Set(Attr.UrlOf("data-src"), NotifyHost.PanelAt);
+        h.Open(Tag.Div); h.Class("notice-panel"u8); h.Set(Attr.UrlOf("data-src"), keys ? NotifyHost.PanelAt + "?" + KeysQuery + "=1" : NotifyHost.PanelAt);
         // the sign while the list is fetched (K11): the script shows it when the panel opens and takes it away when the list is there
         h.Open(Tag.Div); h.Class("notice-loading"u8); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);
         h.Open(Tag.Span); h.Class("sr-only"u8); h.T("notif.loading"); h.Close(Tag.Span);
@@ -237,7 +277,10 @@ public static class DeskPanel
             h.Open(Tag.P); h.Class("notice-summary"u8); h.T("notif.summary", ("count", unread)); h.Close(Tag.P);
         }
         else new EmptyState(Ic.Bell, "notif.none", "notif.none_text").Write(ref h);
+        // the line the server wrote knows the unread ones only: the keys follow what it shows (the list that replaces it knows more)
+        if (keys) NoticeKeyBar.Write(ref h, Bell.Address, null, unread > 0, unread > 0);
         h.Close(Tag.Div);
+        if (keys) return;
         h.Open(Tag.A); h.Class("search-open"u8); h.Set(Attr.Href, Bell.Address); h.T("notif.open"); h.Close(Tag.A);
     }
 }

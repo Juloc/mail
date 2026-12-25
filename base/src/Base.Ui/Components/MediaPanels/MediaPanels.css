@@ -280,7 +280,7 @@ b-stepper { display: flex; align-items: center; gap: var(--s1); width: fit-conte
 .stepper-value > input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .stepper-value > input:focus { outline: none; }
 b-stepper:has(input:focus-visible) { box-shadow: var(--field-focus); }
-b-stepper:not(:defined) > button { display: none; }
+@media (scripting: none) { b-stepper > button:is(button, .btn) { display: none; } }
 @media (forced-colors: active) { .take, .volume-key, .fact-group, .sync-line, .own-tile { border: 1px solid CanvasText; } }
 .fact-star > .fact-from { color: var(--text-3); font: 500 var(--text-s)/1 var(--font); }
 

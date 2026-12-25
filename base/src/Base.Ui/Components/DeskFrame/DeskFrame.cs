@@ -50,6 +50,22 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.Button);
     }
 
+    // back means back (decision 1065): the arrow at the start of the title bar, hidden until the page in the window says it can go back or not (Desk.js, which also switches it off)
+    private static void Back(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back"); h.Flag(Attr.Hidden);
+        Icon.WriteSmall(ref h, Ic.ArrowLeft);
+        h.Close(Tag.Button);
+    }
+
+    // the sign for a tab of its own (decision 1051): a real link to the same address as the window menu's line; the script keeps both current (Desk.js #apartAt)
+    private static void Apart(ref Html h, string href)
+    {
+        h.Open(Tag.A); h.Class("d-wc"u8); h.Class("d-wopen"u8); h.Set(Attr.Href, href); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.AttrT(Attr.AriaLabel, "desk.open_tab"); h.AttrT(Attr.Title, "desk.open_tab");
+        Icon.WriteSmall(ref h, Ic.External);
+        h.Close(Tag.A);
+    }
+
     /// <param name="framed">The host lists the origin of this window's address (SEC-02): the script shows the program in the window; else the window keeps what the page wrote.</param>
     internal void Write(ref Html h, bool framed)
     {
@@ -66,13 +82,15 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         var a = app;
         var title = new Inline((ref Html w) =>
         {
+            Back(ref w);
             new AppIcon(filled).Write(ref w);
             w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
             if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }
             else { w.Open(Tag.Span); w.Class("d-grow"u8); w.Close(Tag.Span); }
-            // minimise, maximise and close: buttons that only the script of the desk shows (b-desk:defined), a window without script is where the desk left it
+            // minimise, maximise and close: buttons that only the script of the desk shows (scripting: enabled), a window without script is where the desk left it
             w.Open(Tag.Span); w.Class("d-wctl"u8);
             Control(ref w, "reload", "desk.reload", Ic.Refresh);      // reload the program in this window (the owner, 21 Dec: the layouts stay on the maximise button and in the menu)
+            if (a.Href is { Length: > 0 } href && href[0] != '#') Apart(ref w, href);
             Control(ref w, "min", "desk.minimize", Ic.Minus);
             Control(ref w, "max", "desk.maximize", null);
             Control(ref w, "close", "common.close", Ic.X);
@@ -166,6 +184,10 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The notices the bell opens; none: the list of the base's notifications (decision 399, filled by the script from <c>/notifications/panel</c>). <see cref="NoticeCount"/> is the number on the bell; 0: the person's unread notifications.</summary>
     public IComponent? Notices { get; init; }
 
+    /// <summary>The panel over the clock has three keys under its list (decision 1048): "Mark all read", "Clear all" and "All notifications", in place of the list's head and the link under the panel. For the base's own panel
+    /// (<see cref="Notices"/> null); a host that writes its own list sets <see cref="NoticeList.Keys"/> on it. Default false.</summary>
+    public bool NoticeKeys { get; init; }
+
     public int NoticeCount { get; init; }
 
     /// <summary>The unread notices per app (<see cref="TrayText.PerApp"/>): the phone's status bar shows each as a small icon; none: only the total.</summary>
@@ -237,7 +259,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/DeskGroups.css"); h.Use("c/ProgramBar.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
+        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/DeskGroups.css"); h.Use("c/ProgramBar.css"); h.Use("c/Tabs.css"); h.Use("c/Meter.css"); h.Use("c/Meter.js"); h.Use("c/Swipe.js"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -384,7 +406,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     /// <summary>
     /// The app switcher (decision 395, <c>Switch.js</c>): the strip of Alt+Tab (filled by the script from the windows), the line of an overview without a window and "close all" (the phone's three navigation buttons are <see cref="WritePhoneBars"/>). It stands BEFORE the menu bar, so that
-    /// <c>b-switch:defined ~</c> shows the overview button only where the script runs (PAGE-01); every word is written here, the script makes no text. Every part is hidden until the script gives the desk a mode.
+    /// <c>@media (scripting: enabled)</c> shows the overview button only where the script runs (PAGE-01); every word is written here, the script makes no text. Every part is hidden until the script gives the desk a mode.
     /// </summary>
     private static void WriteSwitch(ref Html h)
     {
@@ -413,7 +435,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Span);
     }
 
-    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.VolumeOff, Ic.More, Ic.Wifi, Ic.Terminal, Ic.Plus, Ic.Mic, Ic.MicOff, Ic.Down];
+    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.VolumeOff, Ic.More, Ic.Wifi, Ic.Terminal, Ic.Plus, Ic.Mic, Ic.MicOff, Ic.Cpu, Ic.Memory, Ic.Disk, Ic.Plug, Ic.Down];
 
     /// <summary>The window the script copies for a program that opens in one: the same markup as a window of the page, empty (nothing of a program is written from text by the script, SEC-05).</summary>
     private void WriteTemplate(ref Html h)
@@ -536,7 +558,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         {
             WritePhoneHead(ref p, caller, settings);
             if (Notices is { } n) n.Write(ref p);
-            else DeskPanel.Write(ref p, unread);
+            else DeskPanel.Write(ref p, unread, NoticeKeys);
             DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
             // a phone: the grip at the foot closes the panel by a tap, or pushed up (Phone.js); the approved mock-up of 20 Dec
             p.Open(Tag.Button); p.Class("p-grip"u8); p.Set(Attr.Type, "button"); p.Set(Attr.PopoverTarget, NoticesId); p.Set(Attr.Of("popovertargetaction"), "hide"); p.AttrT(Attr.AriaLabel, "notif.close"); p.Close(Tag.Button);

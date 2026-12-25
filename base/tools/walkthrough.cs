@@ -1330,18 +1330,19 @@ var skippedBehaviours = new List<string>();
                     expect(await Eval("window.__mark === 1") == "true", $"{width}: the page was loaded again");
                 }
             });
-            await Behave("job key: a fault stands under the key, try again starts it anew, nothing moves", async expect =>
+            await Behave("job key: a fault takes its own line under the key, covers no other key, and try again starts it anew", async expect =>
             {
                 foreach (var width in new[] { 375, 1440 })
                 {
                     await Fresh(width);
                     await Eval("window.__mark = 1");
-                    var before = await Eval(Places);
                     await Press("c");
                     expect(await Until(State("c") + " === 'failed'", 8000), $"{width}: the job did not fail");
                     expect(await Eval($"{Key("c")}.querySelector('.jk-say').textContent.length > 0 && {Key("c")}.querySelector('.jk-say').getBoundingClientRect().height > 10") == "true", $"{width}: the sentence of the fault is not seen");
                     expect(await Eval($"(() => {{ const s = {Key("c")}.querySelector('.jk-say').getBoundingClientRect(); return s.left >= 0 && s.right <= innerWidth; }})()") == "true", $"{width}: the sentence of the fault reaches out of the window");
-                    expect(await Eval(Places) == before, $"{width}: the fault moved something");
+                    // decision 1038: the sentence takes a line of its own, so what follows moves down by it; what must hold is that it lies on no other key
+                    var others = await Q($"(() => {{ const s = {Key("c")}.querySelector('.jk-say').getBoundingClientRect(); return [...document.querySelectorAll('b-jobkey .jk-key, .btn')].filter((e) => !{Key("c")}.contains(e)).filter((e) => {{ const b = e.getBoundingClientRect(); return b.width && b.left < s.right && b.right > s.left && b.top < s.bottom && b.bottom > s.top; }}).length; }})()");
+                    expect((int)others! == 0, $"{width}: the sentence of the fault covers {others} other keys");
                     await Shot($"jobkey-{width}-failed");
                     await Press("c");
                     expect(await Until(State("c") + " === 'done'", 12000), $"{width}: try again did not end as done: " + await Eval(State("c")));
@@ -3021,9 +3022,13 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             }
             await Eval($"(() => {{ const a = document.querySelector('{next}'); a.click(); a.click(); a.click(); return 1; }})()");       // from slide 3: 4, 1, 2
             expect(await Until($"{shown} === 1 && {dot} === 1"), "three fast clicks did not land three slides on");
+            expect(await Eval("scrollY === 0 && location.hash === ''") == "true", "the page or its address moved with the arrows");
+            // Click first centres what it clicks, which may scroll the page by itself (the dots stand under the middle of this window): the dot must not move the page on from there
+            await Center(".hero-dot", 3);
+            var scrolled = await Eval("scrollY");
             await Click(".hero-dot", 3);
             expect(await Until($"{shown} === 3 && {dot} === 3"), "the last dot did not lead to the last slide");
-            expect(await Eval("scrollY === 0 && location.hash === ''") == "true", "the page or its address moved with the hero");
+            expect(await Eval($"scrollY === {scrolled} && location.hash === ''") == "true", "the page or its address moved with the hero");
             await Task.Delay(1500);
             expect(await Eval($"{shown} === 3 && {dot} === 3") == "true", "the hero did not stay on the slide it had come to");
             // a finger: from the last slide on to the first, and back again

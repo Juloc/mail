@@ -241,6 +241,19 @@ public static class RequestChecks
             && (!h.TryGetValue("Sec-Fetch-Dest", out var dest) || dest.ToString() == "document");
     }
 
+    /// <summary>
+    /// The browser says itself that this is a plain visit from another site: a GET that loads a top-level document (<c>Sec-Fetch-Mode: navigate</c>, <c>Sec-Fetch-Dest: document</c>, <c>Sec-Fetch-Site: cross-site</c>) and is no speculative load. A link in a mail is one,
+    /// and so is the start of an installed app from the home screen of a phone; the session cookie (<c>SameSite=Strict</c>, AUTH-02) is withheld from it (decision 1052). All three headers must be there: a tool that sends none is no such visit.
+    /// </summary>
+    public static bool IsVisitFromAnotherSite(HttpRequest request)
+    {
+        var h = request.Headers;
+        return HttpMethods.IsGet(request.Method) && !IsPrefetch(request)
+            && h.TryGetValue("Sec-Fetch-Site", out var site) && site.ToString() == "cross-site"
+            && h.TryGetValue("Sec-Fetch-Mode", out var mode) && mode.ToString() == "navigate"
+            && h.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "document";
+    }
+
     /// <summary>The browser says this request loads a frame: <c>Sec-Fetch-Mode: navigate</c> and <c>Sec-Fetch-Dest: iframe</c> (decision 759: the one request, besides a top-level page load, that renews the framed cookie).</summary>
     public static bool IsFrameNavigation(HttpRequest request) =>
         request.Headers.TryGetValue("Sec-Fetch-Mode", out var mode) && mode.ToString() == "navigate" && request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe";

@@ -297,11 +297,27 @@ internal sealed class CataloguePage : Page
             return ValueTask.FromResult(PageResult.Redirect(back, times.Id == "no" ? "catalog.drag.no" : "catalog.drag.done"));
         }
         if (c.Query("hint") == "moved") return ValueTask.FromResult(PageResult.Redirect(back, "catalog.drag.done"));
+        // a tapped sign of the day marks: the set of tapped signs travels in the address, only names of the examples' own shape are taken
+        if (c.Query("hint") == "marks" && Marks(form.Get("marks"), form.Get("key")) is { } marks)
+        {
+            var at = back.IndexOf('#');
+            var (head, anchor) = at < 0 ? (back, "") : (back[..at], back[at..]);
+            return ValueTask.FromResult(PageResult.Redirect(head + (head.Contains('?') ? "&" : "?") + "marks=" + marks + anchor, "catalog.hint"));
+        }
         return ValueTask.FromResult(c.Query("hint") switch
         {
             "counts" => PageResult.Redirect(back, "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),
             _ => PageResult.Redirect(back, "catalog.hint"),
         });
+    }
+
+    private static string? Marks(string? tapped, string? key)
+    {
+        static bool Ok(string k) => k.Length is > 2 and <= 20 && k.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '.');
+        if (key is null || !Ok(key)) return null;
+        var set = (tapped ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(Ok).Take(30).ToList();
+        if (!set.Remove(key)) set.Add(key);
+        return string.Join(',', set);
     }
 
     // the badges are the catalogue's own example of MenuBadge: a count on the first place and the small icon on "/timeline" (never a dot), whatever the app calls them
@@ -374,7 +390,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
     private bool _live;
     private bool _widgets;
     private bool _empty;
-    private bool _many, _noNotices;
+    private bool _many, _noNotices, _keys;
     private string? _open, _local;
     private bool _save;
     private IReadOnlyList<DeskIcon> _icons = [];
@@ -389,7 +405,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
         Query(c);
     }
 
-    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _keys = c.Query("keys") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
@@ -435,7 +451,8 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Battery = 78, Online = true,
             Quick = [new QuickTile(Word("deskdemo.q.dark"), Ic.Moon, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.dnd"), Ic.Bell, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.ai"), Ic.Spark, Path, Word("deskdemo.q.ask"))],
             Glance = new ByLanguage((l, now) => new GlanceCard(WidgetsDemo.Appointments(l, now))),
-            Notices = _noNotices ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
+            NoticeKeys = _keys,       // ?keys=1: the base's own panel with the keys under its list (decision 1048), fed by the person's notifications
+            Notices = _noNotices && !_keys ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
         });
     }
 }

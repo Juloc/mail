@@ -4,7 +4,7 @@
 //   baseDesk.title('Session 7 · build')         // sets the title of this window (the title bar and the taskbar's list of the app's windows); '' gives the app's name again
 //
 // A program that shows sessions of other machines (the Remote app) tells the desk about them; the desk answers only after a hello, and says what it takes:
-//   const off = baseDesk.on('hello', (m) => m.can)  // ['session', 'bar', 'launch', 'groups']; also 'remote' ({action, session, id?, app?, on?, apps?}: activate, minimise, close, launch (app), pin (app, on), order (apps), end, again (a second session), cad (Ctrl+Alt+Del)), 'tool' ({id, x, w}), 'keys' ({locked}: whether the desk holds them now) and 'blur' (this window is no longer the front one); returns the function that stops listening
+//   const off = baseDesk.on('hello', (m) => m.can)  // ['session', 'bar', 'launch', 'groups', 'title', 'tray', 'meter', 'give', 'sizing']; also 'sizing' ({on}: the person drags an edge of this window, true at the start, false at the end), 'remote' ({action, session, id?, app?, on?, apps?}: activate, minimise, close, launch (app), pin (app, on), order (apps), end, again (a second session), cad (Ctrl+Alt+Del)), 'tool' ({id, x, w}), 'keys' ({locked}: whether the desk holds them now) and 'blur' (this window is no longer the front one); returns the function that stops listening
 //   baseDesk.hello()                               // a new page: the desk forgets what this window told before and answers 'hello'
 //   baseDesk.session(id, name, windows, pins?, more?) // windows [{id, app, title, min}] (empty: the session lives, only its mark shows), pins [{app, title}] in their order; the taskbar shows the session as a group of its own. <more> (decision 969):
 //                                                  //   path: where the session opens again in this app (starts with "/", for pinning); mark: {colour: 0..9, label: at most 2 characters, kind: 'desktop' | 'terminal'};
@@ -12,6 +12,7 @@
 //   baseDesk.forget(id)                            // the session ended
 //   baseDesk.front(id, win)                        // the window <win> of session <id> is in front on its machine (taken only while this window is the desk's front one)
 //   baseDesk.keys(all)                             // true: this program wants ALL keys (a remote computer), also Ctrl+W, Alt+Tab, the Windows key and Esc; the desk holds them for it while its window is in front and in full screen, false gives them back
+//   baseDesk.back(can)                             // back means back (decision 1061, Return.js): whether this page can go back; the desk may answer on('back') (go back now) and on('backbar') (the desk draws the arrow, the page hides its own). Never an address
 //   baseDesk.bar(tools)                            // the tools of this window's bar, drawn by the desk in the title bar (fields: DeskOpenFilter.js cleanTools); [] gives the plain title back
 // What comes back is taken only from window.parent at the desk origin and with the fixed shapes below; anything else is dropped. The desk binds a session to the window that told it,
 // and asks only that window; the program still checks that an ask is for its current session and a window it told last (no action on a machine it no longer shows).
@@ -59,7 +60,7 @@ const ACTIONS = ['activate', 'minimise', 'close', 'launch', 'pin', 'order', 'end
 /** what the desk sent, as the listener gets it, or null (dropped): a fixed shape per type */
 export function fromDesk(data) {
   if (!plain(data)) return null;
-  if (data.t === 'base.desk.hello') return Array.isArray(data.can) ? { type: 'hello', can: data.can.filter((x) => typeof x === 'string' && /^[a-z]{1,16}$/.test(x)).slice(0, 8) } : null;
+  if (data.t === 'base.desk.hello') return Array.isArray(data.can) ? { type: 'hello', can: data.can.filter((x) => typeof x === 'string' && /^[a-z]{1,16}$/.test(x)).slice(0, 32) } : null;
   if (data.t === 'base.desk.remote') {
     if (!ACTIONS.includes(data.action) || typeof data.session !== 'string' || !ID.test(data.session)) return null;
     const m = { type: 'remote', action: data.action, session: data.session };
@@ -69,8 +70,10 @@ export function fromDesk(data) {
     if (data.apps !== undefined) { if (!Array.isArray(data.apps) || data.apps.length > 80 || !data.apps.every((a) => typeof a === 'string' && ID.test(a))) return null; m.apps = [...data.apps]; }
     return m;
   }
+  if (data.t === 'base.desk.back' || data.t === 'base.desk.backbar') return Object.keys(data).length === 1 ? { type: data.t.slice('base.desk.'.length) } : null;
   if (data.t === 'base.desk.blur') return { type: 'blur' };
   if (data.t === 'base.desk.nozoom') return { type: 'nozoom' };
+  if (data.t === 'base.desk.sizing') return typeof data.on === 'boolean' ? { type: 'sizing', on: data.on } : null;
   if (data.t === 'base.desk.keys') return typeof data.locked === 'boolean' ? { type: 'keys', locked: data.locked } : null;
   if (data.t === 'base.desk.tool') {
     if (typeof data.id !== 'string' || !TOOL.test(data.id) || !Number.isFinite(data.x) || !Number.isFinite(data.w)) return null;
@@ -79,7 +82,7 @@ export function fromDesk(data) {
   return null;
 }
 
-const listeners = { hello: new Set(), remote: new Set(), tool: new Set(), blur: new Set(), keys: new Set() };
+const listeners = { hello: new Set(), remote: new Set(), tool: new Set(), blur: new Set(), keys: new Set(), sizing: new Set(), back: new Set(), backbar: new Set() };
 // the desk behaves like an installed app and asks the same of its programs (decision 996): no zoom here either, but selecting stays as this app has it. The stylesheet goes first, so its layer is the lowest.
 function noZoom() {
   const root = document.documentElement;
@@ -120,6 +123,7 @@ Object.assign(baseDesk, {
   front(id, win) { return send({ t: 'base.desk.front', id, win }); },
   keys(all) { if (typeof all !== 'boolean') return false; allKeys = all; return send({ t: 'base.desk.keys', all }); },
   bar(tools) { return send({ t: 'base.desk.bar', tools }); },
+  back(can) { return typeof can === 'boolean' && send({ t: 'base.desk.back', can }); },
 });
 
 export const baseDock = {

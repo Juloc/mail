@@ -18,7 +18,10 @@ span.ico > .icon { width: calc(var(--i) * 0.5); height: calc(var(--i) * 0.5); }
 /* the context menu: the Menu inside <b-context> is the "⋯" at the corner of its host; with script it is hidden until the keyboard reaches it and opens at the pointer instead (ContextMenu.js) */
 b-context { display: block; position: relative; }
 b-context > b-menu > .menu-wrap { position: absolute; top: 0; right: 0; z-index: 2; }
-b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible) { opacity: 0; pointer-events: none; }
-b-context:defined > b-menu > .menu-wrap:not([open]) { pointer-events: none; }      /* the closed box of the "⋯" never takes a click meant for the key under it */
-b-context:defined > b-menu > .menu-wrap:not([open]) > summary:focus-visible { pointer-events: auto; }
+/* decided by whether the browser runs scripts, not by whether this one has run yet: the page is right from its first paint (decision 878). The doubled class weighs what :defined weighed */
+@media (scripting: enabled) {
+  b-context > b-menu > .menu-wrap.menu-wrap:not([open]) > summary:not(:focus-visible) { opacity: 0; pointer-events: none; }
+  b-context > b-menu > .menu-wrap.menu-wrap:not([open]) { pointer-events: none; }      /* the closed box of the "⋯" never takes a click meant for the key under it */
+  b-context > b-menu > .menu-wrap.menu-wrap:not([open]) > summary:focus-visible { pointer-events: auto; }
+}
 .menu-wrap > .menu.at-pointer { position: fixed; inset: auto; margin: 0; z-index: 60; }

@@ -4,7 +4,7 @@ namespace Base.Ui;
 
 /// <summary>
 /// A small month (decision 910), as beside Google's calendar: the title with back and forward, seven columns (Monday first unless the page says otherwise), 26 px round days. Today is a filled circle in the accent, the shown day or
-/// range (<see cref="Shown"/>) is marked softly, a day in <see cref="Dots"/> has a dot; the days of the months before and after that fill the first and last week are pale. Every day and both arrows are links the page gives, so
+/// range (<see cref="Shown"/>) is marked softly, a day in <see cref="Dots"/> has a dot; always six weeks, the days of the months before and after are pale. Every day and both arrows are links the page gives, so
 /// no script is needed.
 /// </summary>
 /// <param name="month">Any day of the month to show.</param>
@@ -37,7 +37,7 @@ public sealed class MiniMonth(DateOnly month, DateOnly today, Func<DateOnly, str
         h.Use("c/MiniMonth.css");
         var first = new DateOnly(month.Year, month.Month, 1);
         var lead = ((int)first.DayOfWeek - (int)FirstDay + 7) % 7;
-        var count = (lead + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7 * 7;
+        const int count = 42;           // always six weeks: the month never changes its height, so the arrows and what stands below stay where they are
 
         h.Open(Tag.Div); h.Class("minimonth"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "minimonth.label");
         h.Open(Tag.Div); h.Class("mm-h"u8);

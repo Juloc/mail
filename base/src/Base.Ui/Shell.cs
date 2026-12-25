@@ -490,12 +490,13 @@ internal static class ShellFrame
         foreach (var p in places) AreaItem(ref h, p, ReferenceEquals(p, here), BadgeOf(badges, p, info, caller));
     }
 
-    private static void BackNav(ref Html h, string from)
+    // the row that leaves a swapped menu names what it closes (decision 1061), so that the arrow before the heading is the one "Back"
+    private static void BackNav(ref Html h, string from, string nameKey)
     {
         h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-top"u8); h.AttrT(Attr.AriaLabel, "shell.back_nav");
         h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-back"u8); h.Set(Attr.Href, from);
-        Icon.WriteSmall(ref h, Ic.Left);
-        h.Open(Tag.Span); h.T("common.back"); h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.X);
+        h.Open(Tag.Span); h.T("shell.close_place", "name", h.Texts.TryGet(nameKey, out var name) ? System.Text.Encoding.UTF8.GetString(name) : nameKey); h.Close(Tag.Span);
         h.Close(Tag.A);
         h.Close(Tag.Nav);
     }
@@ -509,7 +510,7 @@ internal static class ShellFrame
     {
         var admin = InAdmin(info, path);
         var here = SettingsHere(info, scope, path);
-        BackNav(ref h, from);
+        BackNav(ref h, from, admin ? "shell.admin" : "settings.title");
         h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, admin ? "shell.admin_nav" : "shell.settings_nav");
         Areas(ref h, info, scope, caller, here, admin, badges);
         h.Close(Tag.Nav);
@@ -645,7 +646,7 @@ internal static class ShellFrame
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
-    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool hubFramed = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, IComponent? sideSlot = null, PageMarks marks = PageMarks.None, bool ownHeading = false)
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool hubFramed = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, IComponent? sideSlot = null, PageMarks marks = PageMarks.None, bool ownHeading = false, IComponent? arrow = null)
     {
         var current = Current(info, scope, path, place);
         var home = FirstPath(info, scope);
@@ -675,7 +676,7 @@ internal static class ShellFrame
             if (swap) SettingsNav(ref h, info, scope, caller, path, BackTarget(info, scope, from, home), badges);
             else if (side is not null)
             {
-                BackNav(ref h, BackTarget(info, scope, from, home));
+                BackNav(ref h, BackTarget(info, scope, from, home), side.TextKey);
                 h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, side.TextKey);
                 SideItems(ref h, info, scope, caller, side, path, place, badges);
                 h.Close(Tag.Nav);
@@ -724,7 +725,7 @@ internal static class ShellFrame
 
         // the body: the head (phone), then the page
         h.Open(Tag.Div); h.Class("shell-body"u8);
-        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly, searchInPage, fitTitle, ownHeading, Both(Alarm(info, scope, caller, badges, administration: true), Alarm(info, scope, caller, badges, administration: false)));
+        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly, searchInPage, fitTitle, ownHeading, Both(Alarm(info, scope, caller, badges, administration: true), Alarm(info, scope, caller, badges, administration: false)), arrow);
         h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
     }
 
@@ -732,12 +733,13 @@ internal static class ShellFrame
     /// The top bar of the menu frame (look 3D, Part 12): the way back or the brand, the title, the page's search (an icon on a phone, a set-in field "In app" on a wide screen, drawn where the page has a search), the filters and
     /// the page's icon actions, the spark when the app has AI on (wide), the "⋮" with the page's other actions (phone) and the person: the avatar opens the person menu, which holds the notifications, and carries their count.
     /// </summary>
-    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, bool ownHeading = false, MenuBadge? alert = null)
+    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, bool ownHeading = false, MenuBadge? alert = null, IComponent? arrow = null)
     {
         h.Use("c/TopBar.css");
         h.Open(Tag.Header); h.Class("shell-head"u8); if (ownHeading) h.Class("own-heading"u8); if (back is not null) h.Class("has-back"u8);
-        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
+        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true, Back = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
+        arrow?.Write(ref h);      // the arrow of a computer (decision 1061), first in the row by the stylesheet
         if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
         h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
         if (slot is not null) { h.Open(Tag.Div); h.Class("top-slot"u8); slot.Write(ref h); h.Close(Tag.Div); }
@@ -903,7 +905,7 @@ internal static class ShellFrame
     {
         h.Use("c/TopBar.css");
         h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (info.Calm) h.Class("calm-phone"u8); if (back is not null) h.Class("has-back"u8);
-        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
+        if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true, Back = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
         if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
         h.Open(Tag.Div); h.Class("top-slot"u8); if (!settings) slot?.Write(ref h); h.Close(Tag.Div);

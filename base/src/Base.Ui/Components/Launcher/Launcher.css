@@ -18,9 +18,10 @@
 .l-fav .wg { margin-inline: 6px; border-radius: 28px; background: var(--glass); box-shadow: var(--plate); }       /* the cards are white glass (the kit's card material); the dock keeps the plate fill */
 .l-fav .wg:has(.wg-inline) .wg-skel { display: none; }       /* the host's own content is there with the page: the skeleton's tint would only grey the plate (decision 852) */
 .l-fav { flex: 1 1 auto; min-height: calc(32px + 4 * 92px); grid-template-columns: repeat(4, 1fr); gap: 12px 0; padding: var(--s4) 12px 0; align-content: start; overflow-y: hidden; overscroll-behavior: contain; padding-bottom: 12px; }       /* the home grid takes what the glance and the dock leave: as many rows as fit, at least four (Home.js) */
-.l-fav.l-paged { position: relative; margin-inline: 9px; padding-inline: 0; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; }       /* the script lays the icons out in pages of four columns that scroll sideways and snap (decision 899); without it the grid is the plain one above */
+@media (scripting: enabled) { .l-fav { margin-inline: 9px; padding-inline: 0; grid-auto-rows: minmax(77px, auto); } }      /* the box and the rows are the pager's from the first paint: the widgets are cards, not slivers, until Home.js lays the pages out */
+.l-fav.l-paged { position: relative; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; }       /* the script lays the icons out in pages of four columns that scroll sideways and snap (decision 899); without it the grid is the plain one above */
 .l-fav.l-paged::-webkit-scrollbar { display: none; }
-.l-snap { pointer-events: none; scroll-snap-align: start; }      /* one per page, so the pager snaps to a page even when no item stands at its left edge */
+.l-snap { pointer-events: none; scroll-snap-align: start; align-self: start; height: 1px; }      /* one per page, so the pager snaps to a page even when no item stands at its left edge */
 .l-dots { display: flex; flex-shrink: 0; justify-content: center; gap: var(--s2); height: 14px; align-items: center; }
 .l-dots > span { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, var(--text) 30%, transparent); }
 .l-dots > .on { background: var(--text); }

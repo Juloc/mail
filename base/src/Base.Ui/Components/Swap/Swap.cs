@@ -19,6 +19,8 @@ public static class Swap
 
     private static readonly Attr Parts = Attr.Data("parts");
 
+    internal static readonly Attr DialogAttr = Attr.Data("swap-dialog");
+
     /// <summary>The most parts one form names.</summary>
     public const int MaxParts = 20;
 
@@ -42,10 +44,14 @@ public static class Swap
 /// </summary>
 public sealed class SwapPart(string name, params IComponent[] children) : IComponent
 {
+    /// <summary>After a window over this page saved something (<c>DialogHost.js</c>), this part is put in place anew and the page is not loaded again (decision 1053). Mark every part a window may change; when the window leads to
+    /// another page, or the page cannot be read, it loads as without this.</summary>
+    public bool AfterDialog { get; init; }
+
     public void Write(ref Html h)
     {
         if (!Swap.IsName(name)) throw new ArgumentException("A part name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(name));
-        h.Open(Tag.Div); h.Class("swap-part"u8); h.Set(Swap.PartAttr, name);
+        h.Open(Tag.Div); h.Class("swap-part"u8); h.Set(Swap.PartAttr, name); if (AfterDialog) { h.Use("c/Swap.js"); h.Flag(Swap.DialogAttr); }
         foreach (var c in children) c.Write(ref h);
         h.Close(Tag.Div);
     }

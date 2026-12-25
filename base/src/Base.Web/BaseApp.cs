@@ -75,7 +75,8 @@ public static class BaseApp
             services.AddSingleton<OutsideStandInState>();
             services.AddHostedService<OutsideStandInCheck>();         // the start stops when a real client is stored
         }
-        services.TryAddSingleton(_ => OutsideHttp.Create());        // the one client that talks to the providers; a test registers its own first
+        services.TryAddSingleton(sp => new GoogleApiState(sp.GetService<TimeProvider>()));       // which Google APIs are off (decision 1058)
+        services.TryAddSingleton(sp => OutsideHttp.Create(sp.GetRequiredService<GoogleApiState>()));        // the one client that talks to the providers; a test registers its own first
         services.AddSingleton<OutsideClient>();
         services.AddSingleton<OutsideHubClient>();          // the Google client of the linked hub, asked only when no own client is stored (decision 857)
         services.AddSingleton<OutsideClientResolver>();     // the one read of an outside client: own first, else the hub's
@@ -272,7 +273,10 @@ public static class BaseApp
         if (options.Registration is null && (route == "/people/invite" || IsApprovalRoute(route))) return false;      // the member's invitation and the approval are part of it (decision 401)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
+        var hubAi = shown.HasFlag(BasePageSet.Settings) && shown.HasFlag(BasePageSet.Ai);        // the right for the AI is asked with the same pages (decision 1059)
+        if (route == OutsideAllowPage.Route) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true } || hubAi;
         if (route == OutsideClientsPage.Address || route.StartsWith(OutsideClientsPage.Address + "/", StringComparison.Ordinal)) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true };       // the clients of the outside providers exist only for an app that names one (decision 367)
+        if (route == OutsideWindow.DonePath) return options.Outside is { Enabled: true } || hubAi;       // the end of a connect in a window of its own (decision 1054)
         if (route == "/administration") return shown.HasFlag(BasePageSet.Settings) || shown.HasFlag(BasePageSet.People);       // the list of the administration areas (decision 859)
         bool Under(string prefix) => route == prefix || route.StartsWith(prefix + "/", StringComparison.Ordinal);
         if (Under("/account")) return shown.HasFlag(BasePageSet.Account);

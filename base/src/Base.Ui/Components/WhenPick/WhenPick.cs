@@ -42,7 +42,7 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
         h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-day"u8); if (from.Length > 0) h.Class("has"u8);
         Label(ref h, Id + "-day", "whenpick.day_label");
         DateRange.OpenPicker(ref h, "whenpick.date", false);
-        DateRange.WriteButton(ref h, from, "", false, "whenpick.date", null, null, null, null);
+        DateRange.WriteField(ref h, from, null, "whenpick.date", null, null, null);
         h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-day"); h.Set(Attr.NameOf, DayName); h.Set(Attr.Type, "date"); h.Set(Attr.Value, from); h.Close(Tag.Input);
         h.Close(Tag.BDate);
         Clear(ref h, "day", "whenpick.clear_day", from.Length > 0);

@@ -123,10 +123,18 @@ public sealed class OutsideStore(NpgsqlDataSource db, SecretBox box, TimeProvide
 
     /// <summary>Keeps the hub's client fetched through <paramref name="link"/> (replaces the copy). Nothing else changes: no connection of a person is touched.</summary>
     public Task SetHubClientAsync(string provider, string clientId, string clientSecret, string link, CancellationToken ct = default) =>
-        db.ExecAsync("""
-            insert into outside_clients (provider, client_id, secret_sealed, redirect_uris, link) values ($1, $2, $3, null, $4)
-            on conflict (provider) do update set client_id = $2, secret_sealed = $3, redirect_uris = null, link = $4, updated_at = now()
-            """, ct, HubRow(provider), clientId, Seal(clientSecret, Owner("client", HubRow(provider), null)), link);
+        db.ExecAsync(SetHubClientSql, ct, HubClientArgs(provider, clientId, clientSecret, link));
+
+    /// <summary>The same inside a transaction (decision 1060: with the right the connection gets).</summary>
+    public async Task SetHubClientAsync(SqlTx tx, string provider, string clientId, string clientSecret, string link, CancellationToken ct = default) =>
+        await tx.ExecAsync(SetHubClientSql, ct, HubClientArgs(provider, clientId, clientSecret, link));
+
+    private const string SetHubClientSql = """
+        insert into outside_clients (provider, client_id, secret_sealed, redirect_uris, link) values ($1, $2, $3, null, $4)
+        on conflict (provider) do update set client_id = $2, secret_sealed = $3, redirect_uris = null, link = $4, updated_at = now()
+        """;
+
+    private object?[] HubClientArgs(string provider, string clientId, string clientSecret, string link) => [HubRow(provider), clientId, Seal(clientSecret, Owner("client", HubRow(provider), null)), link];
 
     /// <summary>Drops the copy of the hub's client; true when there was one. The own client, the flows and the connections are not touched (a connection that was made with another client id goes to needs_reconnect when its token is next asked for).</summary>
     public async Task<bool> RemoveHubClientAsync(string provider, CancellationToken ct = default) =>

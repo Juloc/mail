@@ -109,7 +109,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
 
     private const string SheetId = "filter-sheet";
 
-    /// <summary>From this many options a list of several choices has a search field on top.</summary>
+    /// <summary>From this many real choices a list has a search field on top (<see cref="FormSelect.Search"/>, <see cref="CategoryPicker"/>; decision 1062).</summary>
     internal const int SearchFrom = 8;
 
     internal string Path => path;
@@ -339,7 +339,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
                 var choices = new Choice[f.Rows.Length];
                 var chosen = new List<string>(f.Rows.Length);
                 for (var i = 0; i < f.Rows.Length; i++) { choices[i] = new Choice(f.Rows[i].Value, f.Rows[i].TextKey ?? "", Text: f.Rows[i].Text); if (f.Rows[i].On) chosen.Add(f.Rows[i].Value); }
-                new FormSelect(f.Name, f.LabelKey, FormState.Empty, choices) { Dropdown = true, Search = choices.Length >= SearchFrom, Multiple = true, Chosen = chosen, Id = prefix + f.Name, LabelInside = true, Words = WordsOf(f) }.Write(ref h);
+                new FormSelect(f.Name, f.LabelKey, FormState.Empty, choices) { Dropdown = true, Multiple = true, Chosen = chosen, Id = prefix + f.Name, LabelInside = true, Words = WordsOf(f) }.Write(ref h);
                 break;
         }
         if (wrap) { if (f.Active && !box) Clear(ref h, Address(f), f.LabelKey); h.Close(Tag.Div); }

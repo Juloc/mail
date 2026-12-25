@@ -614,6 +614,27 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Notification keys", "The panel over the clock of an app that turns on DeskFrame.NoticeKeys (decision 1048): no head; under the list one plate with \"Mark all read\", \"Clear all\" and \"All notifications\". With nothing unread the first key is off, with no notification both posting keys are off; the plate keeps its place and height. On a phone it stands at the foot and only the list scrolls.", typeof(NoticeList), typeof(DeskFrame))]
+    private static IComponent NoticeKeysExample()
+    {
+        // show
+        var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        NoticeEntry[] unread = [new(2, "Todo", "The backup is late", "It has not run since yesterday evening.", null, "warn", now.AddHours(-3), false)];
+        NoticeEntry[] read = [unread[0] with { Read = true }];
+        return new El(Tag.Div, new NoticeList(unread, "/base/catalog") { Keys = true }, new NoticeList(read, "/base/catalog") { Keys = true }, new NoticeList([], "/base/catalog") { Keys = true }).Class("stack");
+        // end
+    }
+
+    [Example("Messages", "Open an app in the desk", "For a page of the desk's own server in a window of the desk (decision 1049): a plain click on such a link opens the app of its address as a window, as a click on its tile does. Outside the desk, with a modifier or for an address the desk has no tile for, it opens a new tab.", typeof(LinkButton), typeof(MenuItem))]
+    private static IComponent InDeskExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LinkButton("https://calendar.example.com/month", "catalog.nav.open", ButtonKind.Tonal) { NewTab = true, InDesk = true },
+            new Menu("bar.more", MenuItem.Link(null, "https://notes.example.com/", Ic.External, text: "notes.example.com") with { NewTab = true, InDesk = true })).Class("row");
+        // end
+    }
+
     [Example("Messages", "State tag", "The state of an entry in a list: a soft tag with an icon, so the colour is never the only sign. Five states with their icon (active, attention, blocked, hidden, waiting); the words and the icon can be replaced.", typeof(StateTag))]
     private static IComponent StateTagExample()
     {
@@ -644,7 +665,7 @@ internal static partial class CatalogueExamples
     private static IComponent ErrorCardExample()
     {
         // show
-        return new El(Tag.Div, new ErrorCard(404), new ErrorCard(429, retryAfter: 30), new ErrorCard(500)).Class("cat-grid");
+        return new El(Tag.Div, new ErrorCard(404), new ErrorCard(429, retryAfter: 30), new ErrorCard(500) { Retry = true }).Class("cat-grid");
         // end
     }
 
@@ -769,7 +790,12 @@ internal static partial class CatalogueExamples
     {
         // show
         Choice[] months = [.. Enumerable.Range(1, 12).Select(n => new Choice(n.ToString(System.Globalization.CultureInfo.InvariantCulture), "catalog.month." + n))];
+        // nothing said: from 8 real choices on the list has its search (40 names here), under it the browser's own list stays (7 days)
+        Choice[] colours = [.. "Amber Azure Beige Black Blue Bronze Brown Coral Cream Crimson Cyan Gold Grau Green Grün Indigo Ivory Jade Khaki Lavender Lilac Lime Magenta Maroon Mint Navy Ochre Olive Orange Peach Pink Plum Purple Red Rose Ruby Salmon Silver Teal Violet".Split(' ').Select(static n => new Choice(n, "", Ic.Bookmark, Text: n))];
+        Choice[] days = [.. "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".Split(' ').Select(static n => new Choice(n, "", Text: n))];
         return new Form(Here,
+            new FormSelect("colour", "catalog.entry.colour", FormState.Empty, colours, start: "Olive"),
+            new FormSelect("day", "catalog.entry.repeat", FormState.Empty, days, start: "Friday"),
             new FormSelect("month", "catalog.dd.month", FormState.Empty, months, start: "6") { Search = true }.Hint("catalog.dd.hint"),
             new FormSelect("view", "catalog.dd.view", FormState.Empty, [new("list", "catalog.field.list_view"), new("grid", "catalog.field.grid_view")], start: "list") { Dropdown = true },
             // a second line (Sub), a quiet tag (Badge) and headers (Group, equal groups next to each other); without script it is the native select with optgroups and the label alone

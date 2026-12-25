@@ -40,10 +40,13 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>A form for a larger edit (a dialog, a page of its own): leaving with unsaved changes asks first (decision 877, <c>LeaveGuard.js</c>).</summary>
     public bool Guard { get; init; }
 
+    /// <summary>The form of a page of its own (<see cref="FormPage{T}"/>): a post of it is a step that was sent, whatever its address (<c>data-own-form</c>, Return.js, decision 1061).</summary>
+    internal bool Own { get; init; }
+
     public void Write(ref Html h)
     {
         var swap = !Get && Swap.Open(ref h, SwapParts);
-        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart);
+        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart, own: Own);
         if (!Get && Confirms is { } purpose) WriteConfirms(ref h, purpose);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
@@ -89,7 +92,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     }
 
     /// <summary>Opens a form and writes its hidden token. For a component that writes its own markup (a button of a row): it closes the form itself.</summary>
-    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false)
+    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false, bool own = false)
     {
         h.Open(Tag.Form); if (layout.Length > 0) h.Class(layout);
         if (id is not null) h.Set(Attr.Id, id);
@@ -100,6 +103,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         // the attributes of the form itself, before the first field is written
         if (autosave is not null) AutoSave.Mark(ref h, autosave);
         if (guard) { h.Use("c/LeaveGuard.js"); h.Set(Attr.Data("guard"), h.Posted is { Unsaved: true } ? "changed" : ""); }
+        if (own) h.Flag(Attr.Data("own-form"));
         if (!get && h.FormToken is { } token) Token(ref h, token);
     }
 
@@ -301,7 +305,7 @@ public sealed class FormControl : IComponent
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
             if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
-            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
+            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteField(ref h, value, null, _placeholderKey ?? "datepicker.empty", _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -331,7 +335,7 @@ public sealed class FormControl : IComponent
         FieldFrame.End(ref h, _id, _hintKey, error, _hintWords);
     }
 
-    /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script it shows the day in the page's language with a calendar and keeps the ISO value in this input; without script the native field works.</summary>
+    /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script a text to type a day into, in the page's language, with a calendar, that keeps the ISO value in this input; without script the native field works.</summary>
     private void DatePickerOpen(ref Html h) => DateRange.OpenPicker(ref h, _placeholderKey ?? "datepicker.empty", false);
 
     private void Common(ref Html h, string? error, bool focus)
@@ -404,13 +408,13 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 
 /// <summary>
 /// A choice in the look of <c>.select</c> (FORM-01: label above, hint, error in words). It is a native <c>select</c>, so the browser's own list opens and it works without script. With
-/// <see cref="Dropdown"/> or <see cref="Search"/> a <c>&lt;b-dropdown&gt;</c> wraps the select and, with script, the base's own list takes the browser's place: a sheet on a phone, hanging at
+/// <see cref="Dropdown"/>, with <see cref="Search"/>, or by itself from eight real choices on, a <c>&lt;b-dropdown&gt;</c> wraps the select and, with script, the base's own list takes the browser's place: a sheet on a phone, hanging at
 /// the button on a wide screen, with a search field that filters as you type (the 0.x <c>dropdown()</c>). The select stays the value of the form either way, and holds the same room. The chosen
 /// value is what was entered, else <paramref name="start"/>.
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataIcon = Attr.Data("icon"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -425,8 +429,13 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The base's own list instead of the browser's (with script). Good for a choice the browser's list shows badly; without script nothing changes.</summary>
     public bool Dropdown { get; init; }
 
-    /// <summary>The same with a search field in the list, for a long list (more than about ten entries). Implies <see cref="Dropdown"/>.</summary>
-    public bool Search { get; init; }
+    /// <summary>
+    /// A search field in the list. Null, the default: the field is there from 8 real choices on (<see cref="FilterBar.SearchFrom"/>; a choice with an empty value, "none" or "any", is not counted), so no page can forget it.
+    /// True: always. False: never, a deliberate opt-out. A search implies <see cref="Dropdown"/>; without script the browser's own select stays (decision 1062).
+    /// </summary>
+    public bool? Search { get; init; }
+
+    private bool Searches => Search ?? choices.Count(static c => c.Value.Length > 0) >= FilterBar.SearchFrom;
 
     /// <summary>
     /// Several choices from the list (a <c>select multiple</c>; with <see cref="Dropdown"/> the base's list shows a check box per entry and stays open, the field says "any", the chosen names or "n chosen"). The ticked values are
@@ -526,7 +535,8 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var id = Id ?? "f-" + name;
         var error = state.Error(name);
         var chosen = state.ValueIn(h.FormId, name, start);
-        var scripted = Dropdown || Search;
+        var search = Searches;
+        var scripted = Dropdown || search;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel || !LabelInside && PlainLabel is null && h.TakeRowLabel(labelKey)) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
@@ -541,7 +551,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
                 if (!Multiple) h.Set(DataNeutral, w.Neutral);
             }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
-            if (Search) h.Flag(DataSearch);
+            if (search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
             if (Multiple && Words is null) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
             if (Words is { } words) WriteWords(ref h, words, id, chosen); else WriteButton(ref h, id, chosen, error);
@@ -563,6 +573,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
             h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen) h.Flag(Attr.Selected);
             if (Words is not null && Multiple) h.Set(DataN, Array.IndexOf(choices, c).ToString(System.Globalization.CultureInfo.InvariantCulture));
             state.WhenAttr(ref h, name, c.Value);
+            if (search && c.IconName is not null) h.Set(DataIcon, c.IconName);      // the list draws it; without a search the option is as it always was
             if (c.Sub is not null) h.Set(DataSub, c.Sub);
             if (c.Badge is not null) h.Set(DataBadge, c.Badge);
             if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);
@@ -586,12 +597,15 @@ public sealed class FormCheck(string name, string labelKey, FormState state, boo
     /// <summary>The id of the form this box belongs to when it stands outside it (the <c>form</c> attribute), like <see cref="Button.FormId"/>; null: the form around it.</summary>
     public string? FormId { get; init; }
 
+    /// <summary>The box cannot be ticked now: never ticked, <c>disabled</c>, so it posts nothing (decision 1057). Why belongs beside it.</summary>
+    public bool Disabled { get; init; }
+
     public void Write(ref Html h)
     {
-        var on = state.Owns(FormId ?? h.FormId) ? state.ValueIn(FormId ?? h.FormId, name) == "1" : start;
+        var on = !Disabled && (state.Owns(FormId ?? h.FormId) ? state.ValueIn(FormId ?? h.FormId, name) == "1" : start);
         FieldFrame.Begin(ref h, state.Error(name));
         h.Open(Tag.Label); h.Class("check"u8);
-        h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, "1"); if (FormId is not null) h.Set(Attr.FormId, FormId); if (on) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, "1");
+        h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, "1"); if (FormId is not null) h.Set(Attr.FormId, FormId); if (Disabled) h.Flag(Attr.Disabled); if (on) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, "1");
         h.Open(Tag.Span); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Span);
         h.Close(Tag.Label);
         FieldFrame.End(ref h, "f-" + name, null, state.Error(name));

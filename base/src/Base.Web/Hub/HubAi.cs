@@ -8,6 +8,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Ui;
 using Base.Web.Settings;
 using Npgsql;
 
@@ -119,7 +120,11 @@ public sealed record AiModel(string Id, string? Provider, string? Name, string[]
 public sealed record AiModels(AiModel[] Models, string? Default, string[] Unavailable);
 
 /// <summary>What a person's settings page shows: whether a hub is set up, whether the person switched the AI on, and the calls of today against the limit.</summary>
-public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int Limit);
+public sealed record AiState(bool Configured, bool Enabled, int UsedToday, int Limit)
+{
+    /// <summary>What stands between this app and the AI while <see cref="Configured"/> is false (decision 1059), for <see cref="OutsideMissing"/> with <see cref="AiLink.Name"/>; null when it is set up, and from <see cref="HubAi.StateAsync"/>.</summary>
+    public OutsideWay? Way { get; init; }
+}
 
 /// <summary>
 /// The one AI client of every app (AI-01): <c>await ai.AskAsync(person, "tasks.sort", system, text)</c> gives the answer text or a fixed error code, <see cref="DrawAsync(Guid, string, string, IReadOnlyList{AiImage}?, CancellationToken)"/> a picture.

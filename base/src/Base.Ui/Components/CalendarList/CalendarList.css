@@ -32,7 +32,7 @@ span.cl-box { display: grid; place-items: center; border: 2px solid var(--cat); 
   .cl-set { opacity: 0; }
   .cl-item:hover .cl-set, .cl-item:focus-within .cl-set, .cl-gw:has(> details > summary:hover) > .cl-set, .cl-gw:focus-within > .cl-set, .cl-set:hover { opacity: 1; }
 }
-@media (hover: none) { b-context:defined .cl-set:not(:focus-visible) { opacity: 0; pointer-events: none; } }
+@media (hover: none) and (scripting: enabled) { b-context .cl-set.cl-set:not(:focus-visible) { opacity: 0; pointer-events: none; } }
 /* the group's "⋮" stands at the right end of its head, after the chevron */
 .cl-gw > .cl-set { position: absolute; top: 4px; right: 4px; }
 .cl-gw:has(> details[open]) > .cl-set { top: 8px; right: 8px; }

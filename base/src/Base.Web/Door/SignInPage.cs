@@ -17,7 +17,7 @@ namespace Base.Web.Door;
 /// </summary>
 // Budget: the password hash and the session write are Execute services whose logic owns its connections (the person, the recovery code, the session, the audit line: 6 trips), PERF-02.
 [Budget(Calls = 3, Trips = 6)]
-[Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody)]
+[Page("/sign-in", PageAttribute.Public, MaxBody = DoorPage.MaxBody, SignedOutOnly = true)]
 internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorState, SignIn signIn, ReadHubOffer hubOffer, ReadRegistration registration, DoorBrand brand, BaseAppOptions options, PasskeySite passkeys, TimeProvider clock, SilentHubStart silent, OidcSignIn oidc, OidcAutoStart oidcStart, HubJoinCookies joinCookies) : Page
 {
     private string? _next;

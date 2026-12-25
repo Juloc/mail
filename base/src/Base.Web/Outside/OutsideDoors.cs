@@ -4,6 +4,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Door;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace Base.Web;
@@ -54,6 +55,12 @@ internal static class OutsideDoors
 
     private static Task NotFound(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.NotFound());
 
+    private const string WindowMark = ".w";
+
+    /// <summary>Where a way out leads: the app's landing page, or for a flow in a window of its own the page that tells the waiting one (<see cref="OutsideWindow.DonePath"/>). Only the provider's name and a fixed word.</summary>
+    internal static string End(OutsideProvider p, string result, bool window) =>
+        window ? ConnectRules.WithQuery(OutsideWindow.DonePath, ("outside", p.Name), ("result", result)) : p.LandingFor(result);
+
     // ---- connect ----
 
     private static async Task<IResult> ConnectAsync(HttpContext ctx, string provider, OutsideRegistry registry, OutsideConnect connect)
@@ -65,9 +72,18 @@ internal static class OutsideDoors
         scope.Enter();
         scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
         var caller = await scope.ResolveCallerAsync(Cookies.ReadSession(ctx.RequestServices.GetRequiredService<AppId>(), request).Value, ctx.RequestAborted);
-        if (caller is null) { await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
+        // a window a frame of another site's desk opened has not got the frame's (partitioned) session: it opens the app, where the person is signed in or signs in, and nothing is started (decision 1054)
+        var window = HubDoors.OneOf(form, "window") == "1";
+        if (caller is null) { if (window) return new GoOnResult(p.ReturnPath); await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
         // SEC-04 (c): the session's token in the form; and the permission the provider names (what is connected may send the person's data out)
-        if (!RequestChecks.TokenEquals(HubDoors.OneOf(form, RequestChecks.TokenField), caller.FormToken) || !scope.Allows(p.Permission)) { await HubDoors.Refuse(ctx, caller); return Results.Empty; }
+        if (!RequestChecks.TokenEquals(HubDoors.OneOf(form, RequestChecks.TokenField), caller.FormToken)) { if (window) return new GoOnResult(p.ReturnPath); await HubDoors.Refuse(ctx, caller); return Results.Empty; }
+        if (!scope.Allows(p.Permission)) { await HubDoors.Refuse(ctx, caller); return Results.Empty; }
+
+        // a form that was sent inside a frame (a page without the part, or no script): the provider is never framed, so the answer is a page with one button that opens a new tab (decision 1054)
+        var framed = !window && request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe";
+        var app = ctx.RequestServices.GetRequiredService<AppId>();
+        // the session of a cross-site frame is its own (partitioned): a new tab has not got it, so the tab is the app itself, where the person presses once
+        if (framed && Cookies.ReadSession(app, request).Framed) { await OpenInTabAsync(ctx, p, p.ReturnPath, "outside.new_tab", caller); return Results.Empty; }
 
         // what the start is for (decision 912): nothing, one more account, or one account again (with a larger set of permissions when named). A value that is not one of these is not a start
         var (account, more) = (HubDoors.OneOf(form, "account"), HubDoors.OneOf(form, "more"));
@@ -80,7 +96,8 @@ internal static class OutsideDoors
             // a start that was refused for a reason the person can act on, or the hub not taking it (decision 892): the page the person lands on says so once, in words
             if (begun.Error!.Code is "outside.hub_unreachable" or "outside.too_many" or "outside.account_gone")
                 ctx.Response.Cookies.Append(Cookies.HintName(ctx.RequestServices.GetRequiredService<AppId>(), request.IsHttps), HintCookie.Encode("err." + begun.Error.Code, [], null), Cookies.Options(request, TimeSpan.FromSeconds(30)));
-            return new GoOnResult(p.LandingFor(begun.Error.Code == "outside.no_client" ? "noclient" : "failed"));
+            var word = begun.Error.Code == "outside.no_client" ? "noclient" : "failed";
+            return new GoOnResult(End(p, word, window));
         }
 
         // the person goes to the provider's host and to no other (decision 363); a refusal is a mistake of the app's configuration: a 500 and a line with host and path, never the query
@@ -93,8 +110,22 @@ internal static class OutsideDoors
             await ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, StatusCodes.Status500InternalServerError, 0, "The redirect was refused.");
             return Results.Empty;
         }
-        ctx.Response.Cookies.Append(CookieName(ctx, p), begun.Value.State, FlowOptions(request, OutsideRules.FlowLifetime));
+        ctx.Response.Cookies.Append(CookieName(ctx, p), window ? begun.Value.State + WindowMark : begun.Value.State, FlowOptions(request, OutsideRules.FlowLifetime));
+        if (framed)
+        {
+            var label = p.Name == OutsideProviders.GoogleName ? "outside.open_google" : "outside.open";
+            await OpenInTabAsync(ctx, p, to!.AbsoluteUri, label, caller);
+            return Results.Empty;
+        }
         return new GoOnResult(to!.AbsoluteUri);
+    }
+
+    /// <summary>The small page of a start inside a frame: one link that opens a new tab (no handle on this page), to an address the server made (the provider's, or the app's landing page).</summary>
+    private static Task OpenInTabAsync(HttpContext ctx, OutsideProvider p, string href, string label, Caller caller)
+    {
+        var card = new AuthCard(ctx.RequestServices.GetRequiredService<DoorBrand>().Mark, "outside.open_title", new T("outside.open_line"), null, 0, 0,
+            new LinkButton(href, label, ButtonKind.Primary) { NewTab = true, Wide = true });
+        return ctx.RequestServices.GetRequiredService<ErrorPages>().WriteCardAsync(ctx, StatusCodes.Status200OK, "outside.open_title", card, caller);
     }
 
     // ---- callback ----
@@ -107,17 +138,21 @@ internal static class OutsideDoors
         var code = q["code"].Count == 1 ? q["code"][0] ?? "" : "";
         var cookie = ctx.Request.Cookies[CookieName(ctx, p)] ?? "";
         ctx.Response.Cookies.Delete(CookieName(ctx, p), FlowOptions(ctx.Request, TimeSpan.Zero));      // the cookie has done its work whatever comes of it
-        if (!ConnectRules.StateShape(state)) return new GoOnResult(p.LandingFor("failed"));
+        // a flow that runs in a window of its own says so after the state (a state has no dot); it only picks which of two fixed addresses the way back is
+        var window = cookie.EndsWith(WindowMark, StringComparison.Ordinal);
+        if (window) cookie = cookie[..^WindowMark.Length];
+        if (!ConnectRules.StateShape(state)) return new GoOnResult(End(p, "failed", window));
         var hash = OutsideRules.StateHash(state);
         // the browser that began is the one that returns: the Lax cookie holds the same state. Anything else spends the flow.
         var sameBrowser = cookie.Length > 0 && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(cookie), Encoding.UTF8.GetBytes(state));
         if (!sameBrowser || q.ContainsKey("error") || code.Length is 0 or > 2048)
         {
             await store.SpendFlowAsync(hash, ctx.RequestAborted);
-            return new GoOnResult(p.LandingFor(sameBrowser && q.ContainsKey("error") ? "denied" : "failed"));      // the provider's own words are never passed on, only a fixed one
+            var word = sameBrowser && q.ContainsKey("error") ? "denied" : "failed";          // the provider's own words are never passed on, only a fixed one
+            return new GoOnResult(End(p, word, window));
         }
         // a second look at the same state finds the code set already: that spends the flow too, so a replay (or a prefetch) never leaves one waiting
-        if (!await store.SetFlowCodeAsync(p.Name, hash, code, ctx.RequestAborted)) { await store.SpendFlowAsync(hash, ctx.RequestAborted); return new GoOnResult(p.LandingFor("failed")); }
-        return new GoOnResult(p.LandingFor("ready"));
+        if (!await store.SetFlowCodeAsync(p.Name, hash, code, ctx.RequestAborted)) { await store.SpendFlowAsync(hash, ctx.RequestAborted); return new GoOnResult(End(p, "failed", window)); }
+        return new GoOnResult(End(p, "ready", window));
     }
 }

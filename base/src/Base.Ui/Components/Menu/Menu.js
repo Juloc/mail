@@ -2,6 +2,17 @@
 // back to its button) and when the keyboard leaves it. Without the script the menu still works, it just stays open until its button is pressed again. No shadow DOM, nothing is moved or measured (no layout shift).
 import { topLayer } from './menu-at.js';
 
+// A list that hangs under its button and runs past the lower edge (a frame of the desk ends above the phone's back and home, which would cover it) opens upwards instead, when there is room for it there. The lower edge is the window's,
+// or the top of the phone's navigation where the page has it itself.
+function up(d, m) {
+  const button = d.querySelector(':scope > summary');
+  if (!button || getComputedStyle(m).position !== 'absolute') return;
+  const nav = document.querySelector('.p-nav');
+  const floor = nav?.offsetHeight ? nav.getBoundingClientRect().top : document.documentElement.clientHeight;
+  const b = button.getBoundingClientRect(), h = m.offsetHeight;
+  if (b.bottom + 8 + h > floor && b.top - 8 - h >= 8) m.classList.add('up');
+}
+
 class BMenu extends HTMLElement {
   #outside = (e) => {
     for (const d of this.querySelectorAll('details[open]')) if (!d.contains(e.target)) d.open = false;
@@ -25,9 +36,11 @@ class BMenu extends HTMLElement {
     const m = d instanceof HTMLDetailsElement ? d.querySelector(':scope > .menu') : null;
     if (!m) return;
     m.style.translate = '';
+    m.classList.remove('up');
     if (!d.open) { m.style.left = m.style.top = m.style.right = m.style.bottom = ''; return; }
     topLayer(d);                                   // a row's menu goes to the top layer (2.0.1)
     if (m.matches(':popover-open')) return;        // placed by topLayer, inside the window already
+    up(d, m);
     const r = m.getBoundingClientRect(), w = document.documentElement.clientWidth;
     const dx = r.left < 8 ? 8 - r.left : r.right > w - 8 ? w - 8 - r.right : 0;
     if (dx) m.style.translate = dx + 'px 0';

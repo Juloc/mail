@@ -7,6 +7,9 @@ public enum MenuKind { Link, Post, Separator, Heading, Submit }
 /// </summary>
 public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false, string? Needs = null, string? If = null, string? Unless = null, bool InRow = false, string? FormId = null, string? Name = null, string? Value = null, bool NewTab = false)
 {
+    /// <summary>A link only: the same as <see cref="LinkButton.InDesk"/> (decision 1049). Default false.</summary>
+    public bool InDesk { get; init; }
+
     /// <summary>The key of <see cref="PageKeys"/> that presses this entry's action, shown at its end on a computer (decision 950); not written where the person turned the keys off.</summary>
     public string? Key { get; init; }
 
@@ -122,7 +125,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;
                 case MenuKind.Heading: h.Open(Tag.Div); h.Class("menu-label"u8); h.T(it.TextKey!); h.Close(Tag.Div); break;
                 case MenuKind.Link:
-                    h.Open(Tag.A); Look(ref h, it); Row(ref h, it); if (it.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, it.Target!); if (it.Dialog && !it.Disabled) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true"); if (it.NewTab && !it.Disabled) h.NewTab();
+                    h.Open(Tag.A); Look(ref h, it); Row(ref h, it); if (it.Disabled) h.Set(Attr.AriaDisabled, "true"); else h.Set(Attr.Href, it.Target!); if (it.Dialog && !it.Disabled) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); } if (it.Current) h.Set(Attr.AriaCurrent, "true"); if (it.NewTab && !it.Disabled) h.NewTab(); if (it.InDesk && !it.Disabled) DeskLink.Mark(ref h);
                     Inside(ref h, it);
                     h.Close(Tag.A);
                     break;

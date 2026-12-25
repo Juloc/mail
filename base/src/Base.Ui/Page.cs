@@ -29,8 +29,16 @@ public sealed class PageAttribute : Attribute
     /// A page that another site sends a person to (the consent page of connect, CONTRACT-03). The session cookie is <c>SameSite=Strict</c> (AUTH-02), so a visit that arrives from another site carries none even for a person who is signed in here;
     /// asking them to sign in again would be wrong. With this, a visit without a session that may be such an arrival (<c>Sec-Fetch-Site</c> says <c>cross-site</c>, or the browser says nothing) is answered ONCE with a page of ours that moves on to
     /// the same address (<see cref="GoOn"/>): that visit starts on our own site, so the cookie comes with it. The address carries <see cref="BounceMark"/>, so there is at most one bounce; a visit that still has no session goes to the sign-in page as any page does.
+    /// Every page that needs a session does this for a plain visit of which the browser says itself that it comes from another site (<see cref="RequestChecks.IsVisitFromAnotherSite"/>, decision 1052): a start from the home screen of a phone is one.
+    /// This is for a page that must do it also when the browser says nothing, and that takes the marked address as it is.
     /// </summary>
     public bool BounceCrossSite { get; init; }
+
+    /// <summary>
+    /// A page for people who are not signed in (the sign-in): a post of a browser that turns out to have a session is not handled and not refused, it goes on to where the form wanted to go (<c>next</c>, a path of this server, else the start).
+    /// The form was drawn for a visit whose cookie the browser had withheld, so it holds no form token (decision 1052).
+    /// </summary>
+    public bool SignedOutOnly { get; init; }
 
     /// <summary>
     /// The page is never shown in a frame, not even by the connected hub of an app that is <c>Embeddable</c> (SEC-01): its answers carry <c>frame-ancestors 'none'</c> and <c>X-Frame-Options: DENY</c> whatever the app allows. For a page with a button that hands
@@ -53,8 +61,8 @@ public sealed class PageAttribute : Attribute
 
     public bool IsWorkspace => Workspace != 0;
 
-    /// <summary>The query field that marks a visit as already bounced once.</summary>
-    public const string BounceMark = "_bounced";
+    /// <summary>The query field that marks a visit as already bounced once: <c>1</c> on a page that asked for it, <see cref="BounceFromOutside"/> on every other page.</summary>
+    public const string BounceMark = "_bounced", BounceFromOutside = "2";
 
     public PageAttribute(string route, string permission)
     {
@@ -127,6 +135,12 @@ public sealed class PageContext
 
     /// <summary>The key under which a page that was asked to speak another language says so (<see cref="SpeakIn"/>); the host reads it when it writes the answer.</summary>
     internal const string SpeakKey = "base.speak";
+
+    /// <summary>
+    /// The visit came from another site (a link in a mail, a start from the home screen), also after the page of ours between (decision 1052). The load of a page changes nothing anyway; what it notes by the way (seen, chosen, begun) it leaves out for such a visit,
+    /// because the person may not have meant it.
+    /// </summary>
+    public bool FromOutside => RequestChecks.IsVisitFromAnotherSite(_request);
 
     /// <summary>
     /// The person has just opened the floating window (<see cref="IFloatWindow"/>, decision 930): the next page shows it open with the cursor in its first field, whatever state an earlier one left.
@@ -585,7 +599,7 @@ public sealed class PageBody
 
     /// <summary>
     /// A page that shows no head but keeps its heading (decision 893): the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen <c>h1</c> at the start of the page, for a
-    /// screen reader and for a page without style (PAGE-01), and on a phone the top bar shows it too (the heading is unseen, so nothing stands twice). A wide screen has no page head and no title in its top row. Actions go
+    /// screen reader and for a page without style (PAGE-01), and on a phone the top bar shows it too (the heading is unseen, so nothing stands twice). A wide screen has no page head; its top row shows the name beside the arrow back (decision 1061), except where a <see cref="CalendarBar"/> holds that arrow. Actions go
     /// into an <see cref="ActionBar"/>: there is no head to hold <see cref="Action"/>. <see cref="WithoutHead"/> (the page writes its own heading) leaves the app's name in the bar.
     /// </summary>
     public PageBody HeadUnseen()

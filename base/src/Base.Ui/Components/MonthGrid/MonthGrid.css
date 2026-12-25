@@ -47,11 +47,11 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .mg-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cat, var(--accent)); }
 .mg-time { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; font-weight: 400; }
 .mg-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
-/* a bar over several days is drawn by its first day in the week and reaches over the next ones; a click goes through it to the day below. A square end says it goes on in the row before or after */
+/* a bar over several days is drawn by its first day in the week and reaches over the next ones; a click goes through it to the day below. A square end, flush with the edge of the field, says it goes on in the row before or after (the owner, 25 Dec) */
 .mg-bar { --n: 1; --el: 0px; --er: 0px; align-self: flex-start; width: calc(var(--n) * 100% + (var(--n) - 1) * (2 * var(--mg-pad) + var(--mg-sp)) + var(--el) + var(--er)); margin-left: calc(-1 * var(--el)); pointer-events: none; }
 .mg-bar.mg-w2 { --n: 2; } .mg-bar.mg-w3 { --n: 3; } .mg-bar.mg-w4 { --n: 4; } .mg-bar.mg-w5 { --n: 5; } .mg-bar.mg-w6 { --n: 6; } .mg-bar.mg-w7 { --n: 7; }
-.mgrid.cats .mg-chip.mg-bar.mg-cl { --el: calc(var(--mg-pad) + var(--mg-sp) / 2); border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.mgrid.cats .mg-chip.mg-bar.mg-cr { --er: calc(var(--mg-pad) + var(--mg-sp) / 2); border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mgrid.cats .mg-chip.mg-bar.mg-cl { --el: var(--mg-pad); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mgrid.cats .mg-chip.mg-bar.mg-cr { --er: var(--mg-pad); border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .mgrid.spans .mg-day { position: relative; }
 .mgrid.spans .mg-cell:nth-child(1) .mg-day { z-index: 7; } .mgrid.spans .mg-cell:nth-child(2) .mg-day { z-index: 6; } .mgrid.spans .mg-cell:nth-child(3) .mg-day { z-index: 5; } .mgrid.spans .mg-cell:nth-child(4) .mg-day { z-index: 4; }
 .mgrid.spans .mg-cell:nth-child(5) .mg-day { z-index: 3; } .mgrid.spans .mg-cell:nth-child(6) .mg-day { z-index: 2; } .mgrid.spans .mg-cell:nth-child(7) .mg-day { z-index: 1; }

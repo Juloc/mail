@@ -44,18 +44,18 @@ tr, li, .keys-row { break-inside: avoid; }
 h1, h2, h3, .sm-title { break-after: avoid; }
 
 /* colour stays where it carries a meaning, and an edge separates the plates where a printer has no colour */
-.tg-block, .ad-chip, .ad-tick, .mg-chip, .se, .se::before, .tag, .badge, .chip, .gd-n, .sd-n, .ym-d::before, .ym-d::after, .mg-num, .tg-track, .tg-now, .tg-now::before, .sw, .swatch-dot, [class*="cat-"], svg, progress, meter, .bar, .ring {
+.tg-block, .wd-chip, .wd-tick, .mg-chip, .se, .se::before, .tag, .badge, .chip, .gd-n, .sd-n, .ym-d::before, .ym-d::after, .mg-num, .tg-track, .tg-now, .tg-now::before, .sw, .swatch-dot, [class*="cat-"], svg, progress, meter, .bar, .ring {
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.tg-block, .ad-chip[class*="cat-"], .mg-chip[class*="cat-"], .tag, .chip { border: 1px solid var(--pr-edge) !important; }
-.ad-task { border: 1px solid var(--pr-line); }
+.tg-block, .wd-chip[class*="cat-"], .mg-chip[class*="cat-"], .tag, .chip { border: 1px solid var(--pr-edge) !important; }
+.wd-task { border: 1px solid var(--pr-line); }
 .se::before { border: 1px solid var(--pr-edge); }
 
 /* a time grid: the whole window of the day on one page, landscape for more than one day */
 body:has(.calgrid:not(.tg-cols-1)) { page: base-wide; }
 .calgrid { display: flex !important; flex-direction: column; min-height: 0 !important; height: 224mm; break-inside: avoid; }
 .calgrid:not(.tg-cols-1) { height: 158mm; }
-.calgrid .gh, .calgrid .ad { flex: none; }
-.calgrid .ad { max-height: 30mm; overflow: hidden; }
+.calgrid .gh, .calgrid .wd { flex: none; }
+.calgrid .wd { max-height: 30mm; overflow: hidden; }
 .calgrid .tg { flex: 1 1 0; min-height: 0; contain: size !important; grid-template-rows: repeat(var(--tg-n, 40), minmax(0, 1fr)) !important; grid-auto-rows: 0 !important; }
 .calgrid .tg-hour { font-size: 8pt; color: var(--text-2); }
 .calgrid .tg-track, .calgrid .tg-track.today { background: linear-gradient(var(--pr-line) 0 0) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(to bottom, var(--pr-faint) 0 1px, transparent 1px calc(100% / var(--tg-n, 40) * 4)) !important; border-left: 1px solid var(--pr-faint); }
@@ -69,7 +69,7 @@ body:has(.calgrid:not(.tg-cols-1)) { page: base-wide; }
 .calgrid .tg-block.tg-s-1 > b, .calgrid:not(.tg-cols-1) .tg-block.tg-s-2 > b { font-size: 6.5pt !important; line-height: 1.05 !important; }
 /* a time stands only when it fits whole (decision 909): the narrow columns of several days have no room for a second line up to an hour */
 .calgrid:not(.tg-cols-1) .tg-block:is(.tg-s-1, .tg-s-2, .tg-s-3, .tg-s-4) > span { display: none !important; }
-.calgrid .ad-chip { min-height: 0; font-size: 8pt; }
+.calgrid .wd-chip { min-height: 0; font-size: 8pt; }
 .tg-block.is-busy { background: repeating-linear-gradient(135deg, var(--pr-faint) 0 4px, var(--surface) 4px 8px) !important; }
 
 /* a month: one landscape page, as many chips as a day has room for */

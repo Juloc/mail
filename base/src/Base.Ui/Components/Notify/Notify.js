@@ -27,6 +27,9 @@ class BNotify extends HTMLElement {
     if (!framed()) {
       this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
       this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#changed);
+    } else if (document.querySelector('[data-np="tray"]')) {
+      // the page of the notifications in a window follows as the bells follow (through the desk's one connection, decision 1055): only its list is asked for again, when something changed
+      this.#off = subscribe(this.dataset.stream, 'notify', this.#listChanged);
     }
     this.addEventListener('submit', this.#submit);        // the buttons of a toast
     document.addEventListener('click', this.#card);
@@ -59,6 +62,17 @@ class BNotify extends HTMLElement {
     if (this.#panel?.matches(':popover-open')) this.#fill();
     else if (event.id > this.#seen) this.#toast(event.id);
     this.#seen = Math.max(this.#seen, event.id);
+  };
+
+  #listChanged = () => {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(async () => {
+      this.#profileRun?.abort();
+      const control = new AbortController();
+      this.#profileRun = control;
+      try { await this.#tray(control); } catch { /* the list stays as it is until the next change */ }
+      if (this.#profileRun === control) this.#profileRun = null;
+    }, 150);
   };
 
   // the profile (the sign at the avatar, the line under the name, the number at the bell, what runs in the popover): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it

@@ -5,6 +5,7 @@
 // the list was the page before, else the address. A list opened again that way, or by the browser's own back, stands where it was: a long one loads its next rows (<b-pager>) until that place is there, and stops when the person scrolls.
 // Without script, or when the page was opened from outside, the key follows the address the page wrote.
 import { onPage } from './dom.js';
+import { stand } from './Return.js';
 
 const KEY = 'base.lists', RETURN = 'base.return', MOST = 20;
 const read = () => { try { const kept = JSON.parse(sessionStorage.getItem(KEY) ?? '[]'); return Array.isArray(kept) ? kept.filter((one) => typeof one?.at === 'string' && one.at.startsWith('/') && !one.at.startsWith('//')) : []; } catch { return []; } };
@@ -27,20 +28,6 @@ function record(again = false) {      // again: the page itself came back from t
 /** How far the list was scrolled, kept when it is left. */
 function leave() {
   if (shown) write(KEY, read().map((one) => one.at === shown ? { ...one, y: Math.round(scrollY) } : one));
-}
-
-/** Brings the list back to the place it was left at; a longer one needs its next rows first. */
-function stand(y) {
-  let stop = false;
-  const end = () => { stop = true; };
-  for (const name of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(name, end, { once: true, passive: true });
-  const until = Date.now() + 6000;
-  const step = () => {
-    if (stop) return;
-    scrollTo({ top: y, behavior: 'instant' });
-    if (Math.abs(scrollY - y) > 2 && Date.now() < until && document.querySelector('b-pager')) setTimeout(step, 120);
-  };
-  step();
 }
 
 /** The entry of this tab's history that is the newest list before this page; null when there is none or the browser cannot say. */

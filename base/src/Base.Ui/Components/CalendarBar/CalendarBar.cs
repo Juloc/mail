@@ -18,6 +18,9 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
     /// <summary>The date's address is a dialog page, opened over the page like <see cref="LinkButton.Dialog"/>; without script it is a page of the shell.</summary>
     public bool DateDialog { get; init; }
 
+    /// <summary>The arrow before the heading, on a page whose bar stands in the heading's place (decision 1061); set by the page pipeline.</summary>
+    internal IComponent? HeadArrow { get; set; }
+
     /// <summary>A part before the menu (a search button). Hidden below 900 px, where the top bar has the search.</summary>
     public IComponent? Trailing { get; init; }
 
@@ -46,6 +49,7 @@ public sealed partial class CalendarBar(string todayHref, string previousHref, s
         if (!Keys) h.Use("c/Menu.js");
         h.Use("c/CalendarKeys.css");
         h.Open(Tag.Div); h.Class("calbar"u8); if (InTopBar) { h.Use("c/CalendarTop.css"); h.Class("in-top"u8); } if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (Keys) h.Class("keys"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
+        HeadArrow?.Write(ref h);
 
         h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref);
         if (PhoneSwipes || Keys) { h.AttrT(Attr.Title, "calbar.today"); Icon.Write(ref h, Ic.Calendar); h.Open(Tag.Span); h.T("calbar.today"); h.Close(Tag.Span); } else h.T("calbar.today");

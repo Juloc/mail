@@ -38,4 +38,14 @@ internal static partial class CatalogueExamples
             [new Card("catalog.nav.done", new El(Tag.P, new Text("The side column is 320 px wide.")))]);
         // end
     }
+
+    [Example("Frame", "Side column of a very wide window", "The same page with an extra for a window of 2000 px and more: what a row opens in a dialog stands beside the list there. Below 2000 px the side column is not displayed, so the dialog must hold everything.", typeof(MainSide))]
+    private static IComponent MainSideWideExample()
+    {
+        // show
+        return new MainSide(
+            [new Card("catalog.nav.open", new El(Tag.P, new Text("The list, up to 1460 px wide.")))],
+            [new Card("catalog.nav.done", new El(Tag.P, new Text("The chosen row, 380 to 640 px wide.")))]) { WideOnly = true };
+        // end
+    }
 }

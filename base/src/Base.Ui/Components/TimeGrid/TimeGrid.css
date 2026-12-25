@@ -4,7 +4,7 @@
 .calgrid.tg-cols-1 { --cols: 1; } .calgrid.tg-cols-2 { --cols: 2; } .calgrid.tg-cols-3 { --cols: 3; } .calgrid.tg-cols-4 { --cols: 4; }
 .calgrid.tg-cols-5 { --cols: 5; } .calgrid.tg-cols-6 { --cols: 6; } .calgrid.tg-cols-7 { --cols: 7; }
 .tg { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 6px; grid-auto-rows: 12px; position: relative; }
-.calgrid :is(.gh, .ad, .tg) { display: grid; grid-template-columns: var(--gut) repeat(var(--cols), minmax(0, 1fr)); column-gap: 4px; }
+.calgrid :is(.gh, .wd, .tg) { display: grid; grid-template-columns: var(--gut) repeat(var(--cols), minmax(0, 1fr)); column-gap: 4px; }
 /* the head of the days: the weekday in small capitals over a round date, today filled in the accent */
 .calgrid .gh { margin-bottom: 6px; }
 .gd { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: var(--r-m); color: var(--text-2); text-decoration: none; }
@@ -16,36 +16,37 @@ a.gd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gd.today .gd-n { --own: var(--accent); background: var(--accent); color: var(--on-accent); box-shadow: var(--raised-small); }
 .calgrid.tg-cols-1 .gh { grid-template-columns: var(--gut) auto; justify-content: start; }
 /* the all-day row: small plates and task chips between the head and the hours; the label stands in the gutter */
-.calgrid .ad { align-items: start; padding: 6px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hair-2); }
-.ad-label { align-self: center; color: var(--text-3); font: 500 10px/1.1 var(--font); text-align: right; padding-right: 6px; hyphens: manual; }
-.ad-cell { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.calgrid .wd { align-items: start; padding: 6px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hair-2); }
+.wd-label { align-self: center; grid-column: 1; color: var(--text-3); font: 500 10px/1.1 var(--font); text-align: right; padding-right: 6px; hyphens: manual; }
+.wd-cell { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.wd-label + .wd-cell { grid-column: 2; }          /* the first day keeps its column even when something hides the label */
 /* plates fill their column (1 px to its edge), one below the other, each a line of the same height, so the lines of the days stand level; a title fades out at the end of its plate (no "…") */
-.ad-chip { display: flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; height: 24px; margin-inline: 1px; padding: 2px 6px; border-radius: 8px; color: var(--text); font: 500 12px/1.25 var(--font); text-decoration: none; }
-.ad-t { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; color: inherit; text-decoration: none; -webkit-mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); }
-.ad-gap { padding: 0; }
+.wd-chip { display: flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; height: 24px; margin-inline: 1px; padding: 2px 6px; border-radius: 8px; color: var(--text); font: 500 12px/1.25 var(--font); text-decoration: none; }
+.wd-t { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; color: inherit; text-decoration: none; -webkit-mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); mask-image: linear-gradient(to right, black calc(100% - 10px), transparent); }
+.wd-gap { padding: 0; }
 /* a bar over several days is drawn by its first day and reaches over the next ones (the columns are 4 px apart); a square end says it goes on outside the week */
-.ad-bar { --n: 1; --el: 0px; --er: 0px; position: relative; z-index: 1; align-self: flex-start; width: calc(var(--n) * 100% + (var(--n) - 1) * 4px - 2px + var(--el) + var(--er)); margin-left: calc(1px - var(--el)); }
-.ad-bar.ad-w2 { --n: 2; } .ad-bar.ad-w3 { --n: 3; } .ad-bar.ad-w4 { --n: 4; } .ad-bar.ad-w5 { --n: 5; } .ad-bar.ad-w6 { --n: 6; } .ad-bar.ad-w7 { --n: 7; }
-.ad-chip.ad-bar.ad-cl { --el: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.ad-chip.ad-bar.ad-cr { --er: 1px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.ad-more { align-self: flex-start; margin-inline: 1px; padding: 0 6px; border-radius: 6px; color: var(--text-2); font: 600 11px/16px var(--font); text-decoration: none; }
-a.ad-more:hover { background: var(--surface-2); }
-.ad-more:focus-visible { outline: 2px solid var(--accent); }
-.ad-chip.ad-x, .ad-more-p { display: none; }
-@media (max-width: 899px) { .ad-chip.ad-p, .ad-more-w { display: none; } .ad-more-p { display: block; } }
-.ad-task { background: var(--surface); box-shadow: var(--raised-small); }
-.ad-task.is-done .ad-t { color: var(--text-2); text-decoration: line-through; }
-a.ad-t:hover { text-decoration: underline; }
-.ad-form { display: contents; }
-.ad-tick { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; background: var(--set-in-fill-deep, var(--surface-2)); box-shadow: var(--set-in); color: var(--on-accent); cursor: pointer; }
-.ad-tick::after { content: ""; position: absolute; inset: -8px; }
-.ad-tick .icon { width: 10px; height: 10px; }
-.ad-task.is-done .ad-tick { --own: var(--accent); background: var(--accent); box-shadow: var(--raised-small); }
-.ad-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ad-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); box-shadow: var(--raised-small); }
+.wd-bar { --n: 1; --el: 0px; --er: 0px; position: relative; z-index: 1; align-self: flex-start; width: calc(var(--n) * 100% + (var(--n) - 1) * 4px - 2px + var(--el) + var(--er)); margin-left: calc(1px - var(--el)); }
+.wd-bar.wd-w2 { --n: 2; } .wd-bar.wd-w3 { --n: 3; } .wd-bar.wd-w4 { --n: 4; } .wd-bar.wd-w5 { --n: 5; } .wd-bar.wd-w6 { --n: 6; } .wd-bar.wd-w7 { --n: 7; }
+.wd-chip.wd-bar.wd-cl { --el: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.wd-chip.wd-bar.wd-cr { --er: 1px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.wd-more { align-self: flex-start; margin-inline: 1px; padding: 0 6px; border-radius: 6px; color: var(--text-2); font: 600 11px/16px var(--font); text-decoration: none; }
+a.wd-more:hover { background: var(--surface-2); }
+.wd-more:focus-visible { outline: 2px solid var(--accent); }
+.wd-chip.wd-x, .wd-more-p { display: none; }
+@media (max-width: 899px) { .wd-chip.wd-p, .wd-more-w { display: none; } .wd-more-p { display: block; } }
+.wd-task { background: var(--surface); box-shadow: var(--raised-small); }
+.wd-task.is-done .wd-t { color: var(--text-2); text-decoration: line-through; }
+a.wd-t:hover { text-decoration: underline; }
+.wd-form { display: contents; }
+.wd-tick { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; background: var(--set-in-fill-deep, var(--surface-2)); box-shadow: var(--set-in); color: var(--on-accent); cursor: pointer; }
+.wd-tick::after { content: ""; position: absolute; inset: -8px; }
+.wd-tick .icon { width: 10px; height: 10px; }
+.wd-task.is-done .wd-tick { --own: var(--accent); background: var(--accent); box-shadow: var(--raised-small); }
+.wd-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wd-chip[class*="cat-"] { --own: var(--cat); background: var(--cat); color: var(--on-cat); box-shadow: var(--raised-small); }
 /* an entry of the night before the grid's first hour (AllDayItem.Early): a pale plate, not one of the day's own */
-.ad-chip.ad-early[class*="cat-"], a.ad-chip.ad-early[class*="cat-"]:hover { background: color-mix(in oklab, var(--cat) 22%, var(--surface)); color: var(--text); box-shadow: none; }
-a.ad-chip[class*="cat-"]:hover { background-color: color-mix(in oklab, var(--cat) 86%, white); }
+.wd-chip.wd-early[class*="cat-"], a.wd-chip.wd-early[class*="cat-"]:hover { background: color-mix(in oklab, var(--cat) 22%, var(--surface)); color: var(--text); box-shadow: none; }
+a.wd-chip[class*="cat-"]:hover { background-color: color-mix(in oklab, var(--cat) 86%, white); }
 /* hours, lines and tracks: a line at each full hour (every 4 rows), today's track a faint tint of the accent */
 .calgrid .tg-hour { align-self: start; margin-top: -7px; padding-right: 6px; color: var(--text-3); font: 500 10.5px/1 var(--font); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .calgrid .tg-hour.tg-r-1 { visibility: hidden; }
@@ -56,8 +57,8 @@ a.ad-chip[class*="cat-"]:hover { background-color: color-mix(in oklab, var(--cat
 .tg-block > b { display: flex; align-items: center; gap: 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-block > span { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a calendar's stripe (Edge): 4 px at the left inside the shape, the words move over */
-.tg-block.edged.edged, .ad-chip.edged.edged { background-image: linear-gradient(90deg, var(--edge) 4px, transparent 4px); padding-left: 10px; }
-.calgrid.tg-cols-7 .tg-block.edged.edged, .calgrid.tg-cols-6 .tg-block.edged.edged, .calgrid:not(.tg-cols-1) .ad-chip.edged.edged { padding-left: 7px; }
+.tg-block.edged.edged, .wd-chip.edged.edged { background-image: linear-gradient(90deg, var(--edge) 4px, transparent 4px); padding-left: 10px; }
+.calgrid.tg-cols-7 .tg-block.edged.edged, .calgrid.tg-cols-6 .tg-block.edged.edged, .calgrid:not(.tg-cols-1) .wd-chip.edged.edged { padding-left: 7px; }
 a.tg-block:hover { --fill: color-mix(in oklab, var(--cat) 86%, white); }
 a.tg-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bm { flex: none; width: 12px; height: 12px; }
@@ -102,16 +103,16 @@ a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { --fill: color-mix(in okl
   .gd-n { width: 34px; height: 34px; font-size: 18px; }
   .calgrid.tg-cols-7 .gd-n { width: 28px; height: 28px; font-size: 14px; }
   /* several narrow columns: a plate of one day is one line, its first word with a soft end; a bar over several days has room for two lines that break only between words */
-  .calgrid:not(.tg-cols-1) .ad-chip { height: 30px; padding: 1px 3px; font-size: 11px; line-height: 13px; border-radius: 5px; }
-  .calgrid:not(.tg-cols-1) .ad-t { max-height: 26px; -webkit-mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); }
-  .calgrid:not(.tg-cols-1) .ad-bar:is(.ad-w2, .ad-w3, .ad-w4, .ad-w5, .ad-w6, .ad-w7) .ad-t { white-space: normal; hyphens: manual; }
+  .calgrid:not(.tg-cols-1) .wd-chip { height: 30px; padding: 1px 3px; font-size: 11px; line-height: 13px; border-radius: 5px; }
+  .calgrid:not(.tg-cols-1) .wd-t { max-height: 26px; -webkit-mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); mask-image: linear-gradient(to right, black calc(100% - 6px), transparent); }
+  .calgrid:not(.tg-cols-1) .wd-bar:is(.wd-w2, .wd-w3, .wd-w4, .wd-w5, .wd-w6, .wd-w7) .wd-t { white-space: normal; hyphens: manual; }
   .calgrid.tg-cols-7 .tg-block { margin: 1px 0; padding-inline: 2px; border-radius: 5px; }
   .calgrid.tg-cols-7 .tg-block:is(.tg-l2-0, .tg-l2-1) { width: calc(50% - 1px); }
   .calgrid.tg-cols-7 .tg-block:is(.tg-l3-0, .tg-l3-1, .tg-l3-2) { width: calc(33.333% - 1.333px); }
   .calgrid.tg-cols-7 .tg-block > b { font-size: 9.5px; }
   .calgrid.tg-cols-3 .tg-block > span { display: none; }
   .calgrid.tg-cols-3 .tg-block > b { font-size: 11.5px; }
-  .calgrid .ad-label { font-size: 9px; padding-right: var(--s1); }
+  .calgrid .wd-label { font-size: 9px; padding-right: var(--s1); }
 }
 /* a computer's screen (decision 909): the hours grow with the window (the rows count as 12 px each until the free height is known: size containment). The grid is at least as high as the window less what stands above and below it (--tg-free, the head of the page and the action pill); the rows share what the
    head of the days and the all-day row leave, a quarter of an hour from 12 px to at most 24 px. A low window keeps 12 px, and so does everything narrower than 900 px */
@@ -131,7 +132,7 @@ a.tg-block.is-done:hover, a.tg-block.is-skipped:hover { --fill: color-mix(in okl
   .calgrid .tg-block { font-size: 13.5px; }
   .calgrid .tg-block > span { font-size: 12.5px; }
   .calgrid.tg-cols-7 .tg-block > b, .calgrid.tg-cols-6 .tg-block > b { font-size: 13px; }
-  .calgrid .ad-chip { font-size: 13px; }
+  .calgrid .wd-chip { font-size: 13px; }
   .calgrid .tg-block.tg-s-1 { font-size: 12.5px; line-height: 16px; }
   /* several days on such a screen are wide enough for the time: below the title from 45 minutes, after it for half an hour (there it wraps out of sight when it does not fit whole, the title stays) */
   .calgrid:not(.tg-cols-1) .tg-block > span { display: block; flex: none; max-width: 100%; }

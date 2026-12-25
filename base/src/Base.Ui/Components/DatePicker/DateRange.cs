@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Base.Ui;
 
 /// <summary>
-/// A range of two days in ONE field with ONE calendar (owner, 19 Dec: "it should not open both, rather a range selector"): the label above, then a single field that shows "any", "1 – 30 Dec 2026" or
-/// "1 Dec 2026 – 5 Jan 2027" (in the language of the page) with a calendar icon. The first press in the calendar is the start, the second the end (an end before the start swaps), the days between show as a
+/// A range of two days in ONE field with ONE calendar (owner, 19 Dec: "it should not open both, rather a range selector"): the label above, then two texts to type into with one calendar key; in a filter bar a single button that shows "any", "1 – 30 Dec 2026" or
+/// "1 Dec 2026 – 5 Jan 2027" (in the language of the page), whose calendar holds the two texts. The first press in the calendar is the start, the second the end (an end before the start swaps), the days between show as a
 /// set-in band and a hover previews it. It is the date picker's own element (<c>b-date</c> with <c>data-range</c>, <c>DatePicker.js</c>), so nothing is built twice: the two real <c>input type=date</c> stay in the form
 /// under their own names (ISO, <c>yyyy-mm-dd</c>), so an address and a server read them as before; without script the two native date fields stand side by side.
 /// </summary>
@@ -15,7 +15,7 @@ namespace Base.Ui;
 /// <param name="to">The last day, ISO or empty.</param>
 public sealed class DateRange(string fromName, string toName, string labelKey, string from = "", string to = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataPrev = Attr.Data("prev"), DataNext = Attr.Data("next"), DataClear = Attr.Data("clear"), DataEmpty = Attr.Data("empty"), DataRange = Attr.Data("range"), DataPrefix = Attr.Data("prefix"), DataMonths = Attr.Data("months"), DataLabel = Attr.Data("label");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataPrev = Attr.Data("prev"), DataNext = Attr.Data("next"), DataClear = Attr.Data("clear"), DataEmpty = Attr.Data("empty"), DataRange = Attr.Data("range"), DataPrefix = Attr.Data("prefix"), DataMonths = Attr.Data("months"), DataWords = Attr.Data("words"), DataLabel = Attr.Data("label");
 
     /// <summary>The id of the first input (the button of the script takes it, so the label names the field).</summary>
     public string? Id { get; init; }
@@ -26,6 +26,10 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
     /// <summary>A field of a filter bar: the symbol in front, the name instead of "any" while nothing is chosen.</summary>
     internal FieldWords? Words { get; init; }
 
+    // the words DatePicker.js needs only once the calendar is open or a text is no day, in ONE attribute and in the order of its WORDS
+    private static readonly string[] WordKeys = ["datepicker.open", "datepicker.type", "datepicker.months", "datepicker.years", "datepicker.prev_year", "datepicker.next_year", "datepicker.prev_years", "datepicker.next_years",
+        "datepicker.wrong", "datepicker.none", "datepicker.early", "datepicker.late", "datepicker.order"];
+
     internal static void OpenPicker(ref Html h, string emptyKey, bool range)
     {
         h.Use("c/DatePicker.js");
@@ -34,6 +38,9 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
         if (h.Icons.Filled) h.Set(DataPack, "filled");
         h.AttrT(DataPrev, "datepicker.prev"); h.AttrT(DataNext, "datepicker.next"); h.AttrT(DataClear, "datepicker.clear");
         h.AttrT(DataEmpty, emptyKey);
+        var words = new string[WordKeys.Length];
+        for (var i = 0; i < words.Length; i++) words[i] = h.Plain(WordKeys[i]);
+        h.Set(DataWords, string.Join('|', words));
         if (h.Texts.Language is not ("de" or "en")) h.Set(DataMonths, string.Join(',', h.Texts.Format.Months));      // the names the server wrote the day with, so a picked day reads the same
     }
 
@@ -66,7 +73,33 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
         return ((s is { } f ? Day(set, f) : "…") + " – " + (e is { } t ? Day(set, t) : "…"), false);
     }
 
-    /// <summary>The button of the field, written finished (DatePicker.js only wires it); without script the stylesheet shows the native fields instead.</summary>
+    /// <summary>
+    /// The field a person types into, with the key that opens the calendar, written finished (DatePicker.js only wires it); without script the stylesheet shows the native fields instead. The text has no name: only the native input is sent.
+    /// </summary>
+    internal static void WriteField(ref Html h, string from, string? to, string emptyKey, string? id, string? hintKey, string? error, string? toLabelKey = null)
+    {
+        Text(ref h, from, emptyKey);
+        if (id is not null) FieldFrame.Described(ref h, id, hintKey, error);
+        h.Close(Tag.Input);
+        if (to is not null)
+        {
+            h.Open(Tag.Span); h.Class("bd-to"u8); h.Set(Attr.AriaHidden, "true"); h.Text("–"); h.Close(Tag.Span);
+            Text(ref h, to, emptyKey);
+            if (toLabelKey is not null) h.AttrT(Attr.AriaLabel, toLabelKey);
+            h.Close(Tag.Input);
+        }
+        h.Open(Tag.Button); h.Class("bd-key"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "datepicker.open"); h.AttrT(Attr.Title, "datepicker.open");
+        Icon.WriteSmall(ref h, Ic.Calendar);
+        h.Close(Tag.Button);
+
+        static void Text(ref Html h, string value, string emptyKey)
+        {
+            h.Open(Tag.Input); h.Class("input"u8); h.Class("bd-text"u8); h.Set(Attr.Type, "text"); h.Set(Attr.Inputmode, "decimal"); h.Set(Attr.Autocomplete, "off"); h.Set(Attr.Spellcheck, "false");
+            h.Set(Attr.Value, Parse(value) is { } day ? Day(h.Texts, day) : ""); h.AttrT(Attr.Placeholder, emptyKey);
+        }
+    }
+
+    /// <summary>The button of a narrow field (a filter bar, a row of day and times), written finished (DatePicker.js only wires it); its calendar holds the text to type in. Without script the stylesheet shows the native fields instead.</summary>
     internal static void WriteButton(ref Html h, string from, string to, bool range, string emptyKey, string? prefix, string? id, string? hintKey, string? error, string? label = null, string? iconName = null, bool shortDay = false)
     {
         var (text, none) = Say(h.Texts, from, to, range, h.Plain(emptyKey));
@@ -99,7 +132,8 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
         if (prefix) h.AttrT(DataPrefix, labelKey);
         var words = Words is not null ? h.Plain(labelKey) : null;
         if (words is not null) h.Set(DataLabel, words);
-        WriteButton(ref h, from, to, true, emptyKey, prefix ? h.Plain(labelKey) : null, null, null, null, words, Words?.IconName);
+        if (Words is null && !LabelInside) WriteField(ref h, from, to, emptyKey, null, null, null, "filterbar.range_to");
+        else WriteButton(ref h, from, to, true, emptyKey, prefix ? h.Plain(labelKey) : null, null, null, null, words, Words?.IconName);
         h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, fromName); h.Set(Attr.Type, "date"); h.Set(Attr.Value, from); h.AttrT(Attr.AriaLabel, "filterbar.range_from"); h.Close(Tag.Input);
         h.Open(Tag.Span); h.Class("bd-dash"u8); h.Set(Attr.AriaHidden, "true"); h.Text("–"); h.Close(Tag.Span);
         h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, id + "-to"); h.Set(Attr.NameOf, toName); h.Set(Attr.Type, "date"); h.Set(Attr.Value, to); h.AttrT(Attr.AriaLabel, "filterbar.range_to"); h.Close(Tag.Input);

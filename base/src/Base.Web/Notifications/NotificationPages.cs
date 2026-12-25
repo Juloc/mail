@@ -19,7 +19,7 @@ internal static class NoticeEntries
 /// field <c>do</c> (<c>read</c>, <c>dismiss</c>, <c>all</c>, <c>clear</c>) and come back here. Any signed-in person; every app has it.
 /// </summary>
 [Page(Bell.Address, Permissions.Session, MaxBody = 4096)]
-internal sealed class NotificationsPage(ReadNotifications read, MarkNotificationRead mark, MarkAllNotificationsRead markAll, DismissNotification dismiss, ClearNotifications clear, BaseAppOptions options, AppId app, ShellInfo info) : Page
+internal sealed class NotificationsPage(ReadNotifications read, MarkNotificationRead mark, MarkAllNotificationsRead markAll, DismissNotification dismiss, ClearNotifications clear, BaseAppOptions options, AppId app, ShellInfo info, Base.Web.LiveHub live) : Page
 {
     private string _app = "";
     private const int PageSize = 50;
@@ -37,7 +37,7 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
         {
             _running = activity.For(who.UserId);
             _ended = activity.ResultsFor(who.UserId);        // what the row showed until now ...
-            activity.Opened(who.UserId);                      // ... is seen from here on: the row is quiet again, the next opening drops it
+            if (!c.FromOutside) activity.Opened(who.UserId);                      // ... is seen from here on: the row is quiet again, the next opening drops it
         }
     }
 
@@ -52,6 +52,9 @@ internal sealed class NotificationsPage(ReadNotifications read, MarkNotification
             "clear" => (await c.Run(clear, default)).Error,
             _ => Invalid(),
         };
+        // the person's other open pages follow (the list of this page in a window, the bells): the event carries the unread number only (decision 1055)
+        if (failed is null && c.Caller is { } who && await c.Run(read, new NotificationQuery(null, null, 1)) is { Ok: true } now)
+            live.Publish(Notifier.Topic(who.UserId), Notifier.EventName, Notifier.Changed(now.Value.Unread));
         return failed is null ? PageResult.Redirect(RequestChecks.LocalOrNull(form.Get("next")) ?? Bell.Address) : PageResult.From(failed);
     }
 
@@ -84,19 +87,21 @@ internal sealed class NotificationsPanelPart(ReadNotifications read, BaseAppOpti
     private string _app = "";
     private NotificationList _list = new([], 0, null);
     private string? _next;
+    private bool _keys;
 
     public override string? TitleKey => "notif.title";
 
     public override async ValueTask Load(PageContext c)
     {
         _app = options.NameOnPage(c);
+        _keys = c.Query(DeskPanel.KeysQuery) == "1";
         _next = RequestChecks.LocalOrNull(c.Query("next"));
         var result = await c.Run(read, new NotificationQuery(null, null, 100));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
     }
 
-    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, _app, app), Bell.Address, _next);
+    public override IComponent Define() => new NoticeList(NoticeEntries.Of(_list.Items, _app, app), Bell.Address, _next) { Keys = _keys };
 }
 
 /// <summary>The toast of one of the person's own notifications (<c>?id=</c>), which <c>b-notify</c> fetches when the live channel names a new one; another person's id is "not found".</summary>
@@ -138,7 +143,7 @@ internal sealed class ProfileStatePart(ReadNotifications read, ShellInfo info) :
     {
         _caller = c.Caller;
         if (_caller is null) { c.Fail(Base.Core.Error.NotFound()); return; }
-        if (c.Query("open") == "1") info.Activity?.Opened(_caller.UserId, keepShown: true);
+        if (c.Query("open") == "1" && !c.FromOutside) info.Activity?.Opened(_caller.UserId, keepShown: true);
         var result = await c.Run(read, new NotificationQuery(null, null, 1));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _unread = result.Value.Unread;
@@ -192,7 +197,7 @@ internal sealed class ActivitiesPage(ShellInfo info) : Page
         {
             _running = activity.For(who.UserId);
             _ended = activity.ResultsFor(who.UserId);
-            activity.Opened(who.UserId);
+            if (!c.FromOutside) activity.Opened(who.UserId);
         }
         return ValueTask.CompletedTask;
     }

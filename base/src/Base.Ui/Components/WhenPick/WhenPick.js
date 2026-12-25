@@ -15,7 +15,7 @@ class BWhenPick extends HTMLElement {
 
   connectedCallback() {
     if (this.#state) return;
-    this.#day = this.querySelector('.wp-day input');
+    this.#day = this.querySelector('.wp-day input[name]');
     this.#time = this.querySelector('.wp-time input');
     if (!this.#day || !this.#time) return;
     this.#post = document.createElement('input');
@@ -33,7 +33,7 @@ class BWhenPick extends HTMLElement {
     this.addEventListener('click', (e) => {
       const quick = e.target.closest('[data-quick]'), clear = e.target.closest('[data-wp-clear]');
       if (quick) this.#chose('day', quickDay(quick.dataset.quick, today()));
-      else if (clear) { this.#chose(clear.dataset.wpClear, ''); (clear.dataset.wpClear === 'time' ? this.#time : this.querySelector('.bd-button, .wp-day input'))?.focus(); }
+      else if (clear) { this.#chose(clear.dataset.wpClear, ''); (clear.dataset.wpClear === 'time' ? this.#time : this.querySelector('.bd-text, .wp-day input'))?.focus(); }
     });
     this.closest('form')?.addEventListener('reset', () => setTimeout(() => this.reset()));
     this.#paint();
@@ -67,7 +67,7 @@ class BWhenPick extends HTMLElement {
     }
     this.#painting = false;
     this.#day.disabled = !shown.day.posted;
-    this.querySelector('.bd-button')?.removeAttribute('disabled');          // what is not posted can still be chosen
+    for (const seen of this.querySelectorAll('.bd-text, .bd-key')) seen.disabled = false;          // what is not posted can still be chosen
     if (this.#time.value !== shown.time.value) this.#time.value = shown.time.value;
     this.#post.value = shown.time.value;
     this.#post.disabled = !shown.time.posted;

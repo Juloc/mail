@@ -3,10 +3,9 @@
 // Enter, Escape, type-ahead; the list has the roles listbox, group and option. An option may carry data-sub (a second line) and data-badge (a quiet tag); an optgroup becomes a group with a header
 // that is no entry (the keys skip it, search hides it when nothing of the group is left). A select with the attribute multiple is the multi-choice: every entry has a check box, a choice toggles it and the list
 // stays open (Escape or a press outside closes it); the field says "any", the chosen names, "first +n" when they are long, or "n chosen" (in a filter bar: see #paintWords). The words (search, nothing found, any, chosen) come from data- attributes written by the server.
-import { h, icon, nextId, onlyCloses, word } from './dom.js';
+import { fold, h, icon, nextId, onlyCloses, word } from './dom.js';
 import { fitNames } from './FitNames.js';
 
-const fold = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const isWide = () => matchMedia('(min-width: 600px)').matches;
 const NAMES_FIT = 18;
 
@@ -204,7 +203,9 @@ class BDropdown extends HTMLElement {
       case 'Escape': e.preventDefault(); e.stopPropagation(); this.#close(true); break;
       case 'Tab': this.#close(false); break;
       case ' ': if (!this.#ui.search) { e.preventDefault(); this.#choose(this.#items[this.#active]); } break;
-      default: if (printable && !this.#ui.search) { e.preventDefault(); this.#jump(e.key); }
+      default:
+        if (printable && !this.#ui.search) { e.preventDefault(); this.#jump(e.key); }
+        else if (printable && e.target !== this.#ui.search) this.#ui.search.focus();      // opened by touch, then a keyboard: the letter lands in the field
     }
   }
 
@@ -222,6 +223,7 @@ class BDropdown extends HTMLElement {
         multi ? h('span', { class: 'dd-box' }, icon(this, 'check')) : null,
         h('span', { class: 'dd-text' }, h('span', { class: 'dd-label', text: option.textContent }), sub ? h('span', { class: 'dd-sub', text: sub }) : null),
         badge ? h('span', { class: 'badge dd-badge', text: badge }) : null, selected && !multi ? icon(this, 'check') : null);
+      if (option.dataset.icon) el.querySelector('.dd-text').before(icon(this, option.dataset.icon));
       const item = { value: option.value, label: option.textContent, sub, el };
       made.set(option, item);
       return item;
@@ -267,10 +269,12 @@ class BDropdown extends HTMLElement {
     this.classList.add('open');
     this.#button.setAttribute('aria-expanded', 'true');
     this.#place();
-    // on a phone the search field waits for a tap: focused at once, the keyboard opened over half the sheet and hid the list (seen live, 15 Dec 2026, decision 765);
+    // with a finger the search field waits for a tap: focused at once, the keyboard opened over half the sheet and hid the list (seen live, 15 Dec 2026, decisions 765 and 1062);
     // a key typed on the button (a hardware keyboard) still goes to the search
-    if (searchEl && (!phone || first)) { searchEl.focus(); if (first) searchEl.value = first; }
+    if (searchEl && (first || !matchMedia('(pointer: coarse)').matches)) { searchEl.focus(); if (first) searchEl.value = first; }
     this.#filter();
+    // the list keeps the height it opened with, all entries in it: nothing jumps while typing or when nothing is found (its largest height still clamps it)
+    if (searchEl) { const typed = searchEl.value; searchEl.value = ''; this.#filter(); list.style.height = list.offsetHeight + 'px'; searchEl.value = typed; this.#filter(); }
     if (first && !searchEl) this.#jump(first);
   }
 }

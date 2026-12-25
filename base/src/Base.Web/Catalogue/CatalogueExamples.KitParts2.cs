@@ -39,7 +39,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date picker (with script: the day in the page's language with a calendar icon, a month calendar as a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
+    [Example("Forms", "Date, month and time fields, and a choice of three", "A date, a month and a time of day (ControlKind.Date, Month, Time). A date has the base's own date field (with script: a text to type into in the page's language with a calendar, a popover or a sheet on a phone, keys, the value stays ISO under the same name); a month and a time use the browser's own pickers. Below, a choice of three (any, yes, no) posted as an empty value, 1 or 0; TriState.Parse reads it.", typeof(FormControl), typeof(ControlKind), typeof(TriState))]
     private static IComponent KitPickersExample()
     {
         // show
@@ -50,6 +50,17 @@ internal static partial class CatalogueExamples
                 new FormControl("at", "catalog.kp.time", state, ControlKind.Time, start: "14:30")),
             new FormControl("month", "catalog.kp2.month", state, ControlKind.Month, start: "2026-12"),
             new TriState("late", "catalog.kp2.tri", state, true)).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "A day to type or to pick, and a range of days", "The date field is a text to type into (24.12.2026, 24.12.26, 24.12., 24122026, 2026-12-24, 24 Dec 2026) with a key that opens the calendar; its title leads to the months and the years, and all three have one size. With limits (Range) nothing outside can be chosen, and a typed day outside, or a text that is no day, stays as typed with a sentence at the field. A range has two texts and one calendar.", typeof(FormControl), typeof(DateRange))]
+    private static IComponent KitDatesExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new El(Tag.Div,
+            new FormControl("born", "catalog.kp2.born", state, ControlKind.Date).Range("1900-01-01", "2026-12-31"),
+            new DateRange("away_from", "away_to", "catalog.kp2.range", "2026-12-24", "2027-01-06")).Class("stack");
         // end
     }
 
@@ -207,6 +218,23 @@ internal static partial class CatalogueExamples
             new AgendaDay(new DateOnly(2027, 1, 1), [new AgendaEntry("New year", "all day", 6), new AgendaEntry("Run", "10:00–10:45", 2, State: BlockState.Skipped) { Place = "City park" }], "/base/catalog")];
         var today = new DateOnly(2026, 12, 3);
         return new El(Tag.Div, new Agenda("catalog.agenda.label", today, days), new Agenda("catalog.agenda.label", today, days) { Narrow = true }).Class("stack");
+        // end
+    }
+
+    [Example("Calendar", "Agenda with entries over several days", "Runs turn the list into a table with two lanes: an entry over several days is one soft band down its rows, its name written vertically once and kept in sight while scrolling. A band too short for its name, and a third one at the same time, is an entry of its first day. Days that only hold bands are one low row. A list that loads more carries the lanes (LanesOf, Lanes) and the band goes on as one.", typeof(Agenda), typeof(AgendaRun))]
+    private static IComponent KitAgendaRunsExample()
+    {
+        // show
+        static DateOnly D(int day) => new(2026, 12, day);
+        AgendaDay[] days = [
+            new AgendaDay(D(21), [new AgendaEntry("Dentist", "10:00–11:00", 2, "/base/catalog")], "/base/catalog"),
+            new AgendaDay(D(24), [new AgendaEntry("Family dinner", "18:00–20:00", 3, "/base/catalog")], "/base/catalog"),
+            new AgendaDay(D(28), [new AgendaEntry("Run", "08:00–08:45", 2, "/base/catalog")], "/base/catalog")];
+        AgendaRun[] runs = [
+            new("holiday", "Holiday", "to 6 Jan", 5, D(21), new DateOnly(2027, 1, 6), "/base/catalog"),
+            new("visit", "Grandma visits", "24 to 28 Dec", 6, D(24), D(28), "/base/catalog") { Selected = true },
+            new("fair", "Trade fair", "29 to 30 Dec", 1, D(29), D(30), "/base/catalog")];
+        return new Agenda("catalog.agenda.label", D(21), days) { Runs = runs, RunsFrom = D(21), RunsTo = D(31), Id = "cat-runs" };
         // end
     }
 

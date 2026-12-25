@@ -128,6 +128,7 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     public string? Problem(bool development)
     {
         if (!NameOk(Name)) return $"the name '{Name}' is not lower case letters, digits and dashes (at most 40).";
+        if (Name == AiLink.Name) return $"the name '{Name}' is the base's own, for the right to use the AI at the hub.";
         if (Name.EndsWith("-hub", StringComparison.Ordinal)) return $"the name '{Name}' ends in -hub, which is how the base names the copy of a hub's client.";
         foreach (var (what, url) in new[] { ("AuthorizeUrl", AuthorizeUrl), ("TokenUrl", TokenUrl), ("RevokeUrl", RevokeUrl) })
         {
@@ -147,12 +148,12 @@ public sealed partial record OutsideProvider(string Name, string AuthorizeUrl, s
     }
 
     /// <summary>
-    /// The address the person lands on after the callback: the app's return path with the provider and a result word (<c>ready</c>, <c>denied</c>, <c>failed</c>, <c>noclient</c>). Built only from the local path the app named and a fixed set of words,
+    /// The address the person lands on after the callback: the app's return path with the provider and a result word (<c>ready</c>, <c>denied</c>, <c>failed</c>, <c>noclient</c>, and <c>allowed</c> after the right at the hub was granted). Built only from the local path the app named and a fixed set of words,
     /// never from anything the provider sent.
     /// </summary>
     public string LandingFor(string result)
     {
-        if (result is not ("ready" or "denied" or "failed" or "noclient")) throw new ArgumentOutOfRangeException(nameof(result));
+        if (result is not ("ready" or "denied" or "failed" or "noclient" or "allowed")) throw new ArgumentOutOfRangeException(nameof(result));
         return ConnectRules.WithQuery(ReturnPath, ("outside", Name), ("result", result));
     }
 }
@@ -172,20 +173,12 @@ public static class OutsideProviders
         var asked = scopes.ToArray();
         return new(GoogleName, "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke", asked, returnPath)
         {
-            GuideApis = guideApis is null ? GoogleApis(asked) : [.. guideApis],
+            GuideApis = guideApis is null ? [.. GoogleApis.Of(asked).Select(a => a.Id)] : [.. guideApis],
             AuthorizeParams = new Dictionary<string, string> { ["access_type"] = "offline", ["prompt"] = "consent select_account", ["include_granted_scopes"] = "false" },
             ReadAccount = readAccount,
             Permission = permission,
         };
     }
-
-    private const string GoogleScopePrefix = "https://www.googleapis.com/auth/";
-
-    /// <summary>The APIs of the Google scopes the base knows (<c>…/auth/tasks*</c> is <c>tasks.googleapis.com</c>, <c>…/auth/calendar*</c> is <c>calendar-json.googleapis.com</c>, <c>…/auth/drive*</c> is <c>drive.googleapis.com</c>); a scope it does not know adds nothing.</summary>
-    internal static IReadOnlyList<string> GoogleApis(IEnumerable<string> scopes) =>
-        [.. scopes.Where(s => s.StartsWith(GoogleScopePrefix, StringComparison.Ordinal)).Select(s => s[GoogleScopePrefix.Length..])
-            .Select(name => name.StartsWith("tasks", StringComparison.Ordinal) ? "tasks.googleapis.com" : name.StartsWith("calendar", StringComparison.Ordinal) ? "calendar-json.googleapis.com" : name.StartsWith("drive", StringComparison.Ordinal) ? "drive.googleapis.com" : null)
-            .OfType<string>().Distinct()];
 }
 
 /// <summary>What an app says about outside accounts (<see cref="BaseAppOptions.Outside"/>): its providers. Without a provider nothing is mapped (no door, no worker).</summary>
