@@ -95,7 +95,8 @@ public sealed partial class BesideTests
 
         async Task<string> Put(int mail, string step, string from = "/")
         {
-            var answer = await kit.PostAsync(a, "/mail/act", [new("account", a.Account.ToString("D")), new("id", mails[mail].GmailId), new("next", from), new("page", Open(a, mails[mail].GmailId, from)), new("do", step)]);
+            var answer = await kit.PostAsync(a, "/mail/act", [new("account", a.Account.ToString("D")), new("id", mails[mail].GmailId), new("next", from), new("page", Open(a, mails[mail].GmailId, from)), new("do", step),
+                new("_back", Open(a, mails[mail].GmailId, from) + "\n/")]);          // what a browser sends along (base decision 1061): the page of the mail that just left is not where to go
             Assert.Equal(HttpStatusCode.SeeOther, answer.StatusCode);
             return answer.Headers.Location!.OriginalString;
         }

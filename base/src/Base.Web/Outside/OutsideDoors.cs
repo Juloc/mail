@@ -5,7 +5,6 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Door;
-using Microsoft.AspNetCore.Http.Features;
 
 namespace Base.Web;
 
@@ -30,14 +29,7 @@ internal static class OutsideDoors
     }
 
     /// <summary>The hub's server, no cookie and no origin: the signed token is the proof (SEC-04), and the body is cut off while it is read (<see cref="OutsideHubGrant"/>).</summary>
-    private static async Task<IResult> GrantAsync(HttpContext ctx, OutsideHubGrant grant)
-    {
-        var request = ctx.Request;
-        if (request.ContentLength > RawDoors.MaxBody) return new Error(ErrorKind.TooLarge, "too_large", "The request is too large.").ToHttp();
-        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = RawDoors.MaxBody;
-        request.Body = new LimitedBody(request.Body, RawDoors.MaxBody);
-        return await grant.HandleAsync(ctx);
-    }
+    private static async Task<IResult> GrantAsync(HttpContext ctx, OutsideHubGrant grant) => HubDoors.CutOff(ctx) ?? await grant.HandleAsync(ctx);
 
     private sealed class GoOnResult(string to) : IResult
     {

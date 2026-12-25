@@ -141,7 +141,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var next = stays || (Conversation && action is MailActions.Star or MailActions.Unstar) ? _page : following ?? _next;
         // "Rückgängig" of a mail that left brings it back and opens it again
         var back = leaves ? _page : next;
-        return PageResult.Redirect(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, back), "common.undo", Post: true));
+        // the page knows exactly where to go on: the next mail, the rest of the conversation or the same list (base would lead back to the mail that just left)
+        return PageResult.Onward(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, back), "common.undo", Post: true));
     }
 
     /// <summary>
@@ -321,10 +322,10 @@ public sealed class MailUndoPage(UndoOrganize undo) : Page
             if (done.Value.Retry) again.Add(step);
         }
         // a second "Rückgängig" of the same step is an everyday thing and said in words
-        if (!any) return first!.Code == "organize.undo_none" ? PageResult.Redirect(ReturnTo.Next(c.Query("next")), "hint.org.undo_none") : PageResult.From(first);
+        if (!any) return first!.Code == "organize.undo_none" ? PageResult.Onward(ReturnTo.Next(c.Query("next")), "hint.org.undo_none") : PageResult.From(first);
         var next = ReturnTo.Next(c.Query("next"));
         // never plain success when something could not be taken back; what can be tried again is offered again
-        if (again.Count > 0) return PageResult.Redirect(next, back == 1 ? "hint.org.undone_retry_one" : "hint.org.undone_retry", [("n", back)], new HintAction(Address(again, next), "common.undo", Post: true));
-        return partly || first is not null ? PageResult.Redirect(next, back == 1 ? "hint.org.undone_partly_one" : "hint.org.undone_partly", [("n", back)]) : PageResult.Redirect(next, "hint.org.undone");
+        if (again.Count > 0) return PageResult.Onward(next, back == 1 ? "hint.org.undone_retry_one" : "hint.org.undone_retry", [("n", back)], new HintAction(Address(again, next), "common.undo", Post: true));
+        return partly || first is not null ? PageResult.Onward(next, back == 1 ? "hint.org.undone_partly_one" : "hint.org.undone_partly", [("n", back)]) : PageResult.Onward(next, "hint.org.undone");
     }
 }

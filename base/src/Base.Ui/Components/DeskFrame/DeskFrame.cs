@@ -50,10 +50,11 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.Button);
     }
 
-    // back means back (decision 1065): the arrow at the start of the title bar, hidden until the page in the window says it can go back or not (Desk.js, which also switches it off)
-    private static void Back(ref Html h)
+    // back means back (decision 1065): the arrow at the start of the title bar. A framed window keeps its room from the first paint, grey (Desk.js takes it from an app that stays silent); any other window has it hidden
+    private static void Back(ref Html h, bool room)
     {
-        h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back");
+        if (room) h.Set(Attr.AriaDisabled, "true"); else h.Flag(Attr.Hidden);
         Icon.WriteSmall(ref h, Ic.ArrowLeft);
         h.Close(Tag.Button);
     }
@@ -80,9 +81,10 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
         else if (framed && Live) { h.Flag(DataFrame); if (filled.Dock) h.Flag(DataDock); }      // data-dock: only the window of an app whose manifest opted in (decision 475)
         var a = app;
+        var room = !Own && framed && Live;
         var title = new Inline((ref Html w) =>
         {
-            Back(ref w);
+            Back(ref w, room);
             new AppIcon(filled).Write(ref w);
             w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
             if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }

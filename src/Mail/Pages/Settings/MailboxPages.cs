@@ -104,13 +104,15 @@ internal static class MailboxDialog
             new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
         };
         // Google has no app passwords for an account without the confirmation in two steps and only says that the setting is not available: a new mailbox shows both steps and what that message means, before the field, right after the address
-        if (edit) fields.Add(ToGoogle(AppPasswords, "mailbox.make_app_password"));
+        // "Prüfen" stands at what it checks; the foot of the window keeps the keys that end it, so they fit on a phone
+        var check = new Button("mailbox.check", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh };
+        if (edit) fields.Add(new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
         else
         {
             var password = fields[^1];
             fields.RemoveAt(fields.Count - 1);
             fields.InsertRange(2, [new TextSteps(Step("mailbox.step_two", TwoSteps, "mailbox.step_two_do"), Step("mailbox.step_password", AppPasswords, "mailbox.make_app_password")) { LabelKey = "mailbox.steps" },
-                new Muted("mailbox.step_not_there"), password]);
+                new Muted("mailbox.step_not_there"), password, check]);
         }
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
         if (!edit) body.Add(new RowList([new ListRow(new Avatar(person), new Whose(person), new T("mailbox.whose_sub"))]));
@@ -119,7 +121,6 @@ internal static class MailboxDialog
         page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", MailboxesPage.Address, [.. body], start,
             [
                 new LinkButton(MailboxesPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
-                new Button("mailbox.check", ButtonKind.Tonal) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh },
                 new Button("mailbox.save", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check },
             ]));
     }

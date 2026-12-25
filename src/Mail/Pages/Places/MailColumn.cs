@@ -16,7 +16,7 @@ public sealed record MailListView(Place Place, ListChoice Choice, MailList List)
 /// <summary>A place of the menu that lists mail: its role (the key of the place for <see cref="ListMail"/>), its address, its text key and its mark.</summary>
 public sealed record Place(string Role, string Path, string Key, string Icon)
 {
-    public static readonly Place Inbox = new("inbox", "/", "inbox", Ic.Inbox), Drafts = new("drafts", "/drafts", "drafts", Ic.Edit), Sent = new("sent", "/sent", "sent", Ic.Share),
+    public static readonly Place Inbox = new("inbox", "/", "inbox", Ic.Inbox), Drafts = new("drafts", "/drafts", "drafts", Ic.Edit), Sent = new("sent", "/sent", "sent", Ic.Send),
         Starred = new("starred", "/starred", "starred", Ic.Star), Trash = new("trash", "/trash", "trash", Ic.Trash);
 
     public static readonly Place[] All = [Inbox, Drafts, Sent, Starred, Trash];
@@ -159,7 +159,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
     // swiping right archives (in the trash: back to the inbox), left puts into the trash; only steps with an "Undo", and nothing is deleted for good by a swipe
     private static RowGestures Gestures(Place place) => new(SelectForm)
     {
-        Right = place.Role == "trash" ? new SwipeAction(MailActions.Restore, "org.restore", SwipeTone.Accent, Ic.Refresh)
+        Right = place.Role == "trash" ? new SwipeAction(MailActions.Restore, "org.restore", SwipeTone.Accent, Ic.Undo)
             : place.Role == "inbox" ? new SwipeAction(MailActions.Archive, "org.archive", SwipeTone.Accent, Ic.Archive) : null,
         Left = place.Role == "trash" ? null : new SwipeAction(MailActions.Trash, "org.trash", SwipeTone.Danger, Ic.Trash),
     };

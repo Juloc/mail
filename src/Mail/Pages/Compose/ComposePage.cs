@@ -117,7 +117,7 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
                 return again.Ok ? Queued(again.Value) : Failed(again.Error!);
             }
             var moved = await c.Run(outboxDraft, edit);
-            return moved.Ok ? PageResult.Redirect("/drafts", "hint.draft_saved") : Failed(moved.Error!);
+            return moved.Ok ? PageResult.Redirect("/", "hint.draft_saved") : Failed(moved.Error!);
         }
         // anything but "send" (also a send by Enter without a pressed button) only saves a draft: nothing leaves by mistake
         if (form.Get("act") == "send")
@@ -130,7 +130,7 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
         var saved = await c.Run(saveDraft, input);
         if (!saved.Ok) return PageResult.Again(saved.Error!);
         if (old is not null) await c.Run(trash, old);
-        return PageResult.Redirect("/drafts", "hint.draft_saved");
+        return PageResult.Redirect("/", "hint.draft_saved");
     }
 
     internal static PageResult Queued(Guid id, string next = "/") => PageResult.Redirect(next, "hint.sending", action: new HintAction(UndoAddress(id, next), "common.undo", Post: true));
@@ -182,7 +182,7 @@ public sealed class ComposePage(TextCatalog texts, Zones zones, ComposeModel mod
         page.Add(new ActionBar(null, null,
             _outbox is { } row
                 ? new LinkButton($"/compose/{row.Id}/discard", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash, Dialog = true }
-                : new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash },
+                : new LinkButton("/", "compose.discard", ButtonKind.Quiet) { IconName = Ic.Trash, Back = true },
             new Button("compose.draft", ButtonKind.Quiet) { FormId = FormId, Name = "act", Value = "draft", IconName = Ic.Edit },
             new Button("compose.send", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "send", IconName = Ic.Send })
         { Pill = true, InHeadWide = true });

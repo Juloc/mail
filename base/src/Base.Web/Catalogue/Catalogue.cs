@@ -304,6 +304,15 @@ internal sealed class CataloguePage : Page
             var (head, anchor) = at < 0 ? (back, "") : (back[..at], back[at..]);
             return ValueTask.FromResult(PageResult.Redirect(head + (head.Contains('?') ? "&" : "?") + "marks=" + marks + anchor, "catalog.hint"));
         }
+        // the board example: what each device shows travels in the address
+        if (c.Query("hint") == "board" && BoardChange.Read(form) is { } change)
+        {
+            var state = CatalogueBoard.Apply(CatalogueBoard.Read(c.Query("wb")), change);
+            var device = change.Device == BoardDevice.Phone ? "phone" : "pc";
+            var to = CatalogueBoard.Address(back, state);
+            var cut = to.IndexOf('#') is var f && f >= 0 ? f : to.Length;
+            return ValueTask.FromResult(PageResult.Redirect(to[..cut] + "&edit=1&device=" + device + (c.Query("bare") == "1" ? "&bare=1" : "") + to[cut..]));
+        }
         return ValueTask.FromResult(c.Query("hint") switch
         {
             "counts" => PageResult.Redirect(back, "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),

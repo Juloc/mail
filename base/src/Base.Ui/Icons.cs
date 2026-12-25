@@ -308,6 +308,9 @@ public static class Ic
         TrendUp = "trend-up", Trophy = "trophy", Tv = "tv", Undo = "undo", Update = "update", UserPlus = "user-plus", Users = "users", VolumeOff = "volume-off", WifiOff = "wifi-off", Window =
         "window", Expand = "expand", Collapse = "collapse", Bug = "bug", Heart = "heart", HeartLine = "heart-line", StarLine = "star-line", BookmarkLine = "bookmark-line",
         Wifi = "wifi", PinOff = "pin-off", Restore = "restore", Square = "square", Restart = "restart", PaneRight = "pane-right", PaneBelow = "pane-below", PaneOff = "pane-off";
+
+    // two arrows against each other: change the width of a card (decision 1064)
+    public const string Arrows = "arrows";
 }
 
 /// <summary>

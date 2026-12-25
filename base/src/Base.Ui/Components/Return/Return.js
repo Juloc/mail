@@ -149,14 +149,23 @@ function onClick(event) {
 
 // ---- a window of a desk (Kit/dock.js) ----
 
+const bare = (path) => path.replace(/\/+$/, '');
+/** Whether a written way back is somewhere to go: not the path of the own desk (`desk`, null outside its windows), which is the desk itself and no page of the window (decision 1065). */
+export const leadsBack = (written, base, desk) => !!written && (desk === null || bare(new URL(written, base).pathname) !== bare(desk));
+// the path of the desk around this window, when the window belongs to this app's own desk (decision 507); a desk of another origin cannot be read, and there "/" is this app's own start
+function ownDesk() {
+  try { return document.querySelector('.shell.in-desk') ? window.parent.document.querySelector('b-desk')?.dataset.deskPath ?? null : null; } catch { return null; }
+}
+const wayOut = (a) => leadsBack(a.dataset.written ?? a.getAttribute('href'), location.href, ownDesk());
+
 /** Whether there is somewhere to go back to: an earlier page, or a way back the page wrote. */
-const canBack = () => before().length > 0 || [...document.querySelectorAll('a[data-back]')].some((a) => (a.dataset.written ?? a.getAttribute('href')));
+const canBack = () => before().length > 0 || [...document.querySelectorAll('a[data-back]')].some(wayOut);
 const tellDesk = () => globalThis.baseDesk?.back?.(canBack());
 
 // the desk's arrow is pressed: what the person would press in the page, so an edit still asks before it is left; a dialog that is open closes first
 function deskBack() {
   const open = document.querySelector('dialog:modal .sheet-head a[href]');
-  const link = open ?? document.querySelector('a.head-arrow[href], a[data-back][href]');
+  const link = open ?? [...document.querySelectorAll('a.head-arrow[href], a[data-back][href]')].find((a) => before().length > 0 || wayOut(a));
   if (link) link.click();
   else if (before()[0]) nav().traverseTo(before()[0].key);
 }
@@ -197,7 +206,7 @@ function arrive(restored) {
 
 function start() {
   const api = nav();
-  if (!api) { desk(); globalThis.baseDesk?.back?.(!!document.querySelector('a[data-back][href]')); return; }
+  if (!api) { desk(); globalThis.baseDesk?.back?.([...document.querySelectorAll('a[data-back][href]')].some(wayOut)); return; }
   desk();
   onPage(() => { keep({ auto: sendsItself() }); aim(); tellDesk(); });      // also after a soft page change (decision 880)
   arrive(false);

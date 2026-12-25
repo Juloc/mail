@@ -99,8 +99,8 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     {
         static Button Key(string key, string action, string icon, ButtonKind kind = ButtonKind.Quiet) => new(key, kind) { FormId = MailListRows.SelectForm, Name = "do", Value = action, IconName = icon };
         if (place.Role == "trash")
-            return deleteForever ? [Key("org.restore", MailActions.Restore, Ic.Refresh), Key("org.delete_forever", MailActions.DeleteForever, Ic.Trash, ButtonKind.QuietDanger)]
-                : [Key("org.restore", MailActions.Restore, Ic.Refresh)];
+            return deleteForever ? [Key("org.restore", MailActions.Restore, Ic.Undo), Key("org.delete_forever", MailActions.DeleteForever, Ic.Trash, ButtonKind.QuietDanger)]
+                : [Key("org.restore", MailActions.Restore, Ic.Undo)];
         List<IComponent> keys =
         [
             Key("org.move", MailActions.Move, Ic.Folder), Key("org.read", MailActions.Read, Ic.Eye), Key("org.unread", MailActions.Unread, Ic.EyeOff),

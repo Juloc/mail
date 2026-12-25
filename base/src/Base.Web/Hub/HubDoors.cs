@@ -28,6 +28,7 @@ internal static class HubDoors
         app.MapGet(HubPaths.Callback, CallbackAsync).ExcludeFromDescription();
         app.MapGet(HubPaths.Continue, ContinueAsync).ExcludeFromDescription();
         app.MapPost(HubPaths.BackChannelLogout, LogoutAsync).ExcludeFromDescription();
+        app.MapPost(HubPaths.AiChoice, AiChoiceAsync).ExcludeFromDescription();
     }
 
     // ---- shared steps ----
@@ -188,12 +189,22 @@ internal static class HubDoors
 
     private static async Task<IResult> LogoutAsync(HttpContext ctx, HubSignIn hub)
     {
+        // as 0.x: no origin and no form token, the signed logout token is the proof (SEC-04)
+        if (CutOff(ctx) is { } tooLarge) return tooLarge;
+        var done = await hub.LogoutAsync(ctx);
+        return done.Ok ? Results.StatusCode(200) : done.Error!.ToHttp();
+    }
+
+    /// <summary>The hub's server, no cookie and no origin: the signed token is the proof (SEC-04), and the body is cut off while it is read (<see cref="HubAiChoice"/>).</summary>
+    private static async Task<IResult> AiChoiceAsync(HttpContext ctx, HubAiChoice choice) => CutOff(ctx) ?? await choice.HandleAsync(ctx);
+
+    /// <summary>A small body for a door the hub's server posts to, cut off while it is read, whatever the server in front does: the answer when it is too large at once, else null.</summary>
+    internal static IResult? CutOff(HttpContext ctx)
+    {
         var request = ctx.Request;
-        // as 0.x: a small body, cut off while it is read, whatever the server in front does; no origin and no form token, the signed logout token is the proof (SEC-04)
         if (request.ContentLength > RawDoors.MaxBody) return TooLarge.ToHttp();
         if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = RawDoors.MaxBody;
         request.Body = new LimitedBody(request.Body, RawDoors.MaxBody);
-        var done = await hub.LogoutAsync(ctx);
-        return done.Ok ? Results.StatusCode(200) : done.Error!.ToHttp();
+        return null;
     }
 }

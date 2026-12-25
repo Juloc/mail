@@ -4,3 +4,5 @@
 .split-pane.split-ended > .split-title { display: block; grid-column: 1; grid-row: 1; align-self: center; min-width: 0; margin-bottom: 0; }
 .split-ended > .split-end { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; }
 .split-ended > :is(.split-bar, .split-scroll) { grid-column: 1 / -1; }
+/* an entry alone: the end part is a key of 44 px, taller than the title; the row starts 6 px higher, so title and arrow stand where every page has them */
+@media (min-width: 900px) { .shell.with-split-line:not(.topbar, .in-desk) .split-view:not(.two, .below) > .split-entry.split-ended { margin-top: -6px; } }

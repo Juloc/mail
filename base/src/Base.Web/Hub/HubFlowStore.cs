@@ -45,6 +45,9 @@ public sealed class HubFlowStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     /// <summary>Notes a token of the hub's order about its Google grant (decision 892). False when it was seen before. The same table as the logout tokens, the ids kept apart.</summary>
     public Task<bool> RememberGrantAsync(string jti, DateTimeOffset until, CancellationToken ct = default) => RememberLogoutAsync("google-grant\n" + jti, until, ct);
 
+    /// <summary>The same for the hub's order about a person's AI switches (decision 1064).</summary>
+    public Task<bool> RememberAiChoiceAsync(string jti, DateTimeOffset until, CancellationToken ct = default) => RememberLogoutAsync("ai-choice\n" + jti, until, ct);
+
     /// <summary>Notes a logout token. False when it was seen before (a repeated token ends nothing).</summary>
     public async Task<bool> RememberLogoutAsync(string jti, DateTimeOffset until, CancellationToken ct = default)
     {

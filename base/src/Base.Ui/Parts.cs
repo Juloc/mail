@@ -670,8 +670,9 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The address is a dialog page (a <see cref="DialogCard"/>): with script the link opens that card as a dialog over the page the person is on (<c>DialogHost.js</c>, decision 483); without script it is a page of the shell.</summary>
     public bool Dialog { get; init; }
 
-    /// <summary>The link leads back (the head's Back, the cross of a card that is the page): written with <c>data-back</c>, so Return.js takes it to the place the person came from (decision 1061).</summary>
-    internal bool Back { get; init; }
+    /// <summary>The link leads back (the head's Back, the cross of a card that is the page): written with <c>data-back</c>, so Return.js takes it to the place the person came from (decision 1061). For an app's own link that ends a page
+    /// without a post ("Discard"); its address is the fallback.</summary>
+    public bool Back { get; init; }
 
     /// <summary>Extra data attributes on the link for an app's script (<c>("data-x", "v")</c>; each name must start with <c>data-</c>); values are escaped. Null writes nothing.</summary>
     public (string Name, string Value)[]? Data { get; init; }

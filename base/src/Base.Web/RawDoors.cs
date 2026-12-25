@@ -64,6 +64,7 @@ public static class RawDoors
         new("GET", HubPaths.Callback, DoorProof.State),
         new("GET", HubPaths.Continue, DoorProof.State),        // the cookie of a sign-in of the hub that waits for its next step: join, or start new
         new("POST", HubPaths.BackChannelLogout, DoorProof.Signature),
+        new("POST", HubPaths.AiChoice, DoorProof.Signature),           // the hub reads and sets a person's two AI switches (decision 1064)
         new("POST", OidcPaths.Begin, DoorProof.Origin),
         new("GET", OidcPaths.Callback, DoorProof.State),
         new("GET", OidcPaths.SignedOut, DoorProof.None),

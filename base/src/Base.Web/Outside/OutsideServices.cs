@@ -266,7 +266,7 @@ public sealed class ReadOutsideWay(OutsideRegistry registry, OutsideClientResolv
     {
         var provider = registry.Find(c.In.Provider)!;
         var may = permissions.Has(c.Caller.Role, BasePermissions.Settings);
-        if ((await clients.ResolveAsync(provider.Name, c.Ct) ?? await clients.ResolveForWayAsync(provider.Name, c.Ct)) is { Client: var client } && !standIn.Refuses(client.ClientId))
+        if (await clients.ResolveForWayAsync(provider.Name, c.Ct) is { Client: var client } && !standIn.Refuses(client.ClientId))
             return Off(provider) is { } off
                 ? new OutsideWay(OutsideWayKind.ApiOff, may) { ApiNameKey = off.Api.NameKey, EnableUrl = may ? off.EnableUrl : null }          // the address holds the project number: only who may set it up gets it
                 : new OutsideWay(OutsideWayKind.Ready, may);

@@ -71,8 +71,9 @@ const BAR = 44;
 
 // the apps this device opened last, newest first (the start menu's row "Recently used"), kept in this browser
 const RECENT = 'base.desk.recent', RECENT_MAX = 6;
-// the arrow of a title bar (decision 1065): the apps whose last page had one (their new windows keep its room), how long a page may be silent after its load before the grey arrow goes, and how old a page's word may be at a load to be the new page's
-const ARROWS = 'base.desk.arrows', BACK_WAIT = 600, BACK_FRESH = 5000;
+// the arrow of a title bar (decision 1065): every framed window keeps its room from the start, only an app known to stay silent has none (SILENT, their ids); how long a page may be silent after its load before the grey arrow goes,
+// and how old a page's word may be at a load to be the new page's. ARROWS is the list of before, dropped.
+const SILENT = 'base.desk.silent', ARROWS = 'base.desk.arrows', BACK_WAIT = 600, BACK_FRESH = 5000;
 function recentApps() {
   try { const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []; } catch { return []; }
 }
@@ -118,7 +119,7 @@ class BDesk extends HTMLElement {
   #wid = 0;                     // the counter of the ids of this desk's windows in the taskbar's model
   #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
   #allKeys = new FrameKeys({ keyboard: navigator.keyboard, tell: (win, message) => this.#tell(win, message) });      // the keys of the program in front in full screen (base.desk.keys)
-  #backs = new WeakMap();      // window -> { said: when its page last spoke of going back, timer: the grey arrow's last wait }
+  #backs = new WeakMap();      // window -> { said: when its page last spoke of going back, spoke: it ever did, timer: the grey arrow's last wait }
   #frames = new FrameSessions();      // the sessions programs told from their frames (base.desk.session), each bound to its window: only that frame is asked about it
   #groups = null;               // the remote groups of the taskbar (DeskGroupsView.js, decision 969)
 
@@ -150,6 +151,7 @@ class BDesk extends HTMLElement {
     this.#picker = this.querySelector('.d-snaps');
     this.#places = this.dataset.places ?? '';
     this.#deskPath = this.dataset.deskPath ?? '';
+    try { localStorage.removeItem(ARROWS); } catch { /* storage is off */ }
     const front = this.#all.find((w) => w.classList.contains('focus')) ?? this.#all.filter((w) => this.#state(w) !== 'min').at(-1);
     if (front) this.#focus(front, false);
     const bar = this.querySelector('.d-keys');
@@ -267,7 +269,11 @@ class BDesk extends HTMLElement {
   #adopt(win) {
     const bar = win.querySelector('.d-wbar');
     if (bar) bar.tabIndex = 0;
-    if (win.hasAttribute('data-frame') && !win.hasAttribute('data-own') && !matchMedia(PHONE).matches && this.#arrowApps().includes(win.dataset.app)) this.#arrow(win, false);      // its room before the page speaks
+    if (win.hasAttribute('data-frame') && !win.hasAttribute('data-own')) {
+      const button = win.querySelector(':scope > .d-wbar > .d-wback');
+      if (button && (matchMedia(PHONE).matches || this.#silentApps().includes(win.dataset.app))) button.hidden = true;
+      else this.#arrow(win, false);      // its room before the page speaks
+    }
     if (!win.querySelector('.d-rs')) {
       for (const edge of EDGES) {
         const handle = document.createElement('span');
@@ -1135,8 +1141,9 @@ class BDesk extends HTMLElement {
     this.#backs.set(win, state);
     if (state.timer) { clearTimeout(state.timer); state.timer = 0; }      // the word of the page that just loaded
     else state.said = performance.now();                                 // the word of a page about to load, or of the one shown
+    state.spoke = true;
     this.#arrow(win, can);
-    this.#keepArrow(win.dataset.app, true);
+    this.#keepSilent(win.dataset.app, false);
     this.#tell(win, { t: 'base.desk.backbar' });
   }
 
@@ -1151,7 +1158,7 @@ class BDesk extends HTMLElement {
     const button = win.querySelector(':scope > .d-wbar > .d-wback');
     if (heard || !button || button.hidden) return;
     this.#arrow(win, false);
-    state.timer = setTimeout(() => { state.timer = 0; button.hidden = true; this.#keepArrow(win.dataset.app, false); }, BACK_WAIT);
+    state.timer = setTimeout(() => { state.timer = 0; button.hidden = true; if (!state.spoke) this.#keepSilent(win.dataset.app, true); }, BACK_WAIT);      // one silent page does not make a silent app
   }
 
   // one button for the life of the window, only switched: it keeps the keyboard's focus. Off is aria-disabled, not disabled, for the same reason
@@ -1162,12 +1169,12 @@ class BDesk extends HTMLElement {
     button.setAttribute('aria-disabled', String(!can));
   }
 
-  #arrowApps() { try { const v = JSON.parse(localStorage.getItem(ARROWS) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+  #silentApps() { try { const v = JSON.parse(localStorage.getItem(SILENT) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
 
-  #keepArrow(app, has) {
-    const list = this.#arrowApps();
-    if (!app || list.includes(app) === has) return;
-    try { localStorage.setItem(ARROWS, JSON.stringify(has ? [...list, app] : list.filter((a) => a !== app))); } catch { /* storage is off: the room comes with the page's word */ }
+  #keepSilent(app, silent) {
+    const list = this.#silentApps();
+    if (!app || list.includes(app) === silent) return;
+    try { localStorage.setItem(SILENT, JSON.stringify(silent ? [...list, app] : list.filter((a) => a !== app))); } catch { /* storage is off: a silent app moves each time */ }
   }
 
   // ---- a page of this server asks for an app of this desk (decision 1049, OpenInDesk.js) ----

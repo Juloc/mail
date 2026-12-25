@@ -169,6 +169,7 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 /* the arrow before the app's sign (decision 1065): the other keys' size and looks, grey while there is nothing to go back to; never squeezed, the title gives way */
 .d-wback { flex: none; }
 .d-wback[hidden] { display: none; }
+@media (scripting: none) { .d-wback { display: none; } }
 .d-wback[aria-disabled="true"] { color: var(--text-3); cursor: default; }
 .d-wback[aria-disabled="true"]:hover { background: none; }
 .d-wbar.d-wmc > .d-wctl > .d-wopen, .d-win.d-narrow .d-wopen { display: none; }      /* a program's own bar leaves it out as it leaves out reload, a narrow window so that its title stays; the window menu has it (decision 1051) */

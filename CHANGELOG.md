@@ -2,6 +2,14 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.22
+
+- Back, Cancel, Discard and Save lead to where you were, with the list's filter and scroll place; on a computer an arrow stands before the heading.
+- Archiving, trashing or moving an opened mail opens the next one; "Undo" opens the mail again.
+- Dates can be typed, long choices have a search, and the app started from a phone's home screen does not ask to sign in again.
+- The window of a mailbox keeps its keys apart on a phone; "Check" stands beside the app password.
+- "Restore" and "Sent" have the signs of what they do.
+
 ## 0.1.0-dev.21
 
 - A conversation is one row in the lists ("Lena Muster · 4"); unread numbers count conversations. Drafts, starred and searches show single mails.

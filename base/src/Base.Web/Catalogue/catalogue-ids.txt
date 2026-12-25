@@ -362,6 +362,7 @@ week-square-year-grid
 weekday-chips
 what-is-missing-to-connect
 which-medium-a-page-shows--on-a-phone
+widget-board
 widget-grid
 widget-tiles
 words-of-time

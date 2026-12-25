@@ -32,6 +32,8 @@
 }
 @media (min-width: 900px) {
   .shell.topbar > .shell-head.has-back > .btn:first-child { display: inline-grid; }
+  /* one way back (UI-13): where the heading has its own, drawn on a computer, the top bar's goes; beside a list (SplitView) the heading has none */
+  .shell.topbar:not(.with-split-title):not(:has(.split-view:is(.two, .below))):has(.shell-main > .page-head .page-back:not(.page-back-list)) > .shell-head.has-back > .btn:first-child { display: none; }
   .shell.topbar > .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
   .shell.topbar > .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
 }

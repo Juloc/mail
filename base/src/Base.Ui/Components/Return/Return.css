@@ -38,5 +38,5 @@
 .desk-back .shell .head-arrow { display: none !important; }
 .desk-back .shell > .shell-head > a[data-back], .desk-back .shell > .shell-body > .shell-head > a[data-back] { display: none; }
 .desk-back .shell > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)) { display: none !important; }
-/* a window of the app's own desk takes part too (decision 1065): its pages kept their own way back beside the heading, the title bar's arrow takes its place */
-.desk-back .shell.in-desk .page-head > .page-back { display: none; }
+/* the title bar's arrow also takes the place of the way back beside the heading (decision 1065): a window of the app's own desk, the top bar frame, a narrow window */
+.desk-back .shell .page-head > .page-back { display: none; }

@@ -234,7 +234,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             actions.Add(new LinkButton(compose + ComposeRequest.Reply, "mail.reply", ButtonKind.Primary) { IconName = Ic.Reply });
             actions.Add(new LinkButton(compose + ComposeRequest.ReplyAll, "mail.reply_all", ButtonKind.Quiet) { IconName = Ic.ReplyAll });
             actions.Add(new LinkButton(compose + ComposeRequest.Forward, "mail.forward", ButtonKind.Quiet) { IconName = Ic.Forward });
-            if (v.InTrash) actions.Add(Step("org.restore", MailActions.Restore, Ic.Refresh));
+            if (v.InTrash) actions.Add(Step("org.restore", MailActions.Restore, Ic.Undo));
             else if (v.InInbox) actions.Add(Step("org.archive", MailActions.Archive, Ic.Archive));
         }
         var below = _list?.Pane == Arrangement.Off ? 0 : 1280;

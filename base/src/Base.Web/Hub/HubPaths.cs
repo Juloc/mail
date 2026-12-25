@@ -1,6 +1,6 @@
 namespace Base.Web;
 
-/// <summary>The four public doors of the central sign-in (listed in <see cref="RawDoors.All"/>) and the hub's door about its Google grant (listed in <see cref="RawDoors.Outside"/>).</summary>
+/// <summary>The four public doors of the central sign-in and the hub's door about the AI switches (listed in <see cref="RawDoors.All"/>) and the hub's door about its Google grant (listed in <see cref="RawDoors.Outside"/>).</summary>
 public static class HubPaths
 {
     public const string Begin = "/api/auth/hub/begin";
@@ -11,4 +11,6 @@ public static class HubPaths
     public const string BackChannelLogout = "/api/auth/hub/backchannel-logout";
     /// <summary>The hub asks about its Google grant or ends it (decision 892); only in an app that names an outside provider.</summary>
     public const string GoogleGrant = "/api/auth/hub/google-grant";
+    /// <summary>The hub reads and sets a person's two AI switches (decision 1064); in every app, 404 while it has no hub.</summary>
+    public const string AiChoice = "/api/auth/hub/ai-choice";
 }

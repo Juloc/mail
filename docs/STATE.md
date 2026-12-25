@@ -50,7 +50,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **24 Dec (0.1.0-dev.20):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
 
-- **24 Dec (branch `threads`, 0.1.0-dev.21, not merged):** one row per conversation (DECISIONS 63), migration 026 (an index only). Not looked at in a browser; not run against the real Gmail; going back to dev.20 on a filled database not tried.
+- **25 Dec (0.1.0-dev.22):** base v2.0.1-dev.123 (back means back, decision 1061). What a step on mails answers goes `PageResult.Onward`: the page knows the next mail, and base would lead back to the one that just left.
+- **24 Dec (0.1.0-dev.21):** one row per conversation (DECISIONS 63), migration 026 (an index only). Not run against the real Gmail; going back to dev.20 on a filled database not tried.
 
 ## Next steps, in this order
 

@@ -46,9 +46,12 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
         return await hub.GetForPressAsync(provider, ct) is { } fromHub ? new(fromHub, OutsideClientSource.Hub) : null;
     }
 
-    /// <summary>For a page that asks for the way and found no client (decision 1060): the hub is asked also about a right the connection does not name yet, within limits of its own. Null when an own client is stored.</summary>
+    /// <summary>
+    /// <see cref="ResolveAsync"/> for a page that asks for the way (decisions 1060 and 1064): the hub is asked again when its last answer is older than a minute, and also about a right the connection does not name yet, both within limits of their own.
+    /// </summary>
     public async Task<ResolvedOutsideClient?> ResolveForWayAsync(string provider, CancellationToken ct)
     {
+        if (await store.GetClientAsync(provider, ct) is { } own) return new(own, OutsideClientSource.Own);
         if (await store.HasClientAsync(provider, ct)) return null;
         return await hub.GetForWayAsync(provider, ct) is { } fromHub ? new(fromHub, OutsideClientSource.Hub) : null;
     }
@@ -99,7 +102,7 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
 /// The copy is kept sealed in the row <see cref="OutsideStore.HubRow"/> of <c>outside_clients</c> (the base's own sealing, bound to that row), never in a log, never in a page, and read again from there at every use: nothing but the version number and the times
 /// of the calls is kept in memory. A call is made when one is needed (a connect, a refresh of a token, the setup step, the page of the clients) and at most once every <see cref="RefreshEvery"/> after a good answer; <c>401</c>, <c>403</c> and <c>404</c>
 /// drop the copy and wait <see cref="AfterRefusal"/>; <c>429</c>, a fault of the hub, an answer that does not fit and no answer keep the last good copy and wait a back-off that grows from <see cref="BackoffStart"/> to an hour (or the <c>Retry-After</c> of a 429).
-/// A failed exchange with the provider (<see cref="Suspect"/>) allows the next call after <see cref="Floor"/>; a changed link (another key or other rights) allows one at once. Never more than twelve calls an hour by itself; a right that was taken and given again, a finished connect with the hub and a person's press of "connect" ask at once, the press at most
+/// A failed exchange with the provider (<see cref="Suspect"/>) allows the next call after <see cref="Floor"/>; a changed link (another key or other rights) allows one at once. Never more than twelve calls an hour by itself; a page that asks for the way asks again after <see cref="LookFloor"/>, at most <see cref="LooksPerHour"/> extra times an hour (decision 1064); a right that was taken and given again, a finished connect with the hub and a person's press of "connect" ask at once, the press at most
 /// every <see cref="PressFloor"/> and <see cref="PressCallsPerHour"/> extra times an hour (decision 1054). The hub itself answers 30.
 /// </para>
 /// <para>
@@ -146,6 +149,12 @@ public sealed class OutsideHubClient : IDisposable
     /// <summary>How many of those questions one hour takes, while the answer is not a client.</summary>
     public const int ProbesPerHour = 12;
 
+    /// <summary>How old the hub's last answer must be for a page that asks for the way to ask again (decision 1064).</summary>
+    public static readonly TimeSpan LookFloor = TimeSpan.FromSeconds(60);
+
+    /// <summary>How many calls such looks may force in one hour, on top of the ones that are due anyway.</summary>
+    public const int LooksPerHour = 12;
+
     /// <summary>Who asks: what is due anyway (also the background), a page that asks for the way, a person's press of "connect".</summary>
     private enum Ask { Due, Page, Press }
 
@@ -170,6 +179,7 @@ public sealed class OutsideHubClient : IDisposable
     private int _again;                     // set from any thread, applied under the lock: ask at once, as for a new link
     private readonly Queue<DateTimeOffset> _pressed = new();       // under the lock: the calls a press forced, of the last hour
     private readonly Queue<DateTimeOffset> _probed = new();        // under the lock: the questions about a right the note lacks, of the last hour
+    private readonly Queue<DateTimeOffset> _looked = new();       // under the lock: the calls a look of a page forced, of the last hour
     private DateTimeOffset _lastProbe = DateTimeOffset.MinValue;
     private volatile string? _takenLink;    // the link whose hub said "no right" about a right the note had: its queued tokens go on waiting
     private bool _noCopy;                   // the copy is known to be absent: no delete per use
@@ -250,6 +260,12 @@ public sealed class OutsideHubClient : IDisposable
                 {
                     while (_pressed.TryPeek(out var old) && now - old >= TimeSpan.FromHours(1)) _pressed.Dequeue();
                     if (_pressed.Count < PressCallsPerHour) { _pressed.Enqueue(now); _nextCall = now; }
+                }
+                // a page is looked at (decision 1064): a right taken away at the hub shows at once. Never over the wait after a fault or a 429
+                if (ask == Ask.Page && _failures == 0 && now < _nextCall && now - _lastCall >= LookFloor)
+                {
+                    while (_looked.TryPeek(out var old) && now - old >= TimeSpan.FromHours(1)) _looked.Dequeue();
+                    if (_looked.Count < LooksPerHour) { _looked.Enqueue(now); _nextCall = now; }
                 }
                 if (now >= _nextCall) await FetchAsync(provider, row!, hub, link, now, ct);
                 var copy = await _store.GetHubClientAsync(provider, link, ct);

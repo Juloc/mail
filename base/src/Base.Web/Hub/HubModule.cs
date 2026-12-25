@@ -15,6 +15,8 @@ internal static class HubModule
         services.AddSingleton<StatementReplays>();          // the tool door's statements of the hub, used once (SEC-07, TOOL-03)
         services.AddSingleton<HubStatementReader>();
         services.AddSingleton<HubFlowStore>();
+        services.AddSingleton<AiUse>();
+        services.AddSingleton<HubAiChoice>();                // the hub's door about a person's AI switches (decision 1064)
         services.AddSingleton<HubSignIn>();
         services.AddSingleton<HubJoinCookies>();             // the browser's side of a sign-in that waits for one press: join, or start new
         services.AddSingleton<HubProof>();                   // what the host names of an older session (IHubJoinProof)
