@@ -187,7 +187,7 @@ b-copy.copied > .btn.copy-btn { --own: var(--tile-ok); --btn-ink: var(--on-tile)
 .btn.gal-key.icon-only { height: 44px; border-radius: 50%; }
 
 /* a key that is its icon alone on a narrow screen (the floating bar of a page of choices, decision 990); its words stay for a screen reader */
-@media (max-width: 899px) {
+@media (max-width: 1099px) {
   .btn.short-phone { padding-inline: 12px; }
   .btn.short-phone > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

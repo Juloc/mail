@@ -19,8 +19,7 @@
   .sum-figure b { font-size: 19px; }
   .sum-track { width: 190px; }
 }
+/* beside the side menu a window under 1100 px has less room than a phone's plate: the short form stays, also of the keys (.btn.short-phone in Button.css) */
 @media (min-width: 1100px) { .sum-bar .sum-long { display: inline; } }
-/* beside the side menu a narrow window has less room than a phone's plate: a key that is short on a phone is short here too */
-@media (min-width: 900px) and (max-width: 1099px) { .sum-bar .btn.short-phone { padding-inline: 12px; } .sum-bar .btn.short-phone > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* a small phone: the number is never cut, the main key keeps its word and leaves its symbol out */
-@media (max-width: 420px) { .sum-bar .btn.go .icon { display: none; } .sum-figure { flex: none; } .sum-bar { gap: 5px; padding-left: 13px; } .sum-link { gap: 5px; padding: 0 9px; } .sum-bar .btn.go { padding-inline: 14px; } }
+@media (max-width: 420px) { .sum-bar .btn.go .icon { display: none; } .sum-figure { flex: none; } .sum-bar { gap: 5px; max-width: calc(100vw - 8px); padding-left: 12px; } .sum-link { gap: 5px; padding: 0 9px; } }
