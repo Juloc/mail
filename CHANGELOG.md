@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.24
+
+- "Allow in JulOS" works when Mail is connected by JulOS's store: it asked for a right Mail does not use, so nothing happened. Afterwards the AI page says "Allowed" and that your own switch is there.
+- When JulOS cannot be asked, the page says why.
+
 ## 0.1.0-dev.23
 
 - "Aufräumen" finds old newsletters, expired offers, delivered parcels, paid bills, codes, past appointments, review requests and network notices, shows exactly which mails, and moves them in one go. Mail from people, starred mail, the last 14 days and open bills are never proposed. A whole run can be taken back for 30 days, nothing is deleted for good.
