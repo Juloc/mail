@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.25
+
+- "Aufräumen" proposes less and more surely: orders, contracts, meter readings, accounts, security and confirmations are never among newsletters or offers, a parcel only when it came, a code only when it is one. Offers and appointments count as old after 60 days. Press "Look through" once after the update.
+
 ## 0.1.0-dev.24
 
 - "Allow in JulOS" works when Mail is connected by JulOS's store: it asked for a right Mail does not use, so nothing happened. Afterwards the AI page says "Allowed" and that your own switch is there.

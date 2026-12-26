@@ -93,7 +93,7 @@ public sealed class MailSignsTests
         {
             await k.Data.Write.ExecAsync("delete from mail_sort", Ct);
             await k.Data.Write.ExecAsync("delete from mail_look_call", Ct);
-            k.Ai.Choose = s => s == "Neu im Shop" ? Groups.Newsletters : wrong;
+            k.Ai.Choose = s => s == "Neu im Shop" || s.StartsWith("Bulletin", StringComparison.Ordinal) ? Groups.Newsletters : wrong;
             await k.LookAsync();
             Assert.Equal(["Neu im Shop"], (await k.ProposedAsync()).SelectMany(g => g.Value));
         }

@@ -153,6 +153,7 @@ public sealed class RuleTests
         await using var k = await GroupKit.StartAsync();
         await SaveAsync(k, new SaveRuleInput(Senders: ["news@example.com"]));
         await RulesAreOldAsync(k);
+        await k.RegularAsync(Shop);
         var id = k.Server.Add(GroupKit.Inbox, Shop, "Fresh from the server", "made-up text", date: DateTimeOffset.UtcNow.AddMinutes(-1)).GmailId;
         k.Server.Unsubscribable.Add(id);
 
@@ -180,13 +181,14 @@ public sealed class RuleTests
     public async Task A_group_and_a_senders_rule_move_a_mail_when_it_is_old_enough_the_hourly_pass_does_it()
     {
         await using var k = await GroupKit.StartAsync();
-        await JudgeAsync(k, "track@example.org", "Your parcel", Groups.Parcels);
+        await JudgeAsync(k, "track@example.org", "Your parcel arrived", Groups.Parcels);
+        await JudgeAsync(k, "track@example.org", "Your parcel is coming", Groups.Parcels);
         await SaveAsync(k, new SaveRuleInput(Groups.Parcels));
         await SaveAsync(k, new SaveRuleInput(Senders: ["login@example.net", "other@example.com"]));
         await RulesAreOldAsync(k);
         Assert.Equal([14, 14], (await RulesAsync(k)).Select(r => r.WaitDays));
 
-        var parcel = await ArriveAsync(k, "Parcel <track@example.org>", "Your parcel", unsubscribable: false);
+        var parcel = await ArriveAsync(k, "Parcel <track@example.org>", "Your parcel arrived", unsubscribable: false);
         var code = await ArriveAsync(k, "Login <login@example.net>", "Your login code", unsubscribable: false);
         var unjudged = await ArriveAsync(k, "Other <other@example.com>", "A plain thing", unsubscribable: false);
         await ApplyAsync(k);
@@ -200,11 +202,14 @@ public sealed class RuleTests
         Assert.Equal([GroupKit.Inbox], k.Where(parcel));
         Assert.Equal([GroupKit.Inbox], k.Where(unjudged));
 
+        var coming = await ArriveAsync(k, "Parcel <track@example.org>", "Your parcel is coming", unsubscribable: false);
+        await AgeAsync(k, coming, 30);
         await AgeAsync(k, parcel, 15);
         await AgeAsync(k, unjudged, 15);
         await HourlyAsync(k);
         Assert.Equal([GroupKit.All], k.Where(parcel));
         Assert.Equal([GroupKit.All], k.Where(unjudged));
+        Assert.Equal([GroupKit.Inbox], k.Where(coming));          // nothing says that it came: 60 days
     }
 
     [Fact]

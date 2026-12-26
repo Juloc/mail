@@ -40,8 +40,8 @@ public sealed partial class TidyPageTests
         var k = await GroupKit.StartAsync();
         k.Ai.Choose = subject => subject.Contains("Angebot") ? Groups.Offers : "";
         await k.AddAsync("Shop <shop@example.com>", "Angebot eins");
-        await k.AddAsync("Shop <shop@example.com>", "Angebot zwei", days: 40);
-        await k.AddAsync("Laden <laden@example.com>", "Angebot drei", days: 50);
+        await k.AddAsync("Shop <shop@example.com>", "Angebot zwei", days: 80);
+        await k.AddAsync("Laden <laden@example.com>", "Angebot drei", days: 90);
         await k.AddAsync("News <news@example.com>", "Rundbrief", unsubscribable: true);
         await k.LookAsync();
         return k;
@@ -102,7 +102,7 @@ public sealed partial class TidyPageTests
     public async Task The_mails_of_a_group_are_searched_narrowed_and_ordered_by_the_address()
     {
         await using var k = await WithMailsAsync();
-        await k.AddAsync("Kiosk <kiosk@example.com>", "100% Angebot", "Sonder_preis", seen: true, days: 60);
+        await k.AddAsync("Kiosk <kiosk@example.com>", "100% Angebot", "Sonder_preis", seen: true, days: 100);
         await k.LookAsync();
         async Task<string[]> Subjects(GroupMailQuery q) => [.. (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(q)).Value.Items.Select(m => m.Subject)];
         var all = new GroupMailQuery(Groups.Offers);

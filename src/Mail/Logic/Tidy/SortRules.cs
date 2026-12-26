@@ -67,7 +67,7 @@ public static partial class SortRules
 
     /// <summary>
     /// The group the rules give a sort, or null when they cannot say. A code before a network before the List-Unsubscribe mark (the narrower word wins). A sort that speaks of money, an order, a contract, an account or a
-    /// meter (<see cref="MailSigns.NoNews"/>) is never a newsletter by the mark: the AI looks at it. What the mark alone made a newsletter is proposed only of a sender who sends news regularly (<see cref="GroupSql"/>).
+    /// meter (<see cref="MailSigns.NoNews"/>) is never a newsletter by the mark: the AI looks at it. What the mark alone made a newsletter is proposed only of a sender who sends news regularly (<see cref="LookSteps.Regular"/>).
     /// </summary>
     public static string? GroupOf(string sender, string subject, bool unsubscribable, int money) =>
         IsCode(subject) ? Groups.Codes

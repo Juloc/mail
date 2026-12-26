@@ -82,10 +82,14 @@ internal sealed class GroupKit : IAsyncDisposable
     private readonly HashSet<string> _regular = [];
 
     /// <summary>What the header alone makes a newsletter counts only of a sender who sends news regularly: three old news of <paramref name="from"/> that are filed already (in a label), so they are in no group themselves.</summary>
-    private async Task RegularAsync(string from, Guid? owner, Guid? account)
+    public async Task RegularAsync(string from, Guid? owner = null, Guid? account = null)
     {
         if (!_regular.Add(from + account)) return;
-        for (var i = 0; i < GroupSql.Regular; i++) await AddAsync(from, "Bulletin " + (char)('a' + i), folder: Label, days: 80, unsubscribable: true, owner: owner, account: account, regular: false);
+        for (var i = 0; i < LookSteps.Regular; i++)
+        {
+            var id = await AddAsync(from, "Bulletin " + (char)('a' + i), folder: Label, days: 80, unsubscribable: true, owner: owner, account: account, regular: false);
+            await Data.Write.ExecAsync("update mail_header set pattern = 'bulletin', bill = 0, signs = 0, unsub = true where owner_id = $1 and gmail_id = $2", Ct, owner ?? Owner, id);          // an earlier look-through read it
+        }
     }
 
     /// <summary>A mail 70 days old unless said otherwise. <paramref name="same"/>: the id of a mail that is also in this folder (Gmail's labels). Returns its id.</summary>

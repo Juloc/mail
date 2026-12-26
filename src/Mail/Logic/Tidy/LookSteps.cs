@@ -13,6 +13,12 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
 {
     public const int Batch = 2000;
 
+    /// <summary>
+    /// The List-Unsubscribe mark alone makes a newsletter only of a sender with at least so many news (mails in the copy, and kinds judged before: what was tidied has left the copy), and at least twice as many news as mails about orders,
+    /// contracts or the account. The other marked mails are judged by nobody, so the AI is asked.
+    /// </summary>
+    public const int Regular = 3;
+
     /// <summary>Folders whose mails are never in a group, so nothing is asked about them.</summary>
     private const string Outside = "('sent', 'drafts', 'trash', 'junk')";
 
@@ -86,6 +92,19 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
             group by h.account_id, h.sender, h.pattern
             """, static r => (Account: r.GetGuid(0), Sender: r.GetString(1), Pattern: r.GetString(2), Subject: r.GetString(3), Unsub: r.GetBoolean(4), Bill: r.GetInt16(5)), ct, owner, inboxOf);
         var judged = sorts.Select(s => (s.Account, s.Sender, s.Pattern, Group: SortRules.GroupOf(s.Sender, s.Subject, s.Unsub, s.Bill))).Where(s => s.Group is not null).ToList();
+        if (judged.Any(s => s.Group == Groups.Newsletters))
+        {
+            var regular = (await db.QueryAsync($"""
+                with news as (
+                    select h.account_id, h.sender, count(distinct h.gmail_id) filter (where h.signs & {MailSigns.NoNews} = 0 and h.bill = {SortRules.NoMoney}) as yes,
+                           count(distinct h.gmail_id) filter (where h.signs & {MailSigns.NoNews} <> 0 or h.bill <> {SortRules.NoMoney}) as no
+                    from mail_header h where h.owner_id = $1 and h.unsub and h.sender = any($2) group by h.account_id, h.sender),
+                before as (select account_id, sender, count(*) as kinds from mail_sort where owner_id = $1 and grp = '{Groups.Newsletters}' and sender = any($2) group by account_id, sender)
+                select n.account_id, n.sender from news n left join before b on b.account_id = n.account_id and b.sender = n.sender
+                where n.yes + coalesce(b.kinds, 0) >= greatest({Regular}, 2 * n.no)
+                """, static r => (r.GetGuid(0), r.GetString(1)), ct, owner, judged.Where(s => s.Group == Groups.Newsletters).Select(s => s.Sender).Distinct().ToArray())).ToHashSet();
+            judged.RemoveAll(s => s.Group == Groups.Newsletters && !regular.Contains((s.Account, s.Sender)));
+        }
         await StoreAsync(owner, [.. judged.Select(s => (s.Account, s.Sender, s.Pattern, s.Group!))], JudgedBy.Rule, ct);
     }
 

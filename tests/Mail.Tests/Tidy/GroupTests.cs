@@ -108,7 +108,7 @@ public sealed class GroupTests
         await k.AddAsync("Shop <e@example.com>", "kept in trash too", folder: GroupKit.Trash, same: labelled);
         var starredCopy = await k.AddAsync("Shop <f@example.com>", "starred in a label", folder: GroupKit.Inbox);
         await k.AddAsync("Shop <f@example.com>", "starred in a label", folder: GroupKit.Label, starred: true, same: starredCopy);
-        await k.AddAsync("Shop <g@example.com>", "the one that may go", days: 15);
+        await k.AddAsync("Shop <g@example.com>", "the one that may go", days: 61);
 
         await k.LookAsync();
 
@@ -291,7 +291,7 @@ public sealed class GroupTests
         await k.AddAsync("Club <c@example.com>", "Our magazine", unsubscribable: true);
         k.Ai.Fails = Error.Invalid(AiCodes.Off, "off");
         await k.LookAsync();
-        Assert.Equal(4, (await k.ProposedAsync())[Groups.Newsletters].Count);          // until the AI looked
+        Assert.Equal(3, (await k.ProposedAsync())[Groups.Newsletters].Count);          // until the AI looked; the parcel is no newsletter by its own words
 
         k.Ai.Fails = null;
         k.Ai.Raw = null;
