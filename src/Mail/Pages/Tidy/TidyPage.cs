@@ -1,5 +1,7 @@
 using Base.Core;
 using Base.Ui;
+using Base.Web;
+using Base.Web.Pages;
 using Mail.Inbox;
 using Shown = Mail.Components.Shown;
 
@@ -9,9 +11,9 @@ namespace Mail.Tidy;
 /// "Aufräumen": the groups of old mail as tiles with a switch, and the floating bar with the total (the approved draft). The same address shows the look-through while it runs, the run while it moves and what it moved
 /// (<c>?run=</c>). Without script every key and switch is a form of this page; with it (base's <c>PickBoard.js</c>, <c>SumBar.js</c>) the figures count along and the running ones follow. Switched-off groups are in the address (<c>off=</c>).
 /// </summary>
-// Four services, one trip each: the groups, the runs (the newest is shown while it goes, and "Verlauf"), the number of rules on the tab, and whether the old sorting into labels still holds something (a line that leads there).
-[Page("/tidy", "mail.write", MaxBody = 16384), Budget(Calls = 4, Trips = 7, Kb = 150, Ms = 250)]
-public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyRules rules, ReadTidy labels, StartTidyLook look, StopTidyLook stopLook, StartTidyRun start, StopTidyRun stopRun, UndoCleanRun undo) : Page
+// Five services: whether the AI can work (only while a group waits for it), the groups, the runs (the newest is shown while it goes, and "Verlauf"), the number of rules on the tab, and whether the old sorting into labels still holds something (a line that leads there).
+[Page("/tidy", "mail.write", MaxBody = 16384), Budget(Calls = 5, Trips = 8, Kb = 150, Ms = 250)]
+public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyRules rules, ReadTidy labels, StartTidyLook look, StopTidyLook stopLook, StartTidyRun start, StopTidyRun stopRun, UndoCleanRun undo, ReadAiState aiState) : Page
 {
     internal const string PickForm = "tidy-pick";
 
@@ -19,6 +21,7 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
     private IReadOnlyList<RunView> _runs = [];
     private RunView? _run;
     private int _rules, _labels;
+    private AiState? _ai;                       // asked only while a group waits for the AI
     private HashSet<string> _off = [];
     private bool _info;
 
@@ -29,6 +32,11 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
         var found = await c.Run(groups, default);
         if (!found.Ok) { c.Fail(found.Error!); return; }
         _view = found.Value;
+        if (_view.Groups.Any(g => g.AiNeeded))
+        {
+            var state = await c.Run(aiState, default);
+            if (state.Ok) _ai = state.Value;
+        }
         var all = await c.Run(runs, default);
         if (all.Ok) _runs = all.Value.Runs;
         var own = _runs.Where(r => r.Rule is null).ToList();
@@ -71,11 +79,15 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
     {
         page.Title("tidy.title").HeadUnseen();
         page.Add(new TidyHead("proposals", _rules, _runs.Any(r => r.Total > 0), TidyWords.Address("/tidy", ("never", "1"), ("off", TidyWords.OffText(_off)))));
-        if (_labels > 0) page.Add(new LabelsLine(_labels));
-        if (_view.Look.State == LookState.Failed || _view.Look.Error is not null) page.Add(Notice.Info("tidy.ai_unavailable"));
-        if (_run is { Undo: RunState.Done } back) page.Add(Notice.Info(back.Lost > 0 ? "tidy.back_partly" : "tidy.back_all"));
-        page.Add(new Base.Ui.Form(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off))), new TidyBoard(_view, Shown(), _off)) { Id = PickForm, Layout = "" });
-        page.Add(new TidyBar(_view, Shown(), _off));
+        // named parts: the end of a look-through or a run is put in place without a page load (SumBar.js)
+        List<IComponent> notices = [];
+        if (_labels > 0) notices.Add(new LabelsLine(_labels));
+        if (_view.Look.State == LookState.Failed) notices.Add(Notice.Info("tidy.look_failed"));
+        if (_ai is { } ai) notices.Add(new TidyAiLine(ai, _view.Look));
+        if (_run is { Undo: RunState.Done } back) notices.Add(Notice.Info(back.Lost > 0 ? "tidy.back_partly" : "tidy.back_all"));
+        page.Add(new SwapPart("tidy-notices", [.. notices]));
+        page.Add(new SwapPart("tidy-tiles", new Base.Ui.Form(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off))), new TidyBoard(_view, Shown(), _off)) { Id = PickForm, Layout = "" }));
+        page.Add(new SwapPart("tidy-bar", new TidyBar(_view, Shown(), _off)));
         if (_info) page.AddDialog(TidyNever.Dialog(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off)))));
     }
 
@@ -91,6 +103,37 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
             h.Close(Tag.P);
         }
     }
+}
+
+/// <summary>
+/// The one quiet line when a group waits for the AI and it cannot work, with the key that helps: not connected or not allowed (base's <see cref="OutsideMissing"/>), the person's switch off, today's calls used up, or what the last
+/// look-through ended with. It always adds that the plain rules work without the AI. Nothing when the AI can work and the last look-through had no such error.
+/// </summary>
+internal sealed class TidyAiLine(AiState ai, LookProgress look) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (!ai.Configured)
+        {
+            if (ai.Way is { } way) new OutsideMissing(way, AiLink.Name).Write(ref h);
+            else new Muted("tidy.ai.not_connected").Write(ref h);
+        }
+        else if (!ai.Enabled) new El(Tag.Div, new Muted("tidy.ai.off"), new LinkButton(AiCard.Address, "tidy.ai.switch_on", ButtonKind.Neutral) { Size = ButtonSize.Small }).Class("cluster").Write(ref h);
+        else if (ai.UsedToday >= ai.Limit) new Muted("tidy.ai.limit").Write(ref h);
+        else if (Reason(look.Error) is { } key) new Muted(key).Write(ref h);
+        else return;
+        new Muted("tidy.ai.without").Write(ref h);
+    }
+
+    // "off" is left out: it is on by now, or the lines above would have said it
+    private static string? Reason(string? error) => error switch
+    {
+        null or AiCodes.Off => null,
+        AiCodes.Limit => "tidy.ai.limit",
+        AiCodes.UsedUp => "tidy.ai.used_up",
+        AiCodes.Unavailable => "tidy.ai.unavailable",
+        _ => "tidy.ai.failed",
+    };
 }
 
 /// <summary>The eight tiles. While a run is shown, a tile says what was moved from its group and why some could not be.</summary>

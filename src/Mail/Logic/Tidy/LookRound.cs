@@ -54,7 +54,8 @@ public sealed class LookRound(NpgsqlDataSource db, LookSteps steps, ITidyAi ai, 
         var total = done + Math.Min(sorts.Count, allowed * GroupAnswer.PerCall);
         await db.ExecAsync("update mail_look set total = $3, left_over = $4, updated = $5 where owner_id = $1 and run_id = $2 and state = 'running'", ct, owner, run, total, sorts.Count, clock.GetUtcNow());
 
-        string? error = null;
+        // Mail's own calls a day are used up: nothing is asked, and the page says so
+        var error = allowed == 0 && sorts.Count > 0 && usedToday >= CallsPerDay ? AiCodes.Limit : null;
         var asked = 0;
         foreach (var batch in sorts.Chunk(GroupAnswer.PerCall).Take(allowed))
         {
