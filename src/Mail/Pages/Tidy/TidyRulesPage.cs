@@ -130,7 +130,7 @@ public sealed class TidyRulesPage(ReadTidyRules rules, ReadTidyRuns runs, SetTid
 
         private static string Title(ref Html h, RuleView r)
         {
-            if (r.Group is { } g) return TidyWords.With(ref h, "tidy.rule.all_of", ("group", TidyWords.Name(ref h, g)));
+            if (r.Group is { } g) return h.Plain("tidy.rule.all_of." + g);
             var own = r.Senders.Where(s => !s.Out).Select(s => Shown.Of(s.Address)).ToList();
             return own.Count switch
             {

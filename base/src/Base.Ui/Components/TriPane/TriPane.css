@@ -31,4 +31,5 @@
   .tri-pane.s2 > .a2, .tri-pane:not(.s2) > .a3 { display: none; }
   .tri-pane.s2 .tri-back.third { display: inline-flex; }
 }
+@media (min-width: 1400px) { .tri-pane { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.05fr); } }
 @media (min-width: 1700px) { .tri-pane { grid-template-columns: 360px minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--s4); } }

@@ -201,7 +201,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         }
         if (_group is not { } group) return;
         // the group is the page's name (beside the arrow back, in the phone's bar); its row holds the keys
-        page.Title("tidy.group." + group.Group).HeadUnseen().Back(TidyWords.Address("/tidy", ("off", _place.Off))).Place("/tidy");
+        page.Title("tidy.group." + group.Group).HeadUnseen().SearchInPage().Back(TidyWords.Address("/tidy", ("off", _place.Off))).Place("/tidy");
         var here = _place.With();
         page.Add(new Head(group, _place));
         page.Add(new Base.Ui.Form(here) { Id = Act, Layout = "" });

@@ -7,5 +7,6 @@
 .rule-card > .dot { width: 40px; height: 40px; }
 .rule-week:empty { width: 0; }
 .rule-keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rule-keys > form { display: contents; }     /* a form without a control of its own takes no place in the row */
 .rule-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
-@media (max-width: 899px) { .rule-card { padding: 16px; } .rule-keys { flex-wrap: nowrap; } .rule-keys > .seg-post { min-width: 0; } .rule-keys .seg-post .icon { display: none; } }
+@media (max-width: 899px) { .rule-card { padding: 16px; } .rule-week { width: 88px; } .rule-week .spark-x { display: none; } .rule-keys { flex-wrap: nowrap; } .rule-keys > .seg-post { min-width: 0; } .rule-keys .seg-post .icon { display: none; } }
