@@ -119,8 +119,12 @@ public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, 
             string[] move = [.. wanted.Except(stars, StringComparer.Ordinal)];
             if (move.Length == 0) continue;
             var route = new Organizer.Route(db, owner, account, source, to);
-            var done = await Organizer.MoveMailsAsync(server, route, move, _ => run, ct);
+            // partly: when the server refuses some of them and moves the others, those that went are written down, so the Undo brings them back
+            var done = await Organizer.MoveMailsAsync(server, route, move, _ => run, ct, partly: true);
             await WriteAsync(owner, run, account, server, route, target, done, ct);
+            if (done.Checked) continue;
+            var still = (await server.FindAsync(source, move, ct)).Keys.Where(id => !done.Moved.ContainsKey(id)).ToArray();
+            await MarkAsync(owner, run, account, still, ItemState.Failed, "mail.server_failed", ct);
         }
     }
 

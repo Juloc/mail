@@ -200,6 +200,41 @@ public sealed class CleanTests
     }
 
     [Fact]
+    public async Task A_run_over_three_groups_with_a_refused_mail_is_taken_back_exactly_and_deletes_nothing()
+    {
+        string news = "", code = "", refused = "", offer = "", kept = "";
+        await using var k = await LookedAsync(async k =>
+        {
+            k.Ai.Choose = s => s.StartsWith("Angebot", StringComparison.Ordinal) ? Groups.Offers : "";
+            news = await k.AddAsync(Shop, "News", unsubscribable: true);
+            code = await k.AddAsync("Bank <b@example.com>", "Your login code");
+            refused = await k.AddAsync("Bank <b@example.com>", "Your security code");
+            offer = await k.AddAsync("Laden <l@example.com>", "Angebot der Woche");
+            kept = await k.AddAsync("Frei <f@example.com>", "starred", starred: true, unsubscribable: true);
+        });
+        k.Server.RefusedMails.Add(refused);
+
+        var run = await k.TidyAsync(new CleanChoice(Groups.Newsletters), new CleanChoice(Groups.Codes), new CleanChoice(Groups.Offers));
+
+        Assert.Equal((RunState.Done, 4, 3, 0, 1), (run.State, run.Total, run.Moved, run.Waiting, run.Failed));
+        Assert.Equal([GroupKit.All], k.Where(news));
+        Assert.Equal([GroupKit.Trash], k.Where(code));
+        Assert.Equal([GroupKit.Trash], k.Where(offer));
+        Assert.Equal([GroupKit.Inbox], k.Where(refused));
+        Assert.True(run.CanUndo);
+
+        k.Server.Moves.Clear();
+        Assert.True((await k.CallAsync<UndoCleanRun, Guid, RunView>(run.Id)).Ok);
+        await k.WorkAsync();
+
+        var back = await k.RunViewAsync(run.Id);
+        Assert.Equal((RunState.Done, 3, 0), (back.Undo, back.Restored, back.Lost));
+        Assert.Equal(3, k.Server.Moves.Count);
+        foreach (var id in new[] { news, code, offer, refused, kept }) Assert.Equal([GroupKit.Inbox], k.Where(id));
+        Assert.Empty(k.Server.Deleted);          // nothing ever reaches DeleteAsync
+    }
+
+    [Fact]
     public async Task A_run_belongs_to_one_person()
     {
         await using var k = await LookedAsync(async k => await k.AddAsync(Shop, "News", unsubscribable: true));
