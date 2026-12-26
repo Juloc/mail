@@ -13,25 +13,42 @@ namespace Mail.Tidy;
 /// <summary>Where on the mails of a group the person is, as the address says it: a sender, the open mail, the page of the list, what was switched off before, and "none" (every box off, for this look).</summary>
 internal sealed record GroupPlace(string Group, string? Sender, bool All, Guid Account, string Id, int Page, string? Off, bool None)
 {
+    /// <summary>What the bar over the mails chose: the search, the unread ones only and the order (a word of <see cref="GroupOrder"/>).</summary>
+    public string Search { get; init; } = "";
+    public bool Unread { get; init; }
+    public string Order { get; init; } = GroupOrder.Newest;
+
+    private (string, string?)[] Chosen => [("q", Search), ("unread", Unread ? "1" : null), ("order", Order == GroupOrder.Newest ? null : Order)];
+
     public string Path => "/tidy/group/" + Group;
 
     public string With(params ReadOnlySpan<(string Name, string? Value)> more)
     {
-        List<(string, string?)> query = [("s", Sender), ("v", All ? "1" : null), ("off", Off), ("none", None ? "1" : null)];
+        List<(string, string?)> query = [("s", Sender), ("v", All ? "1" : null), ("off", Off), ("none", None ? "1" : null), .. Chosen];
         foreach (var m in more) { query.RemoveAll(q => q.Item1 == m.Name); query.Add(m); }
         return TidyWords.Address(Path, [.. query]);
     }
 
     public string Mail(Guid account, string id) => With(("a", account.ToString("D")), ("id", id), ("page", Page > 1 ? Page.ToString(System.Globalization.CultureInfo.InvariantCulture) : null));
 
-    public string Pane(Guid account, string id) => TidyWords.Address("/tidy/mail", ("group", Group), ("a", account.ToString("D")), ("id", id), ("s", Sender), ("off", Off));
+    public string Pane(Guid account, string id) => TidyWords.Address("/tidy/mail", [("group", Group), ("a", account.ToString("D")), ("id", id), ("s", Sender), ("v", All ? "1" : null), ("off", Off), .. Chosen]);
+
+    /// <summary>The address the endless list asks.</summary>
+    public string More() => TidyWords.Address("/tidy/mails", [("group", Group), ("s", Sender), ("off", Off), ("none", None ? "1" : null), .. Chosen]);
+
+    /// <summary>The question for the page of mails.</summary>
+    public GroupMailQuery Query(int size) => new(Group, Sender, Page, size, Search, Unread, Order);
+
+    /// <summary>What the bar over the mails carries along (everything that is not one of its own fields).</summary>
+    public IReadOnlyList<(string Name, string Value)> Carried =>
+        [.. new (string Name, string? Value)[] { ("s", Sender), ("v", All ? "1" : null), ("off", Off), ("none", None ? "1" : null) }.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => (p.Name, p.Value!))];
 
     public static GroupPlace Read(PageContext c, string group)
     {
         var sender = c.Query("s") is { Length: > 0 and <= 320 } s ? s.Trim().ToLowerInvariant() : null;
         var off = TidyWords.OffText(TidyWords.Off(c.Query("off")));
         return new GroupPlace(group, sender, c.Query("v") == "1", Guid.TryParse(c.Query("a"), out var a) ? a : Guid.Empty, ConversationQuery.IsId(c.Query("id")) ? c.Query("id")! : "",
-            MailPages.Asked(c.Query("page")), off, c.Query("none") == "1");
+            MailPages.Asked(c.Query("page")), off, c.Query("none") == "1") { Search = GroupMailQuery.Cut(c.Query("q")), Unread = c.Query("unread") == "1", Order = GroupOrder.Of(c.Query("order")) };
     }
 }
 
@@ -77,7 +94,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         }
         var who = await c.Run(senders, new GroupQuery(group));
         if (who.Ok) _senders = who.Value;
-        var list = await c.Run(mails, new GroupMailQuery(group, _place.Sender, _place.Page, Size));
+        var list = await c.Run(mails, _place.Query(Size));
         if (list.Ok) _mails = list.Value;
         var kept = await c.Run(rules, default);
         if (kept.Ok) _rules = kept.Value.Rules;
@@ -262,14 +279,23 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         {
             var step = place.Id.Length > 0 ? 2 : place.Sender is not null || place.All ? 1 : 0;
             var chosen = view.Senders.FirstOrDefault(s => s.Address == place.Sender);
-            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, shown.Id, shown.Account, group.Group, place);
+            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, shown.Id, shown.Account, place);
             var marked = open is null ? place : place with { Account = shown.Account, Id = shown.Id };          // only the row's mark: the step comes from the address
             new TriPane(
                 new TriArea("tidy.senders", new TickRows("tidy-senders", "tidy.senders", SenderRows(ref h))),
-                new TriArea("tidy.mails", new MailList(list, marked)) { Head = new ListHead(chosen, place), Id = "tidy-scroll" },
+                new TriArea("tidy.mails", new MailList(list, marked)) { Head = new ListHead(chosen, place), Bar = MailsBar(place), Id = "tidy-scroll" },
                 new TriArea("tidy.pane", pane) { Plate = true, Id = "tidy-pane" })
             { Step = step, Fill = true }.Write(ref h);
         }
+
+        // search, unread and order over the mails; they stand in the address, so opening a mail, the endless list, a tick and "back" keep them
+        private static FilterBar MailsBar(GroupPlace place) => new("tidy.filter", place.Path,
+        [
+            FilterItem.Toggle("unread", "tidy.unread", place.Unread),
+            FilterItem.Select("order", "tidy.order", [new(GroupOrder.Newest, "tidy.order.newest"), new(GroupOrder.Oldest, "tidy.order.oldest"), new(GroupOrder.Subject, "tidy.order.subject")],
+                place.Order == GroupOrder.Newest ? "" : place.Order, GroupOrder.Newest),
+        ])
+        { SearchValue = place.Search, SearchPlaceholderKey = "tidy.search", Keep = place.Carried, KeyWord = true };
 
         private List<TickRow> SenderRows(ref Html h)
         {
@@ -329,7 +355,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             if (list.Items.Count == 0) { new Muted("tidy.mails.none").Write(ref h); return; }
             MailRowsOf(ref h, list, place).Write(ref h);
             var listAt = ListPlace.At("tidy", list.Number, Size, list.Total, place.With());
-            Pager.Numbered(listAt, "tidy-mails", TidyWords.Address("/tidy/mails", ("group", place.Group), ("s", place.Sender), ("off", place.Off), ("none", place.None ? "1" : null))).Write(ref h);
+            Pager.Numbered(listAt, "tidy-mails", place.More()).Write(ref h);
         }
     }
 
@@ -366,7 +392,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
 }
 
 /// <summary>The mail that is open beside the list: subject, sender, text or locked frame, and the two "keep" keys.</summary>
-internal sealed class MailPaneView(Conversation v, string id, Guid account, string group, GroupPlace place) : IComponent
+internal sealed class MailPaneView(Conversation v, string id, Guid account, GroupPlace place) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -383,7 +409,7 @@ internal sealed class MailPaneView(Conversation v, string id, Guid account, stri
         if (mail.Framed) new LockedFrame(MailHtmlPage.Address(account, mail.Id)) { Size = mail.Size }.Write(ref h);
         else if (mail.Text.Length > 0) new MailText(mail.Text).Write(ref h);
         else new Muted("mail.notext").Write(ref h);
-        var action = TidyWords.Address("/tidy/group/" + group, ("s", place.Sender), ("off", place.Off));
+        var action = place.With();
         var address = ComposeChecks.AddressOf(mail.From).ToLowerInvariant();
         new Base.Ui.Form(action,
             new El(Tag.Div,
@@ -404,7 +430,7 @@ public sealed class TidyMailsPart(ReadTidyMails mails) : Part
         var group = c.Query("group") ?? "";
         if (!Groups.All.Contains(group)) { c.Fail(Error.NotFound("tidy.group_not_found", "There is no such group.")); return; }
         _place = GroupPlace.Read(c, group);
-        var list = await c.Run(mails, new GroupMailQuery(group, _place.Sender, _place.Page, TidyMailsPage.Size));
+        var list = await c.Run(mails, _place.Query(TidyMailsPage.Size));
         if (!list.Ok) { c.Fail(list.Error!); return; }
         _list = list.Value;
     }
@@ -434,5 +460,5 @@ public sealed class TidyMailPart(ReadConversation conversation) : Part
         _open = open.Value;
     }
 
-    public override IComponent Define() => new MailPaneView(_open!, _place.Id, _place.Account, _place.Group, _place);
+    public override IComponent Define() => new MailPaneView(_open!, _place.Id, _place.Account, _place);
 }

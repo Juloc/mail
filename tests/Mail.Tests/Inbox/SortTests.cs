@@ -132,6 +132,32 @@ public sealed partial class SortTests
     }
 
     [Fact]
+    public async Task The_field_Sortieren_names_the_order_and_older_addresses_still_read()
+    {
+        Assert.Equal((MailSort.Date, false), (Read("/?order=newest&sort=subject&dir=asc").Sort, Read("/?order=newest&sort=subject&dir=asc").Ascending));          // the field wins
+        Assert.Equal((MailSort.Date, true), (Read("/?order=oldest").Sort, Read("/?order=oldest").Ascending));
+        Assert.Equal((MailSort.From, true), (Read("/?order=from").Sort, Read("/?order=from").Ascending));
+        Assert.Equal((MailSort.Subject, true), (Read("/?order=subject").Sort, Read("/?order=subject").Ascending));
+        Assert.True(Read("/?order=account%27--").DefaultOrder);
+        Assert.Equal(ListChoice.BySubject, Read("/?sort=subject&dir=asc").Word);
+        Assert.Null(Read("/?sort=subject&dir=desc").Word);
+
+        var (h, mia, _) = await SeededAsync();
+        await using var x = h;
+        async Task<string> Page(string url) => WebUtility.HtmlDecode(await (await h.Kit.Client.SendAsync(h.Kit.Get(url, mia.Session), Ct)).Content.ReadAsStringAsync(Ct));
+        var inbox = await Page("/?order=from");
+        Assert.Contains("name=\"order\"", inbox);
+        Assert.Contains("Absender A bis Z", inbox);
+        Assert.Contains("/mail/list?place=inbox&sort=from&dir=asc", inbox);
+        Assert.DoesNotContain("name=\"sort\"", inbox);                                  // the field alone says it
+        Assert.DoesNotContain("Wie gewählt", inbox);
+        Assert.Contains("Empfänger A bis Z", await Page("/sent"));
+        var old = await Page("/?sort=subject&dir=desc");
+        Assert.Contains("Wie gewählt", old);
+        Assert.Contains("name=\"sort\" value=\"subject\"", old);
+    }
+
+    [Fact]
     public async Task Made_up_words_in_the_address_are_the_default_order()
     {
         Assert.True(Read("/?sort=size&dir=sideways").DefaultOrder);

@@ -99,22 +99,36 @@ public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, Se
     }
 }
 
-/// <summary>The mails of a group, or of one sender in it, newest first, by page number with the total, like the other lists (a page behind the last one is the last one).</summary>
+/// <summary>The mails of a group, or of one sender in it, searched, unread only and in an order, by page number with the total, like the other lists (a page behind the last one is the last one).</summary>
 [Tool]
 public sealed class ReadTidyMails(TimeProvider clock) : Service<GroupMailQuery, GroupMails>
 {
     public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
-    private const string Chosen = ", chosen as (select i.row_id, i.at, i.gmail_id from item i where i.grp = $3 and ($4::text is null or i.sender = $4))";
+    // one statement per choice, all made of fixed words: the search alone is a value ($7). The copy's row is joined only where its words are needed
+    private static readonly Dictionary<(bool Search, bool Unread, string Order), string> Pages = (
+        from search in new[] { false, true }
+        from unread in new[] { false, true }
+        from order in GroupOrder.All
+        select (search, unread, order)).ToDictionary(k => k, k => Sql(k.search, k.unread, k.order));
 
-    // one statement, also for a page behind the last one (which is then the last): the total first, the rows of the page from it
-    private static readonly string PageSql = GroupSql.With + Chosen + $"""
-        , counted as (select count(*)::bigint as total from chosen)
-        select (select total from counted), {GroupRead.Columns}
-        from (select row_id, at, gmail_id from chosen order by at desc, gmail_id
-              limit $5 offset (select (least($6::bigint, greatest(1, (total + $5 - 1) / $5)) - 1) * $5 from counted)) p {GroupRead.Join("p")}
-        order by p.at desc, p.gmail_id
-        """;
+    private static string Sql(bool search, bool unread, string order)
+    {
+        var subject = order == GroupOrder.Subject;
+        var join = search || subject ? " join mail_header h on h.owner_id = $1 and h.row_id = i.row_id::uuid" : "";
+        var where = (unread ? " and not i.seen" : "") + (search ? " and (h.subject ilike $7 or h.snippet ilike $7 or h.from_text ilike $7)" : "");
+        var by = order switch { GroupOrder.Oldest => "at, gmail_id", GroupOrder.Subject => "subject, at desc, gmail_id", _ => "at desc, gmail_id" };
+        var chosen = $", chosen as (select i.row_id, i.at, i.gmail_id{(subject ? ", lower(h.subject) as subject" : "")} from item i{join} where i.grp = $3 and ($4::text is null or i.sender = $4){where})";
+        // one statement, also for a page behind the last one (which is then the last): the total first, the rows of the page from it
+        return GroupSql.With + chosen + $"""
+
+            , counted as (select count(*)::bigint as total from chosen)
+            select (select total from counted), {GroupRead.Columns}
+            from (select * from chosen order by {by}
+                  limit $5 offset (select (least($6::bigint, greatest(1, (total + $5 - 1) / $5)) - 1) * $5 from counted)) p {GroupRead.Join("p")}
+            order by {string.Join(", ", by.Split(", ").Select(x => "p." + x))}
+            """;
+    }
 
     protected override Error? Validate(GroupMailQuery input) => GroupQuery.Check(input.Group);
 
@@ -123,7 +137,10 @@ public sealed class ReadTidyMails(TimeProvider clock) : Service<GroupMailQuery, 
         var limit = Math.Clamp(c.In.Limit, 1, PageRequest.MaxLimit);                       // a limit is never trusted (LIST-01)
         var number = Math.Clamp(c.In.Page, 1, 100_000);
         var sender = string.IsNullOrWhiteSpace(c.In.Sender) ? null : c.In.Sender.Trim().ToLowerInvariant();
-        var rows = await c.Sql.QueryAsync(PageSql, static r => (Total: r.GetInt64(0), Mail: GroupRead.Row(r, 1)), c.Ct, c.UserId, GroupSql.Cutoff(clock), c.In.Group, sender, limit, number);
+        var search = GroupMailQuery.Cut(c.In.Search);
+        List<object?> values = [c.UserId, GroupSql.Cutoff(clock), c.In.Group, sender, limit, number];
+        if (search.Length > 0) values.Add("%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%");          // the wildcards are letters of the search
+        var rows = await c.Sql.QueryAsync(Pages[(search.Length > 0, c.In.Unread, GroupOrder.Of(c.In.Order))], static r => (Total: r.GetInt64(0), Mail: GroupRead.Row(r, 1)), c.Ct, [.. values]);
         var total = rows.Count == 0 ? 0 : rows[0].Total;
         return new GroupMails([.. rows.Select(r => r.Mail)], total, (int)Math.Min(number, Math.Max(1, (total + limit - 1) / limit)));
     }

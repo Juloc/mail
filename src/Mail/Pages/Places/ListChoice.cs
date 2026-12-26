@@ -13,6 +13,9 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
 {
     public static readonly ListChoice None = new("", [], [], null, null);
 
+    /// <summary>The words of the one field "Sortieren" of the bar (<c>order=</c>); it wins over <c>sort</c> and <c>dir</c> of an older address.</summary>
+    public const string Newest = "newest", Oldest = "oldest", BySender = "from", BySubject = "subject";
+
     private const string DayFormat = "yyyy-MM-dd";
 
     public bool Filtered => Search.Length > 0 || States.Count > 0 || Accounts.Count > 0 || From is not null || To is not null;
@@ -26,7 +29,14 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         string[] asked = [.. all("state"), .. all("filter")];
         var accounts = all("account").Select(a => Guid.TryParse(a, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailQuery.MaxAccounts).ToArray();
-        var (sort, ascending) = Order(one("sort"), one("dir"), one("newest") == "1");
+        var (sort, ascending) = one("order") switch
+        {
+            Newest => (MailSort.Date, false),
+            Oldest => (MailSort.Date, true),
+            BySender => (MailSort.From, true),
+            BySubject => (MailSort.Subject, true),
+            _ => Order(one("sort"), one("dir"), one("newest") == "1"),
+        };
         return new ListChoice(search, [.. MailQuery.AllStates.Where(asked.Contains)], accounts, ReadDay(one("from")), ReadDay(one("to")), sort, ascending);
     }
 
@@ -37,6 +47,16 @@ public sealed record ListChoice(string Search, IReadOnlyList<string> States, IRe
         var ascending = sort == MailSort.Date ? dir == "asc" && !newest : dir != "desc";
         return (sort, ascending);
     }
+
+    /// <summary>The word of the field for this order; null for an order only an older address can name (by account, or a word backwards).</summary>
+    public string? Word => (Sort, Ascending) switch
+    {
+        (MailSort.Date, false) => Newest,
+        (MailSort.Date, true) => Oldest,
+        (MailSort.From, true) => BySender,
+        (MailSort.Subject, true) => BySubject,
+        _ => null,
+    };
 
     /// <summary>Whether this is the order a list has without a word about it.</summary>
     public bool DefaultOrder => Sort == MailSort.Date && !Ascending;

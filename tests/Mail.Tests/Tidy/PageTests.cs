@@ -99,6 +99,45 @@ public sealed partial class TidyPageTests
     }
 
     [Fact]
+    public async Task The_mails_of_a_group_are_searched_narrowed_and_ordered_by_the_address()
+    {
+        await using var k = await WithMailsAsync();
+        await k.AddAsync("Kiosk <kiosk@example.com>", "100% Angebot", "Sonder_preis", seen: true, days: 60);
+        await k.LookAsync();
+        async Task<string[]> Subjects(GroupMailQuery q) => [.. (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(q)).Value.Items.Select(m => m.Subject)];
+        var all = new GroupMailQuery(Groups.Offers);
+        Assert.Equal(["Angebot eins", "Angebot zwei", "Angebot drei", "100% Angebot"], await Subjects(all));
+        Assert.Equal(["100% Angebot", "Angebot drei", "Angebot zwei", "Angebot eins"], await Subjects(all with { Order = GroupOrder.Oldest }));
+        Assert.Equal(["100% Angebot", "Angebot drei", "Angebot eins", "Angebot zwei"], await Subjects(all with { Order = GroupOrder.Subject }));
+        Assert.Equal(await Subjects(all), await Subjects(all with { Order = "at; drop table mail_header" }));
+        Assert.Equal(["Angebot eins", "Angebot zwei", "Angebot drei"], await Subjects(all with { Unread = true }));
+        Assert.Equal(["Angebot drei"], await Subjects(all with { Search = "  LADEN@example " }));          // the sender, any case
+        Assert.Equal(["100% Angebot"], await Subjects(all with { Search = "sonder_" }));                    // the first words
+        Assert.Equal(["100% Angebot"], await Subjects(all with { Search = "0% A" }));
+        Assert.Empty(await Subjects(all with { Search = "%" + "x" }));
+        Assert.Empty(await Subjects(all with { Search = "An_ebot" }));                                     // no wildcard of the person's
+        Assert.Empty(await Subjects(all with { Search = new string('z', 5000) }));
+        var second = (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(all with { Search = "angebot", Unread = true, Order = GroupOrder.Oldest, Limit = 2, Page = 2 })).Value;
+        Assert.Equal((3L, 2, "Angebot eins"), (second.Total, second.Number, Assert.Single(second.Items).Subject));
+
+        const string chosen = "q=Angebot&unread=1&order=oldest";
+        var (status, html) = await GetAsync(k, "/tidy/group/offers?v=1&" + chosen);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.DoesNotContain("100% Angebot", html);
+        Assert.Contains("name=\"q\" value=\"Angebot\"", html);
+        Assert.Contains("<h2>Angebot drei</h2>", html);                                                   // the first of the order
+        var decoded = WebUtility.HtmlDecode(html);
+        Assert.Matches("href=\"/tidy/group/offers\\?v=1&" + chosen + "&a=[0-9a-f-]{36}&id=", decoded);                // a row
+        Assert.Contains("action=\"/tidy/group/offers?v=1&" + chosen + "\"", decoded);                            // the ticks
+        var more = WebUtility.HtmlDecode((await GetAsync(k, "/tidy/mails?group=offers&" + chosen)).Html);
+        Assert.DoesNotContain("100% Angebot", more);
+        Assert.True(more.IndexOf("Angebot drei", StringComparison.Ordinal) < more.IndexOf("Angebot eins", StringComparison.Ordinal));
+
+        var tick = await PostAsync(k, "/tidy/group/offers?v=1&" + chosen, null, ("keep", "s:laden@example.com"));
+        Assert.Equal("/tidy/group/offers?v=1&" + chosen, tick.Headers.Location!.ToString());
+    }
+
+    [Fact]
     public async Task Taking_a_box_away_says_no_and_the_notice_takes_it_back()
     {
         await using var k = await WithMailsAsync();

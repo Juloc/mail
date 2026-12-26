@@ -84,8 +84,29 @@ public sealed record SenderRow(string Address, string Name, int Count, DateTimeO
 
 public sealed record SendersView(IReadOnlyList<SenderRow> Senders, bool More);
 
-/// <summary>One numbered page of the mails of a group, or of one sender in it.</summary>
-public sealed record GroupMailQuery(string Group, string? Sender = null, int Page = 1, int Limit = PageRequest.DefaultLimit);
+/// <summary>The orders of the mails of a group: fixed words, never text of a request in SQL. Anything else is <see cref="Newest"/>.</summary>
+public static class GroupOrder
+{
+    public const string Newest = "newest", Oldest = "oldest", Subject = "subject";
+    public static readonly string[] All = [Newest, Oldest, Subject];
+
+    public static string Of(string? word) => word is Oldest or Subject ? word : Newest;
+}
+
+/// <summary>One numbered page of the mails of a group, or of one sender in it; <paramref name="Search"/> looks in subject, first words and sender, <paramref name="Unread"/> keeps the unread ones, <paramref name="Order"/> is a word of <see cref="GroupOrder"/>.</summary>
+public sealed record GroupMailQuery(string Group, string? Sender = null, int Page = 1, int Limit = PageRequest.DefaultLimit, string? Search = null, bool Unread = false, string? Order = null)
+{
+    public const int MaxSearch = 200;
+
+    /// <summary>The search as it is used: trimmed and at most <see cref="MaxSearch"/> letters (never half of one).</summary>
+    public static string Cut(string? text)
+    {
+        var search = (text ?? "").Trim();
+        if (search.Length <= MaxSearch) return search;
+        var cut = char.IsHighSurrogate(search[MaxSearch - 1]) ? MaxSearch - 1 : MaxSearch;
+        return search[..cut];
+    }
+}
 
 public sealed record GroupMails(IReadOnlyList<MailRow> Items, long Total, int Number);
 

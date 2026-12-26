@@ -57,7 +57,7 @@ public static class GroupSql
               and m.sender not in (select address from written)
               and m.sender not in (select sender from answered)),
         item as materialized (
-            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.from_text, m.row_id, m.inbox_folder, m.other_folder, x.grp, x.judged_by
+            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.seen, m.from_text, m.row_id, m.inbox_folder, m.other_folder, x.grp, x.judged_by
             from free m
             left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
             where x.grp is null or (x.grp <> '{Groups.Nothing}'

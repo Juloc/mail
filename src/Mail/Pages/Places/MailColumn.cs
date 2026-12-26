@@ -76,7 +76,7 @@ internal static class MailColumn
     /// <summary>The bar above the rows. <paramref name="path"/> is where the form asks and <paramref name="keep"/> what it carries along: on the reading page its own address and the list it came from.</summary>
     public static FilterBar Bar(Place place, ListChoice choice, IReadOnlyList<AccountChip> accounts, string arrangement, string path, IEnumerable<(string Name, string Value)>? keep = null)
     {
-        var filters = new List<FilterItem>(3)
+        var filters = new List<FilterItem>(4)
         {
             FilterItem.Multi("state", "mail.state", [.. MailQuery.AllStates.Select(s => new CheckRow(s, "mail.filter." + s, choice.States.Contains(s)))]).Sign(Ic.Inbox),
         };
@@ -84,11 +84,20 @@ internal static class MailColumn
         var several = accounts.Count > 1 && place.Account is null;
         if (several) filters.Add(FilterItem.Multi("account", "mail.col.account", [.. accounts.Select(a => new CheckRow(a.Id.ToString("D"), null, choice.Accounts.Contains(a.Id), a.Label))]).Sign(Ic.User));
         filters.Add(FilterItem.Range("from", "to", "mail.col.date", ListChoice.Day(choice.From), ListChoice.Day(choice.To)));
+        // the one field "Sortieren". An order only an older address names stays in the address and is named "as chosen", so another filter does not change it
+        var word = choice.Word;
+        Choice[] orders =
+        [
+            new(ListChoice.Newest, "mail.sort.newest"), new(ListChoice.Oldest, "mail.sort.oldest"),
+            new(ListChoice.BySender, place.Role is "sent" or "drafts" ? "mail.sort.to" : "mail.sort.from"), new(ListChoice.BySubject, "mail.sort.subject"),
+            .. word is null ? new Choice[] { new("kept", "mail.sort.kept") } : [],
+        ];
+        filters.Add(FilterItem.Select("order", "mail.sort", orders, word is null ? "kept" : word == ListChoice.Newest ? "" : word, ListChoice.Newest));
         return new FilterBar("mail.filter", path, [.. filters])
         {
             SearchValue = choice.Search,
             SearchPlaceholderKey = "mail.search",
-            Keep = [.. keep ?? [], .. several ? [] : choice.Accounts.Select(a => ("account", a.ToString("D"))), .. choice.Ordering()],
+            Keep = [.. keep ?? [], .. several ? [] : choice.Accounts.Select(a => ("account", a.ToString("D"))), .. word is null ? choice.Ordering() : []],
             Views = Switch(arrangement),
             KeyWord = true,
             PhoneOnAsk = true,
