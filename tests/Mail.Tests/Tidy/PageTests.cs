@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Base.Data;
 using Mail.Tidy;
 
 namespace Mail.Tests.Tidy;
@@ -75,7 +76,26 @@ public sealed partial class TidyPageTests
         await k.WorkAsync();
         Assert.Equal(RunState.Done, (await k.RunViewAsync(done.Id)).Undo);
         Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
-        Assert.Contains(done.Id.ToString("D"), (await GetAsync(k, "/tidy/runs")).Html.Replace("</", " "));
+        var runs = (await GetAsync(k, "/tidy/runs")).Html;          // taken back: the run says so and offers no second Undo
+        Assert.Contains("Alles ist wieder da.", runs);
+        Assert.DoesNotContain(done.Id.ToString("D"), runs);
+    }
+
+    [Fact]
+    public async Task With_no_mail_named_the_server_writes_the_first_listed_one_and_leaves_it_unread()
+    {
+        await using var k = await WithMailsAsync();
+        var (status, html) = await GetAsync(k, "/tidy/group/offers");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("name=\"keep\" value=\"m:", html);
+        Assert.Contains("Diese Mail behalten", html);
+        Assert.DoesNotContain("Wähle eine Mail.", html);
+        Assert.Contains("<h2>Angebot eins</h2>", html);
+        Assert.Contains("tri-pane s0", html);          // the step comes from the address: a phone starts at the senders
+        Assert.All(k.Server.Mails, m => Assert.False(m.Seen));
+        Assert.Equal(0, await k.Data.Write.ScalarAsync<long>("select count(*) from mail_header where owner_id = $1 and seen", Ct, k.Owner));
+        // a page with a question over it opens no mail
+        Assert.Contains("Wähle eine Mail.", (await GetAsync(k, "/tidy/group/offers?ask=rule")).Html);
     }
 
     [Fact]
@@ -114,7 +134,7 @@ public sealed partial class TidyPageTests
 
         await PostAsync(k, "/tidy/group/offers", null, ("rule", "group"), ("target", TargetKind.Archive), ("folderof", ""));
         await PostAsync(k, "/tidy/group/offers?s=shop@example.com", null, ("rule", "sender"), ("target", TargetKind.Trash));
-        var rules = (await k.CallAsync<ReadTidyRules, Base.Core.None, RulesView>(default)).Value.Rules;
+        var rules = (await k.CallAsync<ReadTidyRules, Base.Service.None, RulesView>(default)).Value.Rules;
         Assert.Contains(rules, r => r.Group == Groups.Offers && r.Target.Target == TargetKind.Archive);
         var own = Assert.Single(rules, r => r.Group is null);
         Assert.Equal(["shop@example.com"], own.Senders.Select(s => s.Address));
@@ -123,7 +143,7 @@ public sealed partial class TidyPageTests
         Assert.Contains("shop@example.com", page.Html);
         await PostAsync(k, "/tidy/rules", null, ("rule", own.Id.ToString("D")), ("to", TargetKind.Archive));
         await PostAsync(k, "/tidy/rules", null, ("rule", own.Id.ToString("D")), ("delete", "1"));
-        Assert.Single((await k.CallAsync<ReadTidyRules, Base.Core.None, RulesView>(default)).Value.Rules);
+        Assert.Single((await k.CallAsync<ReadTidyRules, Base.Service.None, RulesView>(default)).Value.Rules);
     }
 
     [Fact]

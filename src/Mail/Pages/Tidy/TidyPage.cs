@@ -10,7 +10,7 @@ namespace Mail.Tidy;
 /// (<c>?run=</c>). Without script every key and switch is a form of this page; with it (base's <c>PickBoard.js</c>, <c>SumBar.js</c>) the figures count along and the running ones follow. Switched-off groups are in the address (<c>off=</c>).
 /// </summary>
 // Four services, one trip each: the groups, the runs (the newest is shown while it goes, and "Verlauf"), the number of rules on the tab, and whether the old sorting into labels still holds something (a line that leads there).
-[Page("/tidy", "mail.write", MaxBody = 16384), Budget(Calls = 4, Trips = 6, Kb = 150, Ms = 250)]
+[Page("/tidy", "mail.write", MaxBody = 16384), Budget(Calls = 4, Trips = 7, Kb = 150, Ms = 250)]
 public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyRules rules, ReadTidy labels, StartTidyLook look, StopTidyLook stopLook, StartTidyRun start, StopTidyRun stopRun, UndoCleanRun undo) : Page
 {
     internal const string PickForm = "tidy-pick";

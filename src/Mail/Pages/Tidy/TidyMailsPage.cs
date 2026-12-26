@@ -39,7 +39,7 @@ internal sealed record GroupPlace(string Group, string? Sender, bool All, Guid A
 /// The exact mails of a group (the approved draft): the senders, their mails (endless), the open mail. A box that is taken away says "no" at once: that sender or mail is never proposed in this group again, and the notice takes it back.
 /// Without script every box, key and row is a form or a link of this page; with it the boxes post in the background and the open mail is fetched (base's <c>TickRows.js</c>, <c>TriPane.js</c>).
 /// </summary>
-// The groups (target and total), the senders, the mails and the rules (the mark "immer ..."), and the open mail where the address names one: it opens the mailbox like the reading page (PERF-02).
+// The groups (target and total), the senders, the mails and the rules (the mark "immer ..."), and the mail of the third area (named by the address, else the first listed): it opens the mailbox like the reading page (PERF-02).
 [Page("/tidy/group/{group}", "mail.write", MaxBody = 65536), Budget(Calls = 5, Trips = 9, Kb = 400, Ms = 250)]
 public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders, ReadTidyMails mails, ReadTidyRules rules, ReadConversation conversation, PreviewUnsubscribe preview,
     RefuseTidy refuse, TakeBackTidyRefusal takeBack, SetTidyTarget setTarget, SaveTidyRule saveRule, UnsubscribeSender unsubscribe) : Page
@@ -53,6 +53,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
     private GroupMails _mails = new([], 0, 1);
     private IReadOnlyList<RuleView> _rules = [];
     private Conversation? _conversation;
+    private (Guid Account, string Id) _shown;                  // the mail in the third area: the one the address names, else the first listed
     private UnsubscribePreview? _preview;
     private Error? _noUnsubscribe;
     private string? _ask, _link;
@@ -80,9 +81,11 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (list.Ok) _mails = list.Value;
         var kept = await c.Run(rules, default);
         if (kept.Ok) _rules = kept.Value.Rules;
-        if (_place.Id.Length > 0)
+        // the third area is written with the page, never filled in afterwards: with no mail named it holds the first listed one, which is read only and stays unread. A question over the page needs none.
+        _shown = _place.Id.Length > 0 ? (_place.Account, _place.Id) : _ask is null && _mails.Items is [var first, ..] ? (first.AccountId, first.GmailId) : default;
+        if (_shown.Id is { Length: > 0 })
         {
-            var open = await c.Run(conversation, new ConversationQuery(_place.Account, _place.Id, false, false));
+            var open = await c.Run(conversation, new ConversationQuery(_shown.Account, _shown.Id, false, false));          // a slow mailbox: ReadConversation's own time limit, then the copy
             if (open.Ok) _conversation = open.Value;
         }
     }
@@ -167,7 +170,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         page.Add(new Base.Ui.Form(here) { Id = Act, Layout = "" });
         page.Add(new Mail.Compose.ComposeScripts());
         page.Add(new TidyCounts());
-        page.Add(new Columns(group, _senders, _mails, _rules, _place, _conversation));
+        page.Add(new Columns(group, _senders, _mails, _rules, _place, _conversation, _shown));
         page.Add(new Bar(group, _senders, _place));
         if (_noUnsubscribe is { } why) page.Add(Notice.Danger("err." + why.Code));
         Dialogs(page, group);
@@ -253,18 +256,19 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         }
     }
 
-    private sealed class Columns(GroupSummary group, SendersView view, GroupMails list, IReadOnlyList<RuleView> rules, GroupPlace place, Conversation? open) : IComponent
+    private sealed class Columns(GroupSummary group, SendersView view, GroupMails list, IReadOnlyList<RuleView> rules, GroupPlace place, Conversation? open, (Guid Account, string Id) shown) : IComponent
     {
         public void Write(ref Html h)
         {
             var step = place.Id.Length > 0 ? 2 : place.Sender is not null || place.All ? 1 : 0;
             var chosen = view.Senders.FirstOrDefault(s => s.Address == place.Sender);
-            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, place.Id, place.Account, group.Group, place);
+            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, shown.Id, shown.Account, group.Group, place);
+            var marked = open is null ? place : place with { Account = shown.Account, Id = shown.Id };          // only the row's mark: the step comes from the address
             new TriPane(
                 new TriArea("tidy.senders", new TickRows("tidy-senders", "tidy.senders", SenderRows(ref h))),
-                new TriArea("tidy.mails", new MailList(list, place)) { Head = new ListHead(chosen, place), Id = "tidy-scroll" },
+                new TriArea("tidy.mails", new MailList(list, marked)) { Head = new ListHead(chosen, place), Id = "tidy-scroll" },
                 new TriArea("tidy.pane", pane) { Plate = true, Id = "tidy-pane" })
-            { Step = step, Fill = true, Auto = open is null }.Write(ref h);
+            { Step = step, Fill = true }.Write(ref h);
         }
 
         private List<TickRow> SenderRows(ref Html h)

@@ -11,7 +11,7 @@ namespace Mail.Tidy;
 /// (<see cref="GroupSql"/>) and the mailbox is asked which of the mails are starred now. A mail is moved by its lasting id through <see cref="Organizer"/>, never deleted, and written down with where it came from and its labels;
 /// a run that was cut off goes on with what still waits, and a move whose answer was lost is found again (<c>mail_move_try</c>). Logs hold numbers and codes only.
 /// </summary>
-public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, SyncRound round, TimeProvider clock, ILogger<CleanRound> log)
+public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, SyncRound round, LookSteps steps, TimeProvider clock, ILogger<CleanRound> log)
 {
     public const int Batch = 100;
 
@@ -168,7 +168,14 @@ public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, 
             if (!await goOn()) return false;
             var next = await db.QueryAsync("select account_id, from_folder, to_folder from mail_clean_item where owner_id = $1 and run_id = $2 and state = 'moved' order by account_id, from_folder, to_folder limit 1",
                 static r => (Account: r.GetGuid(0), From: r.GetString(1), To: r.GetString(2)), ct, owner, run);
-            if (next.Count == 0) return true;
+            if (next.Count == 0)
+            {
+                // a mail that came back is a new row of the copy: without its pattern and mailing-list mark it would be in no group until the next look-through
+                while (await steps.ReadBatchAsync(owner, ct))
+                    if (!await goOn()) return false;
+                await steps.MarkAsync(owner, goOn, ct);
+                return true;
+            }
             var (account, from, to) = next[0];
             var items = await db.QueryAsync("select gmail_id, labels from mail_clean_item where owner_id = $1 and run_id = $2 and state = 'moved' and account_id = $3 and from_folder = $4 and to_folder = $5 order by gmail_id limit $6",
                 static r => (Id: r.GetString(0), Labels: r.GetFieldValue<string[]>(1)), ct, owner, run, account, from, to, Batch);
