@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## 0.1.0-dev.25
 
 - "Aufräumen" proposes less and more surely: orders, contracts, meter readings, accounts, security and confirmations are never among newsletters or offers, a parcel only when it came, a code only when it is one. Offers and appointments count as old after 60 days. Press "Look through" once after the update.
+- In "Aufräumen" the heading and its keys stand on one line, a tile says how many mails there are beyond those it shows, and the floating bar covers no row any more.
 
 ## 0.1.0-dev.24
 

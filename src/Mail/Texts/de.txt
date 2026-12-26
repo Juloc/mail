@@ -466,6 +466,7 @@ tidy.tile.switch = {group} aufräumen
 tidy.tile.searching = KI sucht …
 tidy.tile.ai_needed = KI muss nachsehen
 tidy.tile.nothing = Nichts gefunden
+tidy.tile.all = Alle {n} ansehen
 tidy.tile.moved = {n} {into}
 tidy.tile.failed = {moved}. Nicht verschoben: {n}. {why}
 tidy.why_unknown = Das Postfach hat es nicht angenommen.

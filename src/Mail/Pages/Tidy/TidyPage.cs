@@ -165,6 +165,7 @@ internal sealed class TidyBoard(GroupsView view, RunView? run, IReadOnlySet<stri
             else if (g.Count > 0)
                 tile = tile with
                 {
+                    All = g.Count > examples.Count ? TidyWords.With(ref h, "tidy.tile.all", ("n", TidyWords.Count(ref h, g.Count))) : null,
                     Figure = TidyWords.Count(ref h, g.Count), Count = g.Count, Target = TidyWords.TargetName(ref h, g.Target), TargetIcon = TidyWords.TargetIcon(g.Target.Target),
                     Mark = g.Target.Target == TargetKind.Trash ? "trash" : null,
                     Href = run is null ? TidyWords.Address("/tidy/group/" + g.Group, ("off", TidyWords.OffText([.. off]))) : null,

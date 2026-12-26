@@ -466,6 +466,7 @@ tidy.tile.switch = Tidy {group}
 tidy.tile.searching = AI is looking …
 tidy.tile.ai_needed = AI has to look
 tidy.tile.nothing = Nothing found
+tidy.tile.all = See all {n}
 tidy.tile.moved = {n} {into}
 tidy.tile.failed = {moved}. Not moved: {n}. {why}
 tidy.why_unknown = The mailbox did not accept it.
