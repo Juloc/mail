@@ -79,10 +79,20 @@ internal sealed class GroupKit : IAsyncDisposable
         return account;
     }
 
-    /// <summary>A mail 30 days old unless said otherwise. <paramref name="same"/>: the id of a mail that is also in this folder (Gmail's labels). Returns its id.</summary>
-    public async Task<string> AddAsync(string from, string subject, string snippet = "made-up text", string folder = Inbox, int days = 30, bool starred = false, bool seen = false,
-        bool unsubscribable = false, string to = "", string? thread = null, string? same = null, Guid? owner = null, Guid? account = null)
+    private readonly HashSet<string> _regular = [];
+
+    /// <summary>What the header alone makes a newsletter counts only of a sender who sends news regularly: three old news of <paramref name="from"/> that are filed already (in a label), so they are in no group themselves.</summary>
+    private async Task RegularAsync(string from, Guid? owner, Guid? account)
     {
+        if (!_regular.Add(from + account)) return;
+        for (var i = 0; i < GroupSql.Regular; i++) await AddAsync(from, "Bulletin " + (char)('a' + i), folder: Label, days: 80, unsubscribable: true, owner: owner, account: account, regular: false);
+    }
+
+    /// <summary>A mail 70 days old unless said otherwise. <paramref name="same"/>: the id of a mail that is also in this folder (Gmail's labels). Returns its id.</summary>
+    public async Task<string> AddAsync(string from, string subject, string snippet = "made-up text", string folder = Inbox, int days = 70, bool starred = false, bool seen = false,
+        bool unsubscribable = false, string to = "", string? thread = null, string? same = null, Guid? owner = null, Guid? account = null, bool regular = true)
+    {
+        if (unsubscribable && regular) await RegularAsync(from, owner, account);
         var date = DateTimeOffset.UtcNow.AddDays(-days);
         var head = Server.Add(folder, from, subject, snippet, seen, starred, date);
         var id = same ?? head.GmailId;
@@ -95,10 +105,10 @@ internal sealed class GroupKit : IAsyncDisposable
         return id;
     }
 
-    /// <summary>Many inbox mails at once (30 days old), of <paramref name="senders"/> mailing lists in turn.</summary>
+    /// <summary>Many inbox mails at once (70 days old), of <paramref name="senders"/> mailing lists in turn.</summary>
     public async Task AddManyAsync(int count, int senders)
     {
-        var date = DateTimeOffset.UtcNow.AddDays(-30);
+        var date = DateTimeOffset.UtcNow.AddDays(-70);
         var heads = new List<MailHeader>(count);
         for (var i = 0; i < count; i++)
         {

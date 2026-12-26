@@ -19,18 +19,19 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
     // the heads of one account's inbox alone, which is what a rule asks for when new mail has come
     private const string InboxOf = "($2::uuid is null or (h.account_id = $2 and (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role = 'inbox')))";
 
-    /// <summary>Looks at one batch of heads that have no pattern yet (of everything, or of the inbox of <paramref name="inboxOf"/>); true when there may be more.</summary>
+    /// <summary>Looks at one batch of heads that have no pattern or signs yet (of everything, or of the inbox of <paramref name="inboxOf"/>); true when there may be more.</summary>
     public async Task<bool> ReadBatchAsync(Guid owner, CancellationToken ct, Guid? inboxOf = null)
     {
-        var rows = await db.QueryAsync($"select h.account_id, h.folder_id, h.uid, h.subject, h.snippet from mail_header h where h.owner_id = $1 and h.pattern is null and {InboxOf} limit $3",
+        var rows = await db.QueryAsync($"select h.account_id, h.folder_id, h.uid, h.subject, h.snippet from mail_header h where h.owner_id = $1 and (h.pattern is null or h.signs is null) and {InboxOf} limit $3",
             static r => (Account: r.GetGuid(0), Folder: r.GetString(1), Uid: r.GetInt64(2), Subject: r.GetString(3), Snippet: r.GetString(4)), ct, owner, inboxOf, Batch);
         if (rows.Count == 0) return false;
         await db.ExecAsync("""
-            update mail_header h set pattern = n.pattern, bill = n.bill
-            from unnest($2::uuid[], $3::text[], $4::bigint[], $5::text[], $6::smallint[]) as n(account_id, folder_id, uid, pattern, bill)
+            update mail_header h set pattern = n.pattern, bill = n.bill, signs = n.signs
+            from unnest($2::uuid[], $3::text[], $4::bigint[], $5::text[], $6::smallint[], $7::smallint[]) as n(account_id, folder_id, uid, pattern, bill, signs)
             where h.owner_id = $1 and h.account_id = n.account_id and h.folder_id = n.folder_id and h.uid = n.uid
             """, ct, owner, rows.Select(r => r.Account).ToArray(), rows.Select(r => r.Folder).ToArray(), rows.Select(r => r.Uid).ToArray(),
-            rows.Select(r => SubjectPattern.Of(r.Subject)).ToArray(), rows.Select(r => (short)SortRules.Money(r.Subject, r.Snippet)).ToArray());
+            rows.Select(r => SubjectPattern.Of(r.Subject)).ToArray(), rows.Select(r => (short)SortRules.Money(r.Subject, r.Snippet)).ToArray(),
+            rows.Select(r => (short)MailSigns.Of(r.Subject, r.Snippet)).ToArray());
         return rows.Count == Batch;
     }
 

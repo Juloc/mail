@@ -5,7 +5,7 @@ using Npgsql;
 
 namespace Mail.Tests.Tidy;
 
-/// <summary>The live database has the script 026 and none of 021 to 024 (they were written on their own branch): the start applies the four after it.</summary>
+/// <summary>The live database has the script 026 and none of 021 to 024 (they were written on their own branch): the start applies the four after it, and 027, which needs them.</summary>
 public sealed class MigrationTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -21,8 +21,8 @@ public sealed class MigrationTests
         {
             await using var data = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(admin) { SearchPath = schema }.ConnectionString);
             var mail = MailHost.Migrations;
-            var later = mail.Scripts.Where(s => new[] { "021_", "022_", "023_", "024_" }.Any(n => s.Id.Contains(n, StringComparison.Ordinal))).ToList();
-            Assert.Equal(4, later.Count);
+            var later = mail.Scripts.Where(s => new[] { "021_", "022_", "023_", "024_", "027_" }.Any(n => s.Id.Contains(n, StringComparison.Ordinal))).ToList();
+            Assert.Equal(5, later.Count);
             var before = MigrationSet.From(mail.Name, [.. mail.Scripts.Except(later)]);
             var live = await new Migrator(data, [AccountsModule.Migrations, BaseApp.Migrations, before]).RunAsync(Ct);
             Assert.Contains(live, id => id.Contains("026_", StringComparison.Ordinal));

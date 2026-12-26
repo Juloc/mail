@@ -18,44 +18,39 @@ public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound 
 
     private sealed record Found(string GmailId, string Sender, string Group, Guid Rule, string Target, string Folder);
 
-    /// <summary>A mail a rule may take, before its wait: <paramref name="Kind"/> is the group its sort was judged into (null: nobody judged), <paramref name="ByHeader"/>: only its List-Unsubscribe header made it a newsletter.</summary>
-    private sealed record Candidate(Found Mail, string? Kind, bool ByHeader, DateTimeOffset Arrived, string Subject);
+    /// <summary>A mail a rule may take, before its wait: <paramref name="Kind"/> is the group its sort was judged into (null: nobody judged), <paramref name="Signs"/> what its own words say (<see cref="MailSigns"/>).</summary>
+    private sealed record Candidate(Found Mail, string? Kind, int Signs, DateTimeOffset Arrived);
 
     private static readonly string FindSql = GroupSql.With + $"""
         , chosen as (
-            select i.account_id, i.gmail_id, i.sender, i.grp, r.id as rule, r.target, r.folder, i.grp as kind, coalesce(i.grp = '{Groups.Newsletters}' and i.judged_by = '{JudgedBy.Rule}', false) as by_header, i.arrived, i.row_id
+            select i.account_id, i.gmail_id, i.sender, i.grp, r.id as rule, r.target, r.folder, i.grp as kind, i.arrived, i.row_id
             from item i join mail_rule r on r.owner_id = $1 and r.grp = i.grp
             where i.account_id = $3 and i.inbox_folder is not null and i.arrived >= r.created
               and i.sender not in (select s.sender from mail_rule_sender s where s.owner_id = $1 and s.own)
               and (r.id, i.sender) not in (select s.rule_id, s.sender from mail_rule_sender s where s.owner_id = $1 and s.excluded)
             union all
             select f.account_id, f.gmail_id, f.sender, '', r.id, r.target, r.folder,
-                   case when x.judged_by = '{JudgedBy.Rule}' and x.grp = '{Groups.Newsletters}' and not f.unsub then null else x.grp end,
-                   coalesce(x.grp = '{Groups.Newsletters}' and x.judged_by = '{JudgedBy.Rule}', false), f.arrived, f.row_id
+                   case when x.judged_by = '{JudgedBy.Rule}' and x.grp = '{Groups.Newsletters}' and not f.unsub then null else x.grp end, f.arrived, f.row_id
             from free f join mail_rule_sender s on s.owner_id = $1 and s.own and s.sender = f.sender join mail_rule r on r.id = s.rule_id and r.owner_id = $1
             left join mail_sort x on x.owner_id = $1 and x.account_id = f.account_id and x.sender = f.sender and x.pattern = f.pattern
             where f.account_id = $3 and f.inbox_folder is not null and f.arrived >= r.created
               and f.sender not in (select n.sender from mail_sort_no n where n.owner_id = $1 and n.sender <> '')
               and f.gmail_id not in (select n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.account_id = $3))
-        select c.gmail_id, c.sender, c.grp, c.rule, c.target, c.folder, c.kind, c.by_header, c.arrived, h.subject
+        select c.gmail_id, c.sender, c.grp, c.rule, c.target, c.folder, c.kind, coalesce(h.signs, 0)::int, c.arrived
         from chosen c join mail_header h on h.owner_id = $1 and h.row_id = c.row_id::uuid
         where c.gmail_id not in (select t.gmail_id from mail_clean_item t join mail_clean_run u on u.id = t.run_id and u.rule_id is not null where t.owner_id = $1 and t.account_id = $3)
           and c.gmail_id not in (select l.gmail_id from mail_tidy_leave l where l.owner_id = $1 and l.account_id = $3)
         """;
 
     /// <summary>
-    /// What is due now: a mail waits as its group says (<see cref="Groups.WaitDays"/>). A newsletter by the header alone whose subject speaks of a parcel, an order, a delivery, an appointment or money waits for the AI's look:
-    /// a group rule leaves it, a sender's rule treats it as judged by nobody.
+    /// What is due now: a mail waits as its group says (<see cref="Groups.WaitDays"/>). A parcel whose mail does not say that it came waits <see cref="GroupSql.LongDays"/> days. In a sender's rule a mail among newsletters that speaks of an
+    /// order, a contract or an account waits as if nobody had judged it (a group's rule never gets it, <see cref="GroupSql"/>).
     /// </summary>
     private static Found? Due(Candidate c, DateTimeOffset now)
     {
-        var kind = c.Kind;
-        if (c.ByHeader && SortRules.SpeaksOfMore(c.Subject))
-        {
-            if (c.Mail.Group.Length > 0) return null;
-            kind = null;
-        }
-        return c.Arrived <= now.AddDays(-Groups.WaitDays(kind)) ? c.Mail : null;
+        var wait = c.Kind == Groups.Newsletters && (c.Signs & MailSigns.NoNews) != 0 ? Groups.WaitDays(null)
+            : c.Kind == Groups.Parcels && (c.Signs & MailSigns.Arrived) == 0 ? GroupSql.LongDays : Groups.WaitDays(c.Kind);
+        return c.Arrived <= now.AddDays(-wait) ? c.Mail : null;
     }
 
     /// <summary>The hourly pass: the mails whose wait is over, and what could not be moved last time, for everybody's rules.</summary>
@@ -87,7 +82,7 @@ public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound 
             await steps.MarkAsync(owner, static () => Task.FromResult(true), ct, account);
             await steps.ApplyRulesAsync(owner, ct, account);
             var candidates = await db.QueryAsync(FindSql, static r => new Candidate(new Found(r.GetString(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5)),
-                r.IsDBNull(6) ? null : r.GetString(6), r.GetBoolean(7), r.GetFieldValue<DateTimeOffset>(8), r.GetString(9)), ct, owner, GroupSql.AnyAge(clock), account);
+                r.IsDBNull(6) ? null : r.GetString(6), r.GetInt32(7), r.GetFieldValue<DateTimeOffset>(8)), ct, owner, GroupSql.AnyAge(clock), account);
             var now = clock.GetUtcNow();
             var found = candidates.Select(c => Due(c, now)).OfType<Found>().ToList();
             foreach (var rule in found.GroupBy(f => f.Rule)) await KeepAsync(owner, account, rule.Key, [.. rule], ct);

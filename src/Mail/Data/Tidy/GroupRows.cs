@@ -12,10 +12,10 @@ public static class Groups
     public static readonly string[] ByRule = [Newsletters, Codes, Networks];
 
     /// <summary>
-    /// The days a rule waits from a mail's arrival, by the mail's group, because these groups mean OLD mail: newsletters, network notices and review requests move when they arrive, codes after a day, offers, parcels, bills and
-    /// appointments after 14 days (an appointment or a parcel on its way stays in sight). A mail nobody judged (null) waits 14 days.
+    /// The days a rule waits from a mail's arrival, by the mail's group, because these groups mean OLD mail: newsletters, network notices and review requests move when they arrive, codes after a day, parcels and bills
+    /// after 14 days, offers and appointments after 60 (many are still ahead; a parcel whose mail does not say that it came waits as long, <see cref="RuleRunner"/>). A mail nobody judged (null) waits 14 days.
     /// </summary>
-    public static int WaitDays(string? group) => group switch { Newsletters or Networks or Reviews => 0, Codes => 1, _ => LongestWait };
+    public static int WaitDays(string? group) => group switch { Newsletters or Networks or Reviews => 0, Codes => 1, Offers or Appointments => GroupSql.LongDays, _ => LongestWait };
 
     public const int LongestWait = 14;
 

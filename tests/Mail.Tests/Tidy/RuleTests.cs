@@ -166,10 +166,10 @@ public sealed class RuleTests
     [InlineData(Groups.Networks, 0)]
     [InlineData(Groups.Reviews, 0)]
     [InlineData(Groups.Codes, 1)]
-    [InlineData(Groups.Offers, 14)]
+    [InlineData(Groups.Offers, 60)]
     [InlineData(Groups.Parcels, 14)]
     [InlineData(Groups.Bills, 14)]
-    [InlineData(Groups.Appointments, 14)]
+    [InlineData(Groups.Appointments, 60)]
     [InlineData(null, 14)]
     public void The_groups_of_old_mail_wait(string? group, int days) => Assert.Equal(days, Groups.WaitDays(group));
 
@@ -222,7 +222,7 @@ public sealed class RuleTests
         Assert.Equal([GroupKit.Inbox], k.Where(parcel));
         Assert.Equal([GroupKit.Inbox], k.Where(own));
 
-        // a look asks about mail older than 14 days; the AI says it is a newsletter after all
+        // a look asks about mail older than 14 days; the AI says it is a newsletter, but the words of the mail speak of a parcel: the group's rule leaves it, the sender's own rule waited its 14 days
         await RulesAreOldAsync(k);
         foreach (var id in new[] { parcel, own })
         {
@@ -232,7 +232,7 @@ public sealed class RuleTests
         k.Ai.Choose = _ => Groups.Newsletters;
         await k.LookAsync();
         await HourlyAsync(k);
-        Assert.Equal([GroupKit.All], k.Where(parcel));
+        Assert.Equal([GroupKit.Inbox], k.Where(parcel));
         Assert.Equal([GroupKit.All], k.Where(own));
     }
 

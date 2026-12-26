@@ -18,6 +18,12 @@ public static class GroupSql
 {
     public const int Days = 14;
 
+    /// <summary>What may still matter after <see cref="Days"/> days is old only after so many: an offer (many run for weeks), an appointment (many are weeks ahead) and a parcel whose mail does not say that it came.</summary>
+    public const int LongDays = 60;
+
+    /// <summary>What the List-Unsubscribe mark alone made a newsletter counts only of a sender with at least so many news in the copy, and at least twice as many news as mails about orders, contracts or the account.</summary>
+    public const int Regular = 3;
+
     public static DateTimeOffset Cutoff(TimeProvider clock) => clock.GetUtcNow().AddDays(-Days);
 
     /// <summary>For rules on new mail: every guard holds but the age.</summary>
@@ -46,23 +52,38 @@ public static class GroupSql
         mail as (
             select h.account_id, h.gmail_id collate "C" as gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
                    bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
-                   coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
+                   coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, max(h.signs) as signs, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
                    min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder          -- the inbox has this one name (IMAP); what else is left here is a label
             from mail_header h
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
             group by h.account_id, h.gmail_id collate "C"),
+        news as materialized (
+            select m.account_id, m.sender from mail m where m.unsub and m.signs is not null group by m.account_id, m.sender
+            having count(*) filter (where m.signs & {MailSigns.NoNews} = 0 and m.bill = {SortRules.NoMoney}) >= greatest({Regular}, 2 * count(*) filter (where m.signs & {MailSigns.NoNews} <> 0 or m.bill <> {SortRules.NoMoney}))),
         free as (
             select m.* from mail m
-            where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.bill <> {SortRules.Open}
+            where not m.excluded and not m.starred and m.at < $2 and m.sender <> '' and m.pattern is not null and m.signs is not null and m.bill <> {SortRules.Open}
               and m.sender not in (select address from written)
               and m.sender not in (select sender from answered)),
         item as materialized (
             select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.seen, m.from_text, m.row_id, m.inbox_folder, m.other_folder, x.grp, x.judged_by
             from free m
             left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
+                -- a header alone makes no newsletter of a sender who seldom sends any: nobody judged it, so the AI is asked
+                and (x.judged_by <> '{JudgedBy.Rule}' or x.grp <> '{Groups.Newsletters}' or (m.account_id, m.sender) in (select account_id, sender from news))
             where x.grp is null or (x.grp <> '{Groups.Nothing}'
                 and (x.grp <> '{Groups.Bills}' or m.bill = {SortRules.Paid})
                 and (x.judged_by <> '{JudgedBy.Rule}' or x.grp <> '{Groups.Newsletters}' or m.unsub)
+                -- the words of the mail itself, whoever judged its sort (MailSigns)
+                and case x.grp
+                    when '{Groups.Newsletters}' then m.signs & {MailSigns.NoNews} = 0 and m.bill = {SortRules.NoMoney}
+                    when '{Groups.Offers}' then m.signs & {MailSigns.NoOffer} = 0 and m.bill = {SortRules.NoMoney} and m.at < $2 - interval '{LongDays - Days} days'
+                    when '{Groups.Parcels}' then m.signs & {MailSigns.Arrived} <> 0 or (m.signs & {MailSigns.OnTheWay} <> 0 and m.at < $2 - interval '{LongDays - Days} days')
+                    when '{Groups.Codes}' then m.signs & {MailSigns.Code} <> 0
+                    when '{Groups.Networks}' then m.signs & {MailSigns.NoNetwork} = 0 and (x.judged_by = '{JudgedBy.Rule}' or m.signs & {MailSigns.NoNews} = 0)
+                    when '{Groups.Reviews}' then m.signs & {MailSigns.Review} <> 0
+                    when '{Groups.Appointments}' then m.signs & {MailSigns.Appointment} <> 0 and m.at < $2 - interval '{LongDays - Days} days'
+                    else true end
                 -- archiving and filing take mail out of the inbox, so a mail that is not in it is tidy already; only the trash takes it from anywhere
                 and (m.inbox_folder is not null or x.grp in (
                       select t.grp from mail_group_target t where t.owner_id = $1 and t.target = '{TargetKind.Trash}'

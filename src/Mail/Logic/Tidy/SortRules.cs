@@ -33,7 +33,7 @@ public static partial class SortRules
     [GeneratedRegex(@"\b(verification|security|confirmation|login|log-in|sign-?in|access) (code|passcode)\b|\bone[- ]time (code|passcode|password|pin)\b|\botp\b|\bis your ([a-z-]+ )?code\b|\byour ([a-z-]+ )?code is\b|bestätigungscode|sicherheitscode|verifizierungscode|verifikationscode|anmeldecode|login-?code|einmal(passwort|code|kennwort)|\b(dein|ihr) code lautet\b|\bcode lautet\b|\b(m|sms-)tan\b")]
     private static partial Regex Code();
 
-    [GeneratedRegex(@"recovery|backup|wiederherstell|gutschein|rabatt|discount|voucher|promo|coupon")]
+    [GeneratedRegex(@"recovery|backup|wiederherstell|gutschein|rabatt|discount|voucher|promo|coupon|lizenz|licen[cs]e|geschenk|\bgift|aktivierungs|activation|freischalt|zugangscode|türcode|abhol|pick-?up|buchungscode|booking code|conduct")]
     private static partial Regex NotACode();
 
     /// <summary>Whether the subject is that of a one-time code. Recovery codes and vouchers are none.</summary>
@@ -42,6 +42,9 @@ public static partial class SortRules
         var text = subject.ToLowerInvariant();
         return Code().IsMatch(text) && !NotACode().IsMatch(text);
     }
+
+    /// <summary>Whether the subject speaks of a code that is no old one-time code: a voucher, a licence, a door, a parcel to be collected.</summary>
+    public static bool NoCode(string subject) => NotACode().IsMatch(subject.ToLowerInvariant());
 
     // stems without a word start match German compounds too ("Rücksendung", "Auslieferung"); English words from their start
     [GeneratedRegex(@"paket|sendung|liefer|versand|versend|zugestellt|bestell|termin|buchung|gebucht|reservier|rechnung|zahlung|bezahlt|abgebucht|abbuchung|betrag|erstatt|gutschrift|mahnung|quittung|\b(order|parcel|package|deliver|ship|appointment|booking|booked|reservation|invoice|bill|billing|payment|paid|refund|receipt|amount)|[€$£]\s?\d|\d\s?([€$£]|eur\b)")]
@@ -63,12 +66,12 @@ public static partial class SortRules
     }
 
     /// <summary>
-    /// The group the rules give a sort, or null when they cannot say. A code before a network before the List-Unsubscribe mark (the narrower word wins). A sort that speaks of money is never a newsletter by the mark:
-    /// the AI looks at it.
+    /// The group the rules give a sort, or null when they cannot say. A code before a network before the List-Unsubscribe mark (the narrower word wins). A sort that speaks of money, an order, a contract, an account or a
+    /// meter (<see cref="MailSigns.NoNews"/>) is never a newsletter by the mark: the AI looks at it. What the mark alone made a newsletter is proposed only of a sender who sends news regularly (<see cref="GroupSql"/>).
     /// </summary>
     public static string? GroupOf(string sender, string subject, bool unsubscribable, int money) =>
         IsCode(subject) ? Groups.Codes
         : IsNetwork(sender) ? Groups.Networks
-        : unsubscribable && money == NoMoney ? Groups.Newsletters
+        : unsubscribable && money == NoMoney && (MailSigns.Of(subject, "") & MailSigns.NoNews) == 0 ? Groups.Newsletters
         : null;
 }
