@@ -7,6 +7,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - "Aufräumen" finds old newsletters, expired offers, delivered parcels, paid bills, codes, past appointments, review requests and network notices, shows exactly which mails, and moves them in one go. Mail from people, starred mail, the last 14 days and open bills are never proposed. A whole run can be taken back for 30 days, nothing is deleted for good.
 - Over the mails of a group you can search, show only unread ones and choose the order; the opened mail stands beside the list right away and stays unread.
 - The mail lists have "Sort": newest, oldest, sender (sent: recipient) or subject.
+- When the AI cannot work, "Aufräumen" says why and keeps finding newsletters, old codes and network notices.
+- A kept mail or sender has "Clean up after all"; a run with a mail the mailbox refuses ends and can still be taken back completely.
 - "From now on always" makes a rule for a sender, several or a whole group; a sender can be unsubscribed.
 
 ## 0.1.0-dev.22

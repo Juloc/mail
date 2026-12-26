@@ -117,3 +117,8 @@ public sealed record RefusalInput(string Group, string? Sender = null, Guid? Acc
 
 /// <summary>The id of the remembered "no", to take it back.</summary>
 public sealed record Refusal(Guid Id);
+
+/// <summary>A mail of a group, by account and lasting id.</summary>
+public sealed record KeptQuery(string Group, Guid Account, string Id);
+
+public sealed record KeptState(bool Mail = false, bool Sender = false);

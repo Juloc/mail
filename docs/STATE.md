@@ -53,6 +53,8 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - **25 Dec (0.1.0-dev.22):** base v2.0.1-dev.123 (back means back, decision 1061). What a step on mails answers goes `PageResult.Onward`: the page knows the next mail, and base would lead back to the one that just left.
 - **24 Dec (0.1.0-dev.21):** one row per conversation (DECISIONS 63), migration 026 (an index only). Not run against the real Gmail; going back to dev.20 on a filled database not tried.
 
+- **26 Dec (0.1.0-dev.23, branch `tidy-3`, not merged):** "Aufräumen" (DECISIONS 64, 65) with search, unread and order over a group's mails, the first mail written by the server, the lists' field "Sortieren", the line that says why the AI cannot work. Tests of Tidy, Inbox, Places, Tools and the page budgets green; `base/tools/check.sh`, the walkthrough, a browser (375 px and wide), the real Gmail and a real hub not run.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.

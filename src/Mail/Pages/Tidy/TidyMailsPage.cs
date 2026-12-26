@@ -57,9 +57,9 @@ internal sealed record GroupPlace(string Group, string? Sender, bool All, Guid A
 /// Without script every box, key and row is a form or a link of this page; with it the boxes post in the background and the open mail is fetched (base's <c>TickRows.js</c>, <c>TriPane.js</c>).
 /// </summary>
 // The groups (target and total), the senders, the mails and the rules (the mark "immer ..."), and the mail of the third area (named by the address, else the first listed): it opens the mailbox like the reading page (PERF-02).
-[Page("/tidy/group/{group}", "mail.write", MaxBody = 65536), Budget(Calls = 5, Trips = 9, Kb = 400, Ms = 250)]
+[Page("/tidy/group/{group}", "mail.write", MaxBody = 65536), Budget(Calls = 6, Trips = 10, Kb = 400, Ms = 250)]
 public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders, ReadTidyMails mails, ReadTidyRules rules, ReadConversation conversation, PreviewUnsubscribe preview,
-    RefuseTidy refuse, TakeBackTidyRefusal takeBack, SetTidyTarget setTarget, SaveTidyRule saveRule, UnsubscribeSender unsubscribe) : Page
+    RefuseTidy refuse, TakeBackTidyRefusal takeBack, ReadTidyKept keptState, SetTidyTarget setTarget, SaveTidyRule saveRule, UnsubscribeSender unsubscribe) : Page
 {
     internal const int Size = 50;
     private const string Act = "tidy-act";
@@ -71,6 +71,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
     private IReadOnlyList<RuleView> _rules = [];
     private Conversation? _conversation;
     private (Guid Account, string Id) _shown;                  // the mail in the third area: the one the address names, else the first listed
+    private KeptState _kept = new();                           // only a mail the address names can be kept: the list holds none
     private UnsubscribePreview? _preview;
     private Error? _noUnsubscribe;
     private string? _ask, _link;
@@ -100,6 +101,11 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (kept.Ok) _rules = kept.Value.Rules;
         // the third area is written with the page, never filled in afterwards: with no mail named it holds the first listed one, which is read only and stays unread. A question over the page needs none.
         _shown = _place.Id.Length > 0 ? (_place.Account, _place.Id) : _ask is null && _mails.Items is [var first, ..] ? (first.AccountId, first.GmailId) : default;
+        if (_place.Id.Length > 0)
+        {
+            var state = await c.Run(keptState, new KeptQuery(group, _place.Account, _place.Id));
+            if (state.Ok) _kept = state.Value;
+        }
         if (_shown.Id is { Length: > 0 })
         {
             var open = await c.Run(conversation, new ConversationQuery(_shown.Account, _shown.Id, false, false));          // a slow mailbox: ReadConversation's own time limit, then the copy
@@ -118,6 +124,20 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         {
             var back = await c.Run(takeBack, refusal);
             return back.Ok ? PageResult.Redirect(here, "tidy.did_back") : PageResult.Again(back.Error!);
+        }
+        // the Undo of "clean it up after all": the "no" is said again
+        if (c.Query("no") is { Length: > 0 } undone && Refusal(group, undone) is { } once)
+        {
+            var no = await c.Run(refuse, once);
+            return no.Ok ? PageResult.Redirect(here, once.Sender is null ? "tidy.did_kept_mail" : "tidy.did_kept_sender") : PageResult.Again(no.Error!);
+        }
+        // the key under a mail that is kept already: the "no" is taken back (saying it first is how its id is found; it is the same "no")
+        if (form.Get("keep") is ['b', ':', .. var value] && Refusal(group, value) is { } kept)
+        {
+            var no = await c.Run(refuse, kept);
+            if (!no.Ok) return PageResult.Again(no.Error!);
+            var back = await c.Run(takeBack, no.Value.Id);
+            return back.Ok ? PageResult.Redirect(here, "tidy.did_back", null, new HintAction(TidyWords.Address(here, ("no", value)), "common.undo", Post: true)) : PageResult.Again(back.Error!);
         }
         if (form.Get("keep") is { Length: > 0 } keep)
         {
@@ -187,7 +207,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         page.Add(new Base.Ui.Form(here) { Id = Act, Layout = "" });
         page.Add(new Mail.Compose.ComposeScripts());
         page.Add(new TidyCounts());
-        page.Add(new Columns(group, _senders, _mails, _rules, _place, _conversation, _shown));
+        page.Add(new Columns(group, _senders, _mails, _rules, _place, _conversation, _shown, _kept));
         page.Add(new Bar(group, _senders, _place));
         if (_noUnsubscribe is { } why) page.Add(Notice.Danger("err." + why.Code));
         Dialogs(page, group);
@@ -273,13 +293,13 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         }
     }
 
-    private sealed class Columns(GroupSummary group, SendersView view, GroupMails list, IReadOnlyList<RuleView> rules, GroupPlace place, Conversation? open, (Guid Account, string Id) shown) : IComponent
+    private sealed class Columns(GroupSummary group, SendersView view, GroupMails list, IReadOnlyList<RuleView> rules, GroupPlace place, Conversation? open, (Guid Account, string Id) shown, KeptState kept) : IComponent
     {
         public void Write(ref Html h)
         {
             var step = place.Id.Length > 0 ? 2 : place.Sender is not null || place.All ? 1 : 0;
             var chosen = view.Senders.FirstOrDefault(s => s.Address == place.Sender);
-            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, shown.Id, shown.Account, place);
+            IComponent pane = open is null ? new Muted("tidy.pane.pick") : new MailPaneView(open, shown.Id, shown.Account, place, kept);
             var marked = open is null ? place : place with { Account = shown.Account, Id = shown.Id };          // only the row's mark: the step comes from the address
             new TriPane(
                 new TriArea("tidy.senders", new TickRows("tidy-senders", "tidy.senders", SenderRows(ref h))),
@@ -392,7 +412,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
 }
 
 /// <summary>The mail that is open beside the list: subject, sender, text or locked frame, and the two "keep" keys.</summary>
-internal sealed class MailPaneView(Conversation v, string id, Guid account, GroupPlace place) : IComponent
+internal sealed class MailPaneView(Conversation v, string id, Guid account, GroupPlace place, KeptState kept) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -413,8 +433,9 @@ internal sealed class MailPaneView(Conversation v, string id, Guid account, Grou
         var address = ComposeChecks.AddressOf(mail.From).ToLowerInvariant();
         new Base.Ui.Form(action,
             new El(Tag.Div,
-                new Button("tidy.pane.keep", ButtonKind.Neutral) { Name = "keep", Value = "m:" + account.ToString("D") + ":" + mail.Id, IconName = Ic.HeartLine },
-                new Button("tidy.pane.keep_all", ButtonKind.Neutral) { Name = "keep", Value = "s:" + address, IconName = Ic.User, Words = [("name", name)] }).Class("cluster")) { Layout = "" }.Write(ref h);
+                new Button(kept.Mail ? "tidy.pane.take" : "tidy.pane.keep", ButtonKind.Neutral) { Name = "keep", Value = (kept.Mail ? "b:" : "") + "m:" + account.ToString("D") + ":" + mail.Id, IconName = kept.Mail ? Ic.Check : Ic.HeartLine },
+                new Button(kept.Sender ? "tidy.pane.take_all" : "tidy.pane.keep_all", ButtonKind.Neutral) { Name = "keep", Value = (kept.Sender ? "b:" : "") + "s:" + address, IconName = kept.Sender ? Ic.Check : Ic.User, Words = [("name", name)] })
+                .Class("cluster")) { Layout = "" }.Write(ref h);
     }
 }
 
@@ -444,11 +465,12 @@ public sealed class TidyMailsPart(ReadTidyMails mails) : Part
 }
 
 /// <summary>One mail beside the list, fetched by the script of the three areas. It is not marked read.</summary>
-[Part("/tidy/mail", "mail.write"), Budget(Trips = 8, Kb = 500, Ms = 250)]
-public sealed class TidyMailPart(ReadConversation conversation) : Part
+[Part("/tidy/mail", "mail.write"), Budget(Trips = 9, Kb = 500, Ms = 250)]
+public sealed class TidyMailPart(ReadConversation conversation, ReadTidyKept keptState) : Part
 {
     private GroupPlace _place = new("", null, false, Guid.Empty, "", 1, null, false);
     private Conversation? _open;
+    private KeptState _kept = new();
 
     public override async ValueTask Load(PageContext c)
     {
@@ -458,7 +480,9 @@ public sealed class TidyMailPart(ReadConversation conversation) : Part
         var open = await c.Run(conversation, new ConversationQuery(_place.Account, _place.Id, false, false));
         if (!open.Ok) { c.Fail(open.Error!); return; }
         _open = open.Value;
+        var state = await c.Run(keptState, new KeptQuery(group, _place.Account, _place.Id));
+        if (state.Ok) _kept = state.Value;
     }
 
-    public override IComponent Define() => new MailPaneView(_open!, _place.Id, _place.Account, _place);
+    public override IComponent Define() => new MailPaneView(_open!, _place.Id, _place.Account, _place, _kept);
 }

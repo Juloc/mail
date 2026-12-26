@@ -75,3 +75,17 @@ public sealed class TakeBackTidyRefusal : Service<Guid, None>
             ? Error.NotFound("tidy.refusal_not_found", "This is not remembered (anymore).")
             : new None();
 }
+
+/// <summary>Whether the person has said "no" to this mail, or to its sender, in the group: what the two keys under an opened mail say.</summary>
+public sealed class ReadTidyKept : Service<KeptQuery, KeptState>
+{
+    public override ServiceInfo Info => new(Op.Read, "mail.read");
+
+    protected override Error? Validate(KeptQuery input) => GroupQuery.Check(input.Group);
+
+    protected override async ValueTask<Result<KeptState>> Run(Call<KeptQuery> c) => (await c.Sql.QueryAsync("""
+        select exists (select 1 from mail_sort_no n where n.owner_id = $1 and n.grp = $2 and n.account_id = $3 and n.gmail_id = $4),
+               exists (select 1 from mail_sort_no n join mail_header h on h.owner_id = n.owner_id and h.sender = n.sender
+                       where n.owner_id = $1 and n.grp = $2 and n.sender <> '' and h.account_id = $3 and h.gmail_id = $4)
+        """, static r => new KeptState(r.GetBoolean(0), r.GetBoolean(1)), c.Ct, c.UserId, c.In.Group, c.In.Account, c.In.Id))[0];
+}

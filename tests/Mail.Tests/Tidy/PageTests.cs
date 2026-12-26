@@ -163,6 +163,35 @@ public sealed partial class TidyPageTests
     }
 
     [Fact]
+    public async Task A_kept_mail_or_sender_is_proposed_again_by_its_key_and_that_is_taken_back_too()
+    {
+        await using var k = await WithMailsAsync();
+        var mail = (await k.CallAsync<ReadTidyMails, GroupMailQuery, GroupMails>(new GroupMailQuery(Groups.Offers))).Value.Items[0];
+        var at = $"/tidy/group/offers?a={mail.AccountId:D}&id={mail.GmailId}";
+        var (one, all) = ($"m:{mail.AccountId:D}:{mail.GmailId}", "s:shop@example.com");
+        Assert.Contains("value=\"" + one + "\"", (await GetAsync(k, at)).Html);
+
+        foreach (var (value, left, words) in new[] { (one, 2, "Doch mit aufräumen"), (all, 1, "doch aufräumen") })
+        {
+            await PostAsync(k, "/tidy/group/offers", null, ("keep", value));
+            Assert.Equal(left, Count(await k.GroupsAsync(), Groups.Offers));
+            var page = (await GetAsync(k, at)).Html;
+            Assert.Contains(words, page);
+            Assert.Contains("value=\"b:" + value + "\"", page);
+            Assert.Contains("value=\"b:" + value + "\"", (await GetAsync(k, $"/tidy/mail?group=offers&a={mail.AccountId:D}&id={mail.GmailId}")).Html);
+
+            var again = await PostAsync(k, "/tidy/group/offers", null, ("keep", "b:" + value));
+            Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
+            var cookie = Uri.UnescapeDataString(string.Join('\n', again.Headers.GetValues("Set-Cookie")));
+            Assert.Contains("no=", cookie);          // the toast has its "Rückgängig"
+            await PostAsync(k, "/tidy/group/offers?no=" + Uri.EscapeDataString(value), null);
+            Assert.Equal(left, Count(await k.GroupsAsync(), Groups.Offers));
+            await PostAsync(k, "/tidy/group/offers", null, ("keep", "b:" + value));
+            Assert.Equal(3, Count(await k.GroupsAsync(), Groups.Offers));
+        }
+    }
+
+    [Fact]
     public async Task The_target_and_from_now_on_reach_the_services()
     {
         await using var k = await WithMailsAsync();
