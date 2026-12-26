@@ -115,7 +115,7 @@ internal sealed class TidyAiLine(AiState ai, LookProgress look) : IComponent
     {
         if (!ai.Configured)
         {
-            if (ai.Way is { } way) new OutsideMissing(way, AiLink.Name).Write(ref h);
+            if (ai.Way is { } way) new El(Tag.Div, new OutsideMissing(way, AiLink.Name)).Class("cluster").Write(ref h);          // its key as wide as its words
             else new Muted("tidy.ai.not_connected").Write(ref h);
         }
         else if (!ai.Enabled) new El(Tag.Div, new Muted("tidy.ai.off"), new LinkButton(AiCard.Address, "tidy.ai.switch_on", ButtonKind.Neutral) { Size = ButtonSize.Small }).Class("cluster").Write(ref h);

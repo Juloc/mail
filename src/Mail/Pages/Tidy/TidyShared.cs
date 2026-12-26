@@ -96,7 +96,7 @@ internal sealed class TidyHead(string current, int? rules, bool runs, string inf
         List<NavLink> tabs = [new NavLink("/tidy", "tidy.tab.proposals", current == "proposals")];
         tabs.Add(new NavLink("/tidy/rules", "tidy.tab.rules", current == "rules") { Text = rules is > 0 ? h.Plain("tidy.tab.rules") + " " + TidyWords.Count(ref h, rules.Value) : null });
         if (runs) tabs.Add(new NavLink("/tidy/runs", "tidy.tab.runs", current == "runs"));
-        new WorkRow(h.Plain("tidy.title"), new Capsule("tidy.title", [.. tabs]), new LinkButton(info, "tidy.never", ButtonKind.Neutral) { IconName = Ic.Shield, IconOnly = true }) { NameOnPhone = false }.Write(ref h);
+        new WorkRow(h.Plain("tidy.title"), new Capsule("tidy.title", [.. tabs]), new LinkButton(info, "tidy.never", ButtonKind.Neutral) { IconName = Ic.Shield, IconOnly = true, Dialog = true }) { NameOnPhone = false }.Write(ref h);
     }
 }
 

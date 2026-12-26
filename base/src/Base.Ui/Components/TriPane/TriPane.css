@@ -7,6 +7,7 @@
 .tri-scroll { min-width: 0; padding: 0 2px 170px; }
 .tri-area.plate { border-radius: var(--r-card); background: var(--glass, var(--surface)); box-shadow: var(--raised); }
 .tri-area.plate > .tri-scroll { padding: 16px 18px 190px; }
+.tri-bar .fb-form { flex: 1 1 100%; min-width: 0; }     /* a FilterBar measures its own width (its element has no box) */
 @media (max-width: 899px) {
   .tri-pane.s0 > :not(.a1), .tri-pane.s1 > :not(.a2), .tri-pane.s2 > :not(.a3) { display: none; }
 }

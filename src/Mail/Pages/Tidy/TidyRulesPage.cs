@@ -120,7 +120,7 @@ public sealed class TidyRulesPage(ReadTidyRules rules, ReadTidyRuns runs, SetTid
                             new(TargetKind.Folder, folder, Ic.Folder, r.Target.Target == TargetKind.Folder),
                             new(TargetKind.Trash, h.Plain("tidy.to.trash"), Ic.Trash, r.Target.Target == TargetKind.Trash),
                         ]),
-                        new LinkButton(TidyWords.Address("/tidy/rules", ("ask", "delete"), ("rule", r.Id.ToString("D"))), "tidy.rule.delete", ButtonKind.Neutral) { IconName = Ic.X, IconOnly = true },
+                        new LinkButton(TidyWords.Address("/tidy/rules", ("ask", "delete"), ("rule", r.Id.ToString("D"))), "tidy.rule.delete", ButtonKind.Neutral) { IconName = Ic.X, IconOnly = true, Dialog = true },
                     ],
                     Note = note,
                 });

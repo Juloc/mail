@@ -200,8 +200,8 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             return;
         }
         if (_group is not { } group) return;
-        // the group's own row is the visible head (and its way back); the phone's bar keeps the page's name
-        page.Title("tidy.title").HeadUnseen().Place("/tidy");
+        // the group is the page's name (beside the arrow back, in the phone's bar); its row holds the keys
+        page.Title("tidy.group." + group.Group).HeadUnseen().Back(TidyWords.Address("/tidy", ("off", _place.Off))).Place("/tidy");
         var here = _place.With();
         page.Add(new Head(group, _place));
         page.Add(new Base.Ui.Form(here) { Id = Act, Layout = "" });
@@ -251,7 +251,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
                 new(TargetKind.Trash, h.Plain("tidy.to.trash"), Ic.Trash, group.Target.Target == TargetKind.Trash),
             ]))
             {
-                Back = TidyWords.Address("/tidy", ("off", place.Off)), Key = (place.With(("ask", "rule")), "tidy.from_now", Ic.Repeat),
+                Key = (place.With(("ask", "rule")), "tidy.from_now", Ic.Repeat), KeyOpensDialog = true, NameOnPhone = false,
             }.Write(ref h);
         }
     }
@@ -364,7 +364,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             if (sender is null) { h.Open(Tag.B); h.T("tidy.senders.every"); h.Close(Tag.B); return; }
             new Avatar(sender.Name) { Cat = TidyWords.Colour(sender.Address), Size = AvatarSize.Row }.Write(ref h);
             h.Open(Tag.B); h.Text(Shown.Of(sender.Name)); h.Close(Tag.B);
-            new LinkButton(place.With(("ask", "unsubscribe")), sender.Unsubscribed is null ? "tidy.unsubscribe" : "tidy.unsubscribed", ButtonKind.Neutral) { IconName = sender.Unsubscribed is null ? Ic.Ban : Ic.Check }.Write(ref h);
+            new LinkButton(place.With(("ask", "unsubscribe")), sender.Unsubscribed is null ? "tidy.unsubscribe" : "tidy.unsubscribed", ButtonKind.Neutral) { IconName = sender.Unsubscribed is null ? Ic.Ban : Ic.Check, Dialog = true }.Write(ref h);
         }
     }
 
@@ -421,11 +421,9 @@ internal sealed class MailPaneView(Conversation v, string id, Guid account, Grou
         h.Open(Tag.P); h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("tri-back"u8); h.Class("third"u8); h.Set(Attr.Href, (place with { Id = "" }).With(("v", "1"))); h.Set(Attr.Data("step"), "1"); Icon.WriteSmall(ref h, Ic.Left); h.T("tidy.mails"); h.Close(Tag.A); h.Close(Tag.P);
         h.Open(Tag.H2); if (v.Subject.Length == 0) h.T("mail.nosubject"); else h.Text(Shown.Of(v.Subject)); h.Close(Tag.H2);
         var name = Shown.Of(SenderName.Of(mail.From));
-        h.Open(Tag.Div); h.Class("cluster"u8);
-        new Avatar(name) { Cat = TidyWords.Colour(mail.From), Size = AvatarSize.Head }.Write(ref h);
-        h.Open(Tag.B); h.Text(name); h.Close(Tag.B);
-        h.Open(Tag.Span); h.Class("muted"u8); h.Text(TidyWords.Day(ref h, mail.Date)); h.Close(Tag.Span);
-        h.Close(Tag.Div);
+        // the head of a mail as on the reading page; what follows stands with room between
+        h.Open(Tag.Div); h.Class("stack"u8);
+        new RowList(new ListRow(new Avatar(name) { Cat = TidyWords.Colour(mail.From), Size = AvatarSize.Row }, new Text(name), new Text(TidyWords.Day(ref h, mail.Date)))).Write(ref h);
         if (mail.Framed) new LockedFrame(MailHtmlPage.Address(account, mail.Id)) { Size = mail.Size }.Write(ref h);
         else if (mail.Text.Length > 0) new MailText(mail.Text).Write(ref h);
         else new Muted("mail.notext").Write(ref h);
@@ -436,6 +434,7 @@ internal sealed class MailPaneView(Conversation v, string id, Guid account, Grou
                 new Button(kept.Mail ? "tidy.pane.take" : "tidy.pane.keep", ButtonKind.Neutral) { Name = "keep", Value = (kept.Mail ? "b:" : "") + "m:" + account.ToString("D") + ":" + mail.Id, IconName = kept.Mail ? Ic.Check : Ic.HeartLine },
                 new Button(kept.Sender ? "tidy.pane.take_all" : "tidy.pane.keep_all", ButtonKind.Neutral) { Name = "keep", Value = (kept.Sender ? "b:" : "") + "s:" + address, IconName = kept.Sender ? Ic.Check : Ic.User, Words = [("name", name)] })
                 .Class("cluster")) { Layout = "" }.Write(ref h);
+        h.Close(Tag.Div);
     }
 }
 

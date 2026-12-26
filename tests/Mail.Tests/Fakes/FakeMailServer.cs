@@ -122,9 +122,10 @@ public sealed class FakeMailServer : IMailServer
     {
         if (Role(folder) != "all") return [.. Mails.Where(m => m.FolderId == folder)];
         var shown = Mails.Where(m => m.FolderId == folder).ToList();
+        var ids = shown.Where(m => m.GmailId.Length > 0).Select(m => m.GmailId).ToHashSet(StringComparer.Ordinal);      // a mail without an id is never the same as one of another folder
         foreach (var m in Mails.Where(m => m.FolderId != folder && !Aside(m.FolderId)))
         {
-            if (shown.Any(x => Same(x, m))) continue;
+            if (m.GmailId.Length > 0 && !ids.Add(m.GmailId)) continue;
             var key = m.GmailId.Length > 0 ? m.GmailId : m.FolderId + ":" + m.Uid;
             if (!_allUids.TryGetValue(key, out var uid)) _allUids[key] = uid = ++_nextAll;
             shown.Add(m with { FolderId = folder, Uid = uid });
