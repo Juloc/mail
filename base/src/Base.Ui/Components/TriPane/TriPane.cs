@@ -14,24 +14,24 @@ public sealed record TriArea(string LabelKey, IComponent Body)
 /// <summary>
 /// Three areas side by side (who | what of them | the one that is open), each scrolling by itself (<c>new TriPane(a, b, c) { Step = 1 }</c>, decision 990). Below 900 px one area at a time, chosen by <see cref="Step"/> (0, 1, 2);
 /// the page writes the way back in the area's head with the class <c>tri-back</c> (and <c>data-step</c> to only turn the step), shown only there. A row of the second area with <c>data-pane</c> (<see cref="TickRow.Pane"/>) is asked for and put into the third area by <c>TriPane.js</c>. Without script the step comes from the address.
+/// The page writes what is open first: when the address names none, the third area holds the first row's content and that row is marked, so nothing changes after the page is seen (decision 878). Up to 1250 px the third area takes the place of the second, and
+/// opening it is a step of the history: Back leads to the list.
 /// </summary>
 public sealed class TriPane(TriArea first, TriArea second, TriArea third) : IComponent
 {
     public int Step { get; init; }
     /// <summary>The page is the screen: the areas take the height left under the page's head and scroll by themselves.</summary>
     public bool Fill { get; init; }
-    /// <summary>A wide screen opens the first row of the second area into the third by itself (with script).</summary>
-    public bool Auto { get; init; }
 
     public void Write(ref Html h)
     {
         h.Use("c/TriPane.css");
         h.Use("c/TriPane.js");
-        h.Open(Tag.Div); h.Class("tri-pane"u8); h.Class(Step switch { 1 => "s1", 2 => "s2", _ => "s0" }); if (Fill) h.Class("fill"u8); if (Auto) h.Flag(Attr.Data("auto"));
+        h.Open(Tag.BTriPane); h.Class("tri-pane"u8); h.Class(Step switch { 1 => "s1", 2 => "s2", _ => "s0" }); if (Fill) h.Class("fill"u8);
         Area(ref h, first, "a1");
         Area(ref h, second, "a2");
         Area(ref h, third, "a3");
-        h.Close(Tag.Div);
+        h.Close(Tag.BTriPane);
     }
 
     private static void Area(ref Html h, TriArea a, string place)

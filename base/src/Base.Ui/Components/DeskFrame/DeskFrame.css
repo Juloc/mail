@@ -23,7 +23,7 @@
 .d-desk .nav-item[aria-current="page"]:hover { color: var(--accent-ink); }      /* the chosen place of a window's side list keeps its colour under the pointer */
 
 /* the tray at the right of the taskbar (decision 500): the overview, the search, the bell, the clock with the date and the person; the buttons are 36 px, 44 px on a tablet (touch) */
-.d-tray { display: flex; align-items: center; gap: 2px; flex: none; }
+.d-tray { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
 .d-mb { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 9px; justify-content: center; border: 0; border-radius: var(--hl-r); background: none; color: var(--text); font: inherit; cursor: pointer; }
 button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
 .d-mb b { font-weight: 650; }
@@ -66,7 +66,7 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-icons .tl.pick, .d-icons .tl.drop-on { background: var(--g-strong); box-shadow: var(--g-edge); }
 /* the one menu of all wall icons (decision 554): no size and no place of its own, the list opens at the pointer (DeskIcons.js); without script it stays hidden */
 .d-icon-menu { position: absolute; top: 0; left: 0; width: 0; height: 0; }
-.d-icon-menu:not(:defined) { display: none; }
+@media (scripting: none) { .d-icon-menu { display: none; } }
 .d-icon-menu [hidden] { display: none; }
 .d-big { display: flex; flex-direction: column; gap: 4px; }
 .d-big > b { font: 300 44px/1 var(--font-head); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
@@ -81,7 +81,7 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .wg-link > span { color: var(--text-2); font-size: var(--text-s); }
 .wg-grip { display: none; position: absolute; top: -10px; right: -10px; z-index: 4; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; color: var(--text); --own: var(--surface); background: var(--own); box-shadow: var(--plate); cursor: pointer; opacity: 0; touch-action: none; }
 .wg-grip .icon { width: 14px; height: 14px; }
-b-widgets:defined .wg-grip { display: grid; place-items: center; }
+@media (scripting: enabled) { b-widgets .wg-grip.wg-grip { display: grid; place-items: center; } }
 .wg:hover .wg-grip, .wg-grip:focus-visible { opacity: 1; }
 .wg.dragging { z-index: 7; box-shadow: var(--lift-3); cursor: grabbing; pointer-events: none; }
 /* the editing of the widgets (Widgets.js): a cover over the frame takes the drag, a round X removes, the corner sizes; the tiles stay still otherwise */
@@ -95,7 +95,7 @@ b-widgets.editing .wg-grip { display: none; }
 .wg-size { position: absolute; z-index: 4; right: -10px; bottom: -10px; width: 28px; height: 28px; border-radius: 50%; --own: var(--surface); background: var(--own); box-shadow: var(--plate); color: var(--text); cursor: nwse-resize; touch-action: none; }
 .wg-size::before { content: ""; position: absolute; right: 9px; bottom: 9px; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; border-radius: 0 0 3px 0; }
 .d-widgets > .btn.wg-done { position: fixed; bottom: calc(var(--bar-room, 72px) + 14px); left: 50%; translate: -50% 0; z-index: 21; margin: 0; pointer-events: auto; }      /* "Done" of the wall's widget editing: over the taskbar, not one of the grid's items */
-@media (hover: none) { b-widgets:defined .wg-grip { display: none; } }      /* a finger holds the widget instead of a pencil */
+@media (hover: none) and (scripting: enabled) { b-widgets .wg-grip.wg-grip { display: none; } }      /* a finger holds the widget instead of a pencil */
 .wg:has(.menu-wrap[open]) { z-index: 6; }                 /* the open menu reaches over the tiles beside it (each tile is a stacking context of its own) */
 .wg.dragging .wg-frame { pointer-events: none; }
 .wg.drop-before, .wg.drop-after { box-shadow: var(--drop-target); }
@@ -160,12 +160,19 @@ html:has(.wg-page), body:has(.wg-page) { background: transparent; }
 .d-demo h2 { margin: 0 0 8px; font: 500 var(--text-l)/1.2 var(--font-head); letter-spacing: -0.015em; }
 /* the windows with script (Desk.js, decision 390): the controls, the edges, the snap preview and the program in its frame. Without script none of it shows. */
 .d-wctl { display: none; order: 9; margin-left: 4px; padding-right: 6px; gap: 2px; align-items: center; }
-b-desk:defined .d-wctl { display: flex; }
+@media (scripting: enabled) { b-desk .d-wctl.d-wctl { display: flex; } }
 .d-wc { display: grid; place-items: center; width: 32px; height: 28px; border-radius: var(--r-s); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .d-wc:hover, .d-wc:focus-visible { background: var(--surface-3); outline: none; }
 .d-wc .icon { width: 16px; height: 16px; }
 .d-wc.max i { width: 10px; height: 10px; border-radius: 2px; box-shadow: var(--ring-current); }
 .d-wc.close:hover, .d-wc.close:focus-visible { background: var(--danger); color: var(--on-danger); }
+/* the arrow before the app's sign (decision 1065): the other keys' size and looks, grey while there is nothing to go back to; never squeezed, the title gives way */
+.d-wback { flex: none; }
+.d-wback[hidden] { display: none; }
+@media (scripting: none) { .d-wback { display: none; } }
+.d-wback[aria-disabled="true"] { color: var(--text-3); cursor: default; }
+.d-wback[aria-disabled="true"]:hover { background: none; }
+.d-wbar.d-wmc > .d-wctl > .d-wopen, .d-win.d-narrow .d-wopen { display: none; }      /* a program's own bar leaves it out as it leaves out reload, a narrow window so that its title stays; the window menu has it (decision 1051) */
 b-desk:defined .d-wbar { cursor: grab; touch-action: none; }      /* a finger drags the window by a long press (Drag.js), so the bar does not scroll */
 .d-wbar:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 b-desk.dragging, b-desk.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
@@ -220,7 +227,7 @@ b-desk.dragging iframe { pointer-events: none; }
 .wh-75 { --wh: 75%; } .wh-80 { --wh: 80%; } .wh-85 { --wh: 85%; } .wh-90 { --wh: 90%; } .wh-95 { --wh: 95%; }
 .wh-100 { --wh: 100%; }
 
-/* the taskbar (decision 500, D1): full width at the bottom, 48 px; the start button, the pinned apps and (from script) the open ones, one icon per app; the tray at the right. An app with several windows lists them above its icon (.d-wlist, Desk.js) */
+/* the taskbar (decision 500, D1): full width at the bottom, 48 px; the start button, the pinned apps and (from script) the open ones, one icon per app, together in the middle; the tray at the right. An app with several windows lists them above its icon (.d-wlist, Desk.js) */
 .d-dock { position: absolute; z-index: 20; left: var(--bar-m); right: var(--bar-m); bottom: var(--bar-m); height: var(--bar-now, var(--bar-h)); display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) 0 var(--s2); border-radius: calc(var(--bar-h) * 0.36); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); }
 .d-dock.inline { position: relative; inset: auto; height: 60px; width: 100%; max-width: 760px; margin: 0 auto; border-radius: 22px; }
 .d-dk { position: relative; display: grid; place-items: center; width: calc(var(--bar-h) - 12px); height: calc(var(--bar-h) - 12px); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -229,14 +236,20 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-dk[data-focused] { background: var(--key-fill); box-shadow: var(--raised); }       /* the active app: a light raised plate under its picture (decision 850) */
 .d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--accent-soft); box-shadow: var(--ring-key-on); }
 .d-item { display: grid; }
-.d-dock .d-start-btn { margin-right: 4px; width: calc(var(--bar-h) - 6px); height: calc(var(--bar-h) - 6px); }
+.d-dock .d-start-btn { flex: none; margin: 0 calc(4px - var(--s2)) 0 0; width: calc(var(--bar-h) - 6px); height: calc(var(--bar-h) - 6px); }
 .d-start-btn .ico { --i: calc(var(--bar-h) - 12px); }      /* the JulOS 3D picture, no plate behind it */
 .d-start-btn .ico.soft { --i: 40px; border-radius: var(--r-m); background: var(--accent-fill); color: var(--on-accent-mark); box-shadow: var(--raised-small); }
 .d-open { display: contents; }
-/* one continuous taskbar (decision 817): the start and the search at the left, the keys of the apps in the middle, the status, the clock with the notices and the person at the right */
-.d-keys { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: safe center; gap: 4px; padding-block: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }      /* the keys stand in the middle, and when they do not fit the bar scrolls sideways (Desk.js: the wheel turns it, a soft fade at the ends) */
+/* one continuous taskbar (decision 817): the house (start), a search where the host has one and the keys of the apps are one group in the middle of the WHOLE bar (decision 1055): the two outer columns are equal, so the middle is the screen's. The right one is never
+ * narrower than the status area: when the group no longer fits beside it, the left column gives way and the group stands beside the status area (the keys then scroll; the house never does). CSS only: nothing moves after the first frame. The status, the clock with the notices and the person at the right */
+.d-dock:not(.inline) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, max-content) minmax(max-content, 1fr); padding-inline: var(--s3); }
+.d-dock:not(.inline) > * { grid-column: 3; grid-row: 1; }
+.d-dock:not(.inline) > .d-start-btn { grid-column: 2; }
+.d-dock:not(.inline) > .d-keys { grid-column: 4; }
+.d-dock:not(.inline) > .d-tray { grid-column: 5; justify-self: end; }
+.d-keys { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: safe center; gap: 4px; padding-block: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }      /* as wide as its keys, at most the room; when they do not fit it scrolls sideways (Desk.js: the wheel turns it, a soft fade at the ends) */
 .d-item[hidden] { display: none; }
-b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's menu is the one Desk.js draws over it */
+@media (scripting: enabled) { b-desk .d-keys.d-keys b-menu { display: none; } }      /* with script a key's menu is the one Desk.js draws over it */
 .d-clockkey { height: 44px; padding: 0 var(--s2); gap: var(--s2); border-radius: var(--r-s); }
 .d-clockkey .d-clock { padding: 0; }
 .d-clockkey .d-rel:empty { display: none; }
@@ -253,9 +266,10 @@ b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's men
 @media (min-width: 600px) {
   .d-notices.anchored { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; padding: 16px; margin: 0; border-radius: 0; width: min(392px, calc(100vw - 20px)); scrollbar-width: none; }      /* the padding is room for the cards' shadows (Anchored.js puts the panel 16 px further out) */
   .d-notices.anchored:popover-open { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-  .d-notices.anchored .notice-list { min-height: 0; margin: auto -16px 0; padding: 4px 16px; overflow-y: auto; scrollbar-width: none; }      /* the cards sit at the bottom; many of them scroll, the calendar under them stays whole */
+  .d-notices.anchored .notice-panel { display: flex; flex-direction: column; min-height: 0; }
+  .d-notices.anchored .notice-bulk { flex: none; margin: 0 0 var(--s2); padding: var(--s1) var(--s2) var(--s1) var(--s3); border-radius: var(--r-l); --own: var(--surface); background: var(--own); box-shadow: var(--plate); }
+  .d-notices.anchored .notice-list { min-height: 0; margin: 0 -16px; padding: 4px 16px; overflow-y: auto; overscroll-behavior: contain; }      /* many cards scroll under the head; the calendar under them stays whole */
   .d-notices.anchored .d-cal { flex: none; }
-  .d-notices.anchored > .grid-title, .d-notices.anchored .notice-bulk { display: none; }      /* every card has its own X; no row of buttons over the cards */
   .d-notices.anchored .empty { padding: var(--s4); border-radius: var(--r-l); --own: var(--surface); background: var(--own); box-shadow: var(--plate); }
 }
 .d-cal-now { display: grid; gap: 2px; padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid color-mix(in oklab, var(--text) 10%, transparent); }
@@ -293,7 +307,7 @@ b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's men
 .d-item > b-menu > .menu-wrap { top: -4px; right: -4px; }
 .d-wbar > b-menu { display: contents; }
 .d-wbar > b-menu > .menu-wrap { position: relative; top: auto; right: auto; margin-right: 6px; }
-.d-start { position: fixed; inset: auto; margin: 0; z-index: 25; border: 0; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); overflow-y: auto; left: max(var(--bar-m, 12px), 8px); translate: none; bottom: calc(var(--bar-room) + 4px);      /* over the start button at the left (the owner, 21 Dec) */ width: min(660px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); padding: 22px; border-radius: 28px; }
+.d-start { position: fixed; inset: auto; margin: 0; z-index: 25; border: 0; color: var(--text); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); overflow-y: auto; left: 0; right: 0; margin-inline: auto; translate: none; bottom: calc(var(--bar-room) + 4px);      /* centred in the window, over the house in the middle of the bar (decision 1051) */ width: min(660px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); padding: 22px; border-radius: 28px; }
 .d-start .tiles { grid-template-columns: repeat(6, 1fr); }
 .d-start .grid.finding > :not(.grid-search, .grid-found) { display: none; }
 .d-start .tl .ico { --i: 46px; }
@@ -323,7 +337,7 @@ b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's men
 .d-tray-btn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); cursor: pointer; align-items: center; justify-content: center; }
 .d-tray-btn:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
 .d-tray-btn .icon { width: 18px; height: 18px; }
-b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { display: inline-flex; }
+@media (scripting: enabled) { b-switch ~ .d-dock .d-sw-btn.d-sw-btn, b-switch ~ .d-start .d-sw-btn.d-sw-btn { display: inline-flex; } }
 .d-over-empty { display: none; }
 .d-altab { display: none; position: absolute; left: 50%; translate: -50% 0; top: 52px; z-index: 30; gap: 8px; max-width: calc(100% - 32px); padding: 14px; border-radius: 30px; background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-3); overflow-x: auto; scrollbar-width: none; }
 .d-desk.sw-strip .d-altab { display: flex; }
@@ -365,7 +379,7 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
 .d-desk.sw-over .d-win > .d-wbar > b-menu, .d-desk.sw-cards .d-win > .d-wbar > b-menu, .d-desk.sw-over .d-win .d-wbar .d-grow, .d-desk.sw-cards .d-win .d-wbar .d-grow, .d-desk.sw-over .d-win > .d-rs, .d-desk.sw-cards .d-win > .d-rs { display: none; }
 .d-desk.sw-over .d-win .d-wbar b, .d-desk.sw-cards .d-win .d-wbar b { font-size: calc(var(--text-m) / var(--k)); }
 .d-desk.sw-over .d-win .d-wbar .ico, .d-desk.sw-cards .d-win .d-wbar .ico { --i: calc(26px / var(--k)); }
-.d-desk.sw-cards .d-win .d-wbar .d-wctl { display: none; }
+.d-desk.sw-cards .d-win .d-wbar .d-wctl, .d-desk.sw-cards .d-win .d-wbar .d-wback, .d-desk.sw-over .d-win .d-wbar .d-wback { display: none; }
 .d-desk.sw-over .d-win .d-wbar .d-wctl { display: flex; position: absolute; right: 0; top: 50%; translate: 0 -50%; }
 .d-desk.sw-over .d-win .d-wbar .d-wc:not([data-act="close"]) { display: none; }
 .d-desk.sw-over .d-win .d-wbar .d-wc[data-act="close"] { width: calc(34px / var(--k)); height: calc(34px / var(--k)); border-radius: 50%; background: var(--g-strong); }
@@ -412,8 +426,8 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   :root:not(:has(.d-desk.sw-app, .d-desk.sw-cards, .d-desk.sw-over, :popover-open, b-home.editing)) .p-back { opacity: 0.35; }       /* the three buttons are always there; on the home screen Back has nothing to go back to and looks off (the approved mockup) */
   .p-home i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 50%; }
   .p-recents i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 5px; }
-  /* the panel from the top: the whole screen above the navigation, the head with the clock, the quick buttons, then the notices; "Clear all" stays at the foot */
-  .anchored.d-notices:not(.placed) { inset: 0 0 calc(var(--p-nav) + env(safe-area-inset-bottom)) 0; width: auto; height: auto; max-height: none; margin: 0; padding: calc(env(safe-area-inset-top) + var(--s4)) var(--s3) 0; border-radius: 0; background: var(--surface-2); box-shadow: none; }
+  /* the panel from the top: the whole screen above the navigation, the head with the clock, the quick buttons, then the notices under their head */
+  .anchored.d-notices:not(.placed) { inset: 0 0 calc(var(--p-nav) + env(safe-area-inset-bottom)) 0; width: auto; height: auto; max-height: none; margin: 0; padding: env(safe-area-inset-top) var(--s3) 0; border-radius: 0; background: var(--surface-2); box-shadow: none; }
   .anchored.d-notices:popover-open { display: flex; flex-direction: column; }
   .p-grip { flex: none; position: sticky; bottom: 0; z-index: 3; display: grid; place-items: center; height: 30px; margin: auto calc(-1 * var(--s3)) 0; padding: 0; border: 0; background: var(--surface-2); touch-action: none; cursor: pointer; }
   .p-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: var(--text-3); opacity: 0.55; }
@@ -422,8 +436,7 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   :root:has(.l-drawer:popover-open) :is(.p-nav, .p-status) { background: var(--surface); }
   .p-gear { width: 44px; height: 44px; display: grid; place-items: center; color: var(--text-2); }
   .d-notices::backdrop, .l-drawer::backdrop, .l-recents::backdrop { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }       /* nothing dims the navigation under a panel, and a press on it goes through */
-  .d-notices > .grid-title { display: none; }      /* the head and the cards say what this is */
-  .p-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s2); }
+  .p-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s4) var(--s2) 0; }
   .p-head .d-clock { display: grid; justify-items: start; gap: 2px; text-align: left; }
   .p-head .d-clock > b { font: 300 44px/1 var(--font-head); letter-spacing: -0.03em; }
   .p-head .d-clock > span { font: 500 var(--text-m)/1.2 var(--font); color: var(--text-2); }
@@ -433,9 +446,7 @@ b-switch:defined ~ .d-dock .d-sw-btn, b-switch:defined ~ .d-start .d-sw-btn { di
   .p-q b { font: 650 var(--text-m)/1.2 var(--font); }
   .p-q > span { grid-column: 2; font: 400 var(--text-xs)/1.2 var(--font); color: var(--text-2); }
   .p-q.on { background: var(--accent-soft); }
-  .d-notices .notice-list { display: flex; flex-direction: column; margin-top: var(--s4); }
-  .d-notices .notice-bulk { order: 1; justify-content: flex-end; }      /* "Clear all" at the foot, under the cards */
-  .d-notices .notice-bulk form:has([value="all"]) { display: none; }
+  .d-notices .notice-bulk { position: sticky; top: 0; z-index: 2; margin: var(--s3) calc(-1 * var(--s3)) 0; padding: var(--s1) var(--s3) var(--s1) var(--s4); background: var(--surface-2); }      /* the head stays while the panel scrolls */
 }
 @media (min-width: 600px) { .p-head, .p-quick, .p-grip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .d-desk.sw-cards .d-work > .d-win { transition: none; } }

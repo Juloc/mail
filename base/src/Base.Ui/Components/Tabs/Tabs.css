@@ -39,7 +39,18 @@
 .tabbar.wraps > .tabbar-item { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 599px) { .tabbar.wraps { width: 100%; } }
 
-/* the swipe edge (legacy-late-5 sets it for any .swipe): the fade room at the end of a tab bar that swipes sideways on a phone, kept here because the tab bar's own padding is in the layer parts and wins over that rule */
+/* a phone: tabs that all fit share the whole width equally (as the head tabs do); when they do not, each keeps its words and the row swipes, with a soft edge only where something is left (Swipe.js) */
 @media (max-width: 599px) {
-  .tabbar.swipe { padding-inline-end: var(--s5); }
+  .tabbar.swipe, .capsule.swipe { display: flex; width: 100%; }
+  .tabbar.swipe > .tabbar-item, .capsule.swipe > .capsule-item { flex: 1 1 0; min-width: max-content; }
 }
+
+/* what a key of a set-in bar does is seen at once (decision 1036, every app): under the pointer a light plate (only where there is a pointer, so nothing stays lit after a tap), pressed it goes down, chosen or open it is the raised key; the keyboard has its
+ * line. No state changes a size. A bar a script builds: .capsule with buttons .capsule-item, the open one aria-expanded="true". */
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { cursor: pointer; transition: background 0.14s, box-shadow 0.14s, transform 0.08s; }
+@media (hover: hover) {
+  :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):hover { background: var(--over-set-in); color: var(--text); }
+}
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):is([aria-current="page"], [aria-selected="true"], [aria-expanded="true"]) { background: var(--key-fill); box-shadow: var(--raised); color: var(--accent-ink); }
+:is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item):active { background: var(--key-fill); box-shadow: var(--raised-down); transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) { :is(.capsule, .tabbar) > :is(.capsule-item, .tabbar-item) { transition: none; } }

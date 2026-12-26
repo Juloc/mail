@@ -27,7 +27,7 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
     {
         if (!ai.Configured)
         {
-            new Card(Titled ? "ai.title" : null, new Muted("ai.intro"), Notice.Info("ai.not_available")).Write(ref h);
+            new Card(Titled ? "ai.title" : null, new Muted("ai.intro"), ai.Way is { Kind: OutsideWayKind.NeedsHubRight } way ? new OutsideMissing(way, AiLink.Name) : Notice.Info("ai.not_available")).Write(ref h);
             return;
         }
         new Card(Titled ? "ai.title" : null,

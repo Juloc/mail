@@ -97,6 +97,25 @@ internal static partial class CatalogueExamples
         new PanelRow((1, FormMeters(PartForm.A)), (1, FormMeters(PartForm.B)));
         // end
 
+    private static PanelRow FormParts(string id, double[] values, string[] names, params string[] tones)
+    {
+        Chart Of(ChartParts parts) => new($"{id}-{parts}", names.Select((name, i) => new ChartSeries(name, -1, i < tones.Length ? tones[i] : "")).ToArray(), [new ChartPoint("Now", values)])
+        {
+            Kind = ChartKind.Donut, Parts = parts, TitleKey = "catalog.chart.donut",
+        };
+        return new PanelRow((1, Of(ChartParts.Groove)), (1, Of(ChartParts.Ring)));
+    }
+
+    [Example("Records and totals", "Forms of the chart of parts", "A whole in parts (Kind = ChartKind.Donut) in its two forms (Parts, decision 1012): one straight groove, the standard, and a ring in a groove with a raised disc; one legend of chips. With two, three and five parts, a part of 1 %, a part of nothing and long names.", typeof(Chart), typeof(ChartParts), Wide = true)]
+    private static IComponent FormPartsExample() =>
+        // show
+        new El(Tag.Div,
+            FormParts("f-part-2", [12, 5], ["Under warranty", "Expired"], "ok", "danger"),
+            FormParts("f-part-3", [14, 6, 3], ["Under warranty", "Ends soon", "Expired"], "ok", "warn", "danger"),
+            FormParts("f-part-5", [42, 27, 18, 12, 8], ["Heating", "Power", "Water", "Internet and telephone for the whole house", "Waste"]),
+            FormParts("f-part-t", [99, 1, 0, 30], ["Heating", "Power", "Water", "Grundstücksverwaltungsgesellschaftsbeitrag"])).Class("stack");
+        // end
+
     private static IComponent FormRings(PartForm form) => new El(Tag.Div,
         new Card("catalog.chart.now", new El(Tag.Div,
             new Ring(0, 30) { Form = form }, new Ring(1, 30) { Form = form }, new Ring(21, 30) { Form = form }, new Ring(85, 100) { Form = form, State = "warn" },

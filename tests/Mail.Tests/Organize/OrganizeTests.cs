@@ -205,8 +205,8 @@ public class OrganizeTests
         // Bo cannot take back Mia's step, and cannot find her rows by their ids
         Assert.Equal("organize.undo_none", (await h.RunAsync(bo, h.Svc<UndoOrganize>(), step.Value.Id)).Error!.Code);
         var rowId = (await h.Data.Write.QueryAsync("select row_id from mail_header where owner_id = $1 and uid = $2 and folder_id = $3", r => r.GetGuid(0), Ct, mia.Id, (long)m.Uid, Inbox)).Single();
-        Assert.Single((await h.RunAsync(mia, h.Svc<ResolveRows>(), (IReadOnlyList<Guid>)[rowId])).Value);
-        Assert.Empty((await h.RunAsync(bo, h.Svc<ResolveRows>(), (IReadOnlyList<Guid>)[rowId])).Value);
+        Assert.Single((await h.RunAsync(mia, h.Svc<ResolveRows>(), new RowChoice([rowId]))).Value.Mails);
+        Assert.Empty((await h.RunAsync(bo, h.Svc<ResolveRows>(), new RowChoice([rowId], Threads: true))).Value.Mails);
 
         Assert.Empty(h.Server.Moves);
         Assert.Empty(h.Server.Deleted);
@@ -304,7 +304,7 @@ public class OrganizeTests
         var none = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "archive", ["next"] = "/" });
         Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, none.StatusCode);
         var strangers = await PostAsync(h, mia, "/mail/act", new() { ["do"] = "trash", ["m"] = Guid.NewGuid().ToString("D"), ["next"] = "/" });
-        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, strangers.StatusCode);
+        Assert.Equal("/?gone=mail", strangers.Headers.Location?.OriginalString);          // nothing done; the list says the mail is not there
         Assert.DoesNotContain(h.Server.Moves, x => x.Target == Trash);
     }
 }

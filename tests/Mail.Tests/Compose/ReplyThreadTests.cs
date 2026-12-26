@@ -157,6 +157,19 @@ public sealed partial class WritingWindowTests
     }
 
     [Fact]
+    public async Task The_window_is_the_bar_wherever_it_was_not_brought_up()
+    {
+        var (rig, reply) = await AnswerableAsync();
+        await using var _ = rig;
+        await rig.OpenAsync(reply);
+
+        Assert.Contains("<b-window class=\"cw\" data-state=\"open\"", await rig.PageAsync("/"));
+        // another device: the same session cookie, nothing about the window
+        rig.Cookie = rig.H.Kit.Get("/", rig.Mia.Session).Headers.GetValues("Cookie").Single();
+        Assert.Contains("<b-window class=\"cw\" data-state=\"small\"", await rig.PageAsync("/"));
+    }
+
+    [Fact]
     public void Bare_addresses_split_as_before_and_a_line_that_cannot_be_read_is_refused()
     {
         Assert.Equal(["a@example.com", "b@example.com", "c@example.com"], ComposeChecks.Split("a@example.com; b@example.com c@example.com"));

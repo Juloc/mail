@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace Mail.Tidy;
 
-// Aufräumen, step 1: the groups a look-through found (DECISIONS 60). Every reading starts with GroupSql.With, so the guards are the same everywhere.
+// Aufräumen, step 1: the groups a look-through found (DECISIONS 64). Every reading starts with GroupSql.With, so the guards are the same everywhere.
 
 /// <summary>The rows of the services that read groups.</summary>
 internal static class GroupRead

@@ -63,10 +63,13 @@ public sealed partial class FilterTests
     }
 
     // the subjects of the rows, in the order of the list
-    private static string[] Listed(string html)
+    private static string[] Listed(string html) => [.. Subjects().Matches(Column(html)).Select(m => m.Value).Distinct()];
+
+    // the rows' list; empty when there is none
+    private static string Column(string html)
     {
-        var from = html.IndexOf("<tbody", StringComparison.Ordinal);
-        return from < 0 ? [] : [.. Subjects().Matches(html[from..html.IndexOf("</tbody>", from, StringComparison.Ordinal)]).Select(m => m.Value).Distinct()];
+        var from = html.IndexOf("class=\"list card split-list\"", StringComparison.Ordinal);
+        return from < 0 ? "" : html[from..html.IndexOf("</ul>", from, StringComparison.Ordinal)];
     }
 
     [Fact]
@@ -143,7 +146,7 @@ public sealed partial class FilterTests
     {
         await using var w = await StartAsync();
         var page = await PageAsync(w.H, w.Mia, $"/?q=Mail&state=unread&account={w.Work:D}&from=2026-12-11");
-        Assert.Contains("class=\"fbar\"", page);
+        Assert.Contains("class=\"fbar key-word on-ask", page);
         Assert.DoesNotContain("class=\"chips", page);
         Assert.Contains("name=\"q\" value=\"Mail\"", page);
         Assert.Matches("<option value=\"unread\"[^>]* selected", page);
@@ -153,7 +156,7 @@ public sealed partial class FilterTests
         var bo = await w.H.AddAsync("Bo");
         var alone = await PageAsync(w.H, bo, "/?state=unread");
         Assert.DoesNotContain("name=\"account\"", alone);
-        Assert.Contains("class=\"fbar\"", alone);                                 // a filter that finds nothing keeps the bar
+        Assert.Contains("class=\"fbar key-word on-ask", alone);                                 // a filter that finds nothing keeps the bar
         // an account named in the address stays in the form of a person with one
         Assert.Contains($"name=\"account\" value=\"{bo.Account:D}\"", await PageAsync(w.H, bo, $"/?state=unread&account={bo.Account:D}"));
     }
@@ -168,27 +171,21 @@ public sealed partial class FilterTests
         Assert.Equal("/mail/list?place=inbox&" + query, address);
         var part = await PageAsync(w.H, w.Mia, address);
 
-        static string Table(string html)
-        {
-            var from = html.IndexOf("<div class=\"table-bar\"", StringComparison.Ordinal);
-            return html[from..html.IndexOf("</tbody>", from, StringComparison.Ordinal)];
-        }
-        Assert.Equal(Table(page), Table(part));
+        // the same rows; the page's way back and its check boxes are the only difference the address makes
+        Assert.Equal(Column(page), Column(part));
         Assert.Equal(["Mail Work", "Mail All", "Mail Unread"], Listed(part));
     }
 
     [Fact]
-    public async Task A_phone_row_reads_subject_then_date_account_and_marks()
+    public async Task A_row_reads_who_and_when_then_subject_and_first_words_on_one_line()
     {
         await using var w = await StartAsync();
-        var page = await PageAsync(w.H, w.Mia, "/?state=unread&state=starred");
-        var from = page.IndexOf("class=\"t-sub-m t-own t-one\"", StringComparison.Ordinal);
-        Assert.True(from > 0, "the subject has a line of its own");
-        var row = page[from..page.IndexOf("</td>", from, StringComparison.Ordinal)];
-        int At(string what) => row.IndexOf(what, StringComparison.Ordinal);
-        Assert.True(At("Mail All") > 0 && At("Mail All") < At("class=\"muted\""), "subject, then the first words, on the line that is cut");
-        var date = Regex.Match(row, @"\d{1,2}\.? (Dec|Dez)|\d\d:\d\d");
-        Assert.True(date.Success && At("class=\"muted\"") < date.Index && date.Index < At("class=\"badge cat-soft fit\"") && At("class=\"badge cat-soft fit\"") < At("#paperclip"), "then date, account, marks: " + row);
+        var column = WebUtility.HtmlDecode(Column(await PageAsync(w.H, w.Mia, "/?state=unread&state=starred")));
+        Assert.Contains("class=\"split-who unread\"", column);
+        Assert.Matches("class=\"split-when unread\">[^<]*\\d[^<]*</span>", column);
+        Assert.Matches("class=\"rm\">Mail All( – [^<]+)?</span>", column);
+        Assert.DoesNotContain("split-third", column);
+        Assert.DoesNotContain("badge", column);          // no account in a row
     }
 
     [Fact]

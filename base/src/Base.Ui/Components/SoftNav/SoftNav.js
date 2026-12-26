@@ -4,6 +4,7 @@
 // plain way. Only this server's html is ever parsed, no script of a body runs, the content policy stays the document's (SEC-02, SEC-05). What is taken over is decided in SoftNavPlan.js.
 import { linked, announce } from './dom.js';
 import { takes, good, assetPlan, ownStyle, finalUrl, bare } from './SoftNavPlan.js';
+import { onlyWindow } from './Step.js';        // a window over the page closing is no page change (decision 1067)
 
 const SCRIPT_ROOT = ['data-live', 'data-frame-bar'];       // what scripts put on <html>; the server's page does not know them
 const BUSY_AFTER = 300;                                    // a quick change shows no busy sign at all
@@ -114,7 +115,8 @@ function onNavigate(event) {
   clicked = null;
   const url = event.destination.url;
   const from = source?.closest?.('a[href], area[href], form');
-  const take = takes({
+  const window_ = event.navigationType === 'traverse' && event.destination.sameDocument && onlyWindow(event.destination.index);
+  const take = !window_ && takes({
     type: event.navigationType, canIntercept: event.canIntercept, hashChange: event.hashChange, download: event.downloadRequest, formData: event.formData,
     url, pageUrl: location.href, shownUrl: shown, sameDocument: event.destination.sameDocument,
     rel: from?.getAttribute('rel'), target: source?.getAttribute?.('formtarget') || from?.getAttribute('target'),
@@ -122,7 +124,7 @@ function onNavigate(event) {
   });
   if (!take) {
     // the page's own change of the address (history.replaceState, a fragment) names the content that is shown
-    if (event.destination.sameDocument && event.navigationType !== 'traverse') shown = bare(url);
+    if (event.destination.sameDocument && (window_ || event.navigationType !== 'traverse')) shown = bare(url);
     return;
   }
   event.intercept({ focusReset: 'after-transition', scroll: 'after-transition', handler: () => change(event, url, event.navigationType) });

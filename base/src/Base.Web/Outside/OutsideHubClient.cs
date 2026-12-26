@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Base.Accounts;
+using Base.Data;
 using Microsoft.Extensions.Logging;
 
 namespace Base.Web;
@@ -38,6 +39,23 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
     /// <summary>The client as <see cref="OutsideStore.GetClientAsync"/> gave it, from whichever source.</summary>
     public async Task<OutsideClientRow?> GetClientAsync(string provider, CancellationToken ct) => (await ResolveAsync(provider, ct))?.Client;
 
+    /// <summary>For a person's press of "connect" that found no client (decision 1054): the hub's client, asked at once within its cap. Null when an own client is stored (it cannot be opened then, and the hub's never stands in).</summary>
+    public async Task<ResolvedOutsideClient?> ResolveForPressAsync(string provider, CancellationToken ct)
+    {
+        if (await store.HasClientAsync(provider, ct)) return null;
+        return await hub.GetForPressAsync(provider, ct) is { } fromHub ? new(fromHub, OutsideClientSource.Hub) : null;
+    }
+
+    /// <summary>
+    /// <see cref="ResolveAsync"/> for a page that asks for the way (decisions 1060 and 1064): the hub is asked again when its last answer is older than a minute, and also about a right the connection does not name yet, both within limits of their own.
+    /// </summary>
+    public async Task<ResolvedOutsideClient?> ResolveForWayAsync(string provider, CancellationToken ct)
+    {
+        if (await store.GetClientAsync(provider, ct) is { } own) return new(own, OutsideClientSource.Own);
+        if (await store.HasClientAsync(provider, ct)) return null;
+        return await hub.GetForWayAsync(provider, ct) is { } fromHub ? new(fromHub, OutsideClientSource.Hub) : null;
+    }
+
     /// <summary>The client of the linked hub, also when the app has its own (the copy is kept, the own one still wins): null when the hub gives none.</summary>
     public Task<OutsideClientRow?> HubClientAsync(string provider, CancellationToken ct) => hub.GetAsync(provider, ct);
 
@@ -66,7 +84,7 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
             return made is null || made == theirs.ClientId ? OutsideRevokeVerdict.Drop : OutsideRevokeVerdict.Send;
         }
         if (hub.HasNone) return OutsideRevokeVerdict.Send;
-        return await hub.HoldsRightAsync(provider, ct) ? OutsideRevokeVerdict.Wait : OutsideRevokeVerdict.Send;
+        return await hub.MustWaitAsync(provider, ct) ? OutsideRevokeVerdict.Wait : OutsideRevokeVerdict.Send;
     }
 
     /// <summary>Tells the hub's copy that the provider does not know its client (<see cref="OutsideFailure.Rejected"/>: invalid_client or a 401 of the token door): it is fetched again as soon as the floor between two calls allows. Anything else (a grant that is refused, a fault) says nothing about the client. Does nothing for an own client.</summary>
@@ -84,7 +102,13 @@ public sealed class OutsideClientResolver(OutsideStore store, OutsideHubClient h
 /// The copy is kept sealed in the row <see cref="OutsideStore.HubRow"/> of <c>outside_clients</c> (the base's own sealing, bound to that row), never in a log, never in a page, and read again from there at every use: nothing but the version number and the times
 /// of the calls is kept in memory. A call is made when one is needed (a connect, a refresh of a token, the setup step, the page of the clients) and at most once every <see cref="RefreshEvery"/> after a good answer; <c>401</c>, <c>403</c> and <c>404</c>
 /// drop the copy and wait <see cref="AfterRefusal"/>; <c>429</c>, a fault of the hub, an answer that does not fit and no answer keep the last good copy and wait a back-off that grows from <see cref="BackoffStart"/> to an hour (or the <c>Retry-After</c> of a 429).
-/// A failed exchange with the provider (<see cref="Suspect"/>) allows the next call after <see cref="Floor"/>; a changed link (another key or other rights) allows one at once. Never more than twelve calls an hour, the hub itself answers 30.
+/// A failed exchange with the provider (<see cref="Suspect"/>) allows the next call after <see cref="Floor"/>; a changed link (another key or other rights) allows one at once. Never more than twelve calls an hour by itself; a page that asks for the way asks again after <see cref="LookFloor"/>, at most <see cref="LooksPerHour"/> extra times an hour (decision 1064); a right that was taken and given again, a finished connect with the hub and a person's press of "connect" ask at once, the press at most
+/// every <see cref="PressFloor"/> and <see cref="PressCallsPerHour"/> extra times an hour (decision 1054). The hub itself answers 30.
+/// </para>
+/// <para>
+/// <b>The hub decides, not the note</b> (decision 1060): the right may be given or taken at the hub long after the connect, with the same key. While the app holds the key its connect stored but its connection does not name <c>google</c>, the door is asked
+/// all the same, only for a page that asks for the way and for a press of "connect", at most every <see cref="ProbeFloor"/> and <see cref="ProbesPerHour"/> times an hour; an answer with a client is kept and the connection gets the right in the same
+/// transaction. The hub's "no right" (<c>403</c> with the code <c>forbidden</c>) takes the right from the connection again. Both write one history line.
 /// </para>
 /// </summary>
 public sealed class OutsideHubClient : IDisposable
@@ -113,12 +137,35 @@ public sealed class OutsideHubClient : IDisposable
 
     public static readonly TimeSpan LongestWait = TimeSpan.FromHours(1);
 
+    /// <summary>The least time between two calls that a press of "connect" may force (<see cref="GetForPressAsync"/>).</summary>
+    public static readonly TimeSpan PressFloor = TimeSpan.FromSeconds(10);
+
+    /// <summary>How many calls a press may force in one hour, on top of the ones that are due anyway.</summary>
+    public const int PressCallsPerHour = 6;
+
+    /// <summary>The least time between two questions about a right the connection does not name (decision 1060).</summary>
+    public static readonly TimeSpan ProbeFloor = TimeSpan.FromSeconds(20);
+
+    /// <summary>How many of those questions one hour takes, while the answer is not a client.</summary>
+    public const int ProbesPerHour = 12;
+
+    /// <summary>How old the hub's last answer must be for a page that asks for the way to ask again (decision 1064).</summary>
+    public static readonly TimeSpan LookFloor = TimeSpan.FromSeconds(60);
+
+    /// <summary>How many calls such looks may force in one hour, on top of the ones that are due anyway.</summary>
+    public const int LooksPerHour = 12;
+
+    /// <summary>Who asks: what is due anyway (also the background), a page that asks for the way, a person's press of "connect".</summary>
+    private enum Ask { Due, Page, Press }
+
     private readonly OutsideStore _store;
     private readonly AppConnectionStore _connections;
     private readonly HubKeyStore _keys;
     private readonly OutsideRegistry _registry;
     private readonly OutsideStandInGuard _standIn;
     private readonly TimeProvider _clock;
+    private readonly DataSources _data;
+    private readonly AuditStore _audit;
     private readonly ILogger<OutsideHubClient> _log;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -129,15 +176,22 @@ public sealed class OutsideHubClient : IDisposable
     private long? _version;
     private int _failures;
     private int _suspected;                 // set by Suspect from any thread, applied under the lock
+    private int _again;                     // set from any thread, applied under the lock: ask at once, as for a new link
+    private readonly Queue<DateTimeOffset> _pressed = new();       // under the lock: the calls a press forced, of the last hour
+    private readonly Queue<DateTimeOffset> _probed = new();        // under the lock: the questions about a right the note lacks, of the last hour
+    private readonly Queue<DateTimeOffset> _looked = new();       // under the lock: the calls a look of a page forced, of the last hour
+    private DateTimeOffset _lastProbe = DateTimeOffset.MinValue;
+    private volatile string? _takenLink;    // the link whose hub said "no right" about a right the note had: its queued tokens go on waiting
     private bool _noCopy;                   // the copy is known to be absent: no delete per use
     private volatile bool _none;            // the hub's last answer on this link was 404: it has no Google client
 
     /// <summary>Whether the hub's last answer was that it has no Google client (404): a known answer, unlike a refusal, a fault or silence.</summary>
     internal bool HasNone => _none;
 
-    public OutsideHubClient(OutsideStore store, AppConnectionStore connections, HubKeyStore keys, OutsideRegistry registry, OutsideStandInGuard standIn, TimeProvider clock, ILogger<OutsideHubClient> log)
+    public OutsideHubClient(OutsideStore store, AppConnectionStore connections, HubKeyStore keys, OutsideRegistry registry, OutsideStandInGuard standIn, TimeProvider clock, DataSources data, AuditStore audit, ILogger<OutsideHubClient> log)
     {
         (_store, _connections, _keys, _registry, _standIn, _clock, _log) = (store, connections, keys, registry, standIn, clock, log);
+        (_data, _audit) = (data, audit);
         // no redirect (the key must not travel on), no proxy, never to a link-local address; the time limit is ours, per call
         var handler = HubDirectory.CreateHandler();
         handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
@@ -159,33 +213,61 @@ public sealed class OutsideHubClient : IDisposable
     /// <summary>The next call is allowed after <see cref="Floor"/> from the last one: a token exchange with the provider failed, so the copy may be old.</summary>
     public void Suspect() => Interlocked.Exchange(ref _suspected, 1);
 
+    /// <summary>The next call asks at once, whatever the last answer was: a connect with the hub has just been finished, so a refusal of before says nothing any more (decision 1054).</summary>
+    public void AskAgain() => Interlocked.Exchange(ref _again, 1);
+
     /// <summary>
     /// The hub's client of this provider, or null: the app does not hold the right (the copy, if any, is dropped), or the hub has none or refused. Asks the hub first when a call is due (see the class text); a failure keeps the last good copy.
     /// A copy that was fetched through another link (another hub, another key: the link is stored with it) is dropped and never used. Nothing here throws except for the caller's own cancellation: any other fault is logged by its type and counts as no client.
     /// </summary>
-    public async Task<OutsideClientRow?> GetAsync(string provider, CancellationToken ct)
+    public Task<OutsideClientRow?> GetAsync(string provider, CancellationToken ct) => GetAsync(provider, Ask.Due, ct);
+
+    /// <summary>The same for a page that asks for the way (<see cref="ReadOutsideWay"/>): the hub is also asked about a right the connection does not name yet (decision 1060).</summary>
+    internal Task<OutsideClientRow?> GetForWayAsync(string provider, CancellationToken ct) => GetAsync(provider, Ask.Page, ct);
+
+    /// <summary>
+    /// The same for a person's press of "connect" while there is no client (decision 1054): a wait after a refusal or a fault does not hold the press back, at most once every <see cref="PressFloor"/> and <see cref="PressCallsPerHour"/> extra calls an hour.
+    /// </summary>
+    internal Task<OutsideClientRow?> GetForPressAsync(string provider, CancellationToken ct) => GetAsync(provider, Ask.Press, ct);
+
+    private async Task<OutsideClientRow?> GetAsync(string provider, Ask ask, CancellationToken ct)
     {
         if (!Applies(provider)) return null;
         try
         {
-            var hub = await HeldAsync(ct);
-            if (hub is null)
-            {
-                if (!_noCopy) { await _store.RemoveHubClientAsync(provider, ct); _noCopy = true; }        // the right is gone (unlinked, taken back, another key): nothing of the hub's is kept or used
-                return null;
-            }
-            var link = ConnectRules.Hash(hub.Key!) + "|" + hub.CallUrl;
+            // the note is read under the lock: a right learned by one request is not undone by another that read the note before
             await _one.WaitAsync(ct);
             try
             {
+                var (row, hub) = await LinkedAsync(ct);
                 var now = _clock.GetUtcNow();
+                if (!AskRules.HoldsHubScope(row, hub, Scope))
+                {
+                    if (!_noCopy) { await _store.RemoveHubClientAsync(provider, ct); _noCopy = true; }        // the right is gone (unlinked, taken back, another key): nothing of the hub's is kept or used
+                    AskAgain();          // the right is gone: when it is granted again, also with the same key, the hub is asked at once
+                    return ask != Ask.Due && hub.Complete && AskRules.HoldsHubKey(row, hub, row?.Origin ?? "") && MayProbe(now) ? await ProbeAsync(provider, row!, hub, now, ct) : null;
+                }
+                _takenLink = null;
+                var link = LinkOf(hub);
+                if (Interlocked.Exchange(ref _again, 0) == 1) _link = null;
                 if (link != _link)
                 {
                     _link = link; _nextCall = DateTimeOffset.MinValue; _failures = 0; _version = null; _none = false;       // another link (or the first look since the start): ask at once
                     if (await _store.RemoveHubClientOfOtherLinkAsync(provider, link, ct)) _log.LogInformation("OutsideHubClient: a copy of another link was dropped");
                 }
                 if (Interlocked.Exchange(ref _suspected, 0) == 1 && _nextCall > _lastCall + Floor) _nextCall = _lastCall + Floor;
-                if (now >= _nextCall) await FetchAsync(provider, hub, link, now, ct);
+                if (ask == Ask.Press && now < _nextCall && now - _lastCall >= PressFloor)
+                {
+                    while (_pressed.TryPeek(out var old) && now - old >= TimeSpan.FromHours(1)) _pressed.Dequeue();
+                    if (_pressed.Count < PressCallsPerHour) { _pressed.Enqueue(now); _nextCall = now; }
+                }
+                // a page is looked at (decision 1064): a right taken away at the hub shows at once. Never over the wait after a fault or a 429
+                if (ask == Ask.Page && _failures == 0 && now < _nextCall && now - _lastCall >= LookFloor)
+                {
+                    while (_looked.TryPeek(out var old) && now - old >= TimeSpan.FromHours(1)) _looked.Dequeue();
+                    if (_looked.Count < LooksPerHour) { _looked.Enqueue(now); _nextCall = now; }
+                }
+                if (now >= _nextCall) await FetchAsync(provider, row!, hub, link, now, ct);
                 var copy = await _store.GetHubClientAsync(provider, link, ct);
                 if (copy is not null) _noCopy = false;
                 return copy;
@@ -197,6 +279,50 @@ public sealed class OutsideHubClient : IDisposable
             _log.LogWarning("OutsideHubClient: the hub's client could not be used ({Type})", x.GetType().Name);
             return null;
         }
+    }
+
+    private static string LinkOf(HubConnection hub) => ConnectRules.Hash(hub.Key!) + "|" + hub.CallUrl;
+
+    /// <summary>Under the lock: whether a question about a right the note lacks is allowed now, and counts it.</summary>
+    private bool MayProbe(DateTimeOffset now)
+    {
+        while (_probed.TryPeek(out var old) && now - old >= TimeSpan.FromHours(1)) _probed.Dequeue();
+        if (now - _lastProbe < ProbeFloor || _probed.Count >= ProbesPerHour) return false;
+        _probed.Enqueue(now);
+        _lastProbe = now;
+        return true;
+    }
+
+    /// <summary>
+    /// Asks the door with the stored key although the connection does not name the right (decision 1060). Only an answer with a client teaches it, and only while the app still holds the same key of the same hub; every other answer changes nothing.
+    /// </summary>
+    private async Task<OutsideClientRow?> ProbeAsync(string provider, ConnectionRow row, HubConnection hub, DateTimeOffset now, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Timeout);
+        Fresh? fresh;
+        try
+        {
+            using var res = await _http.SendAsync(Question(hub), HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            fresh = (int)res.StatusCode == 200 ? Parse(await ReadCappedAsync(res, limit.Token)) : null;
+        }
+        catch (Exception x) when (!ct.IsCancellationRequested && x is HttpRequestException or OperationCanceledException or IOException) { return null; }
+        if (fresh is null) return null;
+        var link = LinkOf(hub);
+        var (held, still) = await LinkedAsync(ct);
+        if (held?.Id != row.Id || !AskRules.HoldsHubKey(held, still, held.Origin) || !still.Complete || LinkOf(still) != link) return null;
+        await using (var tx = await SqlTx.BeginAsync(_data.Write, ct))
+        {
+            if (!await _connections.SetScopeAsync(tx, row.Id, row.KeyHash!, Scope, true, ct)) return null;
+            await _store.SetHubClientAsync(tx, provider, fresh.ClientId, fresh.ClientSecret, link, ct);
+            await _audit.AddAsync(tx, "(connect)", "connect.hub_right", null, $"{row.Name} ({row.Origin}) scope {Scope} added: the hub gave its client", ct);
+            await tx.CommitAsync(ct);
+        }
+        _log.LogInformation("OutsideHubClient: the hub has given the right since the connect; its client was kept (version {Version})", fresh.Version);
+        Interlocked.Exchange(ref _again, 0);
+        (_link, _version, _nextCall, _lastCall, _failures, _noCopy, _none, _takenLink) = (link, fresh.Version, now + RefreshEvery, now, 0, false, false, null);
+        await _store.MarkHubConnectionsAsync(provider, fresh.ClientId, ct);
+        return new OutsideClientRow(fresh.ClientId, fresh.ClientSecret);
     }
 
     /// <summary>
@@ -242,20 +368,36 @@ public sealed class OutsideHubClient : IDisposable
     /// <summary>Whether this app holds the right <c>google</c> at a hub for this provider, so that the hub may give it a client (whether or not it does now).</summary>
     public async Task<bool> HoldsRightAsync(string provider, CancellationToken ct) => Applies(provider) && await HeldAsync(ct) is not null;
 
+    /// <summary>Whether a queued token has to wait for the hub's client (decision 892): the app holds the right, or the hub itself took it from the note of this very link (decision 1060: the note alone does not free a token that waited before).</summary>
+    internal async Task<bool> MustWaitAsync(string provider, CancellationToken ct)
+    {
+        if (await HoldsRightAsync(provider, ct)) return true;
+        if (!Applies(provider) || _takenLink is not { } taken) return false;
+        var (row, hub) = await LinkedAsync(ct);
+        return hub.Complete && AskRules.HoldsHubKey(row, hub, row?.Origin ?? "") && LinkOf(hub) == taken;
+    }
+
     /// <summary>The connection to ask through: the hub with its key, or null while the app does not hold the right <c>google</c> (<see cref="AskRules.HoldsHubScope"/>).</summary>
     private async Task<HubConnection?> HeldAsync(CancellationToken ct)
     {
-        var row = await _connections.FindHubAsync(ct);
-        var hub = await _keys.GetAsync(ct);
+        var (row, hub) = await LinkedAsync(ct);
         return AskRules.HoldsHubScope(row, hub, Scope) && hub.CallUrl is not null ? hub : null;
     }
 
-    private async Task FetchAsync(string provider, HubConnection hub, string link, DateTimeOffset now, CancellationToken ct)
+    private async Task<(ConnectionRow? Row, HubConnection Hub)> LinkedAsync(CancellationToken ct) => (await _connections.FindHubAsync(ct), await _keys.GetAsync(ct));
+
+    private static HttpRequestMessage Question(HubConnection hub)
     {
-        _lastCall = now;
-        using var req = new HttpRequestMessage(HttpMethod.Get, hub.CallUrl + Path);
+        var req = new HttpRequestMessage(HttpMethod.Get, hub.CallUrl + Path);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hub.Key);
         req.Headers.Accept.ParseAdd("application/json");
+        return req;
+    }
+
+    private async Task FetchAsync(string provider, ConnectionRow row, HubConnection hub, string link, DateTimeOffset now, CancellationToken ct)
+    {
+        _lastCall = now;
+        using var req = Question(hub);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Timeout);
         try
@@ -268,7 +410,6 @@ public sealed class OutsideHubClient : IDisposable
                 if (Parse(body) is not { } fresh) { Failed(now, "shape"); return; }
                 _failures = 0;
                 _none = false;
-                _nextCall = now + RefreshEvery;
                 var held = await _store.GetHubClientAsync(provider, link, ct);
                 // the version tells that nothing changed: the copy is then not touched; a new version (or no copy) replaces it, sealed
                 if (held is null || _version != fresh.Version || held.ClientId != fresh.ClientId || held.ClientSecret != fresh.ClientSecret)
@@ -278,6 +419,7 @@ public sealed class OutsideHubClient : IDisposable
                     _log.LogInformation("OutsideHubClient: the client of the hub was kept (version {Version})", fresh.Version);
                 }
                 _version = fresh.Version;
+                _nextCall = now + RefreshEvery;          // only now, with the copy kept: a page that is left in between (its request ends here) must not leave "asked a moment ago" and no client
                 await _store.MarkHubConnectionsAsync(provider, fresh.ClientId, ct);          // what was connected with this very client id stays protected also when the copy goes (decision 892)
                 return;
             }
@@ -288,6 +430,7 @@ public sealed class OutsideHubClient : IDisposable
                 _nextCall = now + AfterRefusal;
                 _version = null;
                 _noCopy = true;
+                if (status == 403 && NoRight(await ReadCappedAsync(res, limit.Token))) await TakeRightAsync(row, link, ct);
                 if (await _store.RemoveHubClientAsync(provider, ct)) _log.LogWarning("OutsideHubClient: the hub gave no client ({Status}); the copy was dropped", status);
                 return;
             }
@@ -297,6 +440,28 @@ public sealed class OutsideHubClient : IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception x) when (x is HttpRequestException or OperationCanceledException or IOException) { Failed(now, "unreachable"); }
         catch (Exception x) when (!ct.IsCancellationRequested) { Failed(now, "fault"); _log.LogWarning("OutsideHubClient: the call failed inside the base ({Type})", x.GetType().Name); }
+    }
+
+    /// <summary>The hub's own word that this key does not hold the right: the connection's note loses it, with one history line.</summary>
+    private async Task TakeRightAsync(ConnectionRow row, string link, CancellationToken ct)
+    {
+        _takenLink = link;
+        await using var tx = await SqlTx.BeginAsync(_data.Write, ct);
+        if (!await _connections.SetScopeAsync(tx, row.Id, row.KeyHash!, Scope, false, ct)) return;
+        await _audit.AddAsync(tx, "(connect)", "connect.hub_right", null, $"{row.Name} ({row.Origin}) scope {Scope} removed: the hub says this key does not hold it", ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Whether the body is the door's <c>{"error":{"code":"forbidden"}}</c>; a bare 403 (of something in between) takes nothing from the note.</summary>
+    private static bool NoRight(string? body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body ?? "");
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object
+                && e.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == "forbidden";
+        }
+        catch (JsonException) { return false; }
     }
 
     /// <summary>The call did not bring a client but nothing to drop either: the last good copy stays and the next call waits (a log line holds a fixed word only).</summary>

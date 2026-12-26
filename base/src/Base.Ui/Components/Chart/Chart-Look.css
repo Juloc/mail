@@ -11,6 +11,9 @@
 .ch-opt-k { gap: 6px; display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border-radius: 999px; color: var(--text-2); font: 600 var(--text-xs, 13px)/1 var(--font); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .ch-opt-k:hover { color: var(--text); } }
 .ch-opt-k.on { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised-small); color: var(--text); }
+@media (hover: hover) {
+  .ch-legend button.ch-key[aria-pressed="false"]:hover { --own: var(--set-in-fill-deep); background: var(--over-plate); }
+}
 .ch-opt-k:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .ch-sel.busy { opacity: 0.6; }
 @media (max-width: 599px) { .ch-opt-k { min-height: 40px; padding: 0 12px; } }

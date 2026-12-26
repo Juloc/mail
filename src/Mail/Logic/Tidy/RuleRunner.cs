@@ -7,7 +7,7 @@ using Npgsql;
 namespace Mail.Tidy;
 
 /// <summary>
-/// "Ab jetzt immer" (DECISIONS 61): the mail of an inbox that arrived since a rule was made is moved as the rule says, once it is as old as its group asks, with every guard of <see cref="GroupSql"/> but the 14 days: right after
+/// "Ab jetzt immer" (DECISIONS 65): the mail of an inbox that arrived since a rule was made is moved as the rule says, once it is as old as its group asks, with every guard of <see cref="GroupSql"/> but the 14 days: right after
 /// new mail is in the copy, and once an hour for what has become due (<see cref="RunDueAsync"/>). A sender's own
 /// rule wins over a group's. The rules never ask the AI: a mail belongs to a group when its sort was judged before, or the plain rules name it. What is moved stands in the run of the rule and day, which is taken back like any
 /// run. A mail a rule once took, or one that was brought back into the inbox, is never taken again.

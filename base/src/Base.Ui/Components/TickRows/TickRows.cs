@@ -45,9 +45,9 @@ public sealed class TickRows(string id, string labelKey, IReadOnlyList<TickRow> 
     {
         h.Use("c/TickRows.css");
         h.Use("c/TickRows.js");
-        h.Open(Tag.Ul); h.Class("tickrow-list"u8); h.Set(Attr.Id, id); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.BTickRows); h.Open(Tag.Ul); h.Class("tickrow-list"u8); h.Set(Attr.Id, id); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var r in rows) Row(ref h, r);
-        h.Close(Tag.Ul);
+        h.Close(Tag.Ul); h.Close(Tag.BTickRows);
     }
 
     private static void Row(ref Html h, TickRow r)

@@ -31,7 +31,8 @@ a.row:active, button.row:active, .row.link:active { background: var(--accent-sof
 a.row:focus-visible, button.row:focus-visible, .row.link:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .dot:not(.nav-badge):where(:not(.btn)) { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--r-m); --own: var(--tile); background: var(--own); color: var(--cat-0); box-shadow: var(--raised); }
 .dot:not(.nav-badge) .icon { width: 16px; height: 16px; }
-.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 18%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 48%, var(--text)); }
+.dot.cat-soft:not(.nav-badge) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }
+.avatar.cat-soft:has(> .icon) { --own: color-mix(in oklab, var(--cat, var(--text-2)) 17%, var(--surface)); background: var(--own); color: color-mix(in oklab, var(--cat, var(--text-2)) 82%, var(--text)); box-shadow: var(--raised-small); }     /* a symbol carries the colour itself (decision 1029); a letter stays dark, it is text */
 .dot.f { color: var(--cat-6); background: color-mix(in oklab, var(--cat-6) 14%, var(--surface)); }
 .dot.c { color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, var(--surface)); }
 .dot.d { color: var(--danger); background: var(--tile-danger); }
@@ -61,31 +62,32 @@ a.row:hover > .chev { transform: translateX(3px); }
 .field.invalid .textarea { border-color: var(--danger); background: var(--field-error-fill); box-shadow: var(--field-error); }
 .field.invalid .textarea:focus-visible { box-shadow: var(--field-error-focus); }
 
-/* ---- the slider (class "rng", kit.js keeps --p, the share in percent): the filled part is the colour (without the script the bar is the soft track); the knob is white with a soft shadow of the colour and a slight dent
- * in its centre; at rest and in use it looks the same, only a soft ring in the colour shows the focus on the knob ---- */
+/* ---- the slider (class "rng", the owner's choice of 24 Dec: "a small hollow"): a thin round groove filled in the accent and a small white knob with a fine line and a hollow in its middle; the range with two knobs (FormRange) is its
+ * second form and takes the same tokens (--slider-*). The filled part (--p) comes from the server as two classes (pt-5 po-7: 57 %); kit.js keeps it while the knob moves. The input is 44 px high for a finger ---- */
+.pt-0 { --pt: 0; } .pt-1 { --pt: 1; } .pt-2 { --pt: 2; } .pt-3 { --pt: 3; } .pt-4 { --pt: 4; } .pt-5 { --pt: 5; } .pt-6 { --pt: 6; } .pt-7 { --pt: 7; } .pt-8 { --pt: 8; } .pt-9 { --pt: 9; } .pt-10 { --pt: 10; }     /* a whole percent as its tens and its ones (PercentClass) */
+.po-0 { --po: 0; } .po-1 { --po: 1; } .po-2 { --po: 2; } .po-3 { --po: 3; } .po-4 { --po: 4; } .po-5 { --po: 5; } .po-6 { --po: 6; } .po-7 { --po: 7; } .po-8 { --po: 8; } .po-9 { --po: 9; }
 .rng {
+  --p: calc((var(--pt, 0) * 10 + var(--po, 0)) * 1%);
+  --groove: linear-gradient(to right, var(--accent) var(--p), transparent var(--p)), var(--slider-rail);
   -webkit-appearance: none;
   appearance: none;
   display: block;
   width: 100%;
-  height: 8px;
-  margin: var(--s2) 0 6px;
+  height: 44px;
+  margin: -11px 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  background: none;
   outline: none;
   cursor: pointer;
-  --p: 0%;
-  background: linear-gradient(90deg, var(--accent) var(--p), var(--accent-soft) var(--p));
-  transition: box-shadow 0.25s, background 0.25s, transform 0.25s var(--spring);
 }
-.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background-color: transparent;
-  background-image: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px);
-  box-shadow: var(--raised); transition: box-shadow 0.2s, transform 0.2s var(--spring); }
-.rng::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px); box-shadow: var(--raised); }
-.rng::-moz-range-track { background: transparent; }
-.rng:focus-visible::-webkit-slider-thumb, .rng:active::-webkit-slider-thumb { box-shadow: var(--raised-halo); }
-.rng:focus-visible::-moz-range-thumb, .rng:active::-moz-range-thumb { box-shadow: var(--raised-halo); }
+.rng:dir(rtl) { --groove: linear-gradient(to left, var(--accent) var(--p), transparent var(--p)), var(--slider-rail); }
+.rng::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--slider-dent); }
+.rng::-moz-range-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--slider-dent); }
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--slider-line); transition: box-shadow 0.2s; }
+.rng::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--slider-line); transition: box-shadow 0.2s; }
+.rng:is(:focus-visible, :active)::-webkit-slider-thumb { box-shadow: var(--slider-focus); }
+.rng:is(:focus-visible, :active)::-moz-range-thumb { box-shadow: var(--slider-focus); }
 .rv { color: var(--accent-ink); font-weight: 600; line-height: 1.45; }
 
 /* ---- stepper: a soft track with round buttons and the number between; the number rolls ---- */
@@ -122,6 +124,11 @@ a.row:hover > .chev { transform: translateX(3px); }
 .tabbar-item[aria-current="page"] { scroll-initial-target: nearest; --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }
 .choice { border-color: transparent; --own: var(--surface); background: var(--own); box-shadow: var(--raised); }
 .choice:hover { border-color: transparent; }
+@media (hover: hover) {
+  .choice:hover { background: var(--over-plate); }
+  .choice:has(input:checked):hover { background: var(--over-plate); }     /* not darker: its words are the accent's ink on the soft accent, and a shade less would drop them under 4.5:1 */
+}
+.choice:active { transform: translateY(1px); }
 .choice:has(input:checked) { border-color: transparent; --own: var(--accent-soft); box-shadow: var(--raised-chosen); background: var(--own); }
 .choice:has(input:focus-visible) { outline: none; box-shadow: var(--ring); }
 
@@ -138,7 +145,7 @@ a.row:hover > .chev { transform: translateX(3px); }
 .quiet .icon { width: 16px; height: 16px; }
 .hs { display: flex; align-items: center; gap: var(--s2); line-height: 1.45; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 2px; line-height: 1.45; }
-.trio > div, .trio > a { display: flex; flex-direction: column; min-width: 0; color: inherit; text-decoration: none; }
+.trio > div, .trio > a { display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-l); color: inherit; text-decoration: none; }
 .trio b { font-size: 22px; font-weight: 500; letter-spacing: -0.03em; display: block; }
 .trio span { color: var(--text-2); font-size: 12px; }
 .resbox { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: var(--r-xl); background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--sh); transition: transform 0.35s var(--spring), box-shadow 0.35s; }
@@ -264,8 +271,11 @@ b-table .c-sel .t-check:checked::before { background: var(--accent); border-colo
 .side.inline { display: flex; flex-direction: column; position: static; width: 230px; height: auto; border-radius: var(--r-xl); background: var(--side-fill); box-shadow: var(--shadow-field); padding: 22px 14px; gap: 4px; }
 .side.inline .nav-foot { margin-top: auto; }
 .field > label:has(.rv) { display: flex; justify-content: space-between; }
-.row:hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
-.row:hover .dot { transform: scale(1.05); }
+/* only a row that can be pressed answers to the pointer, and only where there is one to hover with (decision 1011) */
+@media (hover: hover) {
+  .row:where(a, button, label, summary, .link, [tabindex], :has(.ur-name)):hover { background: color-mix(in oklab, var(--accent-ink) 6%, transparent); }
+  .row:where(a, button, label, summary, .link, [tabindex], :has(.ur-name)):hover .dot { transform: scale(1.05); }
+}
 
 /* ---- what the reference inherits and the old rules above did not: the line height of the page (1.45), and the small fixes found by the comparison with it ---- */
 .kv, .bt, .block, .field-hint { line-height: 1.45; }
@@ -520,9 +530,6 @@ li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end), > .row.wrap 
 .row > .schip { flex: none; margin-left: auto; }
 .resbox + .resbox { margin-top: 12px; }
 
-/* ---- kit parts 2 (1.4): the interactive parts. A toast in place, with its action as a form ---- */
-.toast.still { animation: none; width: 100%; max-width: 440px; }
-.toast-form { display: contents; }
 /* the steps of an apply: waiting, running, done, failed; a mark, the words, the state in words */
 .apply { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ap-step { display: flex; align-items: flex-start; gap: 14px; min-height: 56px; padding: 12px 16px 12px 12px; border-radius: var(--r-l); background: var(--surface-1); }
@@ -822,12 +829,9 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .row.wrap:has(> b-menu) > .g { flex: 1 1 0; min-width: 0; }
 .row > b-menu { flex: none; margin-left: auto; }
 /* ---------- 1.3.1: the eye of a password field (FormControl.Reveal, as 0.x: a ghost icon button in the input group) and the buttons of the recovery codes ---------- */
-:root:not([data-live]) .pw > .pw-eye { display: none; }                     /* without script the field is the plain password field */
+@media (scripting: none) { .pw > .pw-eye { display: none; } }     /* without script the field is the plain password field */
 .pw-eye .pw-off, .pw-eye[aria-pressed="true"] .pw-on { display: none; }
 .pw-eye[aria-pressed="true"] .pw-off { display: block; }
-:root:not([data-live]) .rc .rc-copy { display: none; }                      /* the copy button needs the script; the download link does not */
-.rc-copy .rc-done, .rc-copy[data-done] .rc-label { display: none; }
-.rc-copy[data-done] .rc-done { display: inline; }
 .sheet-foot .btn-split > .btn:first-child { flex: 1 1 auto; min-width: min-content; }
 .sheet-foot .btn-split { flex: none; width: 100%; min-width: 0; padding-inline: 0; }     /* the group is not a button: it had the 16 px of the buttons and stood inset from the row */
 @media (max-width: 599px) {
@@ -874,7 +878,7 @@ a.ftile:focus-visible { outline: none; box-shadow: var(--focus-soft); }
 .grid-title { margin: var(--s2) var(--s1) 0; font: 600 var(--text-s)/1.4 var(--font); color: var(--text-2); }
 /* tiles: a grid of soft tiles with a symbol in a tinted round ground (quick actions); a button or a link */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--s1); }
-.tl { display: grid; justify-items: center; align-content: start; gap: var(--s2); padding: var(--s3) var(--s1) var(--s2); border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: 400 var(--text-xs)/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
+.tl { display: grid; justify-items: center; align-content: start; gap: var(--s2); padding: var(--s3) 8px var(--s2); border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: 400 var(--text-xs)/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
 .tl > span:last-child { max-width: 100%; overflow-wrap: break-word; }     /* break-word, not anywhere: the minimum width of a tile is its longest word, so a narrow grid never cuts "Calendar" in two (decision 509) */
 .tl:hover, .tl:focus-visible { background: var(--surface-1); }
 .tl .ico { --i: 46px; }

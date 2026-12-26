@@ -237,7 +237,7 @@ public class OrganizeSafetyTests
         var fields = new[] { await RowAsync(h, mia.Account, Label), await RowAsync(h, mia.Account, Inbox) };
         var post = new List<KeyValuePair<string, string>> { new("do", "trash"), new("next", "/"), new("m", fields[0]), new("m", fields[1]) };
         var hint = await HintAsync(h, mia, post);
-        Assert.Contains("hint.org.partly|n=1|/mail/undo?u=", hint);
+        Assert.Contains("hint.org.partly_one|n=1|/mail/undo?u=", hint);
         Assert.Equal(["Second"], await CachedAsync(h, mia.Id, Inbox));
         Assert.Empty(await CachedAsync(h, mia.Id, Label));
     }
@@ -256,7 +256,7 @@ public class OrganizeSafetyTests
 
         var post = new List<KeyValuePair<string, string>> { new("do", "delete_forever_yes"), new("next", "/trash"), new("m", await RowAsync(h, mia.Account, Trash)), new("m", await RowAsync(h, work, Trash)) };
         var hint = await HintAsync(h, mia, post);
-        Assert.Contains("hint.org.deleted_partly|n=1", hint);
+        Assert.Contains("hint.org.deleted_partly_one|n=1", hint);
         Assert.DoesNotContain("/mail/undo", hint);
         Assert.Single(await CachedAsync(h, mia.Id, Trash));
     }

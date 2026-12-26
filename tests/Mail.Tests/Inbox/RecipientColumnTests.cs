@@ -28,9 +28,8 @@ public sealed class RecipientColumnTests
 
         async Task<string> Page(string url) => WebUtility.HtmlDecode(await (await h.Kit.Client.SendAsync(h.Kit.Get(url, mia.Session), Ct)).Content.ReadAsStringAsync(Ct));
         var sent = await Page("/sent");
-        Assert.Contains("Zoe Beispiel +2", sent);
-        Assert.Contains("anna@example.com", sent);
-        Assert.Contains(">An<", sent.Replace("\n", ""));
+        Assert.Contains("An Zoe Beispiel +2", sent);
+        Assert.Contains("An anna@example.com", sent);
         Assert.Contains("Kein Empfänger", await Page("/drafts"));
 
         var up = (await h.RunAsync(mia, h.Svc<ListMail>(), new MailQuery("sent", Sort: MailSort.From, Ascending: true))).Value.Items.Items;

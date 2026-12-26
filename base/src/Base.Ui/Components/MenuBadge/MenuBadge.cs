@@ -65,8 +65,18 @@ public readonly record struct MenuBadge
         }
         h.Open(Tag.Span); h.Class("sr-only"u8);
         if (IsDot) h.T("shell.badge_new");
+        else if (Tone == MenuBadgeTone.Quiet) h.Number(_count);      // good to know, nothing to attend to
         else { if (!IsMark) { h.Number(_count); h.Text(" "); } h.T("shell.badge_attention"); }
         h.Close(Tag.Span);
         h.Close(Tag.Span);
     }
+}
+
+/// <summary>
+/// The badges of the menu as they are now for one caller, which the base's part answers with after the event <c>menu</c> (<c>MenuCountsLive</c>, decision 1040): each place the caller may open with its badge, asked of
+/// <see cref="IMenuBadges"/> and written as the frame writes it. <paramref name="allows"/> is the permission check of the request.
+/// </summary>
+public sealed class MenuBadgeSnapshot(ShellInfo info, Base.Service.Caller caller, Func<string, bool> allows) : IComponent
+{
+    public void Write(ref Html h) => ShellFrame.Badges(ref h, info, allows, caller);
 }

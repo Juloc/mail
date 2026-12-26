@@ -73,7 +73,7 @@ public sealed class BoxMenuTests
         Assert.DoesNotContain("Arbeit", (await PageAsync(h, bo, "/")).Html);
         Assert.Equal(HttpStatusCode.NotFound, (await PageAsync(h, bo, box.Entries[0].Path)).Status);
         Assert.DoesNotContain("Offer one", (await PageAsync(h, bo, "/mail/list?box=" + Uri.EscapeDataString(box.Entries[0].Path))).Html);
-        Assert.Equal(HttpStatusCode.NotFound, (await PageAsync(h, mia, "/box/" + Box.KeyOf(work) + "/f-Zm9v")).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PageAsync(h, mia, "/box/" + Box.KeyOf(work) + "/f-Zm9v")).Status);          // a folder that left: to the inbox, with words
     }
 
     [Fact]

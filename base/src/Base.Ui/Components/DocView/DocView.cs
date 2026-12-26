@@ -213,7 +213,7 @@ public sealed class DocView : IComponent
     private void PageMarks(ref Html h, int page)
     {
         var (width, height) = (_pages[page - 1].Width, _pages[page - 1].Height);
-        h.Open(Tag.Svg); h.Class("dv-marks"u8); h.Set(Attr.Viewbox, "0 0 " + width + " " + height); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("dv-marks"u8); h.Set(Attr.Viewbox, "0 0 " + width + " " + height); h.Set(Attr.AriaHidden, "true");
         foreach (var m in _marks)
         {
             if (m.Page != page) continue;

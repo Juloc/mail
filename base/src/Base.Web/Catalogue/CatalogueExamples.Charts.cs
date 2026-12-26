@@ -117,7 +117,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Charts", "Chart donut", "A ring (Kind = ChartKind.Donut): each series is a raised slice of its total over the places, on a set-in track, the sum in the middle and a legend with the value and the share of each.", typeof(Chart), typeof(ChartKind))]
+    [Example("Charts", "Chart donut", "A whole in parts (Kind = ChartKind.Donut): each series is a part with its total over the places, the sum and a legend of chips with value and share; its three looks are under Forms of the chart of parts.", typeof(Chart), typeof(ChartKind))]
     private static IComponent ChartDonutExample() =>
         // show
         Demo("catalog-donut", "catalog.chart.donut", ChartKind.Donut, 220);

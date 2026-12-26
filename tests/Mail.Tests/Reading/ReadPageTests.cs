@@ -61,11 +61,11 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
 
         var inbox = await kit.PageAsync(a, "/");
-        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}\"", inbox);
+        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}#row-", inbox);
         Assert.Single(Regex.Matches(inbox, $"href=\"/mail/{a.Account:D}/"));          // a mail without a lasting id has no link
         var filtered = await kit.PageAsync(a, "/?filter=unread");
         // the old address of the chip still works; the rows lead back by the filter's address of today
-        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}?from=%2F%3Fstate%3Dunread\"", filtered);
+        Assert.Contains($"href=\"/mail/{a.Account:D}/{mail.GmailId}?from=%2F%3Fstate%3Dunread#row-", filtered);
 
         var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId) + "?from=%2F%3Ffilter%3Dunread");
         Assert.Contains("href=\"/?filter=unread\"", page);
@@ -97,13 +97,17 @@ public sealed partial class ReadPageTests
         {
             var at = $"/mail/{account:D}/{mail.GmailId}";
             var page = await kit.GetAsync(who, at);
-            Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+            // another person's account never existed for this one; in an own account the mail is simply not there
+            Assert.Equal(who == b && account == a.Account ? HttpStatusCode.NotFound : HttpStatusCode.SeeOther, page.StatusCode);
             Assert.DoesNotContain("only for Anna", await page.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/file/2")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(who, at + "/html")).StatusCode);
         }
         Assert.Empty(a.Server.FileReads);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(a, ReadingKit.Address(a, "g999"))).StatusCode);
+        // a mail of the person's own account that is not there (any more) leads to the list, which says so
+        var left = await kit.GetAsync(a, ReadingKit.Address(a, "g999") + "?from=%2Fsent");
+        Assert.Equal((HttpStatusCode.SeeOther, "/sent?gone=mail"), (left.StatusCode, left.Headers.Location!.OriginalString));
+        Assert.Contains("Diese Mail gibt es nicht mehr.", await kit.PageAsync(a, "/sent?gone=mail"));
         Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(a, ReadingKit.Address(a, mail.GmailId) + "/file/9")).StatusCode);
     }
 
@@ -231,7 +235,8 @@ public sealed partial class ReadPageTests
         Assert.DoesNotContain("images=1", page);                                   // its only picture is its own: nothing to load
         await kit.PageAsync(a, ReadingKit.Address(a, simple.GmailId));
         var store = kit.Kit.App.Services.GetRequiredService<HtmlStore>();
-        Assert.Contains("data:image/png;base64,AQI=", store.Get(a.Id, a.Account, rich.GmailId));
+        Assert.Single(store.Get(a.Id, a.Account, rich.GmailId)!.Pictures);
+        Assert.Contains("data:image/png;base64,AQI=", await (await kit.GetAsync(a, ReadingKit.Address(a, rich.GmailId) + "/html")).Content.ReadAsStringAsync());
         Assert.Null(store.Get(a.Id, a.Account, simple.GmailId));
 
         var removed = await kit.RunAsync<MailboxPick, Base.Service.None>(a, s => ActivatorUtilities.CreateInstance<RemoveMailbox>(s), new MailboxPick(a.Account.ToString("D")));
@@ -241,7 +246,7 @@ public sealed partial class ReadPageTests
     }
 
     [Fact]
-    public async Task The_frames_html_is_locked_shows_outside_pictures_only_when_asked_and_is_read_again_when_memory_has_it_no_more()
+    public async Task The_frames_html_is_locked_and_is_read_again_when_memory_has_it_no_more()
     {
         await using var kit = await ReadingKit.StartAsync();
         var a = await kit.PersonAsync("Anna Frame");
@@ -249,15 +254,16 @@ public sealed partial class ReadPageTests
         a.Server.Body(offer, null, "<table><tr><td>Offer</td></tr></table><script>alert(1)</script><meta http-equiv=refresh content=\"0;url=https://example.com/\"><img src=\"https://example.com/p.gif\">");
         await kit.SyncAsync(a);
         var at = ReadingKit.Address(a, offer.GmailId);
-        Assert.Contains($"href=\"{at}?images={offer.GmailId}\"", await kit.PageAsync(a, at));
-        Assert.Contains($"src=\"/mail/{a.Account:D}/{offer.GmailId}/html?images=1\"", await kit.PageAsync(a, at + "?images=" + offer.GmailId));
+        await kit.PageAsync(a, at);
 
-        var plain = await kit.GetAsync(a, at + "/html");
-        var policy = string.Join(";", plain.Headers.GetValues("Content-Security-Policy"));
-        Assert.StartsWith("sandbox", policy);
-        Assert.DoesNotContain("https:", policy);
-        Assert.DoesNotContain("refresh", await plain.Content.ReadAsStringAsync());
-        Assert.Contains("https:", string.Join(";", (await kit.GetAsync(a, at + "/html?images=1")).Headers.GetValues("Content-Security-Policy")));
+        foreach (var query in new[] { "", "?images=1", "?pictures=1" })
+        {
+            var answer = await kit.GetAsync(a, at + "/html" + query);
+            var policy = string.Join(";", answer.Headers.GetValues("Content-Security-Policy"));
+            Assert.StartsWith("sandbox", policy);
+            Assert.DoesNotContain("https:", policy);          // no address can open the frame to the sender's server
+            Assert.DoesNotContain("refresh", await answer.Content.ReadAsStringAsync());
+        }
 
         kit.Kit.App.Services.GetRequiredService<HtmlStore>().Forget(a.Id, a.Account);
         Assert.Contains("Offer", await (await kit.GetAsync(a, at + "/html")).Content.ReadAsStringAsync());
@@ -286,30 +292,6 @@ public sealed partial class ReadPageTests
         Assert.Contains("the first offer", await (await first).Content.ReadAsStringAsync());
         Assert.Contains("the second offer", await (await second).Content.ReadAsStringAsync());
         Assert.Equal(1, kit.Boxes.Opens);
-    }
-
-    [Fact]
-    public async Task Pictures_from_outside_are_loaded_for_one_mail_only()
-    {
-        await using var kit = await ReadingKit.StartAsync();
-        var a = await kit.PersonAsync("Anna Pictures");
-        var first = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day);
-        var second = a.Server.InThread("th", "INBOX", Ben, "Offers", "x", date: Day.AddHours(1));
-        foreach (var m in new[] { first, second }) a.Server.Body(m, null, "<img src=\"https://example.com/p.gif\">");
-        await kit.SyncAsync(a);
-        var at = ReadingKit.Address(a, second.GmailId);
-        string Frame(MailHeader m) => $"src=\"/mail/{a.Account:D}/{m.GmailId}/html";
-
-        var blocked = await kit.PageAsync(a, at);
-        Assert.Contains($"href=\"{at}?images={first.GmailId}\"", blocked);
-        Assert.Contains($"href=\"{at}?images={second.GmailId}\"", blocked);
-        Assert.DoesNotContain("html?images=1", blocked);
-
-        var one = await kit.PageAsync(a, at + "?images=" + first.GmailId);
-        Assert.Contains(Frame(first) + "?images=1\"", one);
-        Assert.Contains(Frame(second) + "\"", one);
-        Assert.Contains($"href=\"{at}?images={second.GmailId}\"", one);
-        Assert.DoesNotContain($"href=\"{at}?images={first.GmailId}\"", one);
     }
 
     [Fact]
@@ -552,6 +534,7 @@ public sealed partial class ReadPageTests
 
         var b = await kit.PersonAsync("Bert Reply", address: "bert@example.com");
         Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(b, $"/compose?account={a.Account:D}&mail={theirs.GmailId}&mode=reply")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(b, $"/compose?account={b.Account:D}&mail={theirs.GmailId}&mode=reply")).StatusCode);
+        var missing = await kit.GetAsync(b, $"/compose?account={b.Account:D}&mail={theirs.GmailId}&mode=reply");          // an own account: the mail is not in it
+        Assert.Equal((HttpStatusCode.SeeOther, "/?gone=mail"), (missing.StatusCode, missing.Headers.Location!.OriginalString));
     }
 }

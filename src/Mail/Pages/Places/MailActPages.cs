@@ -17,19 +17,22 @@ internal static class ReturnTo
 /// What a list posts for the chosen rows or one row's menu (F2): <c>do</c> is a <see cref="MailActions"/> word, <c>m</c> the ids of the rows (at most 100), <c>next</c> the list to lead back to. The ids are resolved by
 /// <see cref="ResolveRows"/> to the person's own mails, then each folder is acted on by its service. After the step the list shows base's toast with "Rückgängig" (<see cref="MailUndoPage"/>). Moving asks which folder
 /// (a dialog), deleting for good asks once (a dialog); both work without script as a page of their own. The step itself is one post, so it works without script too (PAGE-01).
+/// A list of conversations says so (<c>threads=1</c>): each row then stands for its conversation's mails there, and the numbers said are mails, not rows.
 /// Rows of several folders are done folder by folder; when a later one fails, the list says how many were done and that the rest failed, with the Undo of the done ones. Chosen rows that are not there any more are counted and told.
 /// The reading page posts the same words for the conversation it shows: <c>account</c> and one <c>id</c> a mail instead of rows, and <c>page</c>, its own address. <see cref="ResolveMails"/> says where the mails lie, and each step takes
 /// the ones it concerns (archive those in the inbox, restore and delete those in the trash, a move those that are not in the target yet). Star and unstar lead back to the page, everything else to the list <c>next</c>
 /// (also "unread": the page would mark the mails read again).
 /// </summary>
 [Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
-public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes) : Page
+public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, JoinUndos join, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes, ListMail lists) : Page
 {
     private enum Ask { None, Folder, Delete, Refused }
 
     private Ask _ask;
     private string _next = "/", _page = "/";
     private Guid[] _ids = [];                             // the chosen rows of a list
+    private bool _threads;                                // each of them stands for its conversation
+    private int _goneRows;                                // chosen rows that are not there any more
     private Guid _account;                                // or the conversation of the reading page: its account and its mails
     private string[] _mails = [];
     private int _count;                                   // how many mails the question is about
@@ -44,8 +47,9 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     // What is not the person's stays "not found"
     private async ValueTask<PageResult> Refuse(PageContext c, Guid account, Error error)
     {
-        if (error.Kind == ErrorKind.NotFound) return PageResult.From(error);
-        if (!c.Request.Headers.ContainsKey("X-Base-Dialog")) return PageResult.Redirect(Told(_next, account, error, partly: false));
+        var gone = error.Code == NotThere.Code;
+        if (error.Kind == ErrorKind.NotFound && !gone) return PageResult.From(error);
+        if (!c.Request.Headers.ContainsKey("X-Base-Dialog")) return PageResult.Redirect(gone ? Gone.To(_next, Gone.Mail) : Told(_next, account, error, partly: false));
         var mine = await c.Run(mailboxes, default(None));
         if (mine.Ok) _named = [.. mine.Value.Select(a => new AccountChip(a.Id, a.Label))];
         (_ask, _refused) = (Ask.Refused, new FailedStep(account, error.Code, false));
@@ -69,6 +73,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         {
             _ids = [.. form.GetAll("m").Select(m => Guid.TryParse(m, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailSelection.MaxMails + 1)];
             if (_ids.Length is 0 or > MailSelection.MaxMails) return PageResult.From(TooMany);
+            _threads = form.Get("threads") == "1";
         }
         if (action == MailActions.Move) return await AskFolderAsync(c);
         var target = form.Get("target");
@@ -77,7 +82,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         if (!targets.Ok) return await Refuse(c, Conversation ? _account : Guid.Empty, targets.Error!);
         if (action == MailActions.DeleteForever)
         {
-            _count = Conversation ? targets.Value.Count : _ids.Length;
+            _count = Conversation ? targets.Value.Count : targets.Value.Count + _goneRows;          // mails, not rows
             if (_count == 0) return PageResult.From(Organizer.GoneFromTrash);
             _ask = Ask.Delete;
             return PageResult.Render();
@@ -91,7 +96,12 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
                 _ => NotThere,
             });
 
-        var total = Conversation ? targets.Value.Count : _ids.Length;
+        // one mail of an opened conversation to the trash: the conversation stays open, at the address "page" names (one of its other mails)
+        var stays = Conversation && action == MailActions.Trash && _mails.Length == 1 && form.Get("stay") == "1";
+        // an opened mail that leaves its place makes room for the next one of the list; asked before the step, while it still stands there
+        var leaves = !stays && Conversation && action is MailActions.Archive or MailActions.Trash or MailActions.MoveTo;
+        var following = leaves ? await FollowingAsync(c) : null;
+        var total = Conversation ? targets.Value.Count : targets.Value.Count + _goneRows;
         var undo = new List<Guid>();
         var count = 0;
         var failed = false;
@@ -118,15 +128,39 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             labels |= done.Value.LabelsTaken;
         }
         if (count == 0 && gone is not null) return await Refuse(c, Conversation ? _account : Guid.Empty, gone);
+        // the records of many mails become one a folder, so the link of the hint stays short enough for its cookie
+        if (undo.Count > 1 && await c.Run(join, undo) is { Ok: true } joined) undo = [.. joined.Value];
 
         // every chosen mail is accounted for: what was not done is failed, or not there any more (a row that does not resolve, or a mail the mailbox does not have)
         var missing = failed ? 0 : total - count;
         var word = action == MailActions.MoveTo ? "move" : action == MailActions.DeleteForeverYes ? "delete_forever" : action;
         var hint = failed ? (deleting ? "hint.org.deleted_partly" : "hint.org.partly") : "hint.org." + word + (missing > 0 ? "_gone" : "") + (labels ? "_labels" : "");
+        if (count == 1 && (failed || missing == 0)) hint += "_one";          // base's hints have no plural of their own
         (string, int)[] values = missing > 0 ? [("n", count), ("total", total), ("gone", missing)] : [("n", count)];
         // a star stays where the person reads; "unread" leaves the page, which would mark the mails read again
-        var next = Conversation && action is MailActions.Star or MailActions.Unstar ? _page : _next;
-        return PageResult.Redirect(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, next), "common.undo", Post: true));
+        var next = stays || (Conversation && action is MailActions.Star or MailActions.Unstar) ? _page : following ?? _next;
+        // "Rückgängig" of a mail that left brings it back and opens it again
+        var back = leaves ? _page : next;
+        // the page knows exactly where to go on: the next mail, the rest of the conversation or the same list (base would lead back to the mail that just left)
+        return PageResult.Onward(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, back), "common.undo", Post: true));
+    }
+
+    /// <summary>
+    /// The mail to open when the opened one leaves: the one below it in the list it was opened from (with its filter, order, page or search), at the end the one above; null: none is left, or the mail was not opened from a list.
+    /// </summary>
+    private async ValueTask<string?> FollowingAsync(PageContext c)
+    {
+        var path = _next.Split('?')[0];
+        var segments = _page.Split('?')[0].Split('/');
+        if (segments is not ["", "mail", _, var opened] || (Place.All.All(p => p.Path != path) && BoxMenu.Find(c.Caller!.UserId, path) is null)) return null;
+        opened = Uri.UnescapeDataString(opened);
+        var beside = Mail.Reading.Beside.Of(c.Caller!.UserId, _next, _account, opened) with { Size = MailPages.Size(c), Locate = true };
+
+        var read = await c.Run(lists, beside.Query);
+        if (!read.Ok) return null;
+        var around = new Neighbours(c, lists, beside, read.Value, _account, opened, _mails);
+        var found = await around.NextAsync() ?? await around.PreviousAsync();
+        return found?.Address(beside);
     }
 
     /// <summary>The list again, told that a step did not work (the list draws the words, <see cref="FailedStep"/>).</summary>
@@ -142,7 +176,13 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     /// <summary>The mails a step is about, each with the folder to take it from. For the rows of a list that is what was chosen; for a conversation the step says which of the shown mails it concerns.</summary>
     private async ValueTask<Result<IReadOnlyList<RowRef>>> TargetsAsync(PageContext c, string action, string target)
     {
-        if (!Conversation) return await c.Run(resolve, _ids);
+        if (!Conversation)
+        {
+            var rows = await c.Run(resolve, new RowChoice(_ids, _threads));
+            if (!rows.Ok) return rows.Error!;
+            _goneRows = rows.Value.Gone;
+            return rows.Value.Mails.ToList();
+        }
         var placed = await c.Run(mails, new ConversationMails(_account, _mails));
         if (!placed.Ok) return placed.Error!;
         Func<PlacedMail, string?> from = action switch
@@ -165,7 +205,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         if (ids.Length > MailSelection.MaxMails)
         {
             var first = await ActAsync(c, action, target, account, folder, ids[..MailSelection.MaxMails]);
-            if (!first.Ok) return first;
+            if (!first.Ok) return first.Error!.Code == Organizer.MovedOn.Code || first.Error.Code == Organizer.GoneFromTrash.Code
+                ? await ActAsync(c, action, target, account, folder, ids[MailSelection.MaxMails..]) : first;
             var rest = await ActAsync(c, action, target, account, folder, ids[MailSelection.MaxMails..]);
             // what the first hundred did stays done and keeps its Undo; the rest that failed is said as "not all"
             return rest.Ok
@@ -198,7 +239,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     {
         var rows = await TargetsAsync(c, MailActions.Move, "");
         if (!rows.Ok) return await Refuse(c, Guid.Empty, rows.Error!);
-        if (rows.Value.Count == 0) return PageResult.From(NotThere);
+        if (rows.Value.Count == 0) return await Refuse(c, Guid.Empty, NotThere);
         var accounts = rows.Value.Select(r => r.Account).Distinct().ToArray();
         if (accounts.Length != 1) return await Refuse(c, Guid.Empty, Error.Invalid("organize.one_account", "Choose mails of one account to move them."));
         var all = await c.Run(folders, new FolderQuery(accounts[0]));
@@ -223,17 +264,18 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var hidden = new List<IComponent> { new HiddenField("next", _next) };
         if (Conversation) hidden.AddRange([new HiddenField("page", _page), new HiddenField("account", _account.ToString("D")), .. _mails.Select(id => new HiddenField("id", id))]);
         else hidden.AddRange(_ids.Select(id => (IComponent)new HiddenField("m", id.ToString("D"))));
+        if (_threads) hidden.Add(new HiddenField("threads", "1"));
         if (_ask == Ask.Delete)
         {
             hidden.Insert(0, new HiddenField("do", MailActions.DeleteForeverYes));
-            page.Title("org.delete_forever").AddDialog(new ConfirmDialog("org.delete_title", [new Muted("org.delete_text")], "org.delete_do", MailTable.ActAddress, cancel) { Fields = [.. hidden], TitleValues = [("n", _count.ToString(System.Globalization.CultureInfo.InvariantCulture))] });
+            page.Title("org.delete_forever").AddDialog(new ConfirmDialog(_count == 1 ? "org.delete_title_one" : "org.delete_title", [new Muted("org.delete_text")], "org.delete_do", ListAddress.Act, cancel) { Fields = [.. hidden], TitleValues = [("n", _count.ToString(System.Globalization.CultureInfo.InvariantCulture))] });
             return;
         }
         const string id = "move-form";
         hidden.Insert(0, new HiddenField("do", MailActions.MoveTo));
         hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : "") { Search = _choices.Count >= 8 });          // a long list is searched by typing
         page.Title("org.move_title").AddDialog(new DialogCard("org.move_title", cancel,
-            [new Muted("org.move_text"), new Form(MailTable.ActAddress, [.. hidden]) { Id = id, Layout = "stack" }],
+            [new Muted("org.move_text"), new Form(ListAddress.Act, [.. hidden]) { Id = id, Layout = "stack" }],
             [],
             [new LinkButton(cancel, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("org.move_do", ButtonKind.Primary) { FormId = id, IconName = Ic.Folder }], 's'));
     }
@@ -279,10 +321,11 @@ public sealed class MailUndoPage(UndoOrganize undo) : Page
             partly |= done.Value.Count < done.Value.Total;
             if (done.Value.Retry) again.Add(step);
         }
-        if (!any) return PageResult.From(first!);
+        // a second "Rückgängig" of the same step is an everyday thing and said in words
+        if (!any) return first!.Code == "organize.undo_none" ? PageResult.Onward(ReturnTo.Next(c.Query("next")), "hint.org.undo_none") : PageResult.From(first);
         var next = ReturnTo.Next(c.Query("next"));
         // never plain success when something could not be taken back; what can be tried again is offered again
-        if (again.Count > 0) return PageResult.Redirect(next, "hint.org.undone_retry", [("n", back)], new HintAction(Address(again, next), "common.undo", Post: true));
-        return partly || first is not null ? PageResult.Redirect(next, "hint.org.undone_partly", [("n", back)]) : PageResult.Redirect(next, "hint.org.undone");
+        if (again.Count > 0) return PageResult.Onward(next, back == 1 ? "hint.org.undone_retry_one" : "hint.org.undone_retry", [("n", back)], new HintAction(Address(again, next), "common.undo", Post: true));
+        return partly || first is not null ? PageResult.Onward(next, back == 1 ? "hint.org.undone_partly_one" : "hint.org.undone_partly", [("n", back)]) : PageResult.Onward(next, "hint.org.undone");
     }
 }

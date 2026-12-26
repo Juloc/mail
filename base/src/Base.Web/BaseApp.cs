@@ -75,7 +75,8 @@ public static class BaseApp
             services.AddSingleton<OutsideStandInState>();
             services.AddHostedService<OutsideStandInCheck>();         // the start stops when a real client is stored
         }
-        services.TryAddSingleton(_ => OutsideHttp.Create());        // the one client that talks to the providers; a test registers its own first
+        services.TryAddSingleton(sp => new GoogleApiState(sp.GetService<TimeProvider>()));       // which Google APIs are off (decision 1058)
+        services.TryAddSingleton(sp => OutsideHttp.Create(sp.GetRequiredService<GoogleApiState>()));        // the one client that talks to the providers; a test registers its own first
         services.AddSingleton<OutsideClient>();
         services.AddSingleton<OutsideHubClient>();          // the Google client of the linked hub, asked only when no own client is stored (decision 857)
         services.AddSingleton<OutsideClientResolver>();     // the one read of an outside client: own first, else the hub's
@@ -119,8 +120,10 @@ public static class BaseApp
         services.AddSingleton<IClientReader, WebClientReader>();
         services.AddSingleton(sp => new ProxyTrust(cfg[ProxyTrust.EnvName], sp.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ProxyTrust")));       // the trusted proxies: the setting proxy.trusted and BASE_PROXY_TRUSTED (read once, here)
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
+        services.AddSingleton<MenuCountsLive>();         // the app says the numbers of its menu changed (decision 1040)
         services.AddSingleton(sp => ActivityLive.Wire(new ActivityList(), sp.GetRequiredService<LiveHub>()));      // what the app runs: the ring at the person button (decision 775), told over the person's own live stream
         services.AddSingleton<LiveStreams>();
+        services.AddSingleton<Base.Web.Catalogue.CatalogueJobs>();      // the made-up jobs of the catalogue's job keys (decision 995): in memory, bounded
         services.AddSingleton<Base.Web.Notifications.QuietHoursReader>();      // the quiet hours of a person for code without a request (decision 783)
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
         services.AddScoped<Base.Ui.INoticeAnswers, Base.Web.Notifications.NoticeAnswers>();      // a button of a notification was answered (decision 949)
@@ -191,7 +194,7 @@ public static class BaseApp
         services.AddUi(options.Languages, [typeof(BaseApp).Assembly, .. AppAssemblies(options)]);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
-        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
+        services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { LocalName = options.LocalName is null ? null : options.NameFor, Badges = sp.GetService<IMenuBadges>(), PersonMenu = sp.GetService<IPersonMenu>(), Look = options.Look, Frame = options.Frame, ActionsDock = options.ActionsDock, CalmPhoneBar = options.CalmPhoneBar, Activity = sp.GetRequiredService<ActivityList>(), RoleName = (role, language) => Pages.Words.Role(sp.GetRequiredService<AppRoles>(), role, language), KeyboardResizes = options.KeyboardResizes, AppTouch = options.AppTouch, Dock = options.Dock, AiPath = options.AiPage, FrameBar = options.FrameBar, DesignedIcons = options.AppIcon is not null, OwnLogo = sp.GetService<IWebHostEnvironment>()?.WebRootFileProvider.GetFileInfo("icon.svg").Exists == true });
         return info;
     }
 
@@ -271,7 +274,10 @@ public static class BaseApp
         if (options.Registration is null && (route == "/people/invite" || IsApprovalRoute(route))) return false;      // the member's invitation and the approval are part of it (decision 401)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
+        var hubAi = shown.HasFlag(BasePageSet.Settings) && shown.HasFlag(BasePageSet.Ai);        // the right for the AI is asked with the same pages (decision 1059)
+        if (route == OutsideAllowPage.Route) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true } || hubAi;
         if (route == OutsideClientsPage.Address || route.StartsWith(OutsideClientsPage.Address + "/", StringComparison.Ordinal)) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true };       // the clients of the outside providers exist only for an app that names one (decision 367)
+        if (route == OutsideWindow.DonePath) return options.Outside is { Enabled: true } || hubAi;       // the end of a connect in a window of its own (decision 1054)
         if (route == "/administration") return shown.HasFlag(BasePageSet.Settings) || shown.HasFlag(BasePageSet.People);       // the list of the administration areas (decision 859)
         bool Under(string prefix) => route == prefix || route.StartsWith(prefix + "/", StringComparison.Ordinal);
         if (Under("/account")) return shown.HasFlag(BasePageSet.Account);
@@ -303,6 +309,7 @@ public static class BaseApp
         var optional = app.Services.GetRequiredService<AccountOptions>().SecondFactorOptional;
         var rowsChanged = await app.Services.GetRequiredService<UserStore>().ApplySecondFactorAsync(optional);
         if (rowsChanged > 0) log.LogWarning("SecondFactor is {State}: {Count} person(s) without an authenticator changed (they can sign in with a password alone only while it is Optional).", optional ? "Optional" : "Required", rowsChanged);
+        if (app.Services.GetRequiredService<BaseAppOptions>().AfterMigrations is { } ownStep) await ownStep();
         await app.Services.GetRequiredService<InstallLink>().RunAsync();         // install.json of the data folder, once and deleted at once (decision 370); it never throws
         await app.Services.GetRequiredService<EmergencyOpener>().RunAsync();        // a file "emergency" of the data folder opens the emergency access for 30 minutes and is deleted at once (decision 384); it never throws
 
@@ -371,6 +378,7 @@ public static class BaseApp
         // the app's own opt-ins to the content policy (SEC-02, decision 450) travel in ctx.Items like the frame ancestor, so every later Apply of the same request keeps them; they come from the app's options only, never from a request
         var connectLog = services.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ContentPolicy");
         var connectFailed = 0;
+        var joinCookies = services.GetRequiredService<HubJoinCookies>();
         app.Use((ctx, next) =>
         {
             if (platformFrames is not null) ctx.Items[Base.Service.SecurityHeaders.PlatformFrameKey] = platformFrames;
@@ -384,6 +392,8 @@ public static class BaseApp
                     if (Interlocked.Exchange(ref connectFailed, 1) == 0) connectLog.LogError(e, "ConnectSources threw: the content policy has no extra connect origin.");
                 }
             }
+            // a sign-in through the hub that is finished in the window a frame opened (HubJoins): the pages of the sign-in there keep the window's opener, or the frame never gets its session (decision 759)
+            if (joinCookies.InWindow(ctx.Request) && joinCookies.Read(ctx.Request) is not null && (ctx.Request.Path.StartsWithSegments("/sign-in") || ctx.Request.Path == HubPaths.Continue)) ctx.Items[Base.Service.SecurityHeaders.OpenerKey] = "unsafe-none";
             Base.Service.SecurityHeaders.Apply(ctx, embeddable ? hub.ActiveOrigin : null);
             return next(ctx);
         });
@@ -510,6 +520,7 @@ public static class BaseApp
         if (options.Files is { } files) endpoints.MapFileDoors(files);       // POST /files/upload, GET /files/{id} and, with Share, GET /f/{token}; only for an app that sets Files (RawDoors.Files)
         if (options.Desk?.AppIcons is not null) Base.Web.Desk.DeskIconDoor.MapDeskIconDoor(endpoints);       // GET /desk/icons/{id}.png, only for a host that sets DeskOptions.AppIcons (RawDoors.Desk)
         endpoints.MapLiveStream(Base.Ui.NotifyHost.Stream, Permissions.Session, caller => Base.Web.Notifications.Notifier.Topic(caller.UserId));      // the bell and the toast (decision 399): the person's own topic
+        endpoints.MapLiveStream(Base.Web.Catalogue.CatalogueJobs.Stream, Permissions.Session, caller => Base.Web.Catalogue.CatalogueJobs.Topic(caller.UserId));      // the catalogue's job keys (decision 995)
         endpoints.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;

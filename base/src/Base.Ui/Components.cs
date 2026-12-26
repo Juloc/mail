@@ -137,7 +137,7 @@ public sealed partial class Glyph : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Svg); h.Class("icon"u8); h.Set(Attr.Viewbox, "0 0 24 24"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Class("icon"u8); h.Set(Attr.Viewbox, "0 0 24 24"); h.Set(Attr.AriaHidden, "true");
         foreach (var (tag, cls, attrs) in _parts)
         {
             h.Open(tag);

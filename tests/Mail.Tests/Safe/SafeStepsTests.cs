@@ -320,7 +320,7 @@ public class SafeStepsTests
         Assert.Contains("labels", P(P(card, "preview"), "action")!.GetValue<string>());
 
         var hint = await PostAsync(h, mia, "trash", [await RowAsync(h, mia.Id, Inbox, "Trashed")]);
-        Assert.Contains("hint.org.trash_labels|n=1|/mail/undo?u=", hint);
+        Assert.Contains("hint.org.trash_labels_one|n=1|/mail/undo?u=", hint);
         Assert.Equal(Trash, Where(h.Server, "Trashed"));
         Assert.DoesNotContain("Trashed", await CachedAsync(h, mia.Id, Label));
         var step = (await h.Data.Write.QueryAsync("select id from mail_undo", r => r.GetGuid(0), Ct)).Single();

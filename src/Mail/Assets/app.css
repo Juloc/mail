@@ -3,3 +3,14 @@
 
 /* The list beside an opened mail takes its own care of the place when rows come (base's pager, MailRows.js). Left to itself the browser holds on to what stands after the list and stays at the end for good, page after page. */
 .split-side .split-scroll { overflow-anchor: none; }
+
+/* "… fehlt noch · Nochmal suchen" after a search: on a phone a line of its own under the field, of one line's height, so no hit moves; a long name is cut with dots. */
+@media (max-width: 899px) {
+  .table-status:has(.table-status-text) { flex: 1 1 100%; min-width: 0; margin-left: 0; justify-content: space-between; }
+  .table-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* An opened mail's subject, big in the page on a phone (base's keep-title): the size of a heading over the mail, not of a page's name, so a long one does not fill the screen. */
+@media (max-width: 899px) {
+  .shell .shell-main .page-head.keep-title .page-title { font-size: var(--text-l); line-height: 1.3; }
+}

@@ -7,7 +7,7 @@ using Npgsql;
 namespace Mail.Tidy;
 
 /// <summary>
-/// The moves of a run of Aufräumen and taking it back (DECISIONS 61). The list of mails is fixed when the run is made; here it is worked off in batches of <see cref="Batch"/>. Right before each batch every guard is read again
+/// The moves of a run of Aufräumen and taking it back (DECISIONS 65). The list of mails is fixed when the run is made; here it is worked off in batches of <see cref="Batch"/>. Right before each batch every guard is read again
 /// (<see cref="GroupSql"/>) and the mailbox is asked which of the mails are starred now. A mail is moved by its lasting id through <see cref="Organizer"/>, never deleted, and written down with where it came from and its labels;
 /// a run that was cut off goes on with what still waits, and a move whose answer was lost is found again (<c>mail_move_try</c>). Logs hold numbers and codes only.
 /// </summary>

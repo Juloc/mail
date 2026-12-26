@@ -1,6 +1,6 @@
 # Mail: working rules
 
-Built on the shared base of the app family. base version: **2.0.1-dev.86** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.1-dev.131** (the copy in `base/`).
 
 **Look up, never read whole:** `base/RULES.md`, `base/GUIDE.md` and `docs/DECISIONS.md` are large. Find a rule in `base/RULES-INDEX.md` (one line each), then `grep -n 'AUTH-03 ' base/RULES.md`; find a guide section in `base/GUIDE-CONTENTS.md` and read its lines with `sed -n 'a,bp'`. Keep `docs/STATE.md` a short hand-over page.
 

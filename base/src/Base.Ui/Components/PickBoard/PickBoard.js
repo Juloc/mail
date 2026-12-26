@@ -1,7 +1,5 @@
-// PickBoard: the switches of the tiles. What is on adds up into [data-pick-sum], and every link with data-pick-keep carries what is off (off=a,b), so it is still off on the next page. Without script the switches
+// <b-pickboard>: the switches of the tiles. What is on adds up into [data-pick-sum], and every link with data-pick-keep carries what is off (off=a,b), so it is still off on the next page. Without script the switches
 // are check boxes of the form and nothing here is needed.
-const boards = () => document.querySelectorAll('.tboard');
-
 function update() {
   let sum = 0;
   const off = [], marked = {};
@@ -26,4 +24,10 @@ function update() {
   history.replaceState(history.state, '', here);
 }
 
-document.addEventListener('change', (e) => { if (e.target.closest?.('.tboard-switch') && boards().length) update(); });
+class BPickBoard extends HTMLElement {
+  #on = (e) => { if (e.target.closest?.('.tboard-switch')) update(); };
+  connectedCallback() { this.addEventListener('change', this.#on); }
+  disconnectedCallback() { this.removeEventListener('change', this.#on); }
+}
+
+customElements.define('b-pickboard', BPickBoard);

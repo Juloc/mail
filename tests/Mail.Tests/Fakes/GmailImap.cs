@@ -16,6 +16,8 @@ public sealed class GmailMail
     public required ulong ThreadId { get; init; }
     public required string From { get; init; }
     public required string Subject { get; init; }
+    /// <summary>The Authentication-Results headers as they stand in the mail, the topmost first; none: no header.</summary>
+    public IReadOnlyList<string> Authentication { get; set; } = [];
     /// <summary>The References header as it stands in the mail, with brackets; none: no header.</summary>
     public string? References { get; set; }
     public required string Text { get; init; }

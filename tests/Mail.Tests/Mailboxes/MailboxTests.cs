@@ -61,6 +61,53 @@ public sealed partial class MailboxTests
     private static async Task<string> Text(AppKit kit, string session, string url) => await (await kit.Client.SendAsync(kit.Get(url, session), Ct)).Content.ReadAsStringAsync(Ct);
 
     [Fact]
+    public async Task A_new_mailbox_shows_both_steps_at_google_before_the_password_and_an_edit_only_the_app_password()
+    {
+        var (kit, _) = await StartAsync();
+        await using var _k = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-steps", "member");
+        var html = System.Net.WebUtility.HtmlDecode(await Text(kit, session, "/settings/mailboxes/new"));
+        var order = new[] { "name=\"address\"", "https://myaccount.google.com/signinoptions/twosv", "https://myaccount.google.com/apppasswords", "ist für Ihr Konto nicht verfügbar", "type=\"password\"", "name=\"cleanup\"" }
+            .Select(s => html.IndexOf(s, StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        var account = await kit.AddAccountAsync(owner, "steps@example.com", "Schritte");
+        var edit = await Text(kit, session, $"/settings/mailboxes/{account.Id}");
+        Assert.Contains("https://myaccount.google.com/apppasswords", edit);
+        Assert.DoesNotContain("twosv", edit);
+    }
+
+    [Fact]
+    public async Task The_mailboxes_are_found_from_the_menu_from_the_settings_and_on_a_phone()
+    {
+        var (kit, _) = await StartAsync();
+        await using var _k = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-ways", "member");
+        var account = await kit.AddAccountAsync(owner, "ways@example.com", "Wege");
+        const string Href = "href=\"/settings/mailboxes\"";
+        // wide: a key beside "Konten" in the side menu of every page; then an area of the settings menu, which stands beside every settings page (a computer goes from /settings to /account)
+        var side = Regex.Match(await Text(kit, session, "/"), "<aside class=\"side\".*?</aside>", RegexOptions.Singleline).Value;
+        Assert.Contains(Href, Regex.Match(side, "<div class=\"nav-label with-key\">.*?</div>", RegexOptions.Singleline).Value);
+        var menu = Regex.Match(await Text(kit, session, "/account"), "<aside class=\"side\".*?</aside>", RegexOptions.Singleline).Value;
+        Assert.Contains(Href, menu);
+        // a phone: the list of the settings, and the page of the accounts
+        Assert.Contains(Href, Regex.Match(await Text(kit, session, "/settings"), "<main.*</main>", RegexOptions.Singleline).Value);
+        Assert.Contains(Href, await Text(kit, session, "/accounts"));
+        // the page has the list with the way to change one, and "connect" in its bar
+        var page = await Text(kit, session, "/settings/mailboxes");
+        Assert.Contains("ways@example.com", page);
+        Assert.Contains($"/settings/mailboxes/{account.Id}", page);
+        Assert.Contains("href=\"/settings/mailboxes/new\"", page);
+        Assert.Contains($"/settings/mailboxes/{account.Id}/remove", page);          // "Trennen" stands in the row's menu already
+        Assert.Contains($"/settings/mailboxes/{account.Id}/remove", await Text(kit, session, $"/settings/mailboxes/{account.Id}"));
+        // whose it becomes is said before anything is typed, and the question names the mailbox in the tab, the heading and the dialog
+        Assert.Contains("Für anna-ways", System.Net.WebUtility.HtmlDecode(await Text(kit, session, "/settings/mailboxes/new")));
+        var question = System.Net.WebUtility.HtmlDecode(await Text(kit, session, $"/settings/mailboxes/{account.Id}/remove"));
+        Assert.DoesNotContain("{name}", question);
+        Assert.Matches("<title>[^<]*Postfach „Wege“ trennen[?]", question);
+    }
+
+    [Fact]
     public async Task Saving_checks_first_stores_the_password_sealed_and_never_gives_it_back()
     {
         var (kit, probe) = await StartAsync();
@@ -82,13 +129,13 @@ public sealed partial class MailboxTests
         Assert.Equal(Secret, kit.App.Services.GetRequiredService<SecretBox>().Decrypt(raw.Secret, account.Id));         // sealed, bound to the account
 
         // no page, no dialog and no answer shows the password, and the password field is empty on every visit
-        foreach (var url in new[] { "/settings", $"/settings/mailboxes/{account.Id}", "/settings/mailboxes/new", $"/settings/mailboxes/{account.Id}/remove" })
+        foreach (var url in new[] { "/settings", "/settings/mailboxes", $"/settings/mailboxes/{account.Id}", "/settings/mailboxes/new", $"/settings/mailboxes/{account.Id}/remove" })
         {
             var html = await Text(kit, session, url);
             Assert.DoesNotContain(Secret, html);
         }
         Assert.Contains("type=\"password\"", await Text(kit, session, $"/settings/mailboxes/{account.Id}"));
-        Assert.Contains("Privat", await Text(kit, session, "/settings"));
+        Assert.Contains("Privat", await Text(kit, session, "/settings/mailboxes"));
     }
 
     [Fact]
@@ -99,14 +146,14 @@ public sealed partial class MailboxTests
         var (owner, session) = await kit.AddPersonAsync("anna-synced", "member");
         var account = await kit.AddAccountAsync(owner, "sync@example.com", "Abgleich");
         var db = kit.App.Services.GetRequiredService<NpgsqlDataSource>();
-        var before = await Text(kit, session, "/settings");
+        var before = await Text(kit, session, "/settings/mailboxes");
         Assert.DoesNotContain("abgeglichen", before);
 
         await db.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread, synced_at) values ($1, $2, 'INBOX', 'Posteingang', 'inbox', 0, $3), ($1, $2, 'Familie', 'Familie', 'label', 0, $4)",
             Ct, owner, account.Id, new DateTimeOffset(2020, 3, 4, 5, 6, 0, TimeSpan.Zero), DateTimeOffset.UtcNow.AddMinutes(-1));
         var stored = (await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct)).Single();
         Assert.True(stored.SyncedAt > DateTimeOffset.UtcNow.AddMinutes(-2));                      // the newest of the account's folders
-        Assert.Contains("abgeglichen", await Text(kit, session, "/settings"));
+        Assert.Contains("abgeglichen", await Text(kit, session, "/settings/mailboxes"));
     }
 
     [Fact]
@@ -147,7 +194,7 @@ public sealed partial class MailboxTests
         // the button "Prüfen" is the confirmation of the form too (_confirms), so the step-up is met and the account is stored
         var response = await PostAsync(kit, session, "/settings/mailboxes/new", Form(act: "check"));
         Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
-        Assert.Equal("/settings", response.Headers.Location?.OriginalString);
+        Assert.Equal("/settings/mailboxes", response.Headers.Location?.OriginalString);
         var account = Assert.Single(await store.ListAsync(owner, Ct));
         Assert.Equal(("Privat", "anna@example.com"), (account.Name, account.Address));
         Assert.NotNull(account.CheckedAt);
@@ -250,7 +297,7 @@ public sealed partial class MailboxTests
         var store = kit.App.Services.GetRequiredService<AccountStore>();
         var account = await kit.AddAccountAsync(owner, "anna@example.com");
 
-        Assert.DoesNotContain("anna@example.com", await Text(kit, session, "/settings"));
+        Assert.DoesNotContain("anna@example.com", await Text(kit, session, "/settings/mailboxes"));
         foreach (var url in new[] { $"/settings/mailboxes/{account.Id}", $"/settings/mailboxes/{account.Id}/remove" })
             Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get(url, session), Ct)).StatusCode);
 

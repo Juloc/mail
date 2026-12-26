@@ -100,6 +100,6 @@ public sealed class FormPage<T>(string titleKey, string action, string backHref,
         if (TitleText is not null) page.TitleOf(TitleText); else page.Title(titleKey);
         return page.Back(backHref).Layout("narrow stack")
             .Action(new Button(SubmitKey, ButtonKind.Primary) { FormId = FormId, IconName = SubmitIcon })
-            .Add(new Form(action, Children()) { Id = FormId, Layout = "stack", Guard = true });
+            .Add(new Form(action, Children()) { Id = FormId, Layout = "stack", Guard = true, Own = true });
     }
 }

@@ -44,7 +44,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Updates", "Update list", "The updates of one place (a machine or the apps) in a set-in well with raised rows (UpdateList with UpdateRow; on a phone only the rows are raised): picture, name as a link to the detail page, a small key behind it that opens what is new (Notes), \"from to\" and size, tags (security, restart) and two white raised keys, \"Update\" and \"Skip\" (round on a phone; no menu). A row that runs shows five step marks with the words of the step and its percent; its keys are hidden but keep their room, so nothing moves. Done shows a green badge, Failed a red tint and a badge (and can still be skipped); with PutBack the badge says put back and the first key tries again. In a narrow list the tags and then the keys lose their words, never the name or the version. The group of the skipped ones has one key, \"Show it again\" (Undo), and no count. NowShort is what a narrow list shows in place of the words of the step or the second line. A place can carry a tag beside its count (Tag). A place with nothing to do is the head alone with the tag \"up to date\" (Current).", typeof(UpdateList), typeof(UpdateRow), typeof(UpdateRowState))]
+    [Example("Updates", "Update list", "The updates of one place (a machine or the apps) in a set-in well with raised rows (UpdateList with UpdateRow; on a phone only the rows are raised): picture, name as a link to the detail page, a small key behind it that opens what is new (Notes), \"from to\" and size, tags (security, restart) and two white raised keys, \"Update\" and \"Skip\" (round on a phone; no menu). A row that runs shows five step marks with the words of the step and its percent; its keys are hidden but keep their room, so nothing moves. Done shows a green badge, Failed a red tint and a badge (and can still be skipped); with PutBack the badge says put back and the first key tries again. In a narrow list the tags and then the keys lose their words, never the name or the version. With Actions (the same MenuItems as RowKeys) each further one is a key where the row is wide enough, else a line of the \"⋯\", in columns over the rows. The group of the skipped ones has one key, \"Show it again\" (Undo), and no count. NowShort is what a narrow list shows in place of the words of the step or the second line. A row can carry a part of the app in the place of \"Update\" that stays in every state and shows its progress itself (Do); the row then writes no percent and no state badge. A place can carry a tag beside its count (Tag). An app can add at most two marks of its own to a row, after security and restart (Marks: text key, icon, tone info, warn or gone; gone is for broken things only). A long reason or note may wrap with WrapNote (two lines on a wide list, three on a narrow one; not while the row runs). A place with nothing to do is the head alone with the tag \"up to date\" (Current).", typeof(UpdateList), typeof(UpdateRow), typeof(UpdateRowState))]
     private static IComponent UpdateLists()
     {
         // show
@@ -55,6 +55,15 @@ internal static partial class CatalogueExamples
             new(UpdateNoteKind.Better, "Charts in the new look", "Calmer, with the values at the bars."),
         ]) { Date = "21 December" };
         var waiting = Row("Finance", "finance", "2.2.0", "2.3.0", 72_000_000);
+        UpdateRow Own(string name, string id, UpdateRowState state) => new(name, "/base/catalog?part=update-list&update=" + id)
+        {
+            From = "1.0.0", To = "1.1.0", State = state, Step = 1, StepPercent = 40, Now = "Download · 24 of 61 MB", NowShort = "Download", SkipAddress = "/base/catalog", SkipFields = Of(id),
+            Do = new JobKey("/base/catalog", "updaterow.go")
+            {
+                Kind = ButtonKind.Outline, Fields = Of(id), PhoneRound = true,
+                State = state switch { UpdateRowState.Running => JobKeyState.Running(40), UpdateRowState.Done => JobKeyState.Done(), _ => JobKeyState.Ready },
+            },
+        };
         return new El(Tag.Div,
             new UpdateList([
                 new UpdateRow("Finance", "/base/catalog") { Id = "finance", From = "2.2.0", To = "2.3.0", SizeBytes = 72_000_000, Notes = notes, ActionAddress = "/base/catalog", ActionFields = Of("finance"), SkipAddress = "/base/catalog", SkipFields = Of("finance") },
@@ -69,6 +78,18 @@ internal static partial class CatalogueExamples
                 new UpdateRow("Caddy does not start", "/base/catalog?part=update-list&update=caddy") { Symbol = "power", From = "Apps are away", State = UpdateRowState.Failed, Key = new("catalog.bar_restart", "check"), ActionAddress = "/base/catalog" },
                 new UpdateRow("Office PC is back", "/base/catalog?part=update-list&update=office") { Symbol = "check-circle", State = UpdateRowState.Done, Note = "All apps run", NoBadge = true },
             ]) { Title = "Office PC", Subtitle = "Debian 13" },
+            new UpdateList([Own("Photos", "own-ready", UpdateRowState.Ready), Own("Music", "own-run", UpdateRowState.Running), Own("Books", "own-done", UpdateRowState.Done)]) { Title = "A part of its own", Subtitle = "Do" },
+            new UpdateList([
+                new UpdateRow("Finance", "/base/catalog?part=update-list&update=major") { From = "2.3.0", To = "3.0.0", Marks = [("catalog.mark_major", "arrow-up", "warn")], ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
+                new UpdateRow("Notes", "/base/catalog?part=update-list&update=data") { From = "3.0.2", To = "3.1.0", Marks = [("catalog.mark_database", "database", "info")], ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
+                new UpdateRow("Jularr", "/base/catalog?part=update-list&update=all") { From = "1.9.0", To = "2.0.0", Security = true, Restart = true, Marks = [("catalog.mark_major", "arrow-up", "warn"), ("catalog.mark_database", "database", "info")], ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
+                new UpdateRow("Calendar", "/base/catalog?part=update-list&update=long") { From = "1.5.0", To = "1.6.0", State = UpdateRowState.Failed, Step = 2, Now = "The database could not be brought up to date because one table still holds two entries of the same name. Version 1.5.0 runs again, nothing was lost, and the next try waits until the entry is renamed.", NowShort = "Put back", PutBack = true, WrapNote = true, ActionAddress = "/base/catalog", SkipAddress = "/base/catalog" },
+                new UpdateRow("Restart needed", "/base/catalog?sheet=1") { Symbol = "power", From = "A new kernel is installed and waits for a restart; the apps are away for about two minutes while the machine comes back", Key = new("catalog.bar_restart", "power", "/base/catalog?sheet=1"), WrapNote = true },
+            ]) { Title = "Marks and long reasons", Subtitle = "Marks, WrapNote" },
+            new UpdateList([
+                new UpdateRow("Finance", "/base/catalog?part=update-list&update=keys") { From = "2.2.0", To = "2.3.0", ActionAddress = "/base/catalog", TwoPlaces = true, Actions = [MenuItem.Link("table.open", "/base/catalog", Ic.External), MenuItem.Link("common.edit", "/base/catalog", Ic.Edit), MenuItem.Link("common.delete", "/base/catalog", Ic.Trash, danger: true)] },
+                new UpdateRow("Notes", "/base/catalog?part=update-list&update=fewer") { From = "3.0.1", To = "3.0.2", ActionAddress = "/base/catalog", TwoPlaces = true, Actions = [MenuItem.Link("table.open", "/base/catalog", Ic.External)] },
+            ]) { Title = "Keys where there is room", Subtitle = "Actions" },
             new UpdateList([]) { Title = "Laptop", Subtitle = "Windows 11", Current = true },
             new UpdateList([new UpdateRow("Photos", "/base/catalog?part=update-list&update=photos") { To = "1.4.0", Undo = true, SkipAddress = "/base/catalog", SkipFields = Of("photos") }]) { Title = "Skipped", Subtitle = "The next version appears by itself again", Symbol = "x" }).Class("stack");
         // an app: new UpdateList(rows) { Title = machine.Name, Subtitle = ... }; a row is made from what the Rechner server knows: ActionAddress and SkipAddress are its own post addresses with the id (and the version) in the fields

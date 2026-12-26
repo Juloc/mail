@@ -17,10 +17,13 @@ public sealed record ConversationQuery(Guid Account, string Id, bool All = false
 
 /// <summary>One mail as the page shows it. <see cref="Framed"/>: it is an HTML mail that plain text does not show well (it goes into the locked frame once there is one). <see cref="Cut"/>: the text was cut.</summary>
 public sealed record ShownMail(string Id, string From, bool Own, IReadOnlyList<string> To, IReadOnlyList<string> Cc, DateTimeOffset Date,
-    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long);
+    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long, bool Suspicious = false);
 
-/// <summary>The HTML of one mail, for its locked frame.</summary>
-public sealed record MailHtmlQuery(Guid Account, string Id);
+/// <summary>The HTML of one mail, for its locked frame. <paramref name="Pictures"/>: with the pictures from outside fetched and put in.</summary>
+public sealed record MailHtmlQuery(Guid Account, string Id, bool Pictures = false);
+
+/// <summary>The HTML to send. <paramref name="Pictures"/>: it with marks and the pictures from outside to write into it; null: it is sent without them. <paramref name="Own"/>: the marks and the mail's own pictures to write into <paramref name="Html"/>; null: it is sent as it is.</summary>
+public sealed record MailHtml(string Html, Mail.Reading.MarkedMail? Pictures = null, Mail.Reading.MarkedMail? Own = null);
 
 /// <summary>Where mails of the conversation lie: the role of the folder and its name.</summary>
 public sealed record FolderTag(string Role, string Name);

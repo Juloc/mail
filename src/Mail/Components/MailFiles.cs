@@ -12,7 +12,7 @@ internal sealed class MailFiles(string start, IReadOnlyList<ThreadFile> files) :
         foreach (var f in files)
         {
             var (kind, icon) = KindOf(f.ContentType);
-            new ListRow(new Lead(icon), new Text(Shown.Of(f.Name)), new Meta(kind, f.Size)) { Href = start + Uri.EscapeDataString(f.PartId) }.Write(ref h);
+            new ListRow(new Lead(icon), new Text(Shown.Of(f.Name)), new Meta(kind, f.Size), new Icon(Ic.Download)) { Href = start + Uri.EscapeDataString(f.PartId) }.Write(ref h);
         }
         h.Close(Tag.Ul);
     }

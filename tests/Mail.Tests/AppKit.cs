@@ -46,8 +46,9 @@ internal sealed class AppKit : IAsyncDisposable
 
     /// <param name="configure">Changes the host before it is built: a test registers its own <c>IMailServerFactory</c> (the fake) here.</param>
     /// <param name="services">Lets a test put its own services into the container (slice D: a fake mailbox factory).</param>
+    /// <param name="listen">Listens on a free port of this machine instead of the test server.</param>
     /// <param name="watcher">Hosts the inbox watcher, as the app does.</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null, bool watcher = false, bool keeper = false)
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? services = null, bool watcher = false, bool keeper = false, bool listen = false)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -59,7 +60,8 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
-            b.WebHost.UseTestServer();
+            if (listen) b.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");          // a browser test needs a real address
+            else b.WebHost.UseTestServer();
             configure?.Invoke(b);
             services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
@@ -68,7 +70,7 @@ internal sealed class AppKit : IAsyncDisposable
             if (off.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
         });
         await MailHost.StartAsync(kit.App);
-        kit.Client = kit.App.GetTestClient();
+        kit.Client = listen ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(kit.App.Urls.First()) } : kit.App.GetTestClient();
         return kit;
     }
 

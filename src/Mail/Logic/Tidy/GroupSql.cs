@@ -4,7 +4,7 @@ using Mail.Organize;
 namespace Mail.Tidy;
 
 /// <summary>
-/// The one place that says which mails may be in a group (DECISIONS 60). Every reading of groups, senders and mails, and the choice of what the AI is asked about, starts with <see cref="With"/>, so a guard stands once and the AI
+/// The one place that says which mails may be in a group (DECISIONS 64). Every reading of groups, senders and mails, and the choice of what the AI is asked about, starts with <see cref="With"/>, so a guard stands once and the AI
 /// has no say in it. <c>$1</c> the owner, <c>$2</c> the cutoff (<see cref="Cutoff"/>).
 /// <para>Never in <c>item</c>: mail of an account whose sent mail is not copied to its end (then nobody knows whom the person writes to); mail without a lasting id; mail that also lies in sent, drafts, trash or spam; starred mail;
 /// mail of the last <see cref="Days"/> days; mail from an address the person wrote to (To and Cc of sent mail) or from the person's own; mail from a sender without List-Unsubscribe whom the person has answered; a bill without a word

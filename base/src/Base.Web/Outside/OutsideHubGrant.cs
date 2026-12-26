@@ -18,24 +18,15 @@ public sealed class OutsideHubGrant(HubSettingsStore settings, HubDirectory dire
     public async Task<IResult> HandleAsync(HttpContext ctx)
     {
         var ct = ctx.RequestAborted;
-        ctx.Response.Headers.CacheControl = "no-store";
-        if (!limit.Allow("hub-google-grant", ctx.ClientIp(), 60, out var wait)) return Error.TooMany(wait).ToHttp();
-        if (!ctx.Request.HasFormContentType) return Bad.ToHttp();
-        IFormCollection form;
-        try { form = await ctx.Request.ReadFormAsync(ct); }
-        catch (Exception e) when (e is BadHttpRequestException or InvalidDataException) { return Bad.ToHttp(); }
-        if (form["token"].Count != 1 || form["token"][0] is not { Length: > 0 } jwt) return Bad.ToHttp();
-
         // as the logout: it works while the sign-in is switched off, as long as the hub is known
-        var cfg = await settings.GetAsync(ct);
-        if (!cfg.Complete) return Bad.ToHttp();
-        var meta = await directory.DiscoverAsync(cfg.Url!, ct);
-        if (!meta.Ok) return meta.Error!.ToHttp();
-        var token = await tokens.ValidateGoogleGrantAsync(jwt, meta.Value, cfg.ClientId!, ct);
+        var order = await HubOrderPost.ReadAsync(ctx, "hub-google-grant", limit, settings, directory, Bad, Bad, static cfg => cfg.Complete);
+        if (order.Refused is { } refused) return refused;
+        var (jwt, cfg, meta) = (order.Jwt!, order.Cfg!, order.Meta!);
+        var token = await tokens.ValidateGoogleGrantAsync(jwt, meta, cfg.ClientId!, ct);
         if (!token.Ok) { log.LogWarning("A google-grant token was refused"); return Bad.ToHttp(); }
         if (!await seen.RememberGrantAsync(token.Value.Jti, token.Value.ExpiresAt, ct)) { log.LogWarning("A google-grant token was presented twice and ignored"); return Bad.ToHttp(); }
 
-        var person = await users.FindByHubSubAsync(token.Value.Sub, ct);
+        var person = await users.FindByHubSubHereAsync(token.Value.Sub, ct);
         var provider = registry.Find(OutsideProviders.GoogleName);
         if (person is not null && provider is not null) await clients.LearnHubClientAsync(provider.Name, ct);          // an own client that is the hub's counts too
         if (!token.Value.Revoke) return Results.Json(new { connected = person is not null && provider is not null && await store.IsOnHubClientAsync(person.Id, provider.Name, ct) });

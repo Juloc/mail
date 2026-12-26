@@ -1,20 +1,25 @@
 // <b-notify data-stream data-toast>: the notifications of the shell (decision 399, SHELL-05). The server wrote the bells with their numbers, the page of the notifications and the line in the centre of the desk, so without this script
 // the page is that state and the count is current at the next page. With it the element follows the person's live stream (stream.js: one connection per address) for the event "notify" whose data is {"id":n,"unread":m}: it keeps the
 // numbers of the bells current, asks the base's part for the toast of the new notification (the marker header, this origin only) and shows it in its own region, and refills the centre (data-src, the list the page shows) when it is open
-// and when it opens. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
+// and when it opens. The event "menu" (no data) says that the numbers of the menu changed (decision 1040): the badges are asked of the base's part once for a burst, not while the page is hidden. Everything shown is markup the server wrote, put in by the one fragment function (SEC-05); no text of a person is made here.
 import { fragment, styled } from './dom.js';
 import { subscribe, framed } from './stream.js';
+import { syncMenuBadges } from './Swap.js';
+import { gathered } from './MenuCountsPlan.js';
 
 const LIMIT_MS = 15000;
 const MOST_TOASTS = 3;          // more at once would cover the page; the older ones are taken away first
 const SHOWN_MS = 7000;
 const SHOWN_WITH_LINK_MS = 12000;
 const SHOWN_WITH_ANSWERS_MS = 21000;
-const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays
+const AGAIN_MS = 2000;          // a toast under the pointer or with the focus stays, and an error until it is closed
 
 class BNotify extends HTMLElement {
   #off = null;
   #offActivity = null;
+  #offMenu = null;
+  #menu = null;
+  #menuRun = null;
   #run = new Set();
   #panel = null;
   #panelRun = null;
@@ -27,6 +32,12 @@ class BNotify extends HTMLElement {
     if (!framed()) {
       this.#off = subscribe(this.dataset.stream, 'notify', this.#told);
       this.#offActivity = subscribe(this.dataset.stream, 'activity', this.#changed);
+      this.#menu = gathered({ run: () => this.#badges(), hidden: () => document.hidden, later: (fn, ms) => setTimeout(fn, ms), cancel: (timer) => clearTimeout(timer), random: Math.random });
+      this.#offMenu = subscribe(this.dataset.stream, 'menu', this.#menu.signal);
+      document.addEventListener('visibilitychange', this.#menu.shown);
+    } else if (document.querySelector('[data-np="tray"]')) {
+      // the page of the notifications in a window follows as the bells follow (through the desk's one connection, decision 1055): only its list is asked for again, when something changed
+      this.#off = subscribe(this.dataset.stream, 'notify', this.#listChanged);
     }
     this.addEventListener('submit', this.#submit);        // the buttons of a toast
     document.addEventListener('click', this.#card);
@@ -39,6 +50,9 @@ class BNotify extends HTMLElement {
   disconnectedCallback() {
     if (this.#off) { this.#off(); this.#off = null; }
     if (this.#offActivity) { this.#offActivity(); this.#offActivity = null; }
+    if (this.#offMenu) { this.#offMenu(); this.#offMenu = null; }
+    if (this.#menu) { document.removeEventListener('visibilitychange', this.#menu.shown); this.#menu.stop(); this.#menu = null; }
+    this.#menuRun?.abort();
     this.removeEventListener('submit', this.#submit);
     document.removeEventListener('click', this.#card);
     clearTimeout(this.#timer);
@@ -60,6 +74,32 @@ class BNotify extends HTMLElement {
     else if (event.id > this.#seen) this.#toast(event.id);
     this.#seen = Math.max(this.#seen, event.id);
   };
+
+  #listChanged = () => {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(async () => {
+      this.#profileRun?.abort();
+      const control = new AbortController();
+      this.#profileRun = control;
+      try { await this.#tray(control); } catch { /* the list stays as it is until the next change */ }
+      if (this.#profileRun === control) this.#profileRun = null;
+    }, 150);
+  };
+
+  // the badges of the menu as they are now, for this person (a page without a menu of places asks for nothing)
+  async #badges() {
+    if (!this.dataset.menu || !document.querySelector('nav a[data-nav]')) return;
+    const control = new AbortController();
+    this.#menuRun = control;
+    try {
+      const markup = await this.#get(this.dataset.menu, null, control);
+      if (markup !== null && !control.signal.aborted) syncMenuBadges(fragment(markup), new Set((this.dataset.ownBadges ?? '').split(' ')));
+    } catch {
+      // the numbers stay as they are until the next change
+    } finally {
+      if (this.#menuRun === control) this.#menuRun = null;
+    }
+  }
 
   // the profile (the sign at the avatar, the line under the name, the number at the bell, what runs in the popover): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it
   // once (a burst of events is one ask) and the places are swapped in place. A ring that stays a ring only moves its arc, so its turn is not restarted at every percent.
@@ -209,9 +249,15 @@ class BNotify extends HTMLElement {
     this.#later(hint, hint.querySelector('a, form') ? SHOWN_WITH_LINK_MS : SHOWN_MS);
   }
 
+  // a line that goes away by itself is taken away when the stylesheet has faded it (that waits under the pointer and the focus, so the ring and the end agree); one that stands still has its own time
   #later(toast, ms) {
+    if (toast.classList.contains('danger')) return;
+    if (toast.matches('.hint:not(.still)')) {
+      toast.addEventListener('animationend', (e) => { if (e.target === toast && e.animationName === 'hint-away') toast.remove(); });
+      return;
+    }
     setTimeout(() => {
-      if (toast.querySelector('form') && toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
+      if (toast.matches(':hover, :focus-within')) this.#later(toast, AGAIN_MS);
       else toast.remove();
     }, ms);
   }
@@ -272,7 +318,10 @@ class BNotify extends HTMLElement {
     try {
       const markup = await this.#get(body.dataset.src, null, control);
       if (markup === null || this.#panelRun !== control) return;
+      const top = body.querySelector('.notice-list')?.scrollTop ?? 0;          // a card taken away: the list stays where the person was
       body.replaceChildren(fragment(markup));
+      const list = body.querySelector('.notice-list');
+      if (list) list.scrollTop = top;
       this.#counts(body.querySelectorAll('.notice-item.unread').length);
     } catch {
       // a failed ask keeps what is shown: the link under it leads to the page

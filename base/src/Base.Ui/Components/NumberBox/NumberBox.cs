@@ -60,6 +60,9 @@ public sealed class NumberBox : IComponent
     /// <summary>The form of the graph (decision 953): <c>App</c> (default) reads <see cref="Look.Forms"/>.</summary>
     public PartForm SparkForm { get; init; } = PartForm.App;
 
+    /// <summary>The top of the graph's scale (<see cref="Ui.Spark.Max"/>): 100 for a share, so 67 % is two thirds high. null (the default): the highest value.</summary>
+    public double? SparkMax { get; init; }
+
     /// <summary>The times and worded values of the graph (<see cref="Ui.Spark.Moments"/>, decision 973), one per value of <see cref="Spark"/>; null: none.</summary>
     public IReadOnlyList<SparkMoment>? SparkMoments { get; init; }
 
@@ -97,7 +100,7 @@ public sealed class NumberBox : IComponent
         h.Close(Tag.B);
         h.Open(Tag.Span); if (ShowIcon) h.Class("number-name"u8); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
         if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
-        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel, Form = SparkForm, Cat = Cat, Moments = SparkMoments, Hushed = _href is not null }.Write(ref h); h.Close(Tag.Div); }
+        if (Spark is { Count: > 0 } values) { h.Open(Tag.Div); h.Class("number-spark"u8); new Base.Ui.Spark(values) { Label = SparkLabel, Form = SparkForm, Max = SparkMax, Cat = Cat, Moments = SparkMoments, Hushed = _href is not null }.Write(ref h); h.Close(Tag.Div); }
         h.Close(tag);
     }
 }

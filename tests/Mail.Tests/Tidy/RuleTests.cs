@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Tidy;
 
-/// <summary>"Ab jetzt immer" (DECISIONS 61): new inbox mail is moved by the rules, never a person's, and what a rule did is taken back like any run.</summary>
+/// <summary>"Ab jetzt immer" (DECISIONS 65): new inbox mail is moved by the rules, never a person's, and what a rule did is taken back like any run.</summary>
 public sealed class RuleTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

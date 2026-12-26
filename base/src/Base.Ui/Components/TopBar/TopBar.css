@@ -32,6 +32,8 @@
 }
 @media (min-width: 900px) {
   .shell.topbar > .shell-head.has-back > .btn:first-child { display: inline-grid; }
+  /* one way back (UI-13): where the heading has its own, drawn on a computer, the top bar's goes; beside a list (SplitView) the heading has none */
+  .shell.topbar:not(.with-split-title):not(:has(.split-view:is(.two, .below))):has(.shell-main > .page-head .page-back:not(.page-back-list)) > .shell-head.has-back > .btn:first-child { display: none; }
   .shell.topbar > .shell-head.sel-on { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); }
   .shell.topbar > .shell-head.sel-on > :not(b-pillsel) { display: none !important; }
 }
@@ -71,6 +73,7 @@
   /* a page with no head (WithoutHead) writes no title: when nothing else stands in the first row (no slot, no actions in it) the row is not drawn, so no empty gap stays above the page's own heading; a way back does not keep it,
      because the first row never draws its back key on a computer (Notify.css hides every item but the bell and the menu; a details banner has its own key) */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:not(:has(> .shell-title, > .top-slot > :not(.slot-phone))) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body > .shell-head.own-heading:not(:has(> .top-acts)) { display: none; }
   /* the side list (the Jularr draft): the app at the top, the places, and at the foot the person row (avatar, name, count of the notifications) that opens the person menu upward */
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main { padding-top: var(--s2); }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-main .page-head { padding-right: 0; }
@@ -95,6 +98,11 @@
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title:not(:empty)) > .grow { flex: 0 0 0; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head :is(.page-title, .page-sub) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-head > .shell-title:not(:empty)) .shell-main .page-head:not(:has(.page-actions)) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  /* a page that keeps its name (PageBody.KeepTitle) has it big in the page, and no cut copy of it in the bar (the rules above would else win over the keep-title rules at the top of this file) */
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) > .shell-head > .shell-title:not(:empty) { display: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) > .shell-head > .grow { flex: 1 1 0; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) .shell-main .page-head.keep-title:not(:has(.page-actions)) { position: static; width: auto; height: auto; margin: var(--s2) 0; overflow: visible; clip-path: none; }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(.page-head.keep-title) .shell-main .page-head.keep-title :is(.page-title, .page-sub) { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; }
 }
 
 /* ---- the page's own part of the bar (PageBody.TopBarSlot, for example MediaSwitch "Alles") is the LEFT part of the phone's bar: it takes the place of the page's name, and no app icon or name stands before it. The page's heading stays for a screen reader. ---- */
@@ -108,7 +116,7 @@
 :root[data-side="narrow"] { --side-w: 197px; }
 @media (min-width: 900px) {
   :root[data-side="narrow"] .shell-main { padding-inline: 22px 32px; }
-  :root[data-side="narrow"] .side .nav-item { height: 37px; }
+  :root[data-side="narrow"] .side .nav-item:not(.nav-area) { height: 37px; }
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 
@@ -167,8 +175,8 @@
   .shell:not(.in-desk) .shell-head > .shell-title.shell-title.bar-only { display: none; }
   .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone), > .top-acts)), .shell.docked:not(.topbar, .in-desk) > .shell-body > .shell-head:has(> .shell-title.bar-only):not(:has(> .top-slot > :not(.slot-phone))) { display: none; }
   /* room above the first card */
-  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page,
-  .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page { padding-top: var(--s6); }
+  .shell:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-acts, > .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page:not(:has(> .calbar)),
+  .shell.docked:not(.topbar, .in-desk) > .shell-body:has(> .shell-head > .shell-title.bar-only):not(:has(> .shell-head > .top-slot > :not(.slot-phone))) > .shell-main > .page:not(:has(> .calbar)) { padding-top: var(--s6); }
 }
 /* the calm bar of a phone (BaseAppOptions.CalmPhoneBar, decision 982): the app's name, the page's slot and the person */
 @media (max-width: 899px) {

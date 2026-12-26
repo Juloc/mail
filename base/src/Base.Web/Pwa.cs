@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -9,7 +10,7 @@ namespace Base.Web;
 
 /// <summary>
 /// The installable frame of every app, made from <see cref="BaseAppOptions"/> and served by the base (0.4): <c>/manifest.webmanifest</c>, the icons
-/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512 and the apple-touch-icon) and <c>/sw.js</c>. A file of the same name in the
+/// (<c>/icon.svg</c>, <c>/icon-maskable.svg</c>, PNGs for 192, 512, maskable 512, the apple-touch-icon and a small one as <c>/favicon.ico</c>) and <c>/sw.js</c>. A file of the same name in the
 /// app's own <c>wwwroot</c> wins: the base then maps no endpoint for that path, so the static files serve it (an endpoint would be chosen before them).
 /// An app with its own artwork or worker keeps it. Anonymous, nothing private in any of them.
 /// </summary>
@@ -35,6 +36,8 @@ internal static class Pwa
             ["/icon-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Any))),
             ["/icon-maskable-512.png"] = ("image/png", new(() => Raster.Png(512, glyph, bg, fg, Raster.Kind.Maskable))),
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
+            // a browser asks for this by itself; it takes a PNG under that name, so there is no .ico writer
+            ["/favicon.ico"] = ("image/png", new(() => Raster.Png(48, glyph, bg, fg, Raster.Kind.Any))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
         foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
@@ -47,15 +50,26 @@ internal static class Pwa
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
         foreach (var (path, (type, bytes)) in files.Where(f => !own.GetFileInfo(f.Key).Exists))
+        {
+            // decision 994: an app with a name per language has one manifest per language of the request (the browser sends no cookie for it, so its Accept-Language); the ETag is that language's, Vary tells a cache
+            var perLanguage = path == "/manifest.webmanifest" && options.LocalName is not null ? new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal) : null;
             app.MapGet(path, (HttpContext ctx) =>
             {
-                var data = bytes.Value;
+                byte[] data;
+                if (perLanguage is null) data = bytes.Value;
+                else
+                {
+                    var language = ctx.RequestServices.GetRequiredService<Base.Ui.TextCatalog>().For(null, ctx.Request.Headers.AcceptLanguage).Language;
+                    data = perLanguage.GetOrAdd(language, l => Encoding.UTF8.GetBytes(Manifest(info, options, page, l)));
+                    ctx.Response.Headers.Vary = "Accept-Language";
+                }
                 var etag = "\"" + Convert.ToHexStringLower(SHA256.HashData(data))[..20] + "\"";
                 ctx.Response.Headers.ETag = etag;
                 ctx.Response.Headers.CacheControl = "no-cache";                  // the browser asks every time (ETag), so an update arrives at once
                 if (ctx.Request.Headers.IfNoneMatch == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
                 return Results.Bytes(data, type);
             }).ExcludeFromDescription();
+        }
     }
 
     // ---------- colours ----------
@@ -132,18 +146,20 @@ internal static class Pwa
 
     // ---------- manifest ----------
 
-    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page)
+    public static string Manifest(AppInfo info, BaseAppOptions o, (double R, double G, double B) page, string? language = null)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true }))
         {
             var german = o.Description?.De is { Length: > 0 };
+            var local = language is not null && o.LocalName is not null;
+            var name = local ? o.NameFor(language!) : o.Name;
             w.WriteStartObject();
             w.WriteString("id", "/");
-            w.WriteString("name", o.Name);
-            w.WriteString("short_name", ShortName(o.Name));
-            w.WriteString("description", (german ? o.Description!.De : o.Description?.En) ?? o.Name);
-            w.WriteString("lang", german || o.Description is null ? "de" : "en");
+            w.WriteString("name", name);
+            w.WriteString("short_name", ShortName(name));
+            w.WriteString("description", local ? o.Description?.For(language!) ?? name : (german ? o.Description!.De : o.Description?.En) ?? o.Name);
+            w.WriteString("lang", local ? language : german || o.Description is null ? "de" : "en");
             w.WriteString("start_url", o.Start);
             w.WriteString("scope", "/");
             w.WriteString("display", "standalone");
@@ -179,13 +195,17 @@ internal static class Pwa
     // ---------- the worker and the page without a network ----------
 
     /// <summary>The files the page without a network needs (each under the hash of its own bytes, so they are kept for good): the look of the base.</summary>
-    public static string[] PagesOfflineFiles(Base.Ui.Assets assets) => [assets.Url("tokens.css"), assets.Url("kit.css"), .. Base.Ui.KitCss.CoreParts.Select(c => assets.Url(c.File))];
+    public static string[] PagesOfflineFiles(Base.Ui.Assets assets) => [.. new[] { "tokens.css", "kit.css" }.Concat(Base.Ui.KitCss.CoreParts.Select(c => c.File)).Select(f => assets.Url(f) + OfflineMark)];
+
+    /// <summary>What the page without a network writes behind the address of its files: only these are answered by the worker, every other file is the browser's own business.</summary>
+    private const string OfflineMark = "?offline";
 
     /// <summary>
-    /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
-    /// and it NEVER keeps a page, an answer of the API or anything that needs a session. A page that cannot be had from the network is answered with the page without a network. The cache is named after the versions and the build id, so a new build
-    /// starts with an empty cache and the old ones are deleted when the new worker takes over. A new worker takes over at once and asks nobody (decision 742): the pages are never kept and the files
-    /// are under the build id, so the next page load shows the new version by itself. A page comes through navigation preload (decision 744): the browser asks the server while the worker starts.
+    /// The worker of an app of pages (SEC-08 in the words of 1.0): it holds the page without a network with its few files, takes the phone push, and NEVER keeps a page, an answer of the API or anything that needs a session.
+    /// Nothing waits for it (decision 1043): a browser that had stopped the worker starts it again before it may answer, which took seconds on a busy computer while the page stood still. So the worker tells the browser at its
+    /// installation what it need not ask it (static routes): the files under the build id come from the browser's own cache (they are immutable), and a page is asked from the server at once, side by side with the worker's start; only when the
+    /// server cannot be reached does the worker's answer count, the page without a network. A browser without static routes gets navigation preload (decision 744) and the same handler. The cache is named after the versions and the
+    /// build id, so old ones are deleted when a new worker takes over; it does so at once and asks nobody (decision 742).
     /// </summary>
     public static string PagesWorker(AppInfo info, Base.Ui.Assets assets)
     {
@@ -195,31 +215,36 @@ internal static class Pwa
         string Js(IEnumerable<string> xs) => "[" + string.Join(", ", xs.Select(x => "'" + x + "'")) + "]";
         return $$"""
             /* Service worker of {{info.Name}} (made by the base): the app can be installed and says so when there is no network.
-             * It keeps ONLY the files under /a/<hash>/ (they never change) and the page without a network, never a page and never an answer that needs a session (SEC-08).
+             * It keeps ONLY the page without a network and its files, never a page and never an answer that needs a session (SEC-08). Nothing waits for its start (decision 1043).
              * The cache is named after the versions and the build id; old caches are deleted when this worker takes over. */
             const CACHE = '{{cache}}';
             const FILES = '/a/';
             const OFFLINE = '/offline.html';
             const PRECACHE = {{Js(["/offline.html", .. PagesOfflineFiles(assets)])}};
+            // what the browser does without asking this worker, so no page and no file waits until it has started
+            const ROUTES = [
+              { condition: { urlPattern: { pathname: '/a/*', search: '' }, requestMethod: 'GET' }, source: 'network' },
+              { condition: { requestMode: 'navigate', requestMethod: 'GET' }, source: 'race-network-and-fetch-handler' },
+            ];
+            const routed = 'InstallEvent' in self && 'addRoutes' in InstallEvent.prototype;
 
             self.addEventListener('install', (e) => {
               // a new worker takes over at once (decision 742): it never holds an old version and asks nobody; the page the person is on is not reloaded, the next page load is the new version
+              if (routed) e.waitUntil(e.addRoutes(ROUTES).catch(() => {}));
               e.waitUntil(caches.open(CACHE).then((c) => Promise.all(PRECACHE.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
             });
             self.addEventListener('activate', (e) => {
-              // navigation preload (decision 744): the browser asks the server for a page while this worker starts, so the worker costs a page load no time
-              const preload = self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => {}) : Promise.resolve();
+              // without static routes the browser asks the server for a page while this worker starts (navigation preload, decision 744); with them it does so by itself, and a preload would ask twice
+              const ahead = self.registration.navigationPreload;
+              const preload = ahead ? (routed ? ahead.disable() : ahead.enable()).catch(() => {}) : Promise.resolve();
               e.waitUntil(Promise.all([preload, caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))]).then(() => self.clients.claim()));
             });
             self.addEventListener('fetch', (e) => {
               const req = e.request, url = new URL(req.url);
               if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-              // a file under the build id: the kept copy, else the network (and kept for the next time)
+              // a file under the build id never changes, so the browser's own cache has it for good; only the files of the page without a network are answered here
               if (url.pathname.startsWith(FILES)) {
-                e.respondWith(caches.match(req).then((m) => m || fetch(req).then((res) => {
-                  if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-                  return res;
-                })));
+                if (url.search === '{{OfflineMark}}') e.respondWith(caches.match(req).then((m) => m || fetch(req)));
                 return;
               }
               // a page: always from the network; without one, the page that says there is no connection
@@ -263,7 +288,7 @@ internal static class Pwa
     public static string PagesOfflineHtml(BaseAppOptions o, Base.Ui.Assets assets, string glyph)
     {
         var name = System.Net.WebUtility.HtmlEncode(o.Name);
-        var core = string.Join("\n              ", Base.Ui.KitCss.CoreParts.Select(c => "<link rel=\"stylesheet\" href=\"" + assets.Url(c.File) + "\">"));
+        var core = string.Join("\n              ", Base.Ui.KitCss.CoreParts.Select(c => "<link rel=\"stylesheet\" href=\"" + assets.Url(c.File) + OfflineMark + "\">"));
         return $$"""
             <!doctype html>
             <html lang="en" data-radius="{{Base.Ui.Look.Word(o.Look.Radius)}}" data-density="{{Base.Ui.Look.Word(o.Look.Density)}}" data-elevation="{{Base.Ui.Look.Word(o.Look.Elevation)}}" data-font="{{Base.Ui.Look.Word(o.Look.Font)}}">
@@ -272,15 +297,15 @@ internal static class Pwa
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <meta name="color-scheme" content="light dark">
               <title>{{name}}</title>
-              <link rel="stylesheet" href="{{assets.Url("tokens.css")}}">
-              <link rel="stylesheet" href="{{assets.Url("kit.css")}}">
+              <link rel="stylesheet" href="{{assets.Url("tokens.css")}}{{OfflineMark}}">
+              <link rel="stylesheet" href="{{assets.Url("kit.css")}}{{OfflineMark}}">
               {{core}}
             </head>
             <body>
               <main class="auth">
                 <div class="auth-card">
                   <div class="state" role="status">
-                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
+                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{glyph}}</svg></span>
                     <h1 class="auth-title">Keine Verbindung <span class="muted">/ No connection</span></h1>
                     <p class="auth-line">Die App braucht eine Verbindung zum Server. Sobald sie wieder da ist, geht es hier weiter.</p>
                     <p class="auth-line">The app needs a connection to its server. As soon as it is back, it goes on here.</p>

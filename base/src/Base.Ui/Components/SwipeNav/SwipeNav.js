@@ -8,7 +8,7 @@ export const swipeStep = (dx, dy, ms) => (ms <= 700 && Math.abs(dx) >= FAR && Ma
 export function mayStart(x, target, area, width, style = (el) => getComputedStyle(el)) {
   if (x < EDGE || x > width - EDGE) return false;
   for (let el = target; el && el !== area; el = el.parentElement) {
-    if (el.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [draggable="true"], dialog, [popover]')) return false;
+    if (el.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [draggable="true"], [data-swipes], dialog, [popover]')) return false;
     if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(style(el).overflowX)) return false;
   }
   return true;

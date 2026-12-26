@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Tidy;
 
-/// <summary>Unsubscribing (DECISIONS 61): one click over https and nowhere private, else a mail, else the link; only what a stranger's headers may safely ask for.</summary>
+/// <summary>Unsubscribing (DECISIONS 65): one click over https and nowhere private, else a mail, else the link; only what a stranger's headers may safely ask for.</summary>
 public sealed class UnsubscribeTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

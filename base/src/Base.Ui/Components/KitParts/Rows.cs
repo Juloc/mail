@@ -29,6 +29,9 @@ public sealed class AppLead(string name, string? symbol = null) : IComponent
     }
 }
 
+/// <summary>How a <see cref="ListRow"/> stands in time: <c>None</c> (the default), <c>Now</c> (the soft accent ground: the running one), <c>Past</c> (quieter, still readable), <c>Off</c> (cancelled: the title struck through).</summary>
+public enum RowState { None, Now, Past, Off }
+
 /// <summary>
 /// One row of a list in a card (<c>row</c>): a round lead (a <see cref="Lead"/> or an <see cref="Avatar"/>), the name, a second line, what stands under them in the text column (<see cref="Extra"/>: meters) and the tags at the right. It is a list item;
 /// <see cref="Href"/> makes the whole row one link, <see cref="Danger"/> tints it red. The tag stays at the right at every width.
@@ -43,6 +46,9 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
 
     /// <summary>The row that is open beside the list: the link says <c>aria-current</c>.</summary>
     public bool Current { get; init; }
+
+    /// <summary>The row's state (the classes <c>is-now</c>, <c>is-past</c>, <c>is-off</c>); the default <see cref="RowState.None"/> writes the same HTML as before. Give the row its tag or words as well ("Now", "Cancelled"): the look alone says nothing to a screen reader.</summary>
+    public RowState State { get; init; }
 
     /// <summary>
     /// What stands under the second line, inside the text column (a meter, a line of small numbers). This is the place for a <see cref="Meter"/> (progress): the column shrinks with the row, so the bar keeps the width
@@ -79,14 +85,18 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
         return x;
     }
 
+    /// <summary>What stands in the item before the row (the check box of <see cref="RowGestures"/>).</summary>
+    internal IComponent? Before { get; init; }
+
     public void Write(ref Html h)
     {
         if (Fold is not null && Href is not null) throw new InvalidOperationException("A row that folds open is no link (Fold or Href).");
         h.Open(Tag.Li); if (Id is not null) h.Set(Attr.Id, Id); if (Mid is not null) { h.Use("c/RowMid.css"); h.Class("has-mid"u8); }
         if (Slot is not null) { h.Use("c/RowSlot.css"); h.Class("has-slot"u8); }
+        Before?.Write(ref h);
         if (Fold is not null) { h.Use("c/RowFold.css"); h.Class("has-fold"u8); h.Open(Tag.Details); if (Open) h.Flag(Attr.Open); h.Open(Tag.Summary); }
         else h.Open(Href is null ? Tag.Div : Tag.A);
-        h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
+        h.Class("row"u8); h.Class("wrap"u8); if (Danger) h.Class("danger"u8); if (State != RowState.None) { h.Use("c/RowState.css"); h.Class(State switch { RowState.Now => "is-now"u8, RowState.Past => "is-past"u8, _ => "is-off"u8 }); } if (Href is not null) h.Set(Attr.Href, Href); if (Current) h.Set(Attr.AriaCurrent, "true");
         // the link is named by the title alone (the same at every width), not by the whole row: the lead, the columns that show on a wide screen, the tags (the id is unique per row and per address, so a part written apart does not clash)
         string? titleId = null;
         if (Href is not null) { var seq = ++h.RowSeq; titleId = "rn" + Fnv(Href).ToString("x") + "-" + seq; h.Set(Attr.AriaLabelledBy, titleId); }

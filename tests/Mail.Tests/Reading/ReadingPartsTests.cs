@@ -87,7 +87,7 @@ public sealed class ReadingPartsTests
         using var store = new HtmlStore(clock);
         Guid anna = Guid.NewGuid(), bert = Guid.NewGuid(), account = Guid.NewGuid();
         store.Put(anna, account, "g1", "<p>one</p>");
-        Assert.Equal("<p>one</p>", store.Get(anna, account, "g1"));
+        Assert.Equal("<p>one</p>", store.Get(anna, account, "g1")!.Html);
         Assert.Null(store.Get(bert, account, "g1"));
         Assert.Null(store.Get(anna, Guid.NewGuid(), "g1"));
         clock.Now = clock.Now.AddMinutes(4);

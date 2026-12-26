@@ -3,7 +3,7 @@ using Mail.Inbox;
 
 namespace Mail.Tidy;
 
-/// <summary>The groups a look-through finds (Aufräumen, DECISIONS 60). <see cref="Nothing"/> is the answer for a sort that belongs to none.</summary>
+/// <summary>The groups a look-through finds (Aufräumen, DECISIONS 64). <see cref="Nothing"/> is the answer for a sort that belongs to none.</summary>
 public static class Groups
 {
     public const string Newsletters = "newsletters", Offers = "offers", Parcels = "parcels", Bills = "bills", Codes = "codes", Appointments = "appointments", Reviews = "reviews", Networks = "networks", Nothing = "none";

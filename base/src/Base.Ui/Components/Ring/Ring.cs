@@ -33,7 +33,7 @@ public sealed class Ring(int value, int max) : IComponent
         h.Set(Attr.Role, "img");
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey, ("value", value), ("max", max));
         else if (Label is not null) h.Set(Attr.AriaLabel, Label); else h.AttrT(Attr.AriaLabel, "ring.of", ("value", value), ("max", max));
-        h.Open(Tag.Svg); h.Set(Attr.Viewbox, "0 0 100 100"); h.Set(Attr.AriaHidden, "true"); h.Set(Attr.Focusable, "false");
+        h.Open(Tag.Svg); h.Set(Attr.Viewbox, "0 0 100 100");         // no aria-hidden: the span is one image (role img), what is in it is not read
         if (formB) Circle(ref h, "rg-trk", "44.5", 0);
         if (share > 0)
         {

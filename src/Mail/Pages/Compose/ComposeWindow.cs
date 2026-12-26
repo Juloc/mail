@@ -36,6 +36,8 @@ public sealed class OpenWriting(ReadWriting read, WritingOwners owners, IHttpCon
             SaveHref = Address + "?w=save",
             CloseHref = Address + "?w=close",
             PageHref = Address,
+            // the writing is kept on the server and follows the person to every device: there it is the bar, never a window over the page; a phone shows it large only where it was brought up
+            ShrunkUnlessAsked = true,
             Actions =
             [
                 new("compose.send", Ic.Send, WindowActionKind.Main) { Action = Address + "?w=send" },
@@ -90,6 +92,8 @@ public sealed class WindowPosts(SaveWriting save, SendWriting send, CloseWriting
 
         var kept = await SaveAsync(c, form, key);
         if (!kept.Ok) return await FailAsync(c, key, kept.Error!, next, step);
+        // a post the person waits for keeps the window in front (files chosen, Enter): the page comes back with it as it was
+        if (step == "save" && !c.Request.Headers.ContainsKey(FloatWindows.SaveHeader)) c.ShowWindow();
         switch (step)
         {
             case "send":

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Tidy;
 
-/// <summary>Finding the groups of old mail (DECISIONS 60): the rules, the AI's part, every guard, the person's "no", the owner of everything, and the run as a job.</summary>
+/// <summary>Finding the groups of old mail (DECISIONS 64): the rules, the AI's part, every guard, the person's "no", the owner of everything, and the run as a job.</summary>
 public sealed class GroupTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

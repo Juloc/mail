@@ -4,7 +4,7 @@ using System.Text;
 namespace Mail.Tidy;
 
 /// <summary>
-/// The pattern of a subject (DECISIONS 60): what stays the same from mail to mail of one kind. Lower case; every word that holds a digit (numbers, dates, times, amounts, codes, order numbers), every address and link and every name of a
+/// The pattern of a subject (DECISIONS 64): what stays the same from mail to mail of one kind. Lower case; every word that holds a digit (numbers, dates, times, amounts, codes, order numbers), every address and link and every name of a
 /// month or weekday goes; only letters are left, words one blank apart, at most <see cref="Most"/>. With the sender it names a "sort", which is judged once, never each mail.
 /// </summary>
 public static class SubjectPattern

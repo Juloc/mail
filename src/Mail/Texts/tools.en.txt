@@ -119,7 +119,7 @@ remove_mailbox.account = The mailbox's address, as list_folders gives it.
 undo_move_proposal = Moves the mails of a move proposal that move_proposal moved back to the folders they came from, with the labels they had. Works from the proposal's id; each mail is found by its Gmail id; mails that are not in the target folder any more are left alone. Answers how many are back (count of total) and says when some failed: call it again for those. Refused when nothing can be taken back.
 undo_move_proposal.id = The id of the proposal, as propose_move returned it.
 
-# Aufräumen step 1: groups of old mail (DECISIONS 60)
+# Aufräumen step 1: groups of old mail (DECISIONS 64)
 read_tidy_groups = Lists the eight groups of old mail that could be tidied away (newsletters, offers, parcels, bills that are paid, codes, appointments, reviews, networks): per group how many mails, where they would go (archive, trash or a folder), aiNeeded (the group is only complete after a look-through with the AI) and the newest nine as examples, plus how far the last look-through is. Nothing is moved by any of these tools. Mail from people, starred, recent or open bills are never in a group.
 read_tidy_senders = Lists the senders of one group, the one with the most mails first: address, name, how many mails are in the group, and newestReadArrived (when the newest mail of that sender the person has read arrived; not when it was read).
 read_tidy_senders.group = newsletters, offers, parcels, bills, codes, appointments, reviews or networks.
@@ -135,7 +135,7 @@ refuse_tidy.sender = The sender's address. Leave out when you give account and i
 refuse_tidy.account = The account id of the mail, as read_tidy_mails gives it.
 refuse_tidy.id = The mail's id (gmailId), as read_tidy_mails gives it.
 
-# Aufräumen step 2 (DECISIONS 61)
+# Aufräumen step 2 (DECISIONS 65)
 clean_groups = Tidies away whole groups of old mail (see read_tidy_groups) as the person's settings say: archive, trash or a folder. Nothing is deleted for good. It runs on its own; read_tidy_run says how far it is, undo_clean_run takes the whole run back for 30 days. Use it only when the person asks to tidy.
 clean_groups.groups = The keys of the groups: newsletters, offers, parcels, bills, codes, appointments, reviews, networks.
 undo_clean_run = Takes back a whole run of tidying: every mail goes back where it was, with its labels. Says how many could not be brought back (read_tidy_run).

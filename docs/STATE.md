@@ -48,6 +48,11 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 
 - **23 Dec (branch `menu-b`):** page numbers on every mail list and endless scrolling (DECISIONS 59). `Components/MailRows.js` is not looked at in a browser; to base: page numbers for `Table` and `SplitList`, and a live part that keeps a numbered list's rows.
 
+- **24 Dec (0.1.0-dev.20):** list page and reading page share one column as the accepted draft (DECISIONS 62). base v2.0.1-dev.99.
+
+- **25 Dec (0.1.0-dev.22):** base v2.0.1-dev.123 (back means back, decision 1061). What a step on mails answers goes `PageResult.Onward`: the page knows the next mail, and base would lead back to the one that just left.
+- **24 Dec (0.1.0-dev.21):** one row per conversation (DECISIONS 63), migration 026 (an index only). Not run against the real Gmail; going back to dev.20 on a filled database not tried.
+
 ## Next steps, in this order
 
 1. **R6:** Mail runs (v0.1.0-dev.2, Embeddable for the JulOS window). The owner connects his accounts himself. On 14 Dec he chose (in the coordinator's chat) to connect the AI now, accepting that mail texts stay in AI chats until the AI app honours `_meta.transient`; the AI chief connects it. Check that the AI finds a mail by a plain question.
@@ -61,3 +66,4 @@ Hand-over page. Keep it short (about 5 KB); history goes to `docs/history/`.
 - Mockups reworked on `wip-mockups-rework` (WIP): the phone picture of compose is not right yet. The owner looks at the design when he has time.
 - Sync: a folder the server refuses (IMAP NO) waits 1 h, doubling, up to 1 day (decision 21); NonExistent folders are not listed.
 - Open owner question: does the first live version delete mail for good (DECISIONS 41)? Running deploys: Mail 0.1.0-dev.5 on the home server (15 Dec). No keys or access are set up for Mail.
+- **24 Dec (branch `next-18`):** base v2.0.1-dev.94; the interim copy of the picture parts is gone, `OutsidePictures` and `LockedFrame` come from base. The lists filter with base's `FilterBar` only.

@@ -19,6 +19,15 @@ public sealed class PageUses
 
     /// <summary>A component of this page may show a frame of the Files app (the dialog of the pick or of the save): the answer then allows that origin, and only that one, in <c>frame-src</c> (SEC-02, decision 887).</summary>
     internal bool FramesFiles { get; set; }
+
+    /// <summary>The person turned single-key shortcuts off (decision 950); set by the pipeline from the caller.</summary>
+    internal bool KeysOff { get; set; }
+
+    /// <summary>The path and query of the page being written, so a form of a part can lead back to it; "/" where nothing set it.</summary>
+    internal string Here { get; set; } = "/";
+
+    /// <summary>The addresses of the parts this page writes into itself (<see cref="Deferred"/>), in the order of their first place.</summary>
+    internal List<string> Parts { get; } = [];
 }
 
 /// <summary>
@@ -61,6 +70,17 @@ public ref struct Html
     /// <summary>The id of the form being written (<see cref="Form.Id"/>), so a control knows whether the post that is answered was its own form's; null outside a form or in one without an id.</summary>
     internal string? FormId;
 
+    /// <summary>Set by an opened <see cref="FoldRow"/>: the label key of the row, so its first field does not show the same words again (<see cref="TakeRowLabel"/>).</summary>
+    internal string? RowLabel;
+
+    /// <summary>For the label of a field: true when it repeats the label of the row it is the first field of. The row's label is asked once.</summary>
+    internal bool TakeRowLabel(string key)
+    {
+        if (RowLabel is not { } row) return false;
+        RowLabel = null;
+        return row == key || Texts.Has(key) && Texts.Has(row) && Plain(row) == Plain(key);
+    }
+
     /// <summary>How many linked list rows this writer has written: each takes an id for its title from it (<see cref="ListRow"/>).</summary>
     internal int RowSeq;
 
@@ -83,11 +103,32 @@ public ref struct Html
             throw new InvalidOperationException($"This page shows the {workspace} workspace without naming it: [Page(route, permission) {{ Workspace = Workspace.{workspace} }}] (PAGE-01).");
     }
 
+    /// <summary>The mark of a part's place in the buffer; no text of a person can make it (a <c>&lt;</c> is always written as an entity).</summary>
+    internal const string PartMark = "<!--part:";
+
+    /// <summary>Marks the place of the part at <paramref name="address"/> (<see cref="Deferred"/>): the pipeline loads it and writes it there. A writer without a collector (a test of a part) writes the mark alone.</summary>
+    internal void Part(string address)
+    {
+        var n = 0;
+        if (_uses is { } u)
+        {
+            n = u.Parts.IndexOf(address);
+            if (n < 0) { n = u.Parts.Count; u.Parts.Add(address); }
+        }
+        Raw(System.Text.Encoding.ASCII.GetBytes(PartMark + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-->"));
+    }
+
     /// <summary>What the file pick can use in this app, or null (a writer without a collector, an app without the pick).</summary>
     internal readonly IFilePickView? FilePick => _uses?.FilePick;
 
     /// <summary>Says that this page may show a frame of the Files app: the pipeline then writes its origin into <c>frame-src</c> (and no other page gets one). A writer without a collector ignores it.</summary>
     internal readonly void UseFilesFrame() { if (_uses is { } u) u.FramesFiles = true; }
+
+    /// <summary>The person turned single-key shortcuts off (decision 950).</summary>
+    internal readonly bool KeysOff => _uses?.KeysOff ?? false;
+
+    /// <summary>The path and query of the page being written.</summary>
+    internal readonly string Here => _uses?.Here ?? "/";
 
     /// <summary>The icon file and the pack of the app (KIT-01).</summary>
     public readonly IconSet Icons { get; }

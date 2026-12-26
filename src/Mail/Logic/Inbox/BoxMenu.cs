@@ -8,7 +8,7 @@ using Npgsql;
 
 namespace Mail.Inbox;
 
-/// <summary>A folder of one account as the menu holds it. <see cref="Count"/> is what its number says: the unread mails, for the drafts how many there are.</summary>
+/// <summary>A folder of one account as the menu holds it. <see cref="Count"/> is what its number says: the unread conversations, for the drafts how many there are.</summary>
 public sealed record Box(Guid AccountId, string AccountName, string FolderId, string Name, string Role, int Count)
 {
     /// <summary>The roles that stand by their own name, in the order of the menu; every other folder stands in the group "Ordner".</summary>
@@ -41,7 +41,7 @@ public static class BoxMenu
     /// <summary>$1 owner. The accounts by name; in each the four places, then the other folders by name, spam last. Gmail's "starred" and "important" are no folders of the person ("Markiert" stands above the accounts).</summary>
     public const string Sql = """
         select a.id, coalesce(nullif(a.name, ''), a.address), coalesce(s.folder_id, ''), coalesce(s.name, ''), coalesce(s.role, ''),
-          case when s.role = 'drafts' then (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id) when s.complete then (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) else coalesce(s.unread, 0) end
+          case when s.role = 'drafts' then (select count(*)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id) when s.complete then (select count(distinct case when h.thread_id = '' then h.row_id::text else h.thread_id end)::int from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) else coalesce(s.unread, 0) end
         from mail_account a left join mail_sync s on s.account_id = a.id and s.owner_id = a.owner_id and s.role not in ('starred', 'important', 'all')
         where a.owner_id = $1
         order by lower(a.name), lower(a.address), a.id, case s.role when 'inbox' then 0 when 'sent' then 1 when 'drafts' then 2 when 'trash' then 3 when 'junk' then 5 else 4 end, lower(s.name), s.folder_id
@@ -56,6 +56,9 @@ public static class BoxMenu
         boxes = [.. boxes.GroupBy(b => (b.AccountId, b.IsMain ? b.Role : b.Role == "junk" ? "junk" : "own")).SelectMany(g => g.OrderBy(b => b.Name, NaturalOrder.Instance))];
         Persons[owner] = new Kept(boxes, [.. boxes.GroupBy(b => b.AccountId).Select(Fold)], boxes.Where(b => b.Role == "inbox").Sum(b => b.Count));
     }
+
+    /// <summary>How many accounts the menu knows of this person.</summary>
+    public static int Accounts(Guid owner) => Persons.TryGetValue(owner, out var kept) ? kept.Folds.Count : 0;
 
     /// <summary>After a mailbox was added, renamed or removed: the folders known stay, a new account has its inbox until the first sync.</summary>
     public static void Keep(Guid owner, IReadOnlyList<Mail.Data.Mailbox.MailAccount> accounts)
@@ -103,7 +106,7 @@ public static class BoxMenu
     public static async Task RefreshAsync(NpgsqlDataSource db, Guid owner, CancellationToken ct) => Set(owner, await db.QueryAsync(Sql, Read, ct, owner));
 }
 
-/// <summary>Gives base's menu the person's accounts and the number of unread mails of all inboxes, and fills the memory at the start.</summary>
+/// <summary>Gives base's menu the person's accounts and the number of unread conversations of all inboxes, and fills the memory at the start.</summary>
 public sealed class MailMenu(NpgsqlDataSource db) : IPersonMenu, IMenuBadges, IHostedService
 {
     public IReadOnlyList<MenuFold> For(Caller caller) => BoxMenu.Folds(caller.UserId);

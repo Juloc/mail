@@ -38,7 +38,7 @@ public sealed class SumKey(string labelKey, string icon, string? formId = null) 
     {
         var tag = Href is null ? Tag.Button : Tag.A;
         h.Open(tag); ButtonLook.Classes(ref h, Primary ? ButtonKind.Primary : ButtonKind.Neutral, false, false);
-        if (ShortOnPhone) h.Class("sum-short"u8);
+        if (ShortOnPhone) h.Class("short-phone"u8);
         if (Href is not null) { h.Set(Attr.Href, Href); if (Group is not null) h.Set(Attr.Data("group"), Group); }
         else
         {
@@ -87,7 +87,7 @@ public sealed class SumTrack(int done, int total, string labelKey) : IComponent
 public sealed class SumBar(string labelKey, params IComponent[] parts) : IComponent
 {
     /// <summary>
-    /// A part of this server asked every two seconds, while something runs: it answers the bar again (<c>SumBar.js</c> puts it in place), and with <see cref="Done"/> set the page is loaded again at that address. Without script
+    /// A part of this server asked every two seconds, while something runs: it answers the bar again (<c>SumBar.js</c> puts it in place), and with <see cref="Done"/> set the named parts of the page at that address are put in place (<c>data-swap</c>, as <c>b-swap</c> does; only a page without any is loaded). Without script
     /// the page says what stood when it was written.
     /// </summary>
     public string? Follow { get; init; }
@@ -98,10 +98,10 @@ public sealed class SumBar(string labelKey, params IComponent[] parts) : ICompon
     {
         h.Use("c/SumBar.css");
         if (Follow is not null || Done is not null) h.Use("c/SumBar.js");
-        h.Open(Tag.Div); h.Class("sum-bar"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.BSumBar); h.Class("sum-bar"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, labelKey);
         if (Follow is not null) h.Set(Attr.UrlOf("data-follow"), Follow);
         if (Done is not null) h.Set(Attr.UrlOf("data-done"), Done);
         foreach (var p in parts) p.Write(ref h);
-        h.Close(Tag.Div);
+        h.Close(Tag.BSumBar);
     }
 }

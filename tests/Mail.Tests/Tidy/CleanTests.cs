@@ -5,7 +5,7 @@ using Mail.Tidy;
 
 namespace Mail.Tests.Tidy;
 
-/// <summary>"Aufräumen" (DECISIONS 61): the run moves what the person left ticked, checks every guard again, goes on after a stop or a restart, and is taken back as a whole.</summary>
+/// <summary>"Aufräumen" (DECISIONS 65): the run moves what the person left ticked, checks every guard again, goes on after a stop or a restart, and is taken back as a whole.</summary>
 public sealed class CleanTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

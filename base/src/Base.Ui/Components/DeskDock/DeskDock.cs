@@ -1,7 +1,7 @@
 namespace Base.Ui;
 
 /// <summary>
-/// The taskbar of the desktop on a PC (SHELL-03, decision 500; the owner's pattern D1): one bar at the bottom, full width, about 48 px: the start button, then the apps the person pinned, each a link with its icon (and a context menu), then, from script,
+/// The taskbar of the desktop on a PC (SHELL-03, decision 500; the owner's pattern D1): one bar at the bottom, full width, about 48 px: in the middle the start button (the house), then the apps the person pinned, each a link with its icon (and a context menu), then, from script,
 /// the apps that are open without being pinned (<c>data-open</c>); one icon per app, a dot under a running app, a short bar under the focused one. At the right stands the tray (<see cref="Tray"/>: search, the bell, the clock, the person).
 /// An app with several windows shows the list of its windows above its icon (<c>Desk.js</c>). There is no choice of the side any more: the taskbar is at the bottom.
 /// </summary>
@@ -22,7 +22,14 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
     {
         if (dock || app.Frame) h.Set(DataApp, app.Id);
         if (app.Frame) h.Flag(DataFrame);
-        if (app.Frame && app.Dock) h.Flag(DataDock);        // the app says in its manifest that it sends sub-items to the dock (decision 475): its window may be heard, no other
+        if (app.Frame) MarkDock(ref h, app);
+    }
+
+    // what the desk knows of the app's manifest (decisions 475 and 1069), three states: data-dock it says Dock, data-dock="no" it was read and says not, nothing while it is not known
+    internal static void MarkDock(ref Html h, AppEntry app)
+    {
+        if (app.Dock) h.Flag(DataDock);
+        else if (app.NoDock) h.Set(DataDock, "no");
     }
 
     /// <summary>The picture of the start button (decision 850): a path of this server; null (or any other address) keeps the kit's grid symbol, which also stands under the picture while it loads.</summary>
@@ -31,7 +38,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
     /// <summary>What stands at the right of the bar: the overview, the status, the clock with the number of notices and the person (written by <see cref="DeskFrame"/>).</summary>
     public IComponent? Tray { get; init; }
 
-    /// <summary>What stands at the left, after the start button: the search (written by <see cref="DeskFrame"/>).</summary>
+    /// <summary>What stands between the start button and the keys, a search for instance (a host gives it).</summary>
     public IComponent? Lead { get; init; }
 
     public void Write(ref Html h)
@@ -45,7 +52,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         else { h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.WriteSmall(ref h, Ic.Grid); h.Close(Tag.Span); }
         h.Close(Tag.Button);
         Lead?.Write(ref h);
-        // the keys of the apps in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)
+        // the keys of the apps, one group with the start button in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)
         h.Open(Tag.Span); h.Class("d-keys"u8);
         foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), new TaskKey(app) { Dock = true }) { Class = "d-item" }.Write(ref h);
         h.Open(Tag.Span); h.Class("d-open"u8); h.Set(DataOpen, ""); h.Close(Tag.Span);

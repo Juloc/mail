@@ -24,7 +24,8 @@
 .ur-list { container: ur-list / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ur-list > li { display: flex; margin: 0; padding: 0; border: 0; }
 .ur-list > li > .row { flex: 1; min-width: 0; margin: 0; width: auto; height: 68px; gap: var(--s3); align-items: center; padding: 8px 8px 8px 12px; overflow: hidden; --own: var(--key-fill); background: var(--own); border-radius: var(--r-l); box-shadow: var(--raised); }
-.ur-list > li > .row:hover { --own: color-mix(in oklab, var(--accent) 4%, var(--key-fill)); }
+@media (hover: hover) { .ur-list > li > .row:hover { background: var(--over-plate); } }
+.ur-list > li > .row:active:not(:has(.btn:active)) { transform: translateY(1px); box-shadow: var(--raised-down); }
 .ur-list .row > .g { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .ur-nl { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: start; max-width: 100%; }
 .ur-name { font-weight: 600; font-size: var(--text-ml); color: var(--text); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,3 +102,42 @@
 .ur-sp-80 { --sp: 80%; }
 .ur-sp-90 { --sp: 90%; }
 .ur-sp-100 { --sp: 100%; }
+/* a row with a "⋮" (decision 956): its open menu lies over the next rows; a running row keeps the room */
+.ur-more { display: inline-flex; }
+.ur-row.is-run .ur-more { visibility: hidden; }
+.ur-list > li > .row:has(.ur-more) { overflow: visible; }
+.ur-row:has(details[open]) { z-index: 5; }
+/* UpdateRow.Actions (decision 1072): the ROW's width decides which stand as keys (RowFit.css); a running row keeps their room */
+.ur-list > .ur-row:has(.rks-cols) { container-type: inline-size; }
+/* a list of apps (UpdateRow.TwoPlaces): two places of one width in every row, the key and the "⋮" */
+.ur-row.ur-two .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-row.ur-two .ur-pct { align-self: center; text-align: center; }
+.ur-row.ur-two .ur-one { display: flex; }
+.ur-row.ur-two .ur-one > form, .ur-row.ur-two .ur-one .btn { width: 100%; justify-content: center; }
+.ur-row.ur-two.is-run .ur-more { visibility: visible; }
+.ur-row.ur-two .ur-state { display: none; }
+@container ur-list (max-width: 559px) {
+  .ur-row.ur-two .ur-slot { width: var(--touch); }
+}
+/* a part of the caller's own in the first place (UpdateRow.Do, decision 999): one width in every state, the round size on a narrow list; a finished row keeps the room of "Skip" there too.
+   In the place of a row's own key (is-own, decision 1025) it keeps its words on a narrow list too, in one smaller width that leaves the name its room (the words are small there, JobKeys.css): such a row has no second place. */
+.ur-row.has-do .ur-slot { width: 10.5rem; justify-items: stretch; }
+.ur-do { display: flex; justify-content: center; min-width: 0; }
+.ur-do > form, .ur-do > form > .btn, .ur-do > .btn { width: 100%; justify-content: center; }
+@container ur-list (max-width: 559px) {
+  .ur-row.has-do:not(.is-own) .ur-slot { width: var(--touch); }
+  .ur-row.has-do.is-own .ur-slot { width: 10.25rem; }
+}
+@container ur-list (max-width: 479px) { .ur-row.has-do.is-ok .ur-skip { display: inline-flex; } }
+/* a second line that may wrap (UpdateRow.WrapNote): the row grows downwards; picture, tags and keys stand where they stand in a row of one height (52 px inside, from its top), so they are where they are in every row */
+.ur-list > .ur-row.is-wrap > .row { height: auto; min-height: 68px; align-items: flex-start; }
+.ur-row.is-wrap > .row > .ur-pic { margin-top: 6px; }
+.ur-row.is-wrap > .row > .ur-tags, .ur-row.is-wrap > .row > .row-end { height: 52px; align-items: center; }
+.ur-list .ur-row.is-wrap > .row > .g { min-height: 52px; align-content: center; }
+.ur-list .ur-row.is-wrap .ur-sub:not([hidden]), .ur-list .ur-row.is-wrap .ur-now { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.ur-row.is-wrap .ur-live { align-items: baseline; }
+@container ur-list (max-width: 479px) {
+  .ur-list .ur-row.is-wrap .ur-sub:not([hidden]), .ur-list .ur-row.is-wrap .ur-now { -webkit-line-clamp: 3; line-clamp: 3; flex-basis: 100%; }      /* (flex-basis: the reason on its own line; nothing for the version line) */
+  .ur-list .ur-row.is-wrap .ur-live { flex-wrap: wrap; row-gap: 4px; }      /* the step marks on their own line: the reason gets the whole column */
+}
+@container ur-list (max-width: 339px) { .ur-row.is-wrap > .row > .ur-pic { margin-top: 10px; } }

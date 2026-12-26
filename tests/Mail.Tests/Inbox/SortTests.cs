@@ -15,8 +15,6 @@ public sealed partial class SortTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [GeneratedRegex("class=\"t-sort\" href=\"([^\"]+)\"")]
-    private static partial Regex Headers();
 
     // 90 mails in two accounts: few words for each column, so ties are many; arrivals in threes
     private static async Task<(ToolHarness H, Person Mia, Guid Work)> SeededAsync()
@@ -104,43 +102,10 @@ public sealed partial class SortTests
         Assert.Equal(top.Items.Select(r => (r.AccountId, r.Uid)), other.Items.Select(r => (r.AccountId, r.Uid)));
     }
 
-    private static async Task<List<string>> LinksAsync(ToolHarness h, Person who, string url)
-    {
-        var response = await h.Kit.Client.SendAsync(h.Kit.Get(url, who.Session), Ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return [.. Headers().Matches(await response.Content.ReadAsStringAsync(Ct)).Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))];
-    }
-
     private static ListChoice Read(string link)
     {
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(link.Split('?', 2) is [_, var q] ? q : "");
         return ListChoice.Read(n => query.TryGetValue(n, out var v) ? v.FirstOrDefault() : null, n => query.TryGetValue(n, out var v) ? v.OfType<string>() : []);
-    }
-
-    [Fact]
-    public async Task The_headers_link_the_first_click_ascending_for_words_and_newest_first_for_the_date_and_again_the_other_way()
-    {
-        var (h, mia, _) = await SeededAsync();
-        await using var x = h;
-        foreach (var path in new[] { "/", "/sent", "/drafts", "/starred", "/trash" })
-        {
-            var links = await LinksAsync(h, mia, path + "?state=unread");
-            if (links.Count == 0) continue;          // an empty place draws no table
-            Assert.Equal(4, links.Count);
-            Assert.All(links, l => Assert.Contains("state=unread", l));
-            // sender, subject, account: ascending at the first click; the date is the order now, so its click turns it round
-            Assert.Equal((MailSort.From, true), (Read(links[0]).Sort, Read(links[0]).Ascending));
-            Assert.Equal((MailSort.Subject, true), (Read(links[1]).Sort, Read(links[1]).Ascending));
-            Assert.Equal((MailSort.Account, true), (Read(links[2]).Sort, Read(links[2]).Ascending));
-            Assert.Equal((MailSort.Date, true), (Read(links[3]).Sort, Read(links[3]).Ascending));
-        }
-
-        var bySender = await LinksAsync(h, mia, "/?sort=from&dir=asc");
-        Assert.Equal((MailSort.From, false), (Read(bySender[0]).Sort, Read(bySender[0]).Ascending));          // again: the other way
-        Assert.Equal((MailSort.Date, false), (Read(bySender[3]).Sort, Read(bySender[3]).Ascending));          // the date's first click: newest first
-
-        var turned = await LinksAsync(h, mia, "/?sort=date&dir=asc");
-        Assert.Equal((MailSort.Date, false), (Read(turned[3]).Sort, Read(turned[3]).Ascending));
     }
 
     [Fact]

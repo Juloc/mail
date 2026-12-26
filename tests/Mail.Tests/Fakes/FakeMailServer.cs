@@ -311,6 +311,9 @@ public sealed class FakeMailServer : IMailServer
         return [.. Mails.Where(m => m.ThreadId == threadId && m.GmailId.Length > 0 && !left.Contains(m.FolderId)).DistinctBy(m => m.GmailId).Select(m => new ThreadMember(m.GmailId, Arrived.GetValueOrDefault(m.GmailId, m.Date)))];
     }
 
+    /// <summary>The topmost Authentication-Results header of a mail, by its id; none: the server found nothing.</summary>
+    public Dictionary<string, string> Authentication { get; } = [];
+
     public async Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct)
     {
         await Answer(ct);
@@ -326,7 +329,7 @@ public sealed class FakeMailServer : IMailServer
             Read.Add(h.GmailId);
             var body = Bodies[(h.FolderId, h.Uid)];
             result.Add(new ThreadMail(h, body.To, body.Cc, body.Text, body.Html, Files.GetValueOrDefault(h.GmailId) ?? [],
-                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo, Bcc: Bccs.GetValueOrDefault(h.GmailId)));
+                Broken.Contains(h.GmailId) ? new BrokenList() : Pictures.GetValueOrDefault(h.GmailId) ?? [], Sent: LabelledSent.Contains(h.GmailId), ReplyTo: body.ReplyTo, Arrived: Arrived.GetValueOrDefault(h.GmailId, h.Date), MessageId: body.MessageId, References: body.References, InReplyTo: body.InReplyTo, Bcc: Bccs.GetValueOrDefault(h.GmailId), Authentication: Authentication.GetValueOrDefault(h.GmailId)));
         }
         return result;
     }
@@ -370,17 +373,24 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>Runs before a move is done, so a test can stop or cut off a run right there.</summary>
     public Func<Task>? BeforeMove { get; set; }
 
+    /// <summary>Mails a move leaves where they are: it moves the others and then fails, as a server that does a command only in part.</summary>
+    public HashSet<string> RefusedMails { get; } = [];
+
     public async Task MoveAsync(string folderId, IReadOnlyList<uint> uids, string targetFolderId, CancellationToken ct)
     {
         if (BeforeMove is { } hook) await hook();
         FailWrite(folderId);
         if (FailingTargets.Contains(targetFolderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         var shown = In(folderId);
+        var refused = false;
         foreach (var uid in uids)
         {
+            var mail = shown.FirstOrDefault(m => m.Uid == uid);
+            if (mail is not null && RefusedMails.Contains(mail.GmailId)) { refused = true; continue; }
             Moves.Add((folderId, uid, targetFolderId));
-            if (shown.FirstOrDefault(m => m.Uid == uid) is { } moved) Move(moved, folderId, targetFolderId);
+            if (mail is { } moved) Move(moved, folderId, targetFolderId);
         }
+        if (refused) throw new MailServerException("mail.failed", "The mail server answered with an error.");
         LoseAnswer();
     }
 

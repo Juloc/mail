@@ -75,6 +75,54 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
             order by 
             """ + OrderBy(sort, ascending);
 
+    // conversations: the place alone picks the mails that are grouped, the filters only say whether a group stays (one of its mails meets all of them at once)
+    private static readonly int FiltersAt = CountFrom.IndexOf("and (not $2 or not h.seen)", StringComparison.Ordinal);
+    private static readonly string GroupPlace = CountFrom[..FiltersAt], GroupFilters = CountFrom[(FiltersAt + "and ".Length)..];
+    private const string ByNewest = "order by coalesce(h.arrived, h.date) desc, h.uid desc";
+
+    // one row per conversation of the place. $9 and $10 (only with an opened mail) name it: it marks its conversation and keeps it in a list of unread mails
+    private static string Grouped(List<object?> values, OpenMail? open, Choice chosen)
+    {
+        var (filters, opened) = (GroupFilters, "false");
+        if (open is not null)
+        {
+            values.Add(open.Account);
+            values.Add(open.Id);
+            var it = "h.account_id = $" + (values.Count - 1) + " and h.gmail_id = $" + values.Count;
+            opened = "bool_or(" + it + ")";
+            if (chosen.Unread) filters = filters.Replace("or not h.seen)", "or not h.seen or (" + it + "))", StringComparison.Ordinal);
+        }
+        return "select h.account_id, h.folder_id, max(coalesce(h.arrived, h.date)) as at, (array_agg(h.row_id " + ByNewest + "))[1] as id, (array_agg(h.uid " + ByNewest + "))[1] as uid, "
+            + "bool_or(not h.seen) as unread, bool_or(h.starred) as star, bool_or(h.has_attachments) as clip, " + opened + " as opened"
+            + GroupPlace + "\ngroup by h.account_id, h.folder_id, h.thread_id, case when h.thread_id = '' then h.row_id end\nhaving bool_or(" + filters + ")";
+    }
+
+    // the order by date is the group's own; a text order goes by the newest mail's words
+    private static string GroupSource(string grouped, string sort) => "(" + grouped + ") g" + (sort == MailSort.Date ? ""
+        : " join mail_header h on h.owner_id = $1 and h.row_id = g.id join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id");
+
+    private static string GroupOrder(string sort, bool ascending) => sort != MailSort.Date ? OrderBy(sort, ascending)
+        : ascending ? "g.at, g.account_id, g.folder_id, g.uid" : "g.at desc, g.account_id desc, g.folder_id desc, g.uid desc";
+
+    // the mails of a row's conversation in its account: each once however many folders hold it, without trash and spam (a row in one of those: the mails of its own folder)
+    private const string ConversationCount = """
+        case when h.thread_id = '' then 1 else (
+          select count(distinct case when c.gmail_id = '' then c.row_id::text else c.gmail_id end)::int
+          from mail_header c join mail_sync cs on cs.account_id = c.account_id and cs.folder_id = c.folder_id and cs.owner_id = c.owner_id
+          where c.owner_id = $1 and c.account_id = h.account_id and c.thread_id = h.thread_id and c.thread_id <> ''
+            and case when exists (select 1 from mail_sync o where o.owner_id = $1 and o.account_id = h.account_id and o.folder_id = h.folder_id and o.role in ('trash', 'junk')) then c.folder_id = h.folder_id else cs.role not in ('trash', 'junk') end) end
+        """;
+
+    // the rows of one page of conversations: keys first, then only the page's rows are read whole and counted
+    private static string GroupedRows(string sort, bool ascending, string grouped, int size, int offset) =>
+        ListColumns.Replace("h.seen, h.starred, h.has_attachments", "not p.unread, p.star, p.clip", StringComparison.Ordinal) + ", " + (sort == MailSort.Date ? "''" : Word(sort)) + ", " + ConversationCount + ", p.opened"
+        + " from (select g.id, g.unread, g.star, g.clip, g.opened from " + GroupSource(grouped, sort) + " order by " + GroupOrder(sort, ascending) + " limit $" + size + " offset $" + offset + """
+            ) p
+              join mail_header h on h.owner_id = $1 and h.row_id = p.id
+              join mail_account a on a.id = h.account_id and a.owner_id = h.owner_id
+            order by 
+            """ + OrderBy(sort, ascending);
+
     private static string OrderBy(string sort, bool ascending) => sort == MailSort.Date
         ? ascending ? "coalesce(h.arrived, h.date), h.account_id, h.folder_id, h.uid" : Newest
         : Word(sort) + (ascending ? " asc, " : " desc, ") + Newest;
@@ -94,11 +142,13 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
     /// <summary>The list as it is without a word about its order: newest first.</summary>
     public static string ListSql => Sql(MailSort.Date, false);
 
-    // counted in the copy, so the number is the list's own; a folder not copied to its end says the server's number
+    // the unread conversations (drafts: mails), counted in the copy, so the number is the list's own; a folder not copied to its end says the server's number
     private const string UnreadSql = """
-        select coalesce(sum(case when s.complete then (select count(*) from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) else s.unread end), 0)::int
+        select coalesce(sum(case when s.complete then (select count(distinct case when h.thread_id = '' or s.role = 'drafts' then h.row_id::text else h.thread_id end) from mail_header h where h.owner_id = $1 and h.account_id = s.account_id and h.folder_id = s.folder_id and not h.seen) else s.unread end), 0)::int
         from mail_sync s where s.owner_id = $1 and (s.role = $2 or s.folder_id = $2 or '/' || s.folder_id = $2) and ($3::uuid[] is null or s.account_id = any($3))
         """;
+    // the person's arrangement of the reading pane (Arrangement), read in the list's own trip so no page asks for it again
+    private const string PaneSql = "select value #>> '{}' from user_settings where user_id = $1 and key = 'mail.pane'";
     private const string SyncedSql = "select count(*)::int from mail_sync where owner_id = $1";
     private const string AccountsSql = "select id, coalesce(nullif(name, ''), address) from mail_account where owner_id = $1 order by lower(name), lower(address), id";
 
@@ -148,7 +198,13 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         var search = (c.In.Search ?? "").Trim();
         if (search.Length > MailQuery.MaxSearch) search = search[..MailQuery.MaxSearch];
         var sort = MailSort.All.Contains(c.In.Sort) ? c.In.Sort : MailSort.Date;
-        if (search.Length > 0) return await Searched(c, search, chosen, limit, place, sort == MailSort.From && place is "sent" or "drafts" ? MailSort.Recipient : sort);
+        if (search.Length > 0)
+        {
+            var searched = await Searched(c, search, chosen, limit, place, sort == MailSort.From && place is "sent" or "drafts" ? MailSort.Recipient : sort);
+            if (!searched.Ok) return searched;
+            var chosenPane = await c.Sql.QueryAsync(PaneSql, static r => r.GetString(0), c.Ct, c.UserId);
+            return searched.Value with { Pane = Arrangement.Of(chosenPane.Count > 0 ? chosenPane[0] : null) };
+        }
 
         if (sort == MailSort.From && place is "sent" or "drafts") sort = MailSort.Recipient;          // those lists show whom the mail went to
         var order = Order(sort, c.In.Ascending);
@@ -157,10 +213,19 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         var first = !TryAfter(c.In.After, order, out word, out date, out cursorAccount, out folder, out uid);     // a text that is no cursor is the start of the list
 
         List<object?> Filtered() => [c.UserId, chosen.Unread, chosen.Starred, chosen.Attachments, place, chosen.Accounts, chosen.Since, chosen.Before];
+        var threads = c.In.Threads && numbered && place is not ("drafts" or "starred");          // those are about single mails
 
         // the rows of one numbered page, or of the list from a cursor
         (string Sql, object?[] Values) Rows(int page)
         {
+            if (threads)
+            {
+                var groupValues = Filtered();
+                var grouped = Grouped(groupValues, c.In.Open, chosen);
+                groupValues.Add(limit);
+                groupValues.Add((page - 1L) * limit);
+                return (GroupedRows(sort, c.In.Ascending, grouped, groupValues.Count - 1, groupValues.Count), [.. groupValues]);
+            }
             if (numbered)
             {
                 var chosenValues = Filtered();
@@ -174,7 +239,9 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
             if (sort != MailSort.Date) values.Add(first ? "" : word);
             return (Sql(sort, c.In.Ascending), [.. values]);
         }
-        static MailRow Read(Npgsql.NpgsqlDataReader r) => Held(r) with { SortText = r.GetString(15) };
+        MailRow Read(Npgsql.NpgsqlDataReader r) => threads
+            ? Held(r) with { SortText = r.GetString(15), Count = r.GetInt32(16), HoldsOpen = r.GetBoolean(17) }
+            : Held(r) with { SortText = r.GetString(15) };
 
         var batch = c.Sql.Batch();
         var statement = Rows(Math.Max(1, c.In.Page));
@@ -183,13 +250,15 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
         if (numbered)
         {
             var values = Filtered();
-            var counted = batch.Add(Keeping("select count(*)" + CountFrom, values, c.In.Open, chosen), static r => r.GetInt64(0), [.. values]);
+            var counting = threads ? "select count(*) from (" + Grouped(values, c.In.Open, chosen) + ") g" : Keeping("select count(*)" + CountFrom, values, c.In.Open, chosen);
+            var counted = batch.Add(counting, static r => r.GetInt64(0), [.. values]);
             total = () => counted.Items[0];
         }
         var unread = batch.Add(UnreadSql, static r => r.GetInt32(0), c.UserId, place, chosen.Accounts);
         var synced = batch.Add(SyncedSql, static r => r.GetInt32(0), c.UserId);
         var accounts = batch.Add(AccountsSql, static r => new AccountChip(r.GetGuid(0), r.GetString(1)), c.UserId);
         var boxes = batch.Add(BoxMenu.Sql, BoxMenu.Read, c.UserId);          // the menu beside the list, in the same trip
+        var pane = batch.Add(PaneSql, static r => r.GetString(0), c.UserId);
         await batch.RunAsync(c.Ct);
         BoxMenu.Set(c.UserId, boxes.Items);
         // beside the page, never waited for: a connection is made ready and the newest inbox mails are read into memory, so opening one is quick
@@ -203,13 +272,23 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
             var pages = (int)Math.Clamp((count + limit - 1) / limit, 1, int.MaxValue);
             number = Math.Min(c.In.Page, pages);
             var again = found.Count == 0 && number != c.In.Page && count > 0;          // behind the end: the last page, in one more trip
-            if (c.In.Open is { Locate: true } open && count > 0 && !found.Any(r => r.AccountId == open.Account && r.GmailId == open.Id))
+            if (c.In.Open is { Locate: true } open && count > 0 && !found.Any(r => threads ? r.HoldsOpen : r.AccountId == open.Account && r.GmailId == open.Id))
             {
                 var values = Filtered();
-                var kept = Keeping("select x.n from (select row_number() over (order by " + OrderBy(sort, c.In.Ascending) + ") as n, h.account_id as a, h.gmail_id as g" + CountFrom, values, open, chosen);
-                values.Add(open.Account);
-                values.Add(open.Id);
-                var at = await c.Sql.QueryAsync(kept + ") x where x.a = $" + (values.Count - 1) + " and x.g = $" + values.Count + " order by x.n limit 1", static r => r.GetInt64(0), c.Ct, [.. values]);
+                string locating;
+                if (threads)
+                {
+                    var grouped = Grouped(values, open, chosen);
+                    locating = "select x.n from (select row_number() over (order by " + GroupOrder(sort, c.In.Ascending) + ") as n, g.opened from " + GroupSource(grouped, sort) + ") x where x.opened order by x.n limit 1";
+                }
+                else
+                {
+                    var kept = Keeping("select x.n from (select row_number() over (order by " + OrderBy(sort, c.In.Ascending) + ") as n, h.account_id as a, h.gmail_id as g" + CountFrom, values, open, chosen);
+                    values.Add(open.Account);
+                    values.Add(open.Id);
+                    locating = kept + ") x where x.a = $" + (values.Count - 1) + " and x.g = $" + values.Count + " order by x.n limit 1";
+                }
+                var at = await c.Sql.QueryAsync(locating, static r => r.GetInt64(0), c.Ct, [.. values]);
                 if (at is [var n])
                 {
                     var its = (int)((n - 1) / limit) + 1;
@@ -224,7 +303,7 @@ public sealed partial class ListMail(IServiceProvider services) : Service<MailQu
             }
         }
         var answer = numbered ? new Page<MailRow>(found, null) : Page<MailRow>.From(found, limit, r => CursorOf(order, r));
-        return new MailList(answer, synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items, Total: count, Number: number);
+        return new MailList(answer, synced.Items[0] > 0, place == "starred" ? null : unread.Items[0], accounts.Items, Total: count, Number: number, Pane: Arrangement.Of(pane.Items.Count > 0 ? pane.Items[0] : null));
     }
 
     private static MailRow Held(Npgsql.NpgsqlDataReader r) => new(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetString(5), r.GetBoolean(6), r.GetBoolean(7), r.GetBoolean(8),

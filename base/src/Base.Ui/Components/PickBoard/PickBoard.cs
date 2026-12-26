@@ -53,9 +53,9 @@ public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : 
     {
         h.Use("c/PickBoard.css");
         h.Use("c/PickBoard.js");
-        h.Open(Tag.Section); h.Class("tboard"u8); h.Class(tiles.Count > 6 ? "four"u8 : "three"u8); if (Fill) h.Class("fill"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Open(Tag.BPickBoard); h.Set(Attr.Role, "region"); h.Class("tboard"u8); h.Class(tiles.Count > 6 ? "four"u8 : "three"u8); if (Fill) h.Class("fill"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var t in tiles) Tile(ref h, t);
-        h.Close(Tag.Section);
+        h.Close(Tag.BPickBoard);
     }
 
     private static readonly Attr DataCount = Attr.Data("count"), DataCat = Attr.Data("cat");
@@ -115,11 +115,12 @@ public sealed class PickBoard(string labelKey, IReadOnlyList<PickTile> tiles) : 
         h.Close(tag);
         if (t.SwitchName is { } name)
         {
-            h.Open(Tag.Label); h.Class("switch"u8); h.Class("tboard-switch"u8);
+            h.Open(Tag.Label); h.Class("switch"u8); h.Class("bare"u8); h.Class("tboard-switch"u8);
             h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, t.SwitchValue);
             if (t.On) h.Flag(Attr.Checked);
             if (t.FormId is not null) h.Set(Attr.FormId, t.FormId);
             h.Set(Attr.AriaLabel, t.SwitchLabel);
+            h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);

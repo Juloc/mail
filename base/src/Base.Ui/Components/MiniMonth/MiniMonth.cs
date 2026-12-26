@@ -4,7 +4,7 @@ namespace Base.Ui;
 
 /// <summary>
 /// A small month (decision 910), as beside Google's calendar: the title with back and forward, seven columns (Monday first unless the page says otherwise), 26 px round days. Today is a filled circle in the accent, the shown day or
-/// range (<see cref="Shown"/>) is marked softly, a day in <see cref="Dots"/> has a dot; the days of the months before and after that fill the first and last week are pale. Every day and both arrows are links the page gives, so
+/// range (<see cref="Shown"/>) is marked softly, a day in <see cref="Dots"/> has a dot; always six weeks, the days of the months before and after are pale. Every day and both arrows are links the page gives, so
 /// no script is needed.
 /// </summary>
 /// <param name="month">Any day of the month to show.</param>
@@ -23,6 +23,9 @@ public sealed class MiniMonth(DateOnly month, DateOnly today, Func<DateOnly, str
     /// <summary>The days with entries (from one query of the page); null for none.</summary>
     public IReadOnlySet<DateOnly>? Dots { get; init; }
 
+    /// <summary>The colours of the entries of a day, as category numbers (0 to 9): up to three small dots side by side under the number, no more and no "+". A day in here has these dots instead of the one of the set of days.</summary>
+    public IReadOnlyDictionary<DateOnly, IReadOnlyList<int>>? Colours { get; init; }
+
     private static readonly string[] MonthKeys = [.. Enumerable.Range(0, 13).Select(i => "day.mon." + i.ToString(CultureInfo.InvariantCulture))];
     private static readonly string[] LetterKeys = [.. Enumerable.Range(0, 8).Select(i => "year.wd." + i.ToString(CultureInfo.InvariantCulture))];
 
@@ -34,7 +37,7 @@ public sealed class MiniMonth(DateOnly month, DateOnly today, Func<DateOnly, str
         h.Use("c/MiniMonth.css");
         var first = new DateOnly(month.Year, month.Month, 1);
         var lead = ((int)first.DayOfWeek - (int)FirstDay + 7) % 7;
-        var count = (lead + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7 * 7;
+        const int count = 42;           // always six weeks: the month never changes its height, so the arrows and what stands below stay where they are
 
         h.Open(Tag.Div); h.Class("minimonth"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "minimonth.label");
         h.Open(Tag.Div); h.Class("mm-h"u8);
@@ -64,20 +67,30 @@ public sealed class MiniMonth(DateOnly month, DateOnly today, Func<DateOnly, str
     private void Day(ref Html h, DateOnly day, int shownMonth)
     {
         var isToday = day == today;
-        var dot = Dots?.Contains(day) == true;
+        var colours = Colours?.GetValueOrDefault(day) is { Count: > 0 } own ? own : null;
+        var dot = colours is not null || Dots?.Contains(day) == true;
         h.Open(Tag.A); h.Class("mm-d"u8);
         if (day.Month != shownMonth) h.Class("out"u8);
         if (Shown is { } s && day >= s.From && day <= s.To) h.Class("sel"u8);
         if (isToday) h.Class("today"u8);
-        if (dot) h.Class("marked"u8);
+        if (dot && colours is null) h.Class("marked"u8);
         if (isToday) h.Set(Attr.AriaCurrent, "date");
         h.Set(Attr.Href, dayHref(day));
         h.Number(day.Day);
+        if (colours is not null) Dots3(ref h, colours);
         // the number alone says too little to a screen reader: the month, and that it has entries
         h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(" "); h.T(MonthKeys[day.Month]);
         if (dot) { h.Text(" ("); h.T("year.busy"); h.Text(")"); }
         h.Close(Tag.Span);
         h.Close(Tag.A);
+    }
+
+    // the dots of a day in the colours of its entries, at most three, side by side
+    internal static void Dots3(ref Html h, IReadOnlyList<int> colours)
+    {
+        h.Open(Tag.Span); h.Class("day-dots"u8); h.Set(Attr.AriaHidden, "true");
+        for (var i = 0; i < Math.Min(3, colours.Count); i++) { h.Open(Tag.I); h.Class(PartWords.Category(colours[i])); h.Close(Tag.I); }
+        h.Close(Tag.Span);
     }
 
     private static void Arrow(ref Html h, string href, string labelKey, string icon)

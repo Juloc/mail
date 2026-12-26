@@ -1,4 +1,4 @@
--- Aufräumen, step 2 (DECISIONS 61): a run that moves what a person chose (or what a rule found), kept for 30 days so the whole run can be taken back.
+-- Aufräumen, step 2 (DECISIONS 65): a run that moves what a person chose (or what a rule found), kept for 30 days so the whole run can be taken back.
 create table mail_clean_run (
     id        uuid primary key,
     owner_id  uuid not null references users (id) on delete cascade,

@@ -101,13 +101,13 @@ public sealed partial class ReadingActionsTests
         await using var disposing = kit;
 
         var answer = await kit.PostAsync(a, "/mail/act", await FormAsync(kit, a, first, "archive"));
-        AssertBackToTheList(answer, "hint.org.archive|n=1");
+        AssertBackToTheList(answer, "hint.org.archive_one|n=1");
         Assert.Equal([All], FoldersOf(a.Server, first));
         Assert.Equal([Sent], FoldersOf(a.Server, own));
         Assert.Equal([All], FoldersOf(a.Server, archived));
 
         var undone = await UndoAsync(kit, a, answer);
-        Assert.Equal(Back, undone.Headers.Location!.OriginalString);
+        Assert.StartsWith("/mail/" + a.Account.ToString("D") + "/" + first.GmailId, undone.Headers.Location!.OriginalString);          // and opens it again
         Assert.Equal([Inbox], FoldersOf(a.Server, first));
     }
 
@@ -237,11 +237,11 @@ public sealed partial class ReadingActionsTests
         var page = await kit.PageAsync(a, ReadingKit.Address(a, binned.GmailId));
         Assert.Contains("value=\"restore\"", page);
         Assert.Contains("value=\"delete_forever\"", page);
-        foreach (var action in new[] { "archive", "move", "trash", "star", "unread" }) Assert.DoesNotContain($"value=\"{action}\"", page);
+        foreach (var action in new[] { "archive", "move", "trash", "star", "unread" }) Assert.DoesNotContain($"name=\"do\" value=\"{action}\"", page);
 
         var restored = await kit.PostAsync(a, "/mail/act", await FormAsync(kit, a, binned, "restore"));
         Assert.Equal(Back, restored.Headers.Location!.OriginalString);
-        Assert.Contains("hint.org.restore|n=1", Cookie(restored));
+        Assert.Contains("hint.org.restore_one|n=1", Cookie(restored));
         Assert.Equal([Inbox], FoldersOf(a.Server, binned));
 
         var fields = await FormAsync(kit, a, other, "delete_forever");
@@ -252,7 +252,7 @@ public sealed partial class ReadingActionsTests
 
         var deleted = await kit.PostAsync(a, "/mail/act", [.. fields.Where(f => f.Key != "do"), new("do", "delete_forever_yes")]);
         Assert.Equal(Back, deleted.Headers.Location!.OriginalString);
-        Assert.Contains("hint.org.delete_forever|n=1", Cookie(deleted));
+        Assert.Contains("hint.org.delete_forever_one|n=1", Cookie(deleted));
         Assert.DoesNotContain(a.Server.Mails, m => m.GmailId == other.GmailId);
         Assert.Equal([Inbox], FoldersOf(a.Server, first));          // only the conversation shown
         Assert.Equal([Sent], FoldersOf(a.Server, own));

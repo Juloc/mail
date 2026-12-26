@@ -56,7 +56,7 @@ public sealed class OutsideConnect(OutsideStore store, OutsideClientResolver cli
         else if (kind == OutsideFlowKind.Add && (await store.ListAsync(caller.UserId, provider.Name, ct)).Count >= provider.MaxAccounts) return TooMany;          // the save counts again, under a lock
         if (provider.AskedScopes(held, ask.ScopeSet) is not { } scopes) return notThat;
         if (ConnectRules.OriginOf(origin) is not { } own || ConnectRules.IssProblem(own) is not null) return Error.Invalid("outside.insecure", "Connecting an outside account needs this app to be reached over https.");
-        var used = await clients.ResolveAsync(provider.Name, ct);          // the own client first, else the one of the linked hub (decision 857)
+        var used = await clients.ResolveAsync(provider.Name, ct) ?? await clients.ResolveForPressAsync(provider.Name, ct);          // the own client first, else the one of the linked hub (decision 857)
         if (used is not { Client: var cl } || standIn.Refuses(cl.ClientId)) return Error.Invalid("outside.no_client", "This provider is not set up for this installation.");
         var state = ConnectRules.NewState();
         var verifier = ConnectRules.NewVerifier();
@@ -112,7 +112,7 @@ public sealed class OutsideConnect(OutsideStore store, OutsideClientResolver cli
         var shared = used.Source == OutsideClientSource.Hub || await store.IsHubClientAsync(provider.Name, cl.ClientId, ct);
 
         var mine = await store.ListAsync(user, provider.Name, ct);
-        var label = await LabelAsync(provider, t.AccessToken, ct);
+        var (label, apiOff) = await LabelAsync(provider, t.AccessToken, ct);
         var match = mine.FirstOrDefault(a => SameLabel(a.Label, label));          // an account the person has connected already
         var holder = label is null ? null : await store.HolderOfAsync(provider.Name, label, ct);
         var otherHolds = holder is { } h && h != user;
@@ -133,7 +133,8 @@ public sealed class OutsideConnect(OutsideStore store, OutsideClientResolver cli
         var asked = flow.Scopes?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [.. provider.Scopes];
         if (!OutsideRules.ScopesMatch(t.Scope, asked)) { await RefuseAsync(); return Error.Invalid("outside.scope", "The provider granted other permissions than the ones asked for."); }
         // the account must be known: without it "one account, one person" cannot be checked, so nothing is kept
-        if (label is null) { await RefuseAsync(); return Error.Invalid("outside.account_unknown", "The provider did not say which account this is."); }
+        // the account could not be told because Google refused an API that is off: said as that (decision 1058), and nothing is kept, exactly as below
+        if (label is null) { await RefuseAsync(); return apiOff ? Error.Invalid("outside.api_off", "A Google API is not turned on in the Google project.") : Error.Invalid("outside.account_unknown", "The provider did not say which account this is."); }
         if (otherHolds) return Error.Conflict("outside.account_in_use", "This account is connected by another person.");
 
         var kind = flow.Kind;
@@ -239,15 +240,20 @@ public sealed class OutsideConnect(OutsideStore store, OutsideClientResolver cli
         catch { await tx.RollbackAsync(); throw; }
     }
 
-    /// <summary>The account label from the app's hook; null when the hook says nothing, throws, or answers a label that is empty, long or has a control character.</summary>
-    private async Task<string?> LabelAsync(OutsideProvider provider, string accessToken, CancellationToken ct)
+    /// <summary>
+    /// The account label from the app's hook; null when the hook says nothing, throws, or answers a label that is empty, long or has a control character. <c>ApiOff</c>: a call of the hook was refused for a Google API that is off.
+    /// </summary>
+    private async Task<(string? Label, bool ApiOff)> LabelAsync(OutsideProvider provider, string accessToken, CancellationToken ct)
     {
+        using var watch = GoogleApiWatch.Start();
+        string? label = null;
         try
         {
             var who = await provider.ReadAccount!(new OutsideAccountRequest(provider.Name, accessToken, http.Client), ct);
-            return who?.Label is { } l && l.Trim() is { Length: > 0 and <= 300 } t && !t.Any(char.IsControl) ? t : null;
+            if (who?.Label is { } l && l.Trim() is { Length: > 0 and <= 300 } t && !t.Any(char.IsControl)) label = t;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { return null; }
+        catch (Exception e) when (e is not OperationCanceledException) { }
+        return (label, watch.Refused);
     }
 
     /// <summary>

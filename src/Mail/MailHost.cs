@@ -27,7 +27,9 @@ public static class MailHost
         Icon = "inbox",
         AccentColor = "#89cff0",          // the same colour as --accent-color in Assets/app.css (COLOR-01): a baby blue, as Caddy's
         FilePick = new FilePickOptions(),
-        UsesJobs = true,                  // the look-through of Aufräumen (DECISIONS 60) runs on base's job queue, so it goes on after a restart
+        UsesJobs = true,                  // the look-through of Aufräumen (DECISIONS 64) runs on base's job queue, so it goes on after a restart
+        // where the reading pane stands, the person's own choice (Mail.Inbox.Arrangement, OPS-03)
+        Settings = [SettingRule.OneOf(Mail.Inbox.Arrangement.Key, SettingScope.Person, Mail.Inbox.Arrangement.All)],
         Embeddable = true,                // JulOS shows Mail as a window of its desktop (SHELL-04): frame-ancestors only the linked hub
         // the menu: all inboxes, the starred mails, the person's accounts, the tools; the settings at the foot
         Places =
@@ -35,12 +37,14 @@ public static class MailHost
             new("/", "nav.all", Ic.Inbox, "mail.read", Also: ["/drafts", "/sent", "/trash"]) { BarKey = "nav.inbox" },
             new("/starred", "nav.starred", Ic.Star, "mail.read"),
             // menu B: each person's accounts with their folders stand here in the side menu (MailMenu, base's IPersonMenu); a phone opens them as a page
-            new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts" },
+            new("/accounts", "nav.accounts", Ic.User, "mail.read", Also: ["/box"]) { PersonMenu = true, NavGroup = "nav.accounts", GroupKey = (Mail.Settings.MailboxesPage.Address, "mailbox.manage", Ic.Sliders) },
             // for everyone with a mailbox (the accounts of the menu, from memory); the page itself checks its permission
             new("/tidy", "nav.tidy", Ic.Spark, "mail.write", Check: static c => Mail.Inbox.BoxMenu.Folds(c.UserId).Count > 0) { NavGroup = "nav.tools" },
             // S3: only for a person with a mailbox that has a coupon source (asked from memory, CouponMenu)
             new("/coupons", "nav.coupons", Ic.Coin, "mail.read", Check: Mail.Coupons.CouponMenu.Shows) { NavGroup = "nav.tools" },
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // an area of its own in the settings menu: a computer goes from /settings to the first area and never shows what stands on /settings itself
+            new(Mail.Settings.MailboxesPage.Address, "mailbox.title", Ic.Inbox, Permissions.Session, SettingsGroup: "settings.group.mail", SubKey: "mailbox.area_sub"),
         ],
         Roles =
         [
@@ -92,6 +96,10 @@ public static class MailHost
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);
+        // pictures from outside in opened mails: fetched by the server, kept a short while in memory (DECISIONS 61)
+        builder.Services.TryAddSingleton<Base.Web.Net.IOutsidePictures, Base.Web.Net.OutsidePictures>();
+        builder.Services.TryAddSingleton(sp => new Mail.Reading.PictureStore(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
+        builder.Services.TryAddSingleton<Mail.Reading.PictureBuilds>();
         // ready connections for what a person waits for, the texts of mails opened a moment ago (memory only), reading, marking read and what is made ready beside a list (DECISIONS 51)
         builder.Services.TryAddSingleton(sp => new Mail.Data.Mailbox.MailSessions(sp.GetRequiredService<Mail.Data.Mailbox.IMailServerFactory>(), sp.GetService<Mail.Data.Mailbox.AccountStore>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailSessions>()));
@@ -121,11 +129,11 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();
         builder.Services.AddHostedService<Mail.Workers.TidyWorker>();
-        // Aufräumen (DECISIONS 60): finding groups of old mail, started by the person, run as a job
+        // Aufräumen (DECISIONS 64): finding groups of old mail, started by the person, run as a job
         builder.Services.AddSingleton<Mail.Tidy.LookSteps>();
         builder.Services.AddSingleton<Mail.Tidy.LookRound>();
         builder.Services.AddSingleton<Base.Web.IJobHandler, Mail.Workers.LookJob>();
-        // and tidying them away (DECISIONS 61): a job too, and taken back by one
+        // and tidying them away (DECISIONS 65): a job too, and taken back by one
         builder.Services.AddSingleton<Mail.Tidy.CleanRound>();
         builder.Services.AddSingleton<Base.Web.IJobHandler, Mail.Workers.CleanJob>();
         builder.Services.AddSingleton<Mail.Tidy.Unsubscriber>();

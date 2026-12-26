@@ -34,3 +34,38 @@
 .d-wtools.d-fewer > .d-wtext:not(.d-wgo, .d-wend) > .d-wword, .d-wtools.d-fewer > .d-wtext > .d-wdown { display: none; }
 .d-wtools.d-fewer > .d-wtext:not(.d-wgo, .d-wend) { width: 36px; padding: 0; justify-content: center; }
 .d-wtools.d-few > .d-wend:not(:has(.d-wic)) { display: none; }
+
+/* ---- a bar with a set-in bar, meters and a fixed order of shortening (decision 1047, ProgramBar.js): the set-in bar is the kit's own (.capsule, Tabs.css), here only its place and measures; the bar of a meter is the kit's inline meter ---- */
+.d-win:has(> .d-wbar.d-wfit) { --win-bar: 46px; }      /* the approved measures of such a bar in a window: 46 px, the set-in bar 36, the mark 28 */
+.d-wfit > .d-wtools[data-program] .mk { --s: 28px; }
+.d-wbar.d-measure > b, .d-wbar.d-wfit > b { flex: none; }      /* a name is whole or away, never cut */
+.d-wtools[data-program] > .capsule { display: flex; flex: none; align-self: center; width: max-content; min-width: 0; max-width: none; margin: 0 6px; overflow: visible; }
+.d-wtools[data-program] > .capsule > .d-wtool.capsule-item { flex: none; gap: 6px; min-height: 0; height: 30px; padding: 0 12px; border: 0; font: 600 13px/1.4 var(--font); }
+.d-wtools[data-program] > .capsule > .d-wtool.capsule-item:where(:not([aria-expanded="true"], [aria-pressed="true"], [aria-current])) { color: var(--text-2); }      /* the words are softer than the name, as in the approved bar */
+.d-wtools[data-program] .capsule-item:focus-visible, .d-wfit > .d-wtools[data-program] > .d-wtool:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.d-wtools[data-program] > .d-wtool[aria-expanded="true"]:not(.d-wgo) { background: var(--key-fill); box-shadow: var(--raised); }
+.d-wtools[data-program] > .capsule > .d-wtool.capsule-item:not(.d-wtext) { width: 40px; padding: 0; }
+.d-wfit > .d-wtools[data-program] > .d-wses { flex: none; max-width: none; }
+.d-wtools[data-program] > .d-wmeter { gap: 8px; color: var(--text); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.d-wtools[data-program] b-meter.meter-row.meter-inline { container-type: normal; width: auto; min-width: 0; gap: 8px; font-size: 13px; line-height: 20px; }
+.d-wtools[data-program] b-meter.meter-inline > .meter-text { display: block; width: auto; min-width: 36px; overflow: visible; text-align: right; }
+.d-wtools[data-program] b-meter.meter-inline > .meter-pct { display: none; }
+.d-wtools[data-program] b-meter.meter-inline > .meter { flex: none; width: 52px; }
+.d-wtools.d-under b-meter.meter-row.meter-inline { flex-direction: column; align-items: stretch; gap: 3px; font-size: 12px; line-height: 1.2; }
+.d-wtools.d-under b-meter.meter-inline > .meter-text { min-width: 56px; text-align: left; }      /* under its number the bar is at least this wide: taking it away later still makes room */
+.d-wtools.d-under b-meter.meter-inline > .meter { width: auto; height: 7px; }
+.d-wtools.d-nobars b-meter.meter-inline > .meter { display: none; }
+.d-wmeter:is(.d-w-warn, :has(> b-meter.warn)) > .d-wic > .icon { color: var(--warn); }
+.d-wmeter:is(.d-w-bad, :has(> b-meter.danger)) > .d-wic > .icon { color: var(--danger); }
+.d-wtools[data-program] .d-gone { display: none; }
+.d-wtools.d-nowords .d-wsign > :is(.d-wword, .d-wdown) { display: none; }
+.d-wtools.d-nowords > .d-wsign { width: 36px; padding: 0; justify-content: center; }
+.d-wtools.d-nowords > .capsule { gap: 0; }
+.d-wtools[data-program].d-nowords > .capsule > .d-wsign.capsule-item { width: 40px; padding: 0; }
+.d-wbar.d-noname > .d-wtools > .d-wses:has(> .mk) > .d-wword { display: none; }
+/* the last resort: the set-in bar gives way and swipes inside its shape (.swipe and b-swipe: the soft edge of Swipe.js); a key brought into view stands clear of the edge */
+.d-wtools.d-scroll[data-program] > .capsule { flex: 0 1 auto; width: auto; min-width: 44px; overflow: auto hidden; touch-action: pan-x; scroll-padding-inline: 30px; }
+
+/* a main button in a colour of the fixed row (cat-0 to cat-9, --mc): taken deeper, so its white words read in light and dark (4.5:1 and more) */
+.d-wtools[data-program] > .d-wgo.d-wcol, .d-wtools[data-program] .capsule > .d-wgo.d-wcol { background: color-mix(in oklab, var(--mc) 80%, black); color: white; }
+.d-wtools[data-program] > .d-wgo.d-wcol:is(:hover, :focus-visible), .d-wtools[data-program] .capsule > .d-wgo.d-wcol:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--mc) 70%, black); color: white; }

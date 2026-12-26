@@ -11,7 +11,7 @@ namespace Mail.Places;
 internal sealed record FailedStep(Guid Account, string Code, bool Partly)
 {
     // the codes with words of their own; everything else is "does not answer"
-    private static readonly string[] Known = ["organize.no_trash", "organize.no_id", "organize.not_here", "organize.moved_on", "organize.gone_from_trash", "organize.same_folder", "organize.in_trash", "organize.one_account", "organize.no_archive"];
+    private static readonly string[] Known = ["organize.no_trash", "organize.no_id", "organize.not_here", "organize.moved_on", "organize.gone_from_trash", "organize.same_folder", "organize.in_trash", "organize.one_account", "organize.no_archive", "organize.too_many", "mail.not_found"];
 
     public static FailedStep? Read(PageContext c) =>
         Guid.TryParse(c.Query("failed"), out var account) ? new FailedStep(account, c.Query("why") ?? "", c.Query("part") == "1") : null;

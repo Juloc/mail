@@ -154,3 +154,14 @@ export function dropIndex(x, boxes, omit = -1) {
 
 /** Tab in a list or menu of the taskbar goes round inside it, so the keyboard never leaves it open behind: the row to focus when the browser's own step would leave, else -1 (the browser steps). <at> is -1 on the list itself. */
 export const menuTab = (count, at, back) => (!count ? -1 : back ? (at <= 0 ? count - 1 : -1) : at === count - 1 ? 0 : -1);
+
+// which of <places> (paths of this server, with or without query) holds <path>: the longest one that is the path or a folder of it; "/" holds nothing. -1: none
+export function longestPlace(path, places) {
+  const at = String(path).split(/[?#]/)[0];
+  let best = -1, length = 1;
+  places.forEach((place, i) => {
+    const name = String(place ?? '').split(/[?#]/)[0].replace(/\/$/, '');
+    if (name.length > length && (at === name || at.startsWith(name + '/'))) { best = i; length = name.length; }
+  });
+  return best;
+}

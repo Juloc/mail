@@ -1,4 +1,4 @@
--- "Ab jetzt immer" (DECISIONS 61): a rule for one group, or for one or several senders. It moves mail that arrives from then on.
+-- "Ab jetzt immer" (DECISIONS 65): a rule for one group, or for one or several senders. It moves mail that arrives from then on.
 create table mail_rule (
     id        uuid primary key,
     owner_id  uuid not null references users (id) on delete cascade,

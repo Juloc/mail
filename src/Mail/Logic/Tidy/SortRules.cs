@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Mail.Tidy;
 
 /// <summary>
-/// The plain rules of a look-through (DECISIONS 60), before the AI is asked: what a head says about money, which subjects carry a code, and which sender domains are networks. Words only, German and English. They err on the side of
+/// The plain rules of a look-through (DECISIONS 64), before the AI is asked: what a head says about money, which subjects carry a code, and which sender domains are networks. Words only, German and English. They err on the side of
 /// keeping: a doubt about a bill keeps the mail, a word about a backup or a voucher makes it no old code.
 /// </summary>
 public static partial class SortRules

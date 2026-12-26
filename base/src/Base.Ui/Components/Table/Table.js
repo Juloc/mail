@@ -1,7 +1,7 @@
 // <b-table>: what a table of the base does with script (CODE-06). Without it the rows are links and forms and work as they are.
 //  1. A click anywhere on a row opens the row's link (not on a button, link or control inside it).
 //  2. (decision 421, a table with a side panel) A click on a row opens the row's panel beside the table: the panel is a Part of the app (data-panel on the row), fetched from this origin only and put in by fragment(); the address gets
-//     ?panel=<id> (history.replaceState), Esc and the close link close it. Any fault: the row's own link is followed. The page writes the same panel itself when its address has ?panel=, which is what works without script.
+//     ?panel=<id> with one entry of the history while it is open (Step.js, decision 1067; another row replaces it), Back, Esc and the close link close it. Any fault: the row's own link is followed. The page writes the same panel itself when its address has ?panel=, which is what works without script.
 //  3. (the explorer, decision 421) A right click, a long press (touch) or the menu key on a row opens the row's own menu (the "⋯" at its end) at the pointer; a long press on a phone also starts choosing rows. The columns of the
 //     header get a grip to widen them, and the widths are kept in this browser (localStorage, by data-key of the table).
 //  4. Choosing several rows (0.x selection.mode 'button'): the check boxes are hidden until "Select" is pressed; a bar shows how many are chosen and holds copies of the bulk buttons; Escape or "Done"
@@ -20,10 +20,19 @@
 import { h, icon, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 import { subscribe } from './stream.js';
+import { selectionBar } from './selection-bar.js';
+import { opened } from './Step.js';
 
 // the states of a state tag (StateTag of Table.cs and Parts.cs): its look and its icon
 const STATES = { ok: ['ok', 'check-circle'], warn: ['gone', 'alert'], blocked: ['danger', 'lock'], hidden: ['no', 'eye-off'], waiting: ['wait', 'clock'] };
 const KINDS = ['ok', 'gone', 'danger', 'no', 'wait'];
+
+// the side panel of the document is one window over the page (Step.js): one entry of the history while it is open
+let panelStep = null;
+function dropPanel() {
+  for (const p of document.querySelectorAll('b-panel')) p.remove();
+  for (const r of document.querySelectorAll('b-table.has-panel tr.t-row.opened')) r.classList.remove('opened');
+}
 
 const LONG_PRESS = 500;
 const SLOP = 8;
@@ -35,7 +44,6 @@ const UNDER_INSIDE = INSIDE + ', form, details, b-speak, audio, video';
 
 class BTable extends HTMLElement {
   #bar = null;
-  #text = null;
   #select = null;
   #word = null;
   #all = null;
@@ -80,7 +88,7 @@ class BTable extends HTMLElement {
     this.addEventListener('b-updated', this.#updated);
     if (this.classList.contains('has-select')) this.#startChoosing();
     this.#fillMenus();
-    if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
+    if (this.classList.contains('has-panel')) { document.addEventListener('click', this.#onDoc); this.#adoptPanel(); }
     if (this.classList.contains('t-explorer') && this.dataset.resize) this.#startResizing();
     if (this.dataset.cols) this.#startColumns();
     if (this.dataset.stream) {
@@ -365,11 +373,21 @@ class BTable extends HTMLElement {
   async #openPanel(row, fallback) {
     const markup = await this.#fetchPanel(row, fallback);
     if (markup === null) return;
+    const had = document.querySelector('b-panel');      // one the server wrote on a plain address has no entry and gets none
     this.#removePanels();
     document.body.append(fragment(markup));
     for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
     row.classList.add('opened');
-    this.#remember(row.dataset.id);
+    const el = document.querySelector('b-panel'), url = this.#address(row.dataset.id);
+    if (panelStep?.open && el) panelStep.show(el, url);
+    else if (had || !el) history.replaceState(history.state, '', url);
+    else panelStep = opened({ el, url, close: dropPanel });
+  }
+
+  // a reload, or Back to it: the panel the server wrote stands on its own entry again
+  #adoptPanel() {
+    const el = document.querySelector('b-panel');
+    if (el && history.state?.baseStep && !panelStep?.open && new URL(location.href).searchParams.has(QUERY)) panelStep = opened({ el, close: dropPanel, url: location.href, adopt: true, under: this.#address(null) });
   }
 
   // ---- the details under a row (8.)
@@ -422,16 +440,18 @@ class BTable extends HTMLElement {
   #removePanels() { for (const p of document.querySelectorAll('b-panel')) p.remove(); }
 
   #closePanel() {
-    this.#removePanels();
-    for (const r of this.querySelectorAll('tr.t-row.opened')) r.classList.remove('opened');
-    this.#remember(null);
+    dropPanel();
+    if (panelStep?.open) panelStep.done();      // back to the page's own entry
+    else this.#remember(null);
   }
 
-  #remember(id) {
+  #address(id) {
     const url = new URL(location.href);
     if (id) url.searchParams.set(QUERY, id); else url.searchParams.delete(QUERY);
-    history.replaceState(null, '', url);
+    return url;
   }
+
+  #remember(id) { history.replaceState(history.state, '', this.#address(id)); }
 
   #boxes() { return [...this.querySelectorAll('tbody input.t-check')]; }
 
@@ -473,12 +493,8 @@ class BTable extends HTMLElement {
     this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
     this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
-    const head = this.querySelector('thead th.c-sel');
-    if (head) {
-      this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
-      this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
-      (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
-    }
+    this.#all = this.querySelector('thead .t-all');
+    this.#all?.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
   }
 
   #setSelecting(on) {
@@ -513,7 +529,7 @@ class BTable extends HTMLElement {
       return;
     }
     if (!this.#bar) this.#openBar();
-    this.#text.textContent = word(this, 'selected').replace('{n}', String(n));
+    this.#bar.say(word(this, 'selected').replace('{n}', String(n)));
   }
 
   // the page's action pill takes over the selection (ActionBar.SelectionForm = the form of the check boxes): the table writes no bar of its own then
@@ -523,13 +539,7 @@ class BTable extends HTMLElement {
   }
 
   #openBar() {
-    this.#text = h('span', { class: 'selection-bar-text', 'aria-live': 'polite' });
-    const clear = h('button', { class: 'btn icon-only', type: 'button', 'aria-label': word(this, 'clear'), title: word(this, 'clear') }, icon(this, 'x'));
-    clear.addEventListener('click', () => this.#clear());
-    // the bar holds copies of the bulk buttons: they keep their form, name and value, so pressing one sends the form beside the table
-    const actions = [...this.querySelectorAll('.bulk-actions button')].map((b) => b.cloneNode(true));
-    this.#bar = h('div', { class: 'selection-bar', role: 'region' }, this.#text, ...actions, clear);
-    document.body.append(this.#bar);
+    this.#bar = selectionBar(this, this.querySelectorAll('.bulk-actions button'), () => this.#clear());
     document.addEventListener('keydown', this.#onKey);
   }
 
@@ -735,7 +745,7 @@ class BTable extends HTMLElement {
   #closeCols() { const m = this.#cols; this.#cols = null; if (m) setTimeout(() => m.remove()); }
 
   #closeBar() {
-    if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }
+    if (this.#bar) { this.#bar.remove(); this.#bar = null; }
     if (!this.classList.contains('selecting')) document.removeEventListener('keydown', this.#onKey);
   }
 }

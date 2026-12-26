@@ -2,10 +2,49 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.23
+
+- "Aufräumen" finds old newsletters, expired offers, delivered parcels, paid bills, codes, past appointments, review requests and network notices, shows exactly which mails, and moves them in one go. Mail from people, starred mail, the last 14 days and open bills are never proposed. A whole run can be taken back for 30 days, nothing is deleted for good.
+- "From now on always" makes a rule for a sender, several or a whole group; a sender can be unsubscribed.
+
+## 0.1.0-dev.22
+
+- Back, Cancel, Discard and Save lead to where you were, with the list's filter and scroll place; on a computer an arrow stands before the heading.
+- Archiving, trashing or moving an opened mail opens the next one; "Undo" opens the mail again.
+- Dates can be typed, long choices have a search, and the app started from a phone's home screen does not ask to sign in again.
+- The window of a mailbox keeps its keys apart on a phone; "Check" stands beside the app password.
+- "Restore" and "Sent" have the signs of what they do.
+
+## 0.1.0-dev.21
+
+- A conversation is one row in the lists ("Lena Muster · 4"); unread numbers count conversations. Drafts, starred and searches show single mails.
+- Archive, trash, move, read and star on such a row take all its mails there; the answer says how many, and "Undo" brings all of them back.
+- In an opened conversation, the three dots at a mail move only this mail to the trash.
+
+## 0.1.0-dev.20
+
+- The list and the opened mail share one left column: name, search, filters and rows stand at the same place when a mail is opened.
+- Rows have two lines (who and when, subject and first words) and stand under "Today", "Yesterday", "This week" and "Older" where the list stands alone.
+- The reading pane stands right, below or not at all, as you choose next to "Filter" on a wide screen; the choice is yours on every device.
+- Swipe a row to the right to archive it (in the trash: bring it back), to the left to put it in the trash, with "Undo". Hold a row, or click it with Ctrl or Shift, to choose several.
+- The keys of an opened mail stand under its newest mail, as signs where there is no room for words; "Previous" and "Next" are there without a reading pane, and on screens too narrow for one.
+- Without a reading pane the choice of where it stands is beside the subject of a mail.
+- On a phone the search and the filters of a list open with the search key of the top bar.
+- Files of a mail have a download sign.
+- Recipients of an opened mail are written by name (the full address as a tooltip).
+- On a phone the inbox has tabs for the mailboxes.
+- The table with its columns, its sorting headers and the menu of a row are gone. Addresses that name an order still work.
+
 ## 0.1.0
 
-- Groundwork for tidying old mail (no page yet): Mail can find old newsletters, offers, parcels, paid bills, codes, appointments, review requests and network notices, and never proposes mail from people, starred or recent mail or open bills.
-- Tidying itself (no page yet): the chosen mail is moved in one go and the whole run can be taken back for 30 days; "from now on" rules move new mail by themselves; a sender can be unsubscribed. Nothing is deleted for good.
+- The filters of a mail list show what is chosen by name ("Unread, Starred", "+3") behind their sign, in one line; on a phone they stand behind "Filter".
+- Mails with large pictures of their own no longer run the app out of memory on slow lines, and a slow reader gets a minute to start before being cut off.
+- A mail that hides a link behind a drawing is judged suspicious.
+- Pictures in mails show by themselves: Mail's server fetches them, so the sender never meets your device, and tracking pixels are left out. A mail that looks suspicious keeps them back and says so, with "Show pictures". Pictures come only when the app has its public address set, at most 6 MB a mail.
+- A mail being written that was left open on another device is only a small bar; on a phone the window covers the screen only where it was opened.
+- After archiving, trashing or moving an opened mail the next one of the list opens; "Undo" brings it back and opens it.
+- A mail or folder that is gone leads to the list with a sentence, not to an empty error page.
+- On a phone the subject of an opened mail stands once, big above the mail.
 - Every mail list goes on by itself and says "Page x of y", with a jump to a page and 25, 50 or 100 mails per page; coming back from a mail lands on the same row.
 - The accounts stand in the menu, each with its inbox, sent mail, drafts, trash and its own folders; on a phone they are the place "Accounts". The page "Folders" is gone.
 - Writing is a window over the app: shrink it, make it large, change the page, the text stays. Replies keep their conversation, forwarding takes the files along, recipients are written with their names, "Discard" asks first.
@@ -14,4 +53,6 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Archived, trashed, moved and restored mail stands in its new folder at once, with Undo; what cannot be done is said in words.
 - Unread and starred follow Gmail for every mail, also when it was read in another app.
 - Every AI tool says what it does: what can be taken back runs without a question; sending, deleting for good and the mailbox's options ask.
+- Connecting a mailbox shows the two steps at Google (2-Step Verification, then the app password) and what it means when Google says the setting is not available.
+- The mailboxes are an area of the settings again ("Mailboxes": connect, and per mailbox change and disconnect in its menu; connecting says whose it becomes), with a key beside "Accounts" in the menu and on the phone's page of accounts. The menu no longer moves sideways when an account is open.
 - Made from base 2.0.0 with `new-app.sh`.

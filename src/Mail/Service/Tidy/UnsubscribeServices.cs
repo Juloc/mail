@@ -7,7 +7,7 @@ using Mail.Outbox;
 
 namespace Mail.Tidy;
 
-// Unsubscribing (DECISIONS 61): always the person's press. The address and the mail come from a stranger's mail, so they are read narrowly (UnsubscribeHeader) and reached only through base's Outbound.
+// Unsubscribing (DECISIONS 65): always the person's press. The address and the mail come from a stranger's mail, so they are read narrowly (UnsubscribeHeader) and reached only through base's Outbound.
 
 /// <summary>What one press would do, for the card of the approval: how, and whom it reaches (a host or an address).</summary>
 public sealed record UnsubscribePreview(string Action, string Sender, string How, string Reaches);

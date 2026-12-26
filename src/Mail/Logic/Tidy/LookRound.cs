@@ -6,7 +6,7 @@ using Npgsql;
 namespace Mail.Tidy;
 
 /// <summary>
-/// One run of the look-through (DECISIONS 60): read the heads, mark the mailing lists, apply the rules, then ask the AI about the sorts nobody judged and about those the header alone made newsletters (a shop's parcel notice is none), <see cref="GroupAnswer.PerCall"/> at a time, the sorts with the most
+/// One run of the look-through (DECISIONS 64): read the heads, mark the mailing lists, apply the rules, then ask the AI about the sorts nobody judged and about those the header alone made newsletters (a shop's parcel notice is none), <see cref="GroupAnswer.PerCall"/> at a time, the sorts with the most
 /// mails first and those with fewer than <see cref="Small"/> mails last.
 /// Its state is one row (<c>mail_look</c>); a run goes on only while that row is running and still names it, so a stop or a new start ends it between two steps. Every step does what is missing only, so a run that was cut off by a
 /// restart is run again and goes on. The AI is asked through <see cref="ITidyAi"/>, which gives it no tools; logs hold numbers and codes only.

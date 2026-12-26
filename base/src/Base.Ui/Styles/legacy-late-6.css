@@ -1,6 +1,5 @@
 
 
-.toast .toast-text, .toast .icon { color: inherit; }
 .menu-wrap > .menu { max-width: calc(100vw - 16px); }
 /* A13: the hint under a switch is read whole, it wraps */
 .switch-text .field-hint { padding-inline: 0; font-size: var(--text-xs); overflow: visible; text-overflow: clip; white-space: normal; }
@@ -8,8 +7,6 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; background: var(--bg); overflow-x: clip; scroll-padding-top: calc(var(--s3) + env(safe-area-inset-top, 0px)); }
 @media (max-width: 899px) {
   html { scroll-padding-top: calc(var(--head-h) + var(--s3) + env(safe-area-inset-top, 0px)); }
-  /* a phone's toast appears under the bar, never over the pill, the "+" or the button just pressed (A31, Calendar 2) */
-  .toasts, body:has(.action-bar, .float-bar, .selection-bar) .toasts { top: calc(var(--head-h) + var(--s2) + env(safe-area-inset-top, 0px)); bottom: auto; }
   /* A16: the same gap under the bar on every page: the first thing of the page starts var(--s3) below it, whatever it is */
   .shell-main { padding-top: var(--s3); }
   .shell-main > :first-child, .shell-main > .page-head:first-child { margin-top: 0; }
@@ -17,7 +14,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; bac
   .shell-main > .page-head:not(:has(.page-title)) { margin: 0 0 var(--s2); min-height: 0; padding-right: 0; }
 }
 @media (min-width: 900px) { html:has(.shell.topbar) { scroll-padding-top: calc(var(--head-h) + var(--s3)); } }
-@keyframes toast-down { from { transform: translateY(calc(var(--s4) * -1)); opacity: 0; } }
 
 /* ---- decision 481: a dialog on its own address is part of the page ---- */
 @media (max-width: 599px) {
@@ -71,8 +67,9 @@ button.person { cursor: pointer; color: inherit; font: inherit; }
 @media (max-width: 599px) {
   :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu { position: fixed; inset: auto 0 0 0 !important; width: auto; max-width: none; margin: 0; z-index: 60; translate: none !important; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; animation: sheet-in var(--dur-m) var(--ease-out); }
   .t-explorer:has(.t-more .menu-wrap[open]) { position: relative; z-index: 70; }
-  .row-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }     /* above the pill: the table is a stacking context of its own */
-  .t-explorer .t-more .menu-wrap[open]::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+  .row-more .menu-wrap[open]:not(:has(> [popover]))::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }     /* above the pill: the table is a stacking context of its own */
+  .t-explorer .t-more .menu-wrap[open]:not(:has(> [popover]))::after { content: ""; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+  .menu-scrim { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--scrim); }     /* the sheet's ground in the top layer (menu-at.js): the whole screen, whatever box holds the row, and a press on it lands nowhere else; the ::after above is for a sheet without script */
 }
 
 /* a page in a window of the desk (decision 507): no places to go to, so the phone head loses the brand and the person too; the way back and the page's own "..." stay */
@@ -124,6 +121,7 @@ input[type="color"] { min-height: 40px; }
 @media (pointer: coarse), (max-width: 899px) { .drop .drop-title, .drop .drop-hint { display: none; } }
 /* 7. the row-menu sheet at 375 names its row (Table.js writes the title as its first line) */
 .menu-row-name { display: none; }
+@media (min-width: 600px) { .menu-scrim { display: none; } }
 @media (max-width: 599px) { :is(.t-explorer .t-more, .row-more) .menu-wrap[open] > .menu > .menu-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: start; padding: var(--s1) var(--s3) var(--s2); color: var(--text); font-weight: 650; font-size: var(--text-m); text-transform: none; letter-spacing: 0; } }
 
 /* Round 2b, Calendar b/c/d */

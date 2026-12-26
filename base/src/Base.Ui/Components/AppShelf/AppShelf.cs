@@ -33,6 +33,19 @@ public sealed class ShelfApp(string name, string href)
     /// <summary>The one key: a link or a post button of the page.</summary>
     public IComponent? Action { get; init; }
 
+    /// <summary>The app's "⋮", the second place of a shelf with <see cref="AppShelf.TwoPlaces"/>, or the end of a row with <see cref="AppShelf.Menus"/>.</summary>
+    public Menu? More { get; init; }
+
+    private readonly MenuItem[] _actions = [];
+
+    /// <summary>What else can be done with the app, in place of <see cref="More"/> (not both): the same <see cref="MenuItem.Link"/> and <see cref="MenuItem.Post"/> as <see cref="RowKeys"/> takes, without its main key (that is <see cref="Action"/>).
+    /// Each stands as a key beside the main key once the PLATE is wide enough, else as a line of the "⋯", never both (decision 1072); all plates of a shelf keep their keys in columns. A dangerous action stays in the "⋯" when there is more
+    /// than one other (<see cref="DangerInMenu"/>); one that is <see cref="MenuItem.Off"/> or has very long words stays there too.</summary>
+    public MenuItem[] Actions { get => _actions; init => _actions = RowKeys.Columns.Checked(value, nameof(Actions)); }
+
+    /// <summary>As <see cref="RowKeys.DangerInMenu"/>, for <see cref="Actions"/>.</summary>
+    public bool? DangerInMenu { get; init; }
+
     private static string? Own(string? path, string what) =>
         path is null || RequestChecks.IsOwnImagePath(path) ? path : throw new ArgumentException("The picture is a path of this server (KIT-04).", what);
 
@@ -54,7 +67,7 @@ public sealed class ShelfApp(string name, string href)
 }
 
 /// <summary>
-/// A shelf of a store (decision 942): a set-in well with a title and its apps as raised plates, the material of the update list. Small (the default): rows, as many columns as fit. <see cref="Large"/>: cards with a preview picture. On a phone
+/// A shelf of a store (decision 942): a title and, under it, a set-in well with its apps as raised plates (the title stands above the well, decision 956), the material of the update list. Small (the default): rows, as many columns as fit. <see cref="Large"/>: cards with a preview picture. On a phone
 /// the well is not drawn, only the plates are raised.
 /// </summary>
 /// <param name="title">The title, the page's words.</param>
@@ -69,10 +82,23 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
     /// <summary>Cards with preview pictures instead of rows.</summary>
     public bool Large { get; init; }
 
+    /// <summary>Every plate ends in two places of one width: the key (<see cref="ShelfApp.Action"/>; the place stays without one) and the "⋮" (<see cref="ShelfApp.More"/>). On a narrow screen both are round keys.</summary>
+    public bool TwoPlaces { get; init; }
+
+    /// <summary>The rows stand in ONE column at every width: a list to read down (the sources of a store), not a shelf to look over.</summary>
+    public bool OneColumn { get; init; }
+
+    /// <summary>A plate ends in its "⋮" (<see cref="ShelfApp.More"/>) also without <see cref="TwoPlaces"/>: no place is held for a key, so a row may have the "⋮" alone.</summary>
+    public bool Menus { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css");
-        h.Open(Tag.Section); h.Class("card"u8); h.Class("as-well"u8); if (Large) h.Class("large"u8);
+        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css"); if (TwoPlaces || Menus) h.Use("c/RowKeys.css");
+        foreach (var app in apps)
+            if (app.Actions.Length > 0 && app.More is not null) throw new ArgumentException("An app of a shelf has a menu (More) or actions (Actions), not both.", nameof(apps));
+        // what stands in a plate beside the columns (rem): padding and gaps 5.5, the name 14, the key's place
+        var columns = RowKeys.Columns.Of(h.Texts, apps.Select(a => (a.Actions, a.DangerInMenu)), 5.5 + 14 + (TwoPlaces || apps.Any(a => a.Action is not null) ? 10.5 : 0));
+        h.Open(Tag.Section); h.Class("as-shelf"u8); if (TwoPlaces) h.Class("as-two"u8); if (OneColumn) h.Class("as-one"u8); if (Menus) h.Class("as-menus"u8);
         h.Open(Tag.Div); h.Class("as-head"u8);
         h.Open(Tag.Div);
         h.Open(Tag.H2); h.Class("ct"u8); h.Text(title); h.Close(Tag.H2);
@@ -80,6 +106,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
         h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("as-count"u8); h.Number(apps.Count); h.Close(Tag.Span);
         h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("card"u8); h.Class("as-well"u8); if (Large) h.Class("large"u8);
         h.Open(Tag.Ul); h.Class("as-list"u8);
         foreach (var app in apps)
         {
@@ -101,11 +128,14 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
             h.Close(Tag.Span);
             if (app.Line is not null) { h.Open(Tag.Span); h.Class("as-line"u8); h.Text(app.Line); h.Close(Tag.Span); }
             h.Close(Tag.Div);
-            if (app.Action is not null) { h.Open(Tag.Div); h.Class("as-do"u8); app.Action.Write(ref h); h.Close(Tag.Div); }
+            if (app.Action is not null || TwoPlaces) { h.Open(Tag.Div); h.Class("as-do"u8); app.Action?.Write(ref h); h.Close(Tag.Div); }
+            if (columns is not null) columns.Write(ref h, app.Name, app.Actions, app.DangerInMenu, TwoPlaces || Menus ? app.More : null);
+            else if ((TwoPlaces || Menus) && app.More is { } more) { h.Open(Tag.Div); h.Class("as-more"u8); more.Write(ref h); h.Close(Tag.Div); }
             h.Close(Tag.Div);
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
+        h.Close(Tag.Div);
         h.Close(Tag.Section);
     }
 }

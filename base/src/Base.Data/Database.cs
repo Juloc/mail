@@ -75,7 +75,8 @@ public static partial class Database
             writer.ConnectionStringBuilder.MaxPoolSize = read.ConnectionStringBuilder.MaxPoolSize = most;
         var write = writer.Build();
         var c = read.ConnectionStringBuilder;
-        c.Options = "-c default_transaction_read_only=on";
+        // what the connection string asks of the server (an app's "Options=-c jit=off") stays; the last word on writing is the base's
+        c.Options = (c.Options + " -c default_transaction_read_only=on").TrimStart();
         c.NoResetOnClose = true;
         c.MaxAutoPrepare = 32;
         c.AutoPrepareMinUsages = 2;

@@ -35,7 +35,7 @@ export function cleanUrl(url, appOrigin) {
 // Every id is plain text of a fixed shape; titles and names go through cleanTitle; lists have a cap; a list with one entry of the wrong shape drops the whole message (no half-read list).
 export const MAX_ID = 64, MAX_WINDOWS = 64, MAX_PINS = 32, MAX_TOOLS = 12, MAX_NAME = 80;
 /** the icons a bar tool may name: names of the kit's sprite, nothing else */
-export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'folder', 'key', 'volume', 'volume-off', 'more', 'wifi', 'terminal', 'plus', 'mic', 'mic-off'];
+export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'folder', 'key', 'volume', 'volume-off', 'more', 'wifi', 'terminal', 'plus', 'mic', 'mic-off', 'cpu', 'memory', 'disk', 'plug'];
 export const DOTS = ['ok', 'warn', 'off', 'rec'], TONES = ['warn', 'bad'];
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const TOOL_ID = /^[a-z0-9-]{1,32}$/;
@@ -70,6 +70,8 @@ export function cleanPins(list) {
 /**
  * the tools of a program's bar in the title bar: [{id, icon?, label, text?, count?, dot?, chevron?, pill?, go?, on?, end?, tone?, part?, mark?}] or null. go: the main button; on: its word in the accent colour; end: at the right (the numbers);
  * tone: how the numbers stand; part: a transfer, 0 to 100; mark: the machine's mark before the name. A picture this desk does not know falls away alone, the tool stays (decision 971): a newer program keeps its bar.
+ * Since decision 1047 also tray (a name of the shape of an id: neighbours with the same one stand in one set-in bar), open (its menu is open), meter (0 to 100: the bar beside the words), give (1 to 9: the desk may leave the tool out when
+ * the bar is full, the smallest first) and, on a tool with go, colour (0 to 9 of the fixed row). One of these that is wrong falls away alone; a field this desk does not know is dropped, never the bar.
  */
 export function cleanTools(list) {
   if (!Array.isArray(list) || list.length > MAX_TOOLS) return null;
@@ -91,6 +93,11 @@ export function cleanTools(list) {
     for (const k of ['go', 'on', 'end']) if (x[k]) t[k] = true;
     if (x.tone) t.tone = x.tone;
     if (x.part !== undefined) t.part = x.part;
+    if (typeof x.tray === 'string' && TOOL_ID.test(x.tray)) t.tray = x.tray;
+    if (x.open === true) t.open = true;
+    if (typeof x.meter === 'number' && x.meter >= 0 && x.meter <= 100) t.meter = x.meter;
+    if (Number.isInteger(x.give) && x.give >= 1 && x.give <= 9) t.give = x.give;
+    if (t.go && Number.isInteger(x.colour) && x.colour >= 0 && x.colour <= 9) t.colour = x.colour;
     if (x.mark !== undefined) { const mark = cleanMark(x.mark); if (mark) t.mark = mark; }
     out.push(t);
   }
@@ -130,18 +137,37 @@ export function cleanPrograms(list) {
   return out;
 }
 
+// ---- a page of the desk's own server asks for an app of the desk (decision 1049): the address must lie at the origin of a tile the desk page wrote ----
+function cleanApp(data, appOrigin, own) {
+  if (!own || appOrigin !== own.origin || typeof data.url !== 'string' || !/^https?:[/]{2}/i.test(data.url) || (data.title !== undefined && typeof data.title !== 'string')) return null;
+  let found = null, deep = -1;
+  for (const app of own.apps ?? []) {
+    let at;
+    try { at = new URL(app.href); } catch { continue; }
+    const url = cleanUrl(data.url, at.origin);
+    if (!url) continue;
+    // several apps behind one origin: the one whose tile leads deepest into the asked path
+    const path = new URL(url).pathname, base = at.pathname.replace(/\/+$/, '');
+    const depth = path === base || path.startsWith(base + '/') ? base.length : 0;
+    if (depth > deep) { found = { kind: 'app', app: app.id, url, title: cleanTitle(data.title ?? '') }; deep = depth; }
+  }
+  return found;
+}
+
 /**
  * What the desk may do for this message, or null (drop it): {kind: 'open', url, title} or {kind: 'title', title}; from a program with sessions also
  * {kind: 'hello'}, {kind: 'session', id, name, windows, pins, path, mark, programs} (null when not sent or, for path and mark, not right; an empty list of windows is a session without windows), {kind: 'session', id, end: true}, {kind: 'front', id, win}, {kind: 'bar', tools} and {kind: 'keys', all}.
  * @param event       {data, origin, source} of the message event
  * @param frameWindow the contentWindow of the app's iframe the desk holds (the source must be exactly this window)
  * @param appOrigin   the origin of the address the window shows (never taken from the message)
+ * @param own         only for {t: "base.desk.app"}: {origin: the desk's own origin, apps: [{id, href}] of the tiles the desk page wrote}; the result is {kind: 'app', app, url, title}
  */
-export function acceptOpen(event, frameWindow, appOrigin) {
+export function acceptOpen(event, frameWindow, appOrigin, own) {
   if (!event || !frameWindow || event.source !== frameWindow) return null;
   if (typeof appOrigin !== 'string' || appOrigin === '' || appOrigin === 'null' || event.origin !== appOrigin) return null;
   const data = event.data;
   if (!plain(data)) return null;
+  if (data.t === 'base.desk.app') return cleanApp(data, appOrigin, own);
   if (data.t === 'base.desk.open') {
     const url = cleanUrl(data.url, appOrigin);
     if (!url) return null;
@@ -177,6 +203,14 @@ export function acceptOpen(event, frameWindow, appOrigin) {
   return null;
 }
 
+/**
+ * {@link acceptOpen} for a window of the desk (decision 1069): every frame says whether it can go back ({@link acceptBack}); anything else is refused from an app whose manifest is known not to opt in (<c>dock</c> false, decision 475), unless
+ * the page is the desk's own server's (<c>ownOrigin</c>). While the manifest is not known (<c>dock</c> null) the window is heard.
+ */
+export function acceptAsk(event, frameWindow, appOrigin, dock, ownOrigin) {
+  return dock === false && appOrigin !== ownOrigin ? null : acceptOpen(event, frameWindow, appOrigin);
+}
+
 // whether a path of this server may be shown as a window of its own place (the server refuses the same, DeskPlaces.OpenPath): it is decoded first, so %73ign-out is sign-out, and compared without case;
 // not the desk itself, no //, backslash or control character, and no door or API by whole segment (/connect and /connect/x, not /connections)
 export function placeAllowed(pathname, deskPath) {
@@ -195,3 +229,15 @@ export const allowOf = (named) => ['fullscreen', 'clipboard-write', ...String(na
 
 // Whether the desk names "keys" for this app: then it holds all keys for its program in full screen when the program says that it wants them (FrameKeys.js, decision 967).
 export const wantsKeys = (named) => String(named ?? '').split(/\s+/).includes('keys');
+
+/**
+ * The page in a window says whether it can go back (decision 1061, Return.js): {kind: 'back', can}, or null (drop it). The same rule of window and origin as {@link acceptOpen}, a function of its own so that a desk that does not
+ * draw the arrow yet takes nothing of it. The message is exactly {t: "base.desk.back", can}: no address, nothing else. The desk answers {t: "base.desk.backbar"} (it draws the arrow) and {t: "base.desk.back"} (go back).
+ */
+export function acceptBack(event, frameWindow, appOrigin) {
+  if (!event || !frameWindow || event.source !== frameWindow) return null;
+  if (typeof appOrigin !== 'string' || appOrigin === '' || appOrigin === 'null' || event.origin !== appOrigin) return null;
+  const data = event.data;
+  if (!plain(data) || data.t !== 'base.desk.back' || typeof data.can !== 'boolean' || Object.keys(data).length !== 2) return null;
+  return { kind: 'back', can: data.can };
+}

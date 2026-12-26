@@ -29,7 +29,7 @@ public sealed partial class GmailImap
     }
 
     private static string Head(GmailMail m, Part root) =>
-        $"Date: {m.Arrived:ddd, dd MMM yyyy HH:mm:ss} +0000\r\nFrom: {m.From}\r\nTo: me@example.com\r\nSubject: {m.Subject}\r\nMessage-ID: <{m.MsgId}@example.com>\r\n" + (m.References is null ? "" : $"References: {m.References}\r\n") + "MIME-Version: 1.0\r\n" + root.Headers;
+        string.Concat(m.Authentication.Select(a => $"Authentication-Results: {a}\r\n")) + $"Date: {m.Arrived:ddd, dd MMM yyyy HH:mm:ss} +0000\r\nFrom: {m.From}\r\nTo: me@example.com\r\nSubject: {m.Subject}\r\nMessage-ID: <{m.MsgId}@example.com>\r\n" + (m.References is null ? "" : $"References: {m.References}\r\n") + "MIME-Version: 1.0\r\n" + root.Headers;
 
     private static string Address(string from)
     {

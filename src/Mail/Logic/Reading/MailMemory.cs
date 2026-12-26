@@ -10,7 +10,7 @@ namespace Mail.Reading;
 public sealed class MailMemory : IDisposable
 {
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(30);
-    public const long Limit = 64 * 1024 * 1024;
+    public const long Limit = 24 * 1024 * 1024;
     private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(1);
 
     private readonly record struct Key(Guid Owner, Guid Account, bool Thread, string Id);

@@ -1,42 +1,65 @@
-// TriPane: a row with data-pane asks for what it opens and puts it into the third area, without a new page; the step follows (s2), and a way back with data-step only turns the step. Without script every one of these is a plain link.
-import { fragment, styled } from './dom.js';
+// <b-tripane>: a row with data-pane asks for the part it opens and puts it into the third area (.a3, the one named place), never a page; the step follows (s2), and a way back with data-step only turns the step.
+// Where the third area takes the place of the second (up to 1250 px of window) opening it is a step of the history (Step.js, decision 1067): Back, a swipe and the phone's key lead to the list, not off the page.
+// Without script every one of these is a plain link; so is a row whose part could not be had, at its next press.
+import { askPart } from './Swap.js';
+import { opened } from './Step.js';
 
+const single = matchMedia('(max-width: 1250px)');
 const plain = (e) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
-const step = (pane, n) => { pane.classList.remove('s0', 's1', 's2'); pane.classList.add('s' + n); };
-let asked = 0;
 
-document.addEventListener('click', async (e) => {
-  if (!plain(e)) return;
-  const pane = e.target.closest?.('.tri-pane');
-  if (!pane) return;
-  const back = e.target.closest('[data-step]');
-  if (back) { e.preventDefault(); step(pane, Number(back.dataset.step)); return; }
-  const link = e.target.closest('a[data-pane], .tickrow[data-pane] a.tickrow-body');
-  if (!link) return;
-  const address = link.dataset.pane ?? link.closest('[data-pane]').dataset.pane;
-  const url = new URL(address, location.href);
-  if (url.origin !== location.origin) return;
-  e.preventDefault();
-  for (const row of pane.querySelectorAll('.a2 .tickrow.current')) row.classList.remove('current');
-  link.closest('.tickrow')?.classList.add('current');
-  if (e.isTrusted) step(pane, 2);
-  history.replaceState(history.state, '', link.href);
-  const turn = ++asked;
-  const into = pane.querySelector('.a3 > .tri-scroll');
-  try {
-    const answer = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html', 'X-Base-Part': '1' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
-    if (!answer.ok) throw new Error('status ' + answer.status);
-    await styled(answer);
-    const markup = await answer.text();
-    if (turn !== asked) return;
-    into.replaceChildren(fragment(markup));
-    into.scrollTop = 0;
-  } catch {
-    if (turn === asked) location.href = link.href;
+class BTriPane extends HTMLElement {
+  #on = (e) => this.#press(e);
+  #asked = 0;
+  #layer = null;      // the third area as a step of the history
+
+  connectedCallback() {
+    this.addEventListener('click', this.#on);
+    // a reload on the step: its entry is there already
+    const back = this.querySelector('.a3 [data-step]');
+    if (single.matches && this.classList.contains('s2') && history.state?.baseStep && back) this.#layer = opened({ el: this, close: () => this.#step(Number(back.dataset.step)), url: location.href, adopt: true, under: back.href });
   }
-});
 
-// a wide screen with nothing open yet: the first row of the second area is opened, so the third is not empty (only where the page asks: data-auto)
-for (const pane of document.querySelectorAll('.tri-pane[data-auto]')) {
-  if (matchMedia('(min-width: 1251px)').matches) pane.querySelector('.a2 [data-pane] a.tickrow-body')?.click();
+  disconnectedCallback() { this.removeEventListener('click', this.#on); }
+
+  #step(n) { this.classList.remove('s0', 's1', 's2'); this.classList.add('s' + n); }
+
+  async #press(e) {
+    if (!plain(e)) return;
+    const back = e.target.closest('[data-step]');
+    if (back) {
+      e.preventDefault();
+      this.#step(Number(back.dataset.step));
+      if (this.#layer?.open) this.#layer.done(); else history.replaceState(history.state, '', back.href);
+      this.#layer = null;
+      return;
+    }
+    const link = e.target.closest('a[data-pane], .tickrow[data-pane] a.tickrow-body');
+    if (!link) return;
+    const named = link.closest('[data-pane]');
+    if (new URL(named.dataset.pane, location.href).origin !== location.origin) return;
+    e.preventDefault();
+    const was = this.classList.contains('s1') ? 1 : this.classList.contains('s2') ? 2 : 0;
+    for (const row of this.querySelectorAll('.a2 .tickrow.current')) row.classList.remove('current');
+    link.closest('.tickrow')?.classList.add('current');
+    if (single.matches && was !== 2) this.#layer = opened({ el: this, close: () => this.#step(was), url: link.href });
+    this.#step(2);
+    const turn = ++this.#asked;
+    try {
+      const part = await askPart(named.dataset.pane);
+      if (turn !== this.#asked || !part) return;
+      const into = this.querySelector('.a3 > .tri-scroll');
+      into.replaceChildren(part);
+      into.scrollTop = 0;
+      if (this.#layer?.open) this.#layer.show(this, link.href); else history.replaceState(history.state, '', link.href);
+    } catch {
+      if (turn !== this.#asked) return;
+      link.closest('.tickrow')?.classList.remove('current');
+      this.#step(was);
+      this.#layer?.done();
+      this.#layer = null;
+      delete named.dataset.pane;
+    }
+  }
 }
+
+customElements.define('b-tripane', BTriPane);

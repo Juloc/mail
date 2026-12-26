@@ -4,7 +4,7 @@ using Base.Service;
 
 namespace Mail.Tidy;
 
-// "Ab jetzt immer" (DECISIONS 61): the person's rules. Every statement names the owner.
+// "Ab jetzt immer" (DECISIONS 65): the person's rules. Every statement names the owner.
 
 /// <summary>What the rule services share.</summary>
 internal static class Rules

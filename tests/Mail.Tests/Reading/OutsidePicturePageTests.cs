@@ -1,0 +1,99 @@
+using System.Net;
+using Mail.Data.Mailbox;
+using Mail.Tests.Fakes;
+using Mail.Reading;
+
+namespace Mail.Tests.Reading;
+
+/// <summary>The reading page and the frame's HTML with pictures from outside (DECISIONS 61). The fetcher is a fake: nothing is asked of any server.</summary>
+public sealed class OutsidePicturePageTests
+{
+    private const string Ben = "Ben Muster <ben@example.com>";
+    private const string Good = "mx.google.com; dmarc=pass header.from=example.com";
+    private const string Html = "<table><tr><td>Offer<img src=\"https://img.example.net/a.png\"><img src=\"https://t.example.net/o.gif\" width=1></td></tr></table>";
+
+    [Fact]
+    public async Task A_confirmed_mail_gets_a_second_frame_and_only_pictures_1_fetches()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Pictures");
+        var mail = a.Server.InThread("r", "INBOX", Ben, "Offer", "x");
+        a.Server.Body(mail, null, Html);
+        a.Server.Authentication[mail.GmailId] = Good;
+        await kit.SyncAsync(a);
+        var at = ReadingKit.Address(a, mail.GmailId);
+        var frame = $"/mail/{a.Account:D}/{mail.GmailId}/html";
+
+        var page = await kit.PageAsync(a, at);
+        Assert.Contains($"data-first=\"{frame}\"", page);
+        Assert.Contains($"data-then=\"{frame}?pictures=1\"", page);
+        Assert.DoesNotContain("Bilder anzeigen", page);
+
+        var plain = await (await kit.GetAsync(a, frame)).Content.ReadAsStringAsync();
+        Assert.Contains("https://img.example.net/a.png", plain);
+        Assert.Empty(kit.Pictures.Asked);                          // without pictures=1 nothing is fetched
+
+        var with = await (await kit.GetAsync(a, frame + "?pictures=1")).Content.ReadAsStringAsync();
+        Assert.Contains(FakePictures.Data, with);
+        Assert.Contains("https://t.example.net/o.gif", with);       // the pixel stays a blocked address
+        Assert.Equal(["https://img.example.net/a.png"], kit.Pictures.Asked);
+
+        await kit.GetAsync(a, frame + "?pictures=1");
+        Assert.Single(kit.Pictures.Asked);                          // kept a short while: nothing is asked again
+    }
+
+    [Fact]
+    public async Task A_suspicious_mail_shows_a_sentence_and_fetches_only_after_bilder_anzeigen()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Doubt");
+        var first = a.Server.InThread("th", "INBOX", Ben, "Offers", "x");
+        var second = a.Server.InThread("th", "INBOX", Ben, "Offers", "x");
+        foreach (var m in new[] { first, second }) a.Server.Body(m, null, Html);          // no result from Gmail: in doubt suspicious
+        await kit.SyncAsync(a);
+        var at = ReadingKit.Address(a, second.GmailId);
+        string Frame(Mail.Data.Mailbox.MailHeader m) => $"/mail/{a.Account:D}/{m.GmailId}/html";
+
+        var held = await kit.PageAsync(a, at);
+        Assert.Contains("Diese Mail wirkt verdächtig, darum fehlen ihre Bilder.", held);
+        Assert.Contains($"href=\"{at}?images={first.GmailId}\"", held);
+        Assert.DoesNotContain("pictures=1", held);
+        Assert.Empty(kit.Pictures.Asked);
+
+        var one = await kit.PageAsync(a, at + "?images=" + first.GmailId);
+        Assert.Contains($"data-then=\"{Frame(first)}?pictures=1\"", one);
+        Assert.Contains($"src=\"{Frame(second)}\"", one);
+        Assert.DoesNotContain(Frame(second) + "?pictures=1", one);
+        Assert.Contains(FakePictures.Data, await (await kit.GetAsync(a, Frame(first) + "?pictures=1")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_own_sent_mail_is_never_suspicious()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Sent");
+        var mail = a.Server.InThread("r", "[Gmail]/Sent Mail", "me@example.com", "Own", "x");
+        a.Server.Body(mail, null, Html);
+        await kit.SyncAsync(a);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Contains("?pictures=1", page);
+        Assert.DoesNotContain("Bilder anzeigen", page);
+    }
+
+    [Fact]
+    public async Task Another_persons_mail_is_not_found_with_pictures_1_and_nothing_is_fetched()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Own");
+        var b = await kit.PersonAsync("Bert Other", address: "bert@example.com");
+        var mail = a.Server.InThread("r", "INBOX", Ben, "Private", "x");
+        a.Server.Body(mail, null, Html);
+        await kit.SyncAsync(a);
+        await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+
+        foreach (var account in new[] { a.Account, b.Account })
+            Assert.Equal(HttpStatusCode.NotFound, (await kit.GetAsync(b, $"/mail/{account:D}/{mail.GmailId}/html?pictures=1")).StatusCode);
+        Assert.Empty(kit.Pictures.Asked);
+    }
+}

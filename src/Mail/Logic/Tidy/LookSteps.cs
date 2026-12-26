@@ -6,7 +6,7 @@ using Npgsql;
 namespace Mail.Tidy;
 
 /// <summary>
-/// The steps of a look-through that need no AI (DECISIONS 60): the pattern and the word about money of every cached head, the List-Unsubscribe mark of each folder (one search, only for heads that have none yet) and the sorts the
+/// The steps of a look-through that need no AI (DECISIONS 64): the pattern and the word about money of every cached head, the List-Unsubscribe mark of each folder (one search, only for heads that have none yet) and the sorts the
 /// rules can judge. Each step does only what is not done yet, so a look-through that was cut off goes on where it was. Every statement names its owner; logs hold codes and roles only.
 /// </summary>
 public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, SyncRound round, TimeProvider clock, ILogger<LookSteps> log)

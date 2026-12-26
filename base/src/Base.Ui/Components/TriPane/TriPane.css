@@ -1,5 +1,5 @@
 /* TriPane (decision 990): three areas side by side, each scrolling by itself; below 900 px one at a time (the step). */
-.tri-pane { min-width: 0; }
+.tri-pane { display: block; min-width: 0; }
 .tri-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tri-head { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 2px; }
 .tri-head > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

@@ -197,6 +197,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "Large amount", "The amount a form is about: a large field with its figures at the end and the currency beside it, and a phone shows the keys for figures.", typeof(FormControl))]
+    private static IComponent LargeAmountExample()
+    {
+        // show
+        return new FormControl("amount", "catalog.kp.amount", FormState.Empty, start: "24.90").Amount("€");
+        // end
+    }
+
     [Example("Lists", "Meter with a threshold mark", "A meter with a thin mark at a value (a limit, where the colour turns). The mark is a class of whole percent from 0 to 100, so no style; a value outside the bar sits at its end.", typeof(Meter))]
     private static IComponent KitMeterMarkExample()
     {
@@ -205,6 +213,29 @@ internal static partial class CatalogueExamples
             new Meter(62, 100) { LabelText = "Processor", Mark = 80 },
             new Meter(91, 100) { LabelText = "Memory", Tone = "danger", Mark = 80 },
             new Meter(3.2, 10) { LabelText = "Disk", Text = "3.2 of 10 GB", Mark = 9 }).Class("stack");
+        // end
+    }
+
+    private sealed record MeterMachine(string Name, double Used, int All, int? Cpu);
+
+    [Example("Charts", "Meter in one line", "Words and bar in one line (Meter with Inline): WarnAt and DangerAt pick the tone, null is a dash, InlineSize the narrow or upright form. A script writes data-value (percent) and data-text on the element.", typeof(Meter), typeof(MeterSize), Wide = true, Files = ["c/Meter.css", "c/Meter.js"])]
+    private static IComponent KitMeterInlineExample()
+    {
+        // show
+        static Meter Line(string label, double? used, int all, string? text) => new(used, all) { Inline = true, LabelText = label, Text = text, WarnAt = 75, DangerAt = 90 };
+        MeterMachine[] machines = [new("atlas", 21.4, 32, 23), new("boreas", 14.9, 16, 81), new("cirrus", 0, 64, null)];
+        Column<MeterMachine>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, MeterMachine m) => h.Text(m.Name)),
+            new("catalog.meter.memory", (ref Html h, MeterMachine m) => Line("Memory", m.Cpu is null ? null : m.Used, m.All, FormattableString.Invariant($"{m.Used} / {m.All} GB")).Write(ref h)) { Width = ColumnWidth.Medium },
+            new("catalog.meter.processor", (ref Html h, MeterMachine m) => Line("Processor", m.Cpu, 100, null).Write(ref h)) { Width = ColumnWidth.Medium },
+        ];
+        return new El(Tag.Div,
+            new Table<MeterMachine>(machines, columns, "catalog.empty.title") { LabelKey = "catalog.meter.label" },
+            new El(Tag.Div, new Meter(62, 100) { Inline = true, InlineSize = MeterSize.Narrow, LabelText = "Memory", WarnAt = 75 }).Class("card"),
+            new El(Tag.Div,
+                new Meter(23, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Processor" },
+                new Meter(81, 100) { Inline = true, InlineSize = MeterSize.Bar, LabelText = "Memory", WarnAt = 75 }).Class("cluster")).Class("stack");
         // end
     }
 

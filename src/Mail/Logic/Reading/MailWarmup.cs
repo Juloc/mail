@@ -69,7 +69,7 @@ public sealed class MailWarmup(NpgsqlDataSource db, MailSessions sessions, MailM
         {
             log.LogInformation("Making account {Account} ready did not work: {Code}", account, e is MailServerException m ? m.Code : e.GetType().Name);
         }
-        catch (OperationCanceledException) { /* the app stops */ }
+        catch (Exception) { /* the app stops: whatever a mailbox still answers then (unreachable, cancelled) is nobody's fault, and throwing it here made the stop itself fail */ }
     }
 
     public async ValueTask DisposeAsync()

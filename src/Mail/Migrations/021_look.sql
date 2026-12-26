@@ -1,4 +1,4 @@
--- Aufräumen, step 1 (DECISIONS 60): Mail finds groups of old mail that could be tidied. Not the hourly sorting into labels of 010_tidy.
+-- Aufräumen, step 1 (DECISIONS 64): Mail finds groups of old mail that could be tidied. Not the hourly sorting into labels of 010_tidy.
 -- On the cached heads: the sender's address (from from_text), the subject pattern, the word about a bill (0 none, 1 money open, 2 paid) and the List-Unsubscribe mark.
 -- pattern and bill are filled by a look-through (null: not yet looked at), unsub by one IMAP search per folder. A mail whose head changes is looked at anew.
 alter table mail_header add column sender text not null generated always as (lower(coalesce(substring(from_text from '<([^<>]*)>[^<>]*$'), btrim(from_text)))) stored;

@@ -67,7 +67,7 @@ internal static class TidyWords
     }
 
     /// <summary>One colour per sender, the same as in the lists.</summary>
-    public static int Colour(string sender) => Reading.BesideRows.SenderColour(sender);
+    public static int Colour(string sender) => Mail.Places.MailListRows.SenderColour(sender);
 
     public static string Address(string page, params ReadOnlySpan<(string Name, string? Value)> query)
     {

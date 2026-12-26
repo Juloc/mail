@@ -26,7 +26,7 @@ const first = new WeakMap();
 const now = (form) => valuesOf(new FormData(form));
 const remember = (form) => { if (form?.hasAttribute?.('data-guard') && !first.has(form)) first.set(form, now(form)); };
 const touched = (e) => remember(e.target instanceof Element ? e.target.closest('form[data-guard]') ?? e.target.form : null);
-const dirty = () => [...document.querySelectorAll('form[data-guard]')].find((form) => unsaved({ marked: form.dataset.guard === 'changed', first: first.get(form), now: now(form), sent: 'sent' in form.dataset }));
+const dirty = (inside = document) => [...inside.querySelectorAll('form[data-guard]')].find((form) => unsaved({ marked: form.dataset.guard === 'changed', first: first.get(form), now: now(form), sent: 'sent' in form.dataset }));
 
 function ask(form, go) {
   const made = form.querySelector('template[data-discard]');
@@ -44,6 +44,17 @@ function ask(form, go) {
   document.body.append(dialog);
   dialog.showModal();
   dialog.querySelector('[data-discard-keep]')?.focus();
+}
+
+/**
+ * The one question "ask when something unsaved is inside this element, else go" (Escape, the Back of the window over the page and the dialog's cancel, decision 1067): true when it asked, and `go` then runs only
+ * on "drop"; else `go` has run already.
+ */
+export function leaveOr(inside, go) {
+  const form = dirty(inside);
+  if (!form?.querySelector('template[data-discard]')) { go(); return false; }
+  ask(form, go);
+  return true;
 }
 
 function start() {
@@ -71,7 +82,7 @@ function start() {
     if (!dialog) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    ask(form, () => { if (dialog.matches(':modal')) dialog.close(); else dialog.querySelector('.sheet-head a[href]')?.click(); });
+    leaveOr(dialog, () => { if (dialog.matches(':modal')) dialog.close(); else dialog.querySelector('.sheet-head a[href]')?.click(); });
   }, true);
 
   addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });

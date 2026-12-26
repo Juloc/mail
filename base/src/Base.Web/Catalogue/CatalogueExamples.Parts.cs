@@ -40,7 +40,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state (also in words for a screen reader). The entries are one array of structs, written straight into the buffer. An entry may have a title or a line under it that is several texts joined by a dot (TitleParts and MetaParts: a key with values, a count, or words of the data), a title that is a link, link buttons and a part that folds open (the browser's own details element, no script); the writer allocates nothing for them, the page allocates the component of an entry that has a fold.", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
+    [Example("Lists", "Timeline", "Day headings and cards on a line, each with a round node that tells the state. An entry may have a title or a line of several texts, a title that is a link, link buttons and a part that folds open (details, no script).", typeof(Timeline), typeof(TimelineEntry), typeof(TimelineAction))]
     private static IComponent TimelineExample()
     {
         // show
@@ -82,15 +82,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Filter bar", "The bar above a list with real filters: the search and, in the same row, a choice (a dropdown), a range of two dates, a yes or no and several choices in one dropdown with check boxes. It is a form with method get, so every filter lives in the address and works without script; the x of an active filter and Reset filters (written only while something is filtered) are links that keep the other parts of the address. Where the row does not fit (a phone, a narrow column) it is behind one Filter (n) button that opens a sheet. Every label stands above its control; when the controls do not fit the width of the bar, it becomes the phone mode.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
+    [Example("Lists", "Filter bar", "The bar above a list with real filters beside the search: a choice, a range of two dates, a yes or no, several choices. A GET form, so every filter lives in the address and works without script (only then is there an Apply button); the x of an active filter is a link without it. A field says its symbol and the chosen names, or its own name. The row is one line: the filters that do not fit the bar's width stand behind Filter in a sheet, and under 640 px all of them do, with round keys.", typeof(FilterBar), typeof(FilterItem), typeof(FilterKind), typeof(DateRange))]
     private static IComponent FilterBarExample()
     {
         // show
         return new FilterBar("catalog.p7a.toolbar.label", "/base/catalog", [
             FilterItem.Select("state", "catalog.filterbar.state", [new("all", "catalog.filterbar.all"), new("open", "catalog.filterbar.open")], "open", "all"),
-            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", ""),
+            FilterItem.Range("from", "to", "catalog.filterbar.due", "2026-12-01", "2027-01-15"),
+            FilterItem.Multi("person", "catalog.filterbar.person", [new("mia", "", Text: "Mia"), new("ben", "", Text: "Ben"), new("lea", "", Text: "Lea"), new("tom", "", Text: "Tom"), new("ida", "", Text: "Ida")], ["mia", "ben", "lea", "tom", "ida"]),
             FilterItem.Toggle("due", "catalog.filterbar.only_due", false),
-            FilterItem.Multi("created", "catalog.filterbar.created", [new("week", "catalog.filterbar.week", true), new("older", "catalog.filterbar.older")]),
         ])
         {
             SearchPlaceholderKey = "catalog.p7a.toolbar.search",
@@ -333,13 +333,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Head field", "A value in the head that is its own field; Note holds its hint and error.", typeof(HeadField))]
+    [Example("Forms", "Head field", "A value in the head that is its own field, at rest and with a wrong entry; Note holds its hint and error.", typeof(HeadField))]
     private static IComponent HeadFieldExample()
     {
         // show
         var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "head", ["total"] = "12,5x" }, new Dictionary<string, string> { ["total"] = "invalid" }, focus: false);
         var f = new HeadField("total", "catalog.field.amount", failed) { FormId = "head", Suffix = "€" };
-        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
+        var rest = new HeadField("sum", "catalog.field.amount", FormState.Empty, "12,50") { FormId = "head", Suffix = "€" };
+        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, rest.Input)), new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
         // end
     }
 
@@ -431,6 +432,24 @@ internal static partial class CatalogueExamples
         return new RowList(
             new ListRow(new DayLead(today, today), new T("catalog.nav.open"), null),
             new ListRow(new DayLead(today.AddDays(-9), today), new T("catalog.nav.done"), null));
+        // end
+    }
+
+    [Example("Building blocks", "Lessons of a day", "A day of lessons: the time as the lead, ListRow.State for the running lesson (Now, soft accent ground), a finished one (Past) and a cancelled one (Off, title struck through), always with a tag as well, and a CoverThumb at the end; under it the next test with a CountTile as the lead and the things to learn from, a CoverThumb stack as a lead.", typeof(CoverThumb), typeof(CountTile), typeof(RowState))]
+    private static IComponent LessonsExample()
+    {
+        // show
+        const string one = "/base/catalog/sample/doc-1.svg", two = "/base/catalog/sample/doc-2.svg", three = "/base/catalog/sample/doc-3.svg";
+        IComponent Time(string at) => new El(Tag.B, new Text(at));
+        return new El(Tag.Div,
+            new RowList(
+                new ListRow(Time("08:00"), new T("catalog.lessons.german"), new T("catalog.lessons.room"), new CoverThumb(one)) { Href = Here, State = RowState.Past },
+                new ListRow(Time("09:45"), new T("catalog.lessons.math"), new T("catalog.lessons.room"), Badge.Info("catalog.lessons.now"), new CoverThumb(two)) { Href = Here, State = RowState.Now },
+                new ListRow(Time("11:30"), new T("catalog.lessons.music"), new T("catalog.lessons.cancelled"), Badge.Gone("catalog.lessons.cancelled"), new CoverThumb(three)) { Href = Here, State = RowState.Off },
+                new ListRow(Time("12:15"), new T("catalog.lessons.art"), new T("catalog.lessons.room"), new CoverThumb(one)) { Href = Here }),
+            new RowList(
+                new ListRow(new CountTile(17, "catalog.lessons.days"), new T("catalog.lessons.test"), new T("catalog.lessons.when")),
+                new ListRow(new CoverThumb(one, two, three) { Large = true }, new T("catalog.lessons.books"), new T("catalog.lessons.pages")) { Href = Here })).Class("stack");
         // end
     }
 
