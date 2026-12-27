@@ -2,7 +2,7 @@
 
 Mail is the family's mail app on base. The owner reads and writes his mail here himself, and his AI gets full access to it through Mail's tools, the same way it uses To-Do and Calendar (the owner's decision of 12 December 2026: "lieber eigene App und AI hat voll Zugriff"). It takes over the AI app's mail plan (`ai` repository, `docs/MAIL-PLAN.md`, commit 1113cf0) and keeps every choice he made there.
 
-Building starts after the main apps' releases of 12/13 December. Mockups: [mockups/](mockups/). Open questions to the owner: at the end.
+Building starts after the main apps' releases of 12/13 December. Open questions to the owner: at the end.
 
 ## 1 · What it does
 
