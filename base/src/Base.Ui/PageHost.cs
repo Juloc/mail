@@ -277,8 +277,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         && ctx.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) && site.ToString() == "same-origin";
 
     /// <summary>
-    /// Whether the page is shown in a frame of another origin that the app lets frame it (the hub's desk, decision 851): the browser says <c>Sec-Fetch-Dest: iframe</c> from another site and an ancestor is allowed. The phone shell has its own three buttons,
-    /// so such a page keeps its head but not its bottom bar of places (the class <c>hub-framed</c>, a phone width only); a direct visit never has it.
+    /// Whether the page is shown in a frame of another origin that the app lets frame it (the hub's desk, decision 851): the browser says <c>Sec-Fetch-Dest: iframe</c> from another site and an ancestor is allowed.
+    /// The class <c>hub-framed</c> keeps the place of the back arrow (Return.css); the page keeps its bar of places at every width (decision 1077); a direct visit never has the class.
     /// </summary>
     internal static bool HubFramed(HttpContext ctx) =>
         ctx.Request.Headers.TryGetValue("Sec-Fetch-Dest", out var dest) && dest.ToString() == "iframe"
