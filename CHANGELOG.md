@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.26 (pre-release)
+
+- The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
+
 ## 0.1.0-dev.25
 
 - "Aufräumen" proposes less and more surely: orders, contracts, meter readings, accounts, security and confirmations are never among newsletters or offers, a parcel only when it came, a code only when it is one. Offers and appointments count as old after 60 days. Press "Look through" once after the update.
