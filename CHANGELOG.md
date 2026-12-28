@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.27 (pre-release)
+
+- Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
+
 ## 0.1.0-dev.26 (pre-release)
 
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
