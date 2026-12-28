@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.28 (pre-release)
+
+- Every page has one list of actions at every width, no press changes a page by script, dialogs are windows over the page, phone messages arrive at once
+
 ## 0.1.0-dev.27 (pre-release)
 
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
