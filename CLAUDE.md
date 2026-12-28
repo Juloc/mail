@@ -2,7 +2,7 @@
 
 The person's own mail app for their Gmail accounts: read, find and write in one calm place, with the AI as a helper that never sends anything without them.
 
-Built on the shared framework. base version: **2.0.1-dev.145** (the copy in `base/`, never edited here).
+Built on the shared framework. base version: **2.0.1-dev.151** (the copy in `base/`, never edited here).
 
 **Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
 
