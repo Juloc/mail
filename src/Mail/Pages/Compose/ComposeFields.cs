@@ -26,7 +26,7 @@ internal static class ComposeFields
             ? new FormSelect(p + "account", "compose.from", state, [.. choices.Select(a => new Choice(a.Id.ToString("D"), "compose.from", Text: a.Label))], account?.ToString("D") ?? "")
             : new El(Tag.Div);
         var toField = new FormControl(p + "to", "compose.to", state, start: to).Hints("off", "email");
-        var textField = new FormControl(p + "text", "compose.text", state, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: text);
+        var textField = new FormControl(p + "text", "compose.text", state, ControlKind.Multiline, maxLength: ComposeChecks.MaxText, start: text).Rows(6);
         if (start == "to") toField.First();
         if (start == "text") textField.First();
         var more = new FoldCard("compose.more",

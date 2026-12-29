@@ -279,7 +279,12 @@ internal sealed class CataloguePage : Page
         _bare = c.Query("bare") == "1" && Catalogue.Entries.Any(e => e.Id == _only);
         _scheme = c.Query("scheme") is "light" or "dark" ? c.Query("scheme") : null;
         // a demo link of a part (a sort link) comes with from=<part>: it goes back to the part's anchor (decision 545)
-        if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path) c.Redirect(back);
+        if (c.Query("from") is { } from && Catalogue.Back(from, _only) is var back && back != Catalogue.Path)
+        {
+            // the row a press opened (?panel=, since 1091 a press loads the page) stays open; only an id is ever put into the address
+            var cut = back.IndexOf('#', StringComparison.Ordinal);
+            c.Redirect(c.QueryGuid(TablePanel<object>.Query) is { } open ? back[..cut] + "&panel=" + open.ToString("D") + back[cut..] : back);
+        }
         // the made-up entry sheet as a dialog: from a row example (?sheet=1) and from a tap on an empty time (?slot=<date>&at=<time>); only a date and a time are echoed
         if (c.Query("sheet") == "1") _sheet = "Di, 22. Dezember, 18:00–19:00";
         else if (DateOnly.TryParseExact(c.Query("slot"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) && TimeOnly.TryParseExact(c.Query("at"), "HH:mm", out var at))

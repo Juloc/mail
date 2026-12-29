@@ -12,7 +12,7 @@ import { programBar } from './ProgramBar.js';
 import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, keptPlace, keepPlace, keyState, keyMenu, mergeOrder, dropIndex, menuTab, longestPlace } from './DeskModel.js';
 import { DeskGroupsView } from './DeskGroupsView.js';
 import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
@@ -77,6 +77,9 @@ const ARROW_AT = 'base.desk.arrow-at', SILENT = 'base.desk.silent', ARROWS = 'ba
 function recentApps() {
   try { const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []; } catch { return []; }
 }
+// where the last closed window of each app was, and whether it was full or snapped, kept in this browser: another screen has other places (the owner, 29 Dec)
+const CLOSED_AT = 'base.desk.closed-at';
+function closedAt() { try { return JSON.parse(localStorage.getItem(CLOSED_AT) ?? '{}'); } catch { return {}; } }
 function noteRecent(id) {
   if (!id) return;
   try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentApps().filter((x) => x !== id)].slice(0, RECENT_MAX))); } catch { /* a browser that keeps nothing shows no row */ }
@@ -1348,7 +1351,7 @@ class BDesk extends HTMLElement {
     const tpl = [...this.querySelectorAll('template.d-owntpl')].find((t) => t.dataset.app === id);      // a program the host draws itself, not open yet (DeskFrame.OwnApps)
     if (tpl) {
       const win = document.importNode(tpl.content.firstElementChild, true);
-      this.#place(win, startPlace(this.#all.length, this.#work.getBoundingClientRect().height));
+      this.#startAt(win, id);
       this.#work.append(win);
       this.#adopt(win);
       this.#focus(win);
@@ -1357,6 +1360,13 @@ class BDesk extends HTMLElement {
     }
     const name = nameOf(link);
     return !!this.#make(id, name, href, link.querySelector('.ico'));
+  }
+
+  // where a new window opens: as the last window of the app was closed, full or snapped too; a first one, and one beside an open window of the same app, under the wall's icon row (decision 843)
+  #startAt(win, app) {
+    const kept = this.#windowsOf(app).length ? null : keptPlace(closedAt(), app);
+    this.#place(win, kept ?? startPlace(this.#all.length, this.#work.getBoundingClientRect().height));
+    if (kept && kept.state !== 'normal') win.classList.add('st-' + kept.state);
   }
 
   // a new window: the server's template, set by property (never markup). <icon> is the themed icon of the app (decision 468), copied. Null: no room, or no template (a page without windows of programs).
@@ -1377,7 +1387,7 @@ class BDesk extends HTMLElement {
     const mark = win.querySelector('.d-wbar .ico');
     if (mark && icon) mark.replaceWith(icon.cloneNode(true));
     this.#apartAt(win, href);
-    this.#place(win, startPlace(this.#all.length, this.#work.getBoundingClientRect().height));      // under the wall's icon row (decision 843)
+    this.#startAt(win, id);
     this.#work.append(win);
     this.#adopt(win);
     this.#focus(win);
@@ -1390,6 +1400,9 @@ class BDesk extends HTMLElement {
     const wasFront = win.classList.contains('focus');
     const had = wasFront || win.contains(document.activeElement);
     if (this.#drag?.win === win) this.#drag.gesture.cancel();      // while its frame is still there to hear that the drag ended
+    if (win.dataset.app && !matchMedia(PHONE).matches) {      // a phone shows every window over the whole screen: that is no place to remember
+      try { localStorage.setItem(CLOSED_AT, JSON.stringify(keepPlace(closedAt(), win.dataset.app, this.#geom(win), this.#state(win), win.dataset.was))); } catch { /* a browser that keeps nothing opens it at the usual place */ }
+    }
     if (win.hasAttribute('data-own') && win.dataset.app) { win.classList.remove('focus'); this.#closedOwn.set(win.dataset.app, win); }
     this.#forgetFrame(win);
     win.remove();

@@ -3169,12 +3169,21 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             var keep = await Eval("String(Math.round((100 - Number(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"] .ch-face').dataset.v.split(',')[0]) / Number(document.querySelector('#c-chart-with-legend svg.ch-svg').dataset.top) * 100) * 100) / 100 == (" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"0\"]')))");
             expect(keep == "true", "the layer under the hidden one moved");
             await Shot("chart-legend-off");
-            // a second click shows the layer again; a key is a real button, so Enter and Space work as they do on any button
+            // a second click shows the layer again
             await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
             expect(await Eval("getComputedStyle(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"1\"]')).display") != "none", "a second click did not show the layer again");
             var back = await Eval("String((" + top0 + ")(document.querySelector('#c-chart-with-legend .ch-layer[data-k=\"2\"]')))");
             expect(back != want, "showing the layer again did not stack the layers above it back");
-            expect(await Eval("document.querySelector('#c-chart-with-legend .ch-legend .ch-key').tagName") == "BUTTON", "a legend key is not a button");
+            // the same element the server wrote works as a button (878): it says so, the keyboard reaches it, Enter and Space press it
+            expect(await Eval("(() => { const k = document.querySelector('#c-chart-with-legend .ch-legend .ch-key'); return k.getAttribute('role') + ' ' + k.tabIndex; })()") == "button 0", "a legend key does not say that it is a button, or the keyboard does not reach it");
+            foreach (var key in new[] { "Enter", " " })
+            {
+                await Eval("void document.querySelectorAll('#c-chart-with-legend .ch-legend .ch-key')[1].focus()");
+                await Press(key);
+                expect(await Until(key1, 2000), $"the key '{key}' does not hide the layer");
+                await Click("#c-chart-with-legend .ch-legend .ch-key", 1);
+                expect(!await Until(key1, 300), "the layer does not come back");
+            }
         });
 
         await Behave("day list: select lives in the action bar, the group without a date is last (wide)", async expect =>

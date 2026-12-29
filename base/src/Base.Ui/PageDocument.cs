@@ -66,7 +66,7 @@ internal static class PageDocument
         // an installable app (the default) names its manifest, its icons, and registers its worker with one small module: the only script a page without scripted parts has (1.0 step 6a). Only for a signed-in person's pages.
         if (installable && caller is not null)
         {
-            h.Open(Tag.Link); h.Set(Attr.Rel, "manifest"); h.Set(Attr.Href, "/manifest.webmanifest");
+            h.Open(Tag.Link); h.Set(Attr.Rel, "manifest"); h.Set(Attr.Href, "/manifest.webmanifest"); h.Set(Attr.Crossorigin, "use-credentials");      // fetched with the cookies: behind a proxy with its own sign-in it is redirected without them
             if (designedIcons)
             {
                 // the hand-drawn small favicons of the designed set: the svg for browsers that take it, the 32 px png and the ico for the others

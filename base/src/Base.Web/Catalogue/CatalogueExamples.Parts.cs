@@ -385,7 +385,8 @@ internal static partial class CatalogueExamples
             new LanguageFlags(new LanguageFlag("de"), new LanguageFlag("en", Audio: false)),
             new LanguageFlags(new LanguageFlag("ja")),
             new LanguageFlags(new LanguageFlag("en")) { Region = "us" },
-            new LanguageFlags(new LanguageFlag("xx"), new LanguageFlag("pt", Audio: false)) { Region = "br", Width = 24 }).Class("cluster");
+            new LanguageFlags(new LanguageFlag("xx"), new LanguageFlag("pt", Audio: false)) { Region = "br", Width = 24 },
+            new LanguageFlags(new LanguageFlag("de"), new LanguageFlag("ta"), new LanguageFlag("en", Audio: false)) { Names = true }).Class("cluster");
         // end
     }
 

@@ -67,3 +67,5 @@ html body .pillbox > nav.pill { display: flex !important; }
   .pill { border: 1px solid CanvasText; }
   .tab[aria-current="page"] .tab-pill { outline: 2px solid Highlight; }
 }
+
+@media (max-width: 899px) { .pill.no-tabs:not(:has(> .frame-bar)) { display: none; } }     /* no places, no bar */
