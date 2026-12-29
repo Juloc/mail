@@ -89,6 +89,7 @@ public static class BaseApp
         services.AddSingleton(new OpenerPaths(options.OpenerPaths));              // the pages of a hub a frame's popup passes keep its opener (decision 759); a wrong path stops the start
         services.AddSingleton(new HandBackSchemes(options.HandBackSchemes));      // the native apps a sign-in may be handed back to (decision 587); a wrong scheme stops the start
         services.AddSingleton(info);
+        services.AddSingleton<Catalogue.CatalogueApp>();      // the catalogue's group "This app", read when first opened (decision 1137)
         services.AddSingleton(options.Connect ?? ConnectOptions.Off);     // before the accounts, which only add the "off" value when nobody did
         services.AddSingleton(new ShownPages(options.BaseApp));
         services.AddSingleton(_ => Database.CreatePair(connection, cfg["BASE_DB_PASSWORD_FILE"], options.Schema, options.PoolSize));

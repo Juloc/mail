@@ -460,7 +460,9 @@ internal static partial class CatalogueExamples
                 new ListRow(Time("12:15"), new T("catalog.lessons.art"), new T("catalog.lessons.room"), new CoverThumb(one)) { Href = Here }),
             new RowList(
                 new ListRow(new CountTile(17, "catalog.lessons.days"), new T("catalog.lessons.test"), new T("catalog.lessons.when")),
-                new ListRow(new CoverThumb(one, two, three) { Large = true }, new T("catalog.lessons.books"), new T("catalog.lessons.pages")) { Href = Here })).Class("stack");
+                new ListRow(new CoverThumb(one, two, three) { Large = true }, new T("catalog.lessons.books"), new T("catalog.lessons.pages")) { Href = Here },
+                new ListRow(new CoverThumb(two) { Square = true, Sign = Ic.Music }, new T("catalog.lessons.music"), new T("catalog.lessons.room")) { Href = Here },
+                new ListRow(CoverThumb.Without(Ic.Music, square: true), new T("catalog.lessons.music"), new T("catalog.lessons.room")) { Href = Here })).Class("stack");
         // end
     }
 

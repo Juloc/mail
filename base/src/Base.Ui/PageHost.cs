@@ -950,6 +950,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
         desktop.SeenBattery = Tray.ReadBattery(ctx.Request.Cookies[Tray.BatteryCookie]);
+        desktop.SeenFront = ctx.Request.Cookies[DeskFront.Cookie];
         desktop.SeenInstallOffer = ctx.Request.Cookies[InstallAsk.Cookie] == "offered";
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
         if (desktop.MicrophoneOrigins is { Count: > 0 } microphone) ctx.Items[Base.Service.SecurityHeaders.MicrophoneForKey] = microphone;

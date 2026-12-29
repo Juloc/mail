@@ -24,6 +24,12 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     /// <summary>The title of the window when it is not the name of the app (the page that is shown knows it): the bar and the taskbar's list write it; none: the name of the app.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Set by the desk for a phone that comes back to the program it left in front (decision 1132): this window has the focus (true) or not (false); null: as <see cref="Focus"/> says.</summary>
+    internal bool? Front { get; set; }
+
+    /// <summary>The page the program showed then; the script opens the window's program there.</summary>
+    internal string? Page { get; set; }
+
     /// <summary>The script shows the program itself (its address, <c>DeskWindow.Href</c>) in this window instead of <c>body</c>, when the host lists its origin (<see cref="DeskFrame.Frames"/>); the body is what a window without script and a program that cannot be shown have.</summary>
     public bool Live { get; init; }
 
@@ -77,7 +83,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     {
         h.Use("c/DeskFrame.css");
         h.Open(Tag.Section); h.Class("d-win"u8);
-        if (Focus) h.Class("focus"u8);
+        if (Front ?? Focus) h.Class("focus"u8);
         if (place.State != "normal" && DeskWindow.States.Contains(place.State)) h.Class("st-" + place.State);
         h.Class(Step("wx-", place.X)); h.Class(Step("wy-", place.Y)); h.Class(Step("ww-", place.W)); h.Class(Step("wh-", place.H));
         h.Set(Attr.AriaLabel, app.Name);
@@ -85,6 +91,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (place is { State: "min", Was: { } was } && DeskWindow.States.Contains(was)) h.Set(Attr.Data("was"), was); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
         if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
         else if (framed && Live) { h.Flag(DataFrame); DeskDock.MarkDock(ref h, filled); }      // data-dock: what the app's manifest says, when it is known
+        if (Page is { } page) h.Set(Attr.Data("at"), page);
         var a = app;
         var title = new Inline((ref Html w) =>
         {
@@ -131,6 +138,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     /// <summary>The battery this browser said on an earlier page (<see cref="Tray.BatteryCookie"/>), set by the page host.</summary>
     internal (int Percent, bool Charging)? SeenBattery { get; set; }
+
+    /// <summary>What this phone kept of the program in front (<see cref="DeskFront.Cookie"/>, decision 1132), set by the page host.</summary>
+    internal string? SeenFront { get; set; }
 
     /// <summary>This browser offered an installation earlier (<see cref="InstallAsk.Cookie"/>), set by the page host.</summary>
     internal bool SeenInstallOffer { get; set; }
@@ -294,7 +304,13 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         foreach (var app in shown) { h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, app.Href); h.Text(app.Name); h.Close(Tag.A); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         h.Close(Tag.Nav);
-        h.Open(Tag.BDesk); h.Class("d-desk"u8);
+        var places = OwnPlaces && Places is not null;
+        // a phone that left a program in front gets it back with the first paint (decision 1132), unless the address asks for something else
+        bool Framed(DeskWin window) => DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href));
+        var front = Open is null && !Searching(Query) && !WidgetsOpen ? DeskFront.Read(SeenFront) : null;
+        var at = front?.Find(Windows, w => w.Own || (w.Live && Framed(w))) ?? -1;
+        for (var i = 0; i < Windows.Count; i++) { Windows[i].Front = at < 0 ? null : i == at; Windows[i].Page = i == at && !Windows[i].Own ? front!.PageFor(Windows[i].Href, action) : null; }
+        h.Open(Tag.BDesk); h.Class("d-desk"u8); if (at >= 0) h.Class("sw-app"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
         h.Set(Attr.Data("icons"), h.Icons.File); if (h.Icons.Filled) h.Set(Attr.Data("pack"), "filled");       // the marks of the machines are drawn by the script (ServerMark.js)
         if (state.Machines is { Count: > 0 } machines) h.Set(Attr.Data("machines"), System.Text.Json.JsonSerializer.Serialize(machines, System.Text.Json.JsonSerializerOptions.Web));
@@ -302,7 +318,6 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (RemoteApp is { } ra && ra.Length > 0) h.Set(Attr.Data("remote-app"), ra);
         if (Asks.Count > 0) h.Set(Attr.Data("asks"), System.Text.Json.JsonSerializer.Serialize(Asks.ToDictionary(x => x.Key, x => string.Join(' ', DeskAsks.Clean(x.Value)))));
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
-        var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
         h.Use("c/Desk.js");
         h.Use("c/Switch.js");
@@ -315,7 +330,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         var tiles = WidgetTiles.Resolve(state, WidgetCatalog);
         h.Open(Tag.Main); h.Class("d-work"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
         WriteIcons(ref h, shown, byId, tiles, origins);
-        foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href)));
+        foreach (var window in Windows) window.Write(ref h, Framed(window));
         h.Close(Tag.Main);
         new DeskDock(pinned, action) { Windows = Windows, StartImage = StartImage, Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
         WriteStart(ref h, shown, caller, ShellFrame.PersonHref(info, scope), ShellFrame.SettingsHref(info, scope));

@@ -102,6 +102,8 @@ internal static class PageDocument
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "stylesheet"); h.Set(Attr.Href, "/accent/" + accent + ".css");
         }
+        // the mark of a pull to refresh (decision 1132): a page that names a desk may stand in the phone shell's frame, where dock.js loads FramePull.js
+        if (deskOrigin is not null && assets.Has("dock.js")) Style(ref h, assets, "c/FramePull.css");
         // the look of the printed page (decision 951), last, so it wins on paper. Its rules stand in "@media print" and the file is linked like the others (decision 1086): with media="print" it arrived after the first
         // paint, and the browser then laid the page out again with the font that had come meanwhile
         if (assets.Has("print.css")) Style(ref h, assets, "print.css");
