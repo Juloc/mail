@@ -56,7 +56,7 @@ public sealed class Tag
         I = E("i"), Small = E("small"), Code = E("code"), Aside = E("aside"), Dialog = E("dialog"), Select = E("select"), Option = E("option"), Optgroup = E("optgroup"), Datalist = E("datalist"), Dl = E("dl"), Dt = E("dt"), Dd = E("dd"), Pre = E("pre"), Kbd = E("kbd");
 
     // the SVG elements a page may write (a drawn icon, a QR code). They close like the others: in HTML a foreign element needs no self-closing tag.
-    public static readonly Tag Svg = E("svg"), Path = E("path"), Circle = E("circle"), Rect = E("rect"), Ellipse = E("ellipse"), Use = E("use"), Line = E("line"), SvgText = E("text");
+    public static readonly Tag Svg = E("svg"), Path = E("path"), Circle = E("circle"), Rect = E("rect"), Ellipse = E("ellipse"), Use = E("use"), Line = E("line"), SvgText = E("text"), Group = E("g");
 
     // the script of a page (a module file under the build id; never inline, SEC-02) and the custom elements of the parts that need script (CODE-06: the element wraps working markup, no shadow DOM)
     public static readonly Tag Script = E("script"), Noscript = E("noscript"), BDropdown = E("b-dropdown"), BDate = E("b-date"), BTable = E("b-table"), BColor = E("b-color"), BRange = E("b-range");
@@ -65,10 +65,10 @@ public sealed class Tag
     public static readonly Tag Mark = E("mark"), Details = E("details"), Summary = E("summary"), BMenu = E("b-menu"), BHeadLines = E("b-headlines");
     // step 7b: the elements of the chart, the feed, the day list, the picker, the side panel and the file drop (the custom elements wrap working markup, CODE-06)
     public static readonly Tag Video = E("video"), Audio = E("audio");     // the browser's own players (MediaPlayer); the controls are the browser's, no script
-    public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BSpark = E("b-spark"), BFeed = E("b-feed"), BDays = E("b-days"), BPicker = E("b-picker"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log"), BTerminal = E("b-terminal"), BDoc = E("b-doc");
+    public static readonly Tag Figure = E("figure"), Figcaption = E("figcaption"), BChart = E("b-chart"), BSpark = E("b-spark"), BFeed = E("b-feed"), BDays = E("b-days"), BChoose = E("b-choose"), BCheckTree = E("b-checktree"), BPanel = E("b-panel"), BDrop = E("b-drop"), BRegion = E("b-region"), BLog = E("b-log"), BTerminal = E("b-terminal"), BDoc = E("b-doc");
 
     // step 7d: the element of a time (a moment the page names, with its machine-readable form)
-    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BGallery = E("b-gallery"), BLines = E("b-lines"), BWindow = E("b-window"), BStepTimeline = E("b-steptimeline"), BFoldRow = E("b-foldrow"), BTimeGrid = E("b-timegrid"), BBarDemo = E("b-bardemo"), BSoftNav = E("b-softnav"), BFrameBar = E("b-framebar"), BNavGroup = E("b-navgroup"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BWidgetBoard = E("b-widgetboard"), BGroupCols = E("b-groupcols"), BWhenPick = E("b-whenpick"), BSheet = E("b-sheet"), BJob = E("b-job"), BJobKey = E("b-jobkey"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero"), BSplitList = E("b-splitlist"), BSplitDivider = E("b-splitdivider"), BListBack = E("b-listback"), BSwipeNav = E("b-swipenav"), BCalTop = E("b-caltop"), BZoneChoice = E("b-zonechoice"), BLocked = E("b-locked"), BTaskSheet = E("b-tasksheet"), BMaybe = E("b-maybe"), BRuns = E("b-runs"), BOutWindow = E("b-outwindow"), BOutDone = E("b-outdone"), BPickBoard = E("b-pickboard"), BSumBar = E("b-sumbar"), BTickRows = E("b-tickrows"), BTriPane = E("b-tripane");
+    public static readonly Tag Time = E("time"), BCopy = E("b-copy"), BMarked = E("b-marked"), BZone = E("b-zone"), BZonePick = E("b-zonepick"), BPasskey = E("b-passkey"), BPush = E("b-push"), BPillSel = E("b-pillsel"), BChanged = E("b-changed"), BSwipe = E("b-swipe"), BPager = E("b-pager"), BSortable = E("b-sortable"), BGallery = E("b-gallery"), BLines = E("b-lines"), BWindow = E("b-window"), BStepTimeline = E("b-steptimeline"), BFoldRow = E("b-foldrow"), BTimeGrid = E("b-timegrid"), BBarDemo = E("b-bardemo"), BSoftNav = E("b-softnav"), BFrameBar = E("b-framebar"), BNavGroup = E("b-navgroup"), BFilter = E("b-filter"), BSpeak = E("b-speak"), BAutoStart = E("b-autostart"), BSwap = E("b-swap"), BWidgetBoard = E("b-widgetboard"), BGroupCols = E("b-groupcols"), BWhenPick = E("b-whenpick"), BSheet = E("b-sheet"), BJob = E("b-job"), BJobKey = E("b-jobkey"), BWake = E("b-wake"), BHubWindow = E("b-hubwindow"), BHubDone = E("b-hubdone"), BHubFrame = E("b-hubframe"), BRowScroll = E("b-rowscroll"), BViewSize = E("b-viewsize"), BBack = E("b-back"), BHero = E("b-hero"), BSplitList = E("b-splitlist"), BSplitDivider = E("b-splitdivider"), BListBack = E("b-listback"), BSwipeNav = E("b-swipenav"), BCalTop = E("b-caltop"), BZoneChoice = E("b-zonechoice"), BLocked = E("b-locked"), BTaskSheet = E("b-tasksheet"), BMaybe = E("b-maybe"), BRuns = E("b-runs"), BOutWindow = E("b-outwindow"), BOutDone = E("b-outdone"), BPickBoard = E("b-pickboard"), BSumBar = E("b-sumbar"), BClockPick = E("b-clockpick"), BTickRows = E("b-tickrows"), BTriPane = E("b-tripane");
 
     // the calendar's keys, print and day-and-time row (decisions 950, 951, 958), on a line of their own
     public static readonly Tag BKeys = E("b-keys"), BPrint = E("b-print"), BWhen = E("b-when");
@@ -77,7 +77,7 @@ public sealed class Tag
     public static readonly Tag BReleaseDays = E("b-releasedays"), BPicture = E("b-picture"), BEndless = E("b-endless"), BStepper = E("b-stepper"), BScores = E("b-scores");
 
     // decision 389 part 5: the element that opens the Menu of an app, a dock item, a window or the desktop at the pointer (the Menu inside it works without script)
-    public static readonly Tag BContext = E("b-context"), BRowGestures = E("b-rowgestures");
+    public static readonly Tag BFoldLater = E("b-foldlater"), BContext = E("b-context"), BRowGestures = E("b-rowgestures");
 
     // decision 390: the element of the desktop (windows: move, resize, snap, minimise, close) and the template its script copies a new window from
     public static readonly Tag BDesk = E("b-desk"), Template = E("template");
@@ -104,4 +104,15 @@ public sealed class Tag
     public static readonly Tag BPage = E("b-page");
 
     public static readonly Tag Q = E("q"), Meta = V("meta"), Link = V("link"), Br = V("br"), Wbr = V("wbr"), Img = V("img"), Input = V("input");
+
+    // decision 1116: the elements a written text consists of (the chapter of a book, a mail as plain markup), by name. No script, no frame, no form, no media: a text has none.
+    private static readonly System.Collections.Frozen.FrozenDictionary<string, Tag> Written = System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
+        "a abbr address article aside b bdi bdo big blockquote caption cite code col colgroup dd del dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header i ins kbd li mark nav ol p pre q rp rt ruby s samp section small span strike strong sub sup table tbody td tfoot th thead time tr tt u ul var br hr img wbr"
+            .Split(' '), name => name, name => new Tag(name, name is "br" or "col" or "hr" or "img" or "wbr"), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The element of a written text the page got as markup (the chapter of a book) and writes element by element: one of a fixed list of what a text consists of, or null for everything else, whose text the caller may still write. Its attributes go through
+    /// <see cref="Attr"/> and its text through <see cref="Html.Text(string)"/> like everywhere, so markup from outside never reaches the page as it came (SEC-02).
+    /// </summary>
+    public static Tag? OfText(string name) => Written.GetValueOrDefault(name);
 }

@@ -51,6 +51,7 @@ chart-with-legend
 check-chips
 check-list
 check-list-with-colours-and-sparks
+check-tree
 chips
 chips-with-a-label-and-numbers
 choice-tiles
@@ -58,6 +59,7 @@ choice-tiles-in-error
 choice-tiles-of-kinds
 choices
 choosing-rows
+clock-and-open-calendar
 code-field
 code-view
 colour-choice
@@ -161,6 +163,8 @@ job-key
 job-panel
 job-with-steps
 keyboard-shortcuts
+keys-in-one-pill
+keys-over-a-picture
 language-flags
 large-amount
 learning-card
@@ -186,6 +190,7 @@ mark-choice
 mark-of-an-app
 marked-field
 media-card
+media-card-in-a-calendar
 media-card-of-a-title-the-library-lacks
 media-card-with-a-notebook-cover
 media-card-with-a-square-cover
@@ -231,6 +236,7 @@ page-inside-another-app-s-dialog
 page-of-a-long-list
 pager
 pager-that-loads-in-place
+panel-over-a-picture
 paperless-card
 paperless-forms
 part-that-arrives-later
@@ -238,6 +244,8 @@ parts-in-every-place
 passkey-button
 period-stepper
 phone-top-bar-switch
+pick-field
+pick-field--a-tree
 pill
 popover-anchored-to-a-button
 post-and-swap
@@ -251,6 +259,8 @@ push-switch
 qr-code-and-steps
 quiet-link
 raised-number-tiles-with-icon--tag-and-graph
+raised-rows-in-a-tray
+raised-rows-in-two-columns
 range-with-two-ends
 releases--a-day
 releases--a-month
@@ -266,6 +276,8 @@ rows-with-a-small-middle
 rows-with-meters--links-and-tags
 save-in-files-dialog
 search-results-and-sources
+search-that-runs
+season-with-a-switch
 secret-shown-once
 server-marks
 session-bar
@@ -286,6 +298,7 @@ side-menu
 side-menu-with-groups
 side-panel
 single-choice-list
+size-of-the-titles
 small-bars
 small-month
 sortable-list

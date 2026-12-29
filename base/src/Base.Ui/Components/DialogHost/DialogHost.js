@@ -7,7 +7,7 @@
 // Back closes the dialog first (Step.js, decision 1067): it has one entry of the history while it is open, and a link that leaves from inside it takes that entry's place.
 import { dialogUrl, isDialogPage } from './DialogUrl.js';
 import pages from './dialog-pages.js';
-import { styled, onPage, inert } from './dom.js';
+import { styled, onPage, inert, methodOf } from './dom.js';
 import { placesFor, sent, before } from './Return.js';   // back means back (decision 1061)
 import { leaveOr, leaves } from './LeaveGuard.js';        // an edit in the dialog asks before it is closed unsaved
 import { opened } from './Step.js';
@@ -16,6 +16,10 @@ const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
 let host = null;
 let opener = null;
 let step = null;          // the entry of the history of the dialog over the page (Step.js)
+let under = null;         // a second entry while the card shown was asked from another card (DialogCard.CrossGoesBack): Back leads to that card first
+// the cross of such a card: the way back to the card it was asked from
+const wayBack = (el) => el?.querySelector('.sheet-head a[data-dialog][href]');
+const forget = () => { under?.done(); under = null; };
 // a post of the dialog over the page was answered with a card (a secret shown once, the next step, a mistake in a field): the post may have changed what the page shows, so closing the dialog
 // afterwards (the cross, Done, Cancel, Escape) loads the page under it again, or goes where the closing link points when that page is gone
 let posted = false;
@@ -93,16 +97,19 @@ const show = (card) => {
     host.addEventListener('click', inside);
     host.addEventListener('submit', post);
     host.addEventListener('base:saving', (e) => { posted = true; saving = e.detail; });
-    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
+    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; forget(); opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
     // the Back gesture of Android closes a modal dialog by this event, without a key: an unsaved form asks, as with Escape (a file field's own "cancel" bubbles here too)
-    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); leaveOr(host, () => host.close()); });
-    // over a sheet or a side panel Escape belongs to this window alone: theirs would close too
-    host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('b-sheet[aria-modal], b-panel')) e.stopPropagation(); });
+    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); const sheet = host.querySelector('b-sheet[aria-modal]'); if (sheet) { sheet.close(); return; } const way = wayBack(host); if (way) open(null, way.href); else leaveOr(host, () => host.close()); });
+    // a sheet inside the window takes Escape first; over a sheet or a side panel Escape belongs to this window alone: theirs would close too
+    host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !host.querySelector('b-sheet[aria-modal]') && document.querySelector('b-sheet[aria-modal], b-panel')) e.stopPropagation(); });
     document.body.append(host);
   }
   fill(host, card);
   if (!host.open) host.showModal();
+  const way = wayBack(host);
+  if (!way) forget();
   step ??= opened({ el: host, close });      // a card that replaces a card keeps it
+  if (way && !under) under = opened({ el: host, close: () => { under = null; const to = wayBack(host); if (to) open(null, to.href); } });
   focusIn(host);
 };
 
@@ -206,9 +213,33 @@ addEventListener('click', (e) => {
   location.replace(a.href);
 });
 
+// a form of the card over the page that only asks (a filter bar in a window): its answer is shown in the window, the page under it stays. The field somebody types in keeps the cursor, and only the last answer counts
+let asks = 0;
+const askInside = async (e, form) => {
+  const url = new URL(form.action, location.href);
+  url.search = new URLSearchParams([...new FormData(form, e.submitter)].filter(([, value]) => value !== ''));
+  const to = dialogUrl(url.href, location.href);
+  if (!to) return;
+  e.preventDefault();
+  form.closest('b-sheet')?.close?.();
+  const mine = ++asks;
+  let got = {};
+  try { got = await send(to); } catch { /* the plain way below */ }
+  if (mine !== asks || !host) return;
+  if (!got.card) { location.assign(to); return; }
+  const was = host.contains(document.activeElement) ? document.activeElement : null, typed = was?.value, at = was?.type === 'search' || was?.type === 'text' ? was.selectionStart : null;
+  show(got.card);
+  const now = was?.name ? host.querySelector(`[name="${CSS.escape(was.name)}"]`) : null;
+  if (!now) return;
+  if (at !== null) now.value = typed;      // what was typed while the answer was on its way
+  now.focus({ preventScroll: true });
+  if (at !== null) now.setSelectionRange(at, at);
+};
+
 async function post(e) {
   const form = e.target;
-  if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
+  if (form instanceof HTMLFormElement && e.currentTarget === host && methodOf(form) === 'get' && !e.defaultPrevented) { askInside(e, form); return; }
+  if (!(form instanceof HTMLFormElement) || methodOf(form) !== 'post') return;
   e.preventDefault();
   // one post at a time: a second tap or Enter while the first is on its way does nothing, so a bank login is never sent twice (Finanzen, 15 Dec)
   if (sending.has(form)) return;
@@ -269,6 +300,6 @@ document.addEventListener('submit', (e) => {
 // a dialog that is the page itself: the same post, and the saved form is replaced in the history
 onPage(() => {
   // a soft page change takes the dialog away with the old body, without a close: it is forgotten, so the next one is made new
-  if (host && !host.isConnected) { host = null; opener = null; step = null; posted = false; leaveTo = null; }
+  if (host && !host.isConnected) { host = null; opener = null; step = null; under = null; posted = false; leaveTo = null; }
   for (const page of document.querySelectorAll('dialog.sheet.as-page, dialog.sheet:has(form#really-form)')) page.addEventListener('submit', post);
 });

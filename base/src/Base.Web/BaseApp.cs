@@ -379,11 +379,12 @@ public static class BaseApp
         // the app's own opt-ins to the content policy (SEC-02, decision 450) travel in ctx.Items like the frame ancestor, so every later Apply of the same request keeps them; they come from the app's options only, never from a request
         var connectLog = services.GetRequiredService<ILoggerFactory>().CreateLogger("Base.ContentPolicy");
         var connectFailed = 0;
+        var wasmUnder = appOptions.WasmUnder.Select(path => new PathString(path)).ToArray();
         var joinCookies = services.GetRequiredService<HubJoinCookies>();
         app.Use((ctx, next) =>
         {
             if (platformFrames is not null) ctx.Items[Base.Service.SecurityHeaders.PlatformFrameKey] = platformFrames;
-            if (appOptions.AllowWasm) ctx.Items[Base.Service.SecurityHeaders.WasmKey] = true;
+            if (appOptions.AllowWasm || wasmUnder.Any(path => ctx.Request.Path.StartsWithSegments(path))) ctx.Items[Base.Service.SecurityHeaders.WasmKey] = true;
             if (appOptions.Microphone) ctx.Items[Base.Service.SecurityHeaders.MicrophoneKey] = true;
             if (appOptions.ConnectSources is { } sources)
             {

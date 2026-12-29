@@ -178,6 +178,7 @@ b-desk:defined .d-wbar { cursor: grab; touch-action: none; }      /* a finger dr
 b-desk.dragging, b-desk.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 b-desk.dragging iframe { pointer-events: none; }
 .d-rs { position: absolute; z-index: 2; touch-action: none; }
+@media (scripting: none) { .d-rs.d-rs { display: none; } }
 .d-rs[data-edge="n"] { top: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="s"] { bottom: -4px; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
 .d-rs[data-edge="e"] { right: -4px; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }

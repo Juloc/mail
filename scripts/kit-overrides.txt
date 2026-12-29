@@ -1,0 +1,4 @@
+src/Mail/Assets/app.css	.shell .shell-main .page-head.keep-title .page-title
+src/Mail/Assets/app.css	.split-side .split-scroll
+src/Mail/Assets/app.css	.table-status-text
+src/Mail/Assets/app.css	.table-status:has(.table-status-text)

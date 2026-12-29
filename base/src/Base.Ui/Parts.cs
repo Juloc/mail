@@ -713,7 +713,7 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
         if (InDesk) DeskLink.Mark(ref h);
         if (Dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.A); return; }
-        ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        ButtonLook.Content(ref h, labelKey, IconName, iconOnly, Words);
         if (tip && !iconOnly) h.AttrT(Attr.Title, labelKey);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot, ButtonLook.Large(iconOnly, Mini ? ButtonSize.Small : Size, extra));
         h.Close(Tag.A);
@@ -884,7 +884,7 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
 /// <summary>
 /// A dialog written as a page of its own (DIALOG-01): the markup of <c>openDialog()</c>, as a centred card inside the shell. Its actions stand where 0.x puts them: the ones of
 /// <paramref name="start"/> (delete) bottom left, <paramref name="end"/> (cancel, then the main action) bottom right, and on a phone the foot is fixed at the bottom. "Cancel" and the cross in the head
-/// are links back (<paramref name="closeHref"/>). A button that sends the form names it (<see cref="Button.FormId"/>), because the foot stands outside it. Step 5 opens the same address over the page with script.
+/// are links back (<paramref name="closeHref"/>). The size is s, m, l or w: a list to choose from, as wide as a page and always as high as the window, so nothing moves while its rows come in. A button that sends the form names it (<see cref="Button.FormId"/>), because the foot stands outside it. Step 5 opens the same address over the page with script.
 /// </summary>
 public sealed class DialogCard(string titleKey, string closeHref, IComponent[] body, IComponent[] start, IComponent[] end, char size = 'm') : IComponent
 {
@@ -916,8 +916,8 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         h.Use("kit.js"); h.Use("c/DialogHost.js");        // Escape follows the cross of the head (DIALOG-01)
         if (Over) { h.Open(Tag.Div); h.Class("sheet-scrim"u8); h.Close(Tag.Div); }
         h.Open(Tag.Dialog); h.Class("sheet"u8); if (!Over) h.Class("as-page"u8);
-        if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8);
-        if (AsSheet) { h.Use("c/DialogSheet.css"); h.Class("like-sheet"u8); }
+        if (size is 's' or 'f') h.Class("size-s"u8); if (size == 'f') h.Class("size-f"u8); else if (size == 'l') h.Class("size-l"u8); else if (size == 'w') h.Class("size-w"u8);
+        if (AsSheet) h.Class("like-sheet"u8);
         h.Set(Attr.AriaLabelledBy, "sheet-title"); h.Flag(Attr.Open);
         h.Open(Tag.Div); h.Class("sheet-head"u8);
         h.Open(Tag.H1); h.Class("sheet-title"u8); h.Set(Attr.Id, "sheet-title"); if (TitleValues is { } tv) h.T(titleKey, tv); else h.T(titleKey); h.Close(Tag.H1);
@@ -928,9 +928,7 @@ public sealed class DialogCard(string titleKey, string closeHref, IComponent[] b
         h.Close(Tag.Div);
         if (!AsSheet || start.Length + end.Length > 0)
         {
-            if (start.Length > 0) h.Use("c/DialogFoot.css");
             var one = AsSheet && start.Length == 0 && end.Length == 1;
-            if (one || FootLine is not null) h.Use("c/DialogSheet.css");
             h.Open(Tag.Div); h.Class("sheet-foot"u8); if (one) h.Class("one-key"u8); if (FootLine is not null) h.Class("with-line"u8);
             if (FootLine is not null) { h.Open(Tag.Div); h.Class("sheet-foot-line"u8); FootLine.Write(ref h); h.Close(Tag.Div); }
             if (start.Length > 0) { h.Open(Tag.Div); h.Class("sheet-foot-start"u8); foreach (var s in start) SheetFoot.Key(ref h, s, start: true); h.Close(Tag.Div); }

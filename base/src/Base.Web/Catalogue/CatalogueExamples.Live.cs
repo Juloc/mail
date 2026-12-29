@@ -30,7 +30,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Live log", "The log (LogView) with a bar: the title and the download of the whole log (DownloadHref, a plain link). With a Stream and script it appends each event log ({t, text, level}, LiveHub.PublishLog) at the bottom and scrolls along only while it stands at the bottom; the bar gets a search that filters the lines, a switch for the times (kept in this browser) and pause, which counts the lines that wait. This example has no stream, so it shows the plain state.", typeof(LiveLog))]
+    [Example("Parts with script", "Live log", "The log (LogView) with a bar: the title and the download of the whole log (DownloadHref, a plain link). With a Stream and script it appends each event log ({t, text, level}, LiveHub.PublishLog) at the bottom and scrolls along only while it stands at the bottom; the bar gets a search that filters the lines, a switch for the times (kept in this browser) and pause, which counts the lines that wait. This example has no stream, so it shows the plain state. Lead stands first in the bar (the pick of what the log shows), so a page needs one bar only.", typeof(LiveLog))]
     private static IComponent LiveLogExample()
     {
         // show
@@ -41,7 +41,7 @@ internal static partial class CatalogueExamples
             new("info", "GET /app 200 12ms", "14:02:15"),
             new("error", "upstream 192.0.2.7:8080 refused the connection, retrying in 5 s", "14:02:19"),
         ];
-        return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog" };
+        return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog", Lead = new LinkButton("/base/catalog", "catalog.live.log.pick", ButtonKind.Tonal) { IconName = Ic.List } };
         // a log that follows events: new LiveLog(label, lines) { Stream = "/api/live/x", DownloadHref = "/x/log.txt" } and, on the server, live.PublishLog(topic, text, "14:02:20", "warn")
         // end
     }
@@ -65,6 +65,23 @@ internal static partial class CatalogueExamples
         return new LiveRegion("tiles", "/base/catalog", null,
             new El(Tag.Div, new NumberBox(Ic.Clock, 12, "catalog.live.region.open"), new NumberBox(Ic.Check, 40, "catalog.live.region.done")).Class("cat-grid"));
         // a page with a stream: new LiveRegion("tiles", "/parts/tiles", "/api/live/overview", <the part's own components>), and a write publishes hub.PublishRegion(topic, "tiles")
+        // end
+    }
+
+    private readonly record struct AskedRow(string Name, string State);
+
+    [Example("Choose and tidy", "Search that runs", "Several sources are asked and answer one after the other: a chip per source with a ring while it is asked (Chip.Waiting), then its number, or in red why it has none; and a table whose last rows are still on their way (Table.Waiting), so nothing moves when they come. TwoWordActions keeps room for two keys with words from the start. In a LiveRegion with Waiting the piece is asked for once more as soon as the stream is open, so an answer from before is not missed. In a window use the size 'w' of DialogCard: as wide as a page and always as high as the window.", typeof(Chips), typeof(Table<>))]
+    private static IComponent SearchThatRunsExample()
+    {
+        // show
+        Column<AskedRow>[] columns = [new("catalog.table.name", static (ref Html h, AskedRow r) => h.Text(r.Name)), new("catalog.table.state", static (ref Html h, AskedRow r) => h.Text(r.State)) { Width = ColumnWidth.Narrow, End = true }];
+        return new El(Tag.Div,
+            new Chips("catalog.live.asked", new Chip(Here, null, Text: "Alpha", IconName: Ic.Check, Count: 2), new Chip(Here, null, Text: "Beta") { Waiting = true }, new Chip(Here, null, Text: "Gamma · no answer", IconName: Ic.Alert, Tone: "danger")),
+            new Table<AskedRow>([new("backup-2026-12.zip", "Ready"), new("backup-2026-11.zip", "Ready")], columns, "catalog.empty.title")
+            {
+                Explorer = true, Waiting = 2, TwoWordActions = true,
+                Actions = static (ref Html h, AskedRow r) => { RowAction.Link(ref h, "/base/catalog#", "queue", "", "docview.download", Ic.Download, RowKind.Main); RowAction.Link(ref h, "/base/catalog#", "start", "", "common.search", Ic.Search, RowKind.Main); },
+            }).Class("stack");
         // end
     }
 
@@ -212,7 +229,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Category picker", "A page: search, the latest used as chips, then the tree, No category first and New category last. Rows are real radio buttons or check boxes in a plain form, the search a plain GET with a flat list of matches. With script the tree narrows as you type, one choice finishes by choosing and a root can be folded.", typeof(CategoryPicker), typeof(PickerItem))]
+    [Example("Parts with script", "Category picker", "The page form of the pick list and the check tree, kept for pages that have it (decision 1102): one choice is a PickList, several a CheckTree, the search a plain GET with a flat list of matches.", typeof(CategoryPicker), typeof(PickerItem))]
     private static IComponent CategoryPickerExample()
     {
         // show
@@ -246,6 +263,34 @@ internal static partial class CatalogueExamples
             Foot = new El(Tag.P, new T("catalog.live.panel.foot")).Class("muted"),
             Held = true,
         };
+        // end
+    }
+
+    [Example("Dialogs", "Panel over a picture", "A panel over a thing that stays in sight while one chooses: the settings of a video, the look of the page of a book. A popover of the browser: a key names it in popovertarget, a press beside it or Escape closes it, all without script. On a phone held upright it is a sheet from below. The page says where it stands (--over-top, --over-end …). Here it is held in its box (Held), which a page never sets.", typeof(OverPanel), typeof(OverPicks), typeof(OverOpens), typeof(OverSwitch), typeof(OverRange), typeof(OverStep), typeof(OverAct), typeof(OverGroup))]
+    private static IComponent OverPanelExample()
+    {
+        // show
+        return new OverPanel("over-look", "catalog.live.over.title",
+            new OverOpens("over-look", "catalog.live.over.opens") { Value = "1×" },
+            new OverRange("over-size", "catalog.live.over.size", 14, 40, 20) { Unit = " px" },
+            new OverStep("catalog.live.over.later", "0 ms", "catalog.live.over.less", "catalog.live.over.more"),
+            new OverGroup("catalog.live.over.group"),
+            new OverPicks("over-font", "catalog.live.over.group", [new("serif", "catalog.live.over.serif") { Chosen = true }, new("sans", "catalog.live.over.sans") { Note = "Aa" }]),
+            new OverSwitch("over-next", "catalog.live.over.switch", true),
+            new OverAct("catalog.live.over.act") { IconName = Ic.Download }) { Held = true };
+        // end
+    }
+
+    [Example("Dialogs", "Keys over a picture", "The keys of a player or a reader, without a plate of their own so the thing under them stays free. OverKey is a round key with a sign, in three sizes; with OtherIcon it shows the second sign while the page's program has set data-on on it (play and pause). OverTool has a word beside its sign, or under it where the row around it sets --tool-way: column.", typeof(OverKey), typeof(OverTool))]
+    private static IComponent OverKeysExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new OverKey("catalog.live.over.back", Ic.SkipBack) { Size = OverKeySize.Large },
+            new OverKey("catalog.live.over.play", "play") { OtherIcon = Ic.Pause, Size = OverKeySize.Main },
+            new OverKey("catalog.live.over.next", Ic.SkipNext) { Size = OverKeySize.Large },
+            new OverTool("catalog.live.over.opens", Ic.Gauge) { Text = "1×", Opens = "over-look" },
+            new OverTool("catalog.live.over.title", Ic.Palette) { Pressed = true }).Class("row wrap");
         // end
     }
 

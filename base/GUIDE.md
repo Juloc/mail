@@ -243,6 +243,7 @@ base/tools/check.sh
 
 - `kit.css` is assembled at start from `src/Base.Ui/Styles/kit.parts` inside `@layer legacy`; edit the listed files, never look for a `Kit/kit.css`.
 - A part's CSS stands once in its own `Components/<Name>/` file, dark and wide included (`CssPartsTests`). The page links it only when a component names it (`h.Use("c/<Name>.css")`). A redefined selector needs an entry (KIT-07).
+- A part that `kit.parts` lists as `path on <name>...` is **linked on use** (decision 1083): it keeps its place in the order and the layer `legacy`, is not in `kit.css` and is linked (page head, `X-Base-Styles` of a later part) wherever the written markup holds one of its names (`.class`, `.start-*`, `b-element`, `[data-x]`), also when an app wrote the class by hand. Every rule of the file asks for one of them (`CssPartsTests`). Markup a script builds is not read: name the element of the script too (`b-date` for the month grid). `node scripts/css-check.mjs cost|order|compare` measures the pages, finds rules whose order would now decide and compares what the browser computes.
 
 ## A token interface next to the session
 
@@ -559,6 +560,10 @@ sealed class ReceiptConsumer : IPaperlessConsumer
 
 - Needs only access to the server, nothing in code; the README made by `new-app.sh` says the three lines. The new account is local; the hub never changes its role.
 
+## Choose from a list: the pick field and the check tree
+
+One of many (a category, an account, a contract) is `new PickField(name, labelKey, Form, rows) { Start, NoneKey, NewHref, Source }`; several are `new CheckTree(name, labelKey, rows) { Selected }` (decision 1102). A row is `new PickRow(id, name, parentId) { Icon, Colour, Sign, Sub, Choosable, EditHref, AddHref }`, the list flat in the order shown. The app gives the addresses of its own dialog pages for new and edit; `Source` is a page of the app whose content is a `PickList` of the same rows, and the page that saves a new one redirects to an address with `?made=<id>`, so the new one is chosen. A window whose only question is the choice is a `PickList` in a `Form` in a `DialogCard`: with script a press on a row sends it. Without script the field is radio buttons under its label. `CategoryPicker` is the old page form of both and stays only for the pages that have it.
+
 ## Choose a file: the pick with its sources
 
 - `BaseAppOptions.FilePick = new FilePickOptions()` maps `/base/pick`; never write an upload dialog and never read `Request.Form.Files` of that field yourself (other sources and the intake would be missed). A failed source is an error with a code and text.
@@ -588,11 +593,12 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 - A browser library: copy its built files to `src/<App>/Vendor/<library>/` with a `VERSION` file; no npm, no build step.
 - Settings areas: a `Place` with `SettingsGroup`; the side menu swaps to Back and the areas.
 - A dialog page is a page that calls `page.AddDialog(...)`; an ordinary link to it opens it as a window over the page (DIALOG-01), nothing to mark. `[Page(..., Window = PageWindow.Never)]` is for a list or a whole page that shows a dialog only in a rare case (each press on a link to it would ask twice); `Always` and `Dialog = true` on a link are for a card the search does not see (one put on with `page.Add`). A page opened so runs in the page under it: its own script starts from `onPage` or a custom element, not once at load. Its card brings no scripts of its own: a part adds its module with `h.Use` when it writes, the answer names them (`X-Base-Scripts`) and the dialog loads them before it shows the card (decision 1085); so nothing imports a field's module "for dialogs".
+- The look of a dialog is `Components/Sheet/Sheet.css` alone (decision 1121): no other file, and no app, styles `.sheet*`. The body is one column with one gap; a part placed in it needs no margin, and one that stacks its own blocks takes `class="stack"` or a card. A new kind of block is checked on "Dialog: everything at once" (`/base/catalog/dialog`) with `tools/dialog-measure.js`.
 
 ## Finished parts with their own page in the catalogue
 
 - `MarkChoice` (colour and symbol in a form; every symbol must be in the sprite), `ItemBar` (bar over the pages of one item), `JobPanel` / `JobKey` (a long job), `PickBoard`, `WorkRow`, `TriPane`, `RuleCards` (sorting many things).
-- `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `SwitchTable`, `WidgetBoard` (start page cards).
+- `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `ClockPick` (a time on a clock face; `FormControl.Dial()`), `CalendarPick` (the date picker open in a card), `SwitchTable`, `WidgetBoard` (start page cards).
 
 ## Sign-in through the hub without a page
 

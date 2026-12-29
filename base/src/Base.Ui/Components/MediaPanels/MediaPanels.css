@@ -53,6 +53,7 @@
 .as-tiles dl > div:not(:first-child) > dt { font-size: var(--text-s); }
 .as-tiles dl > div:not(:first-child) > dd { min-width: 0; font-size: var(--text-s); }
 .fact-groups.as-sheet { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(16rem, 100%), 22%, min(40%, (68rem - 100%) * 999)), 1fr)); gap: var(--s4) var(--s5); padding: var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
+.fact-groups.as-sheet:has(> :nth-child(3):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); }     /* three stand in one row where they fit, not two and one */
 .as-sheet > .fact-group { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
 .as-sheet > .fact-group > h3 { color: var(--text); font: 650 var(--text-m)/1.3 var(--font); }
 .as-sheet dl { padding-inline-start: calc(2rem + var(--s2)); gap: var(--s1); }
@@ -123,8 +124,6 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 @media (min-width: 600px) { .take { grid-template-columns: 9rem minmax(0, 1fr); } .take.wide { grid-template-columns: 13rem minmax(0, 1fr); } }     /* the picture has one size: the words take the rest of the plate */
 .take.wide > .take-pic > .media-pic { aspect-ratio: 16 / 9; }
 .take-pic > .media-pic::after { border-radius: inherit; }
-.take-pic.bare > .media-pic { background: linear-gradient(160deg, var(--tile-fill), var(--ico-bg)); color: var(--accent-ink); }
-.take-pic.bare > .media-pic > .icon { width: 42%; height: 42%; }
 .take-kind { position: absolute; bottom: var(--s1); inset-inline-end: var(--s1); display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; --own: var(--btn-fill); background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); }
 .take-kind > .icon { width: 1.0625rem; height: 1.0625rem; }
 .take > .take-pic { grid-row: 1 / span 2; }
@@ -212,7 +211,7 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 /* chapters inside a raised panel: the rows are set apart from it by their own ground */
 .volume-panel .episode-row, .panel-card .episode-row { background: var(--surface-1); box-shadow: none; }
 :is(.volume-panel, .panel-card) .episode-row:not(.missing, .current):is(:hover, :focus-within) { --own: var(--surface); background: var(--own); box-shadow: var(--raised); }
-.volume-panel .episode-row.current, .panel-card .episode-row.current { --own: var(--surface); background: var(--own); box-shadow: var(--raised-current); }
+.volume-panel .episode-row.current, .panel-card .episode-row.current { --own: var(--surface); background: var(--own); box-shadow: var(--raised); }
 /* inside a card two columns come earlier: a chapter is a short line */
 @container (min-width: 640px) { :is(.volume-panel, .panel-card) .episode-grid.slim { columns: 2; column-gap: var(--s3); } }
 @container (min-width: 1500px) { .volume-panel .episode-grid.slim, .panel-card .episode-grid.slim { columns: 3; } }
@@ -221,7 +220,7 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 .next-episodes { container-type: inline-size; min-width: 0; }
 .next-episodes .episode-wrap { container-type: normal; }
 .next-episodes .episode-grid > li:nth-child(n + 3) { display: none; }
-@media (min-width: 600px) { .next-episodes .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, 15.5rem); } }
+@media (min-width: 600px) { .next-episodes .episode-grid.pic-top { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); } }     /* one row that fills the width: there is no second row whose tiles could be of another width */
 @container (min-width: 774px) { .next-episodes .episode-grid > li:nth-child(-n + 3) { display: grid; } }
 @container (min-width: 1037px) { .next-episodes .episode-grid > li:nth-child(-n + 4) { display: grid; } }
 @container (min-width: 1300px) { .next-episodes .episode-grid > li:nth-child(-n + 5) { display: grid; } }
@@ -229,11 +228,19 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 @container (min-width: 1826px) { .next-episodes .episode-grid > li:nth-child(-n + 7) { display: grid; } }
 
 /* how an account elsewhere and this app agree */
-.sync-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
-.sync-sign { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; --own: var(--have); background: var(--own); color: var(--on-have); box-shadow: var(--raised-small); }
+.sync-line { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.sync-line:not(.slim) { gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
+.sync-line.slim { gap: 2px 10px; width: fit-content; max-width: 100%; }
+.sync-line.slim > .sync-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; flex: 0 1 auto; }
+.sync-line.slim > .sync-sign { width: 1.5rem; height: 1.5rem; }
+.sync-line.slim > .sync-sign > .icon { width: 0.875rem; height: 0.875rem; }
+a.sync-line:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+a.sync-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sync-sign { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; --own: var(--sync-mark, var(--have)); background: var(--own); color: var(--on-sync-mark, var(--on-have)); box-shadow: var(--raised-small); }
 .sync-sign > .icon { width: 1.125rem; height: 1.125rem; stroke-width: 3; }
 .on-way > .sync-sign { --own: var(--accent); color: var(--on-accent); }
 .attention > .sync-sign { --own: var(--partly); color: var(--on-partly); }
+.not-there > .sync-sign { --own: var(--surface-3); color: var(--text-2); }
 .sync-words { display: grid; gap: 2px; flex: 1 1 14rem; min-width: 0; color: var(--text-2); font: 500 var(--text-s)/1.45 var(--font); }
 .sync-words > strong { color: var(--text); font: 650 var(--text-m)/1.35 var(--font); }
 .sync-table { width: 100%; border-collapse: collapse; font: 600 var(--text-m)/1.4 var(--font); }

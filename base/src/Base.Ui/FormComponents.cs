@@ -147,7 +147,7 @@ public sealed class FormControl : IComponent
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
-    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first;
+    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first, _dial;
     private static readonly Attr DataFirst = Attr.Data("first");
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern, _unit;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
@@ -199,6 +199,9 @@ public sealed class FormControl : IComponent
     /// <summary>The smallest and largest value of a number or a date, for the browser.</summary>
     /// <summary>The field the person starts in when this form stands in the floating window (<c>data-first</c>): a multiline text gets the cursor at its very top. Without the window it changes nothing.</summary>
     public FormControl First() { _first = true; return this; }
+
+    /// <summary>A time (<see cref="ControlKind.Time"/>) chosen on the clock face (<see cref="ClockPick"/>): the field is a key that says the time and opens the face; without script the native field.</summary>
+    public FormControl Dial() { _dial = true; return this; }
 
     public FormControl Range(string? min, string? max) { _min = min; _max = max; return this; }
 
@@ -305,6 +308,7 @@ public sealed class FormControl : IComponent
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
             if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
+            if (_dial && _kind == ControlKind.Time) ClockPick.Begin(ref h, value, _placeholderKey ?? "clock.empty", false);
             if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteField(ref h, value, null, _placeholderKey ?? "datepicker.empty", _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
@@ -322,6 +326,7 @@ public sealed class FormControl : IComponent
                 h.Close(Tag.Datalist);
             }
             if (_kind == ControlKind.Date) h.Close(Tag.BDate);
+            if (_dial && _kind == ControlKind.Time) h.Close(Tag.BClockPick);
             if (_unit is not null) { h.Open(Tag.Span); h.Class("amount-unit"u8); h.Text(_unit); h.Close(Tag.Span); h.Close(Tag.Div); }
             if (_kind == ControlKind.Search) h.Close(Tag.Div);
             if (_reveal)
@@ -378,6 +383,9 @@ internal static class FieldFrame
         return words;
     }
 
+    /// <summary>The words of an error a service names by a code: its own, or those of "not valid" for a code without words, so that a new code never breaks the page.</summary>
+    internal static string ErrorKey(in Html h, string error) => h.Texts.Has("form.error." + error) ? "form.error." + error : "form.error.invalid";
+
     public static void End(ref Html h, string id, string? hintKey, string? error, (string Name, string Value)[]? words = null)
     {
         if (hintKey is not null)
@@ -388,8 +396,7 @@ internal static class FieldFrame
         }
         if (error is not null)
         {
-            var key = "form.error." + error;
-            if (!h.Texts.Has(key)) key = "form.error.invalid";
+            var key = ErrorKey(in h, error);
             h.Open(Tag.P); h.Class("field-error"u8); h.Set(Attr.Id, id + "-error"); Icon.WriteSmall(ref h, Ic.Alert);
             h.Open(Tag.Span); h.T(key); h.Close(Tag.Span);
             h.Close(Tag.P);
@@ -750,9 +757,11 @@ internal static class ButtonLook
     }
 
     /// <summary>The content of a button: its icon and its label; an icon-only button has the label for a screen reader as <c>aria-label</c> and <c>title</c> instead.</summary>
-    public static void Content(ref Html h, string labelKey, string? icon, bool iconOnly)
+    public static void Content(ref Html h, string labelKey, string? icon, bool iconOnly, (string Name, string Value)[]? words = null)
     {
-        if (iconOnly) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
+        if (!iconOnly) return;
+        if (words is null) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
+        else { h.AttrT(Attr.AriaLabel, labelKey, words); h.AttrT(Attr.Title, labelKey, words); }
     }
 
     /// <summary>Whether the button draws its icon above 18 px (and so takes the 24 px drawing, decision 925): a key of the top bar or the dock, and an icon-only button of normal size or larger.</summary>
@@ -839,7 +848,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
         if (NoValidate) h.Flag(Attr.FormNoValidate);
         if (Disabled) h.Flag(Attr.Disabled);
         if (menu) { ButtonLook.MenuInside(ref h, labelKey, IconName, Words); h.Close(Tag.Button); return; }
-        ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
+        ButtonLook.Content(ref h, labelKey, IconName, iconOnly, Words);
         if (tip && !iconOnly) h.AttrT(Attr.Title, labelKey);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot, ButtonLook.Large(iconOnly, Size, extra));
         h.Close(Tag.Button);
@@ -856,11 +865,12 @@ public sealed class Hint : IComponent
     private readonly (string Name, int Value)[] _values = [];
     private readonly HintAction? _action;
     private readonly string? _name;
+    private readonly bool _problem;
 
     public Hint(string? key) => _key = key;
 
     /// <summary>A hint with whole numbers in its text (<c>{changed}</c>, <c>{kept}</c>) and, perhaps, one link of the own server ("Undo"); see <see cref="HintCookie"/>.</summary>
-    private Hint(HintData data) { _key = data.Key; _values = data.Values; _action = data.Action; _name = data.Name; }
+    private Hint(HintData data) { _key = data.Key; _values = data.Values; _action = data.Action; _name = data.Name; _problem = data.Problem; }
 
     /// <summary>The hint the cookie carried (checked by <see cref="HintCookie.Decode"/>); none for null.</summary>
     public static Hint Of(HintData? data) => data is null ? new Hint((string?)null) : new Hint(data);
@@ -900,14 +910,15 @@ public sealed class Hint : IComponent
         // the region of the 0.x toasts (fixed above the menu); without script nothing removes the line, so the stylesheet fades it out after a few seconds (pages.css; later when it has a link)
         h.Use("c/Toast.css");
         h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
-        h.Open(Tag.Div); h.Class("toast"u8); h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, "status");
-        Toast.Sign(ref h, Ic.Check, true);
+        h.Open(Tag.Div); h.Class("toast"u8); if (_problem) h.Class("danger"u8); else h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, _problem ? "alert" : "status");
+        Toast.Sign(ref h, _problem ? Ic.Alert : Ic.Check, !_problem);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         if (named) h.T(key, WordsOf(_values, _name!));
         else if (_values.Length > 0) h.T(key, _values);
         else h.T(key);
         h.Close(Tag.Span);
         if (action is { } link) Toast.WriteAction(ref h, link);
+        if (_problem) Toast.CloseKey(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }

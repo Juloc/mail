@@ -108,7 +108,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded. Quiet = true is no card: a few fields folded away behind one small accent line.", typeof(FoldCard))]
+    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded. Later = a part's address brings the body when the card is opened; Flush lets a table lie on the card. Quiet = true is no card: a few fields folded away behind one small accent line.", typeof(FoldCard))]
     private static IComponent FoldCardExample()
     {
         // show
@@ -121,6 +121,7 @@ internal static partial class CatalogueExamples
                 Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet) { IconName = Ic.Right }],
             },
             new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true },
+            new FoldCard("catalog.p7a.fold.later") { Later = (CatalogueFoldPart.Path, "/base/catalog", "catalog.p7a.fold.action") },
             new FoldCard("catalog.window.to", new FormControl("catalog-fold-to", "catalog.window.to", FormState.Empty)) { Quiet = true }).Class("stack");
         // end
     }

@@ -28,7 +28,7 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
 
     // the words DatePicker.js needs only once the calendar is open or a text is no day, in ONE attribute and in the order of its WORDS
     private static readonly string[] WordKeys = ["datepicker.open", "datepicker.type", "datepicker.months", "datepicker.years", "datepicker.prev_year", "datepicker.next_year", "datepicker.prev_years", "datepicker.next_years",
-        "datepicker.wrong", "datepicker.none", "datepicker.early", "datepicker.late", "datepicker.order"];
+        "datepicker.wrong", "datepicker.none", "datepicker.early", "datepicker.late", "datepicker.order", "datepicker.today"];
 
     internal static void OpenPicker(ref Html h, string emptyKey, bool range)
     {
@@ -52,7 +52,7 @@ public sealed class DateRange(string fromName, string toName, string labelKey, s
 
     private static DateOnly? Parse(string value) => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
-    private static string Day(TextSet set, DateOnly d) => Numeric(set) ? Two(d.Day) + "." + Two(d.Month) + "." + Number(d.Year) : Number(d.Day) + " " + set.Format.Months[d.Month - 1] + " " + Number(d.Year);
+    internal static string Day(TextSet set, DateOnly d) => Numeric(set) ? Two(d.Day) + "." + Two(d.Month) + "." + Number(d.Year) : Number(d.Day) + " " + set.Format.Months[d.Month - 1] + " " + Number(d.Year);
 
     /// <summary>A day in few words ("Do, 24. Dez", "Thu, 24 Dec"; the year only when it is not <paramref name="year"/>), as DatePicker.js writes it for <c>data-day</c> (WhenRow).</summary>
     internal static string ShortDay(TextSet set, DateOnly d, int year) =>

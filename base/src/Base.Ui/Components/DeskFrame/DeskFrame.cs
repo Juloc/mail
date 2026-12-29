@@ -67,6 +67,11 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.A);
     }
 
+    internal bool Minimised => place.State == "min";
+
+    private static readonly Attr DataEdge = Attr.Data("edge");
+    private static readonly string[] Edges = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
     /// <param name="framed">The host lists the origin of this window's address (SEC-02): the script shows the program in the window; else the window keeps what the page wrote.</param>
     internal void Write(ref Html h, bool framed)
     {
@@ -100,6 +105,8 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         new ContextMenu("window", DeskMenus.Window(app), title) { Class = "d-wbar" }.Write(ref h);
         h.Open(Tag.Div); h.Class("d-wbody"u8); body.Write(ref h);
         h.Close(Tag.Div);
+        // the handles that resize the window stand from the start (decision 878); Desk.js drags them
+        foreach (var edge in Edges) { h.Open(Tag.Span); h.Class("d-rs"u8); h.Set(DataEdge, edge); h.Close(Tag.Span); }
         h.Close(Tag.Section);
     }
 }
@@ -121,6 +128,12 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     public const string StartId = "d-start", NoticesId = "d-notices", TemplateId = "d-wtpl";
 
     private static readonly Attr DataSave = Attr.Data("save");
+
+    /// <summary>The battery this browser said on an earlier page (<see cref="Tray.BatteryCookie"/>), set by the page host.</summary>
+    internal (int Percent, bool Charging)? SeenBattery { get; set; }
+
+    /// <summary>This browser offered an installation earlier (<see cref="InstallAsk.Cookie"/>), set by the page host.</summary>
+    internal bool SeenInstallOffer { get; set; }
 
     /// <summary>The words of the app search (<c>?q=</c>) the page came back with: the start popover and the drawer of the launcher show, filtered on the server.</summary>
     public string? Query { get; init; }
@@ -304,13 +317,13 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         WriteIcons(ref h, shown, byId, tiles, origins);
         foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href)));
         h.Close(Tag.Main);
-        new DeskDock(pinned, action) { StartImage = StartImage, Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
+        new DeskDock(pinned, action) { Windows = Windows, StartImage = StartImage, Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
         WriteStart(ref h, shown, caller, ShellFrame.PersonHref(info, scope), ShellFrame.SettingsHref(info, scope));
         if (origins.Count > 0 || places) WriteTemplate(ref h);
         foreach (var own in OwnApps) { h.Open(Tag.Template); h.Class("d-owntpl"u8); h.Set(Attr.Data("app"), own.AppId); own.Write(ref h, false); h.Close(Tag.Template); }
         if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
-        if (AskInstall is { Length: > 0 } own_) new InstallAsk(own_) { Image = StartImage }.Write(ref h);
+        if (AskInstall is { Length: > 0 } own_) new InstallAsk(own_) { Image = StartImage, Offered = SeenInstallOffer }.Write(ref h);
 
         var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
         new Launcher(state, shown, action) { SaveTo = SaveTo, Query = Query, Glance = Glance, WidgetTiles = tiles, Origins = origins, WidgetsAvailable = WidgetCatalog.Count > 0 }.Write(ref h);
@@ -545,7 +558,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     {
         h.Open(Tag.BPhone); h.Class("p-bars"u8); h.Use("c/Phone.js");
         h.Open(Tag.Button); h.Class("p-status"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, NoticesId); h.AttrT(Attr.AriaLabel, "desk.notices"); h.AttrT(Attr.Title, "desk.notices");
-        new Tray(new TrayData { Notices = unread, Apps = NoticeApps, Remote = Remote, Battery = Battery, Online = Online, Zone = caller.Zone, DeviceZone = caller.DeviceZone }) { Compact = true }.Write(ref h);
+        new Tray(new TrayData { Notices = unread, Apps = NoticeApps, Remote = Remote, Battery = Battery, Online = Online, SeenBattery = SeenBattery, Zone = caller.Zone, DeviceZone = caller.DeviceZone }) { Compact = true }.Write(ref h);
         h.Close(Tag.Button);
         h.Open(Tag.Nav); h.Class("p-nav"u8); h.AttrT(Attr.AriaLabel, "desk.nav");
         h.Open(Tag.Button); h.Class("p-back"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back"); Icon.Write(ref h, Ic.Left); h.Close(Tag.Button);

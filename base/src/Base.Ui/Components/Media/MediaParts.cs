@@ -91,8 +91,8 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
             h.Open(Tag.Li); h.Class("media-card"u8); h.Class("ranked"u8);
             h.Open(Tag.Span); h.Class("media-rank"u8); h.Set(Attr.AriaHidden, "true"); h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span);
             h.Open(Tag.Div); h.Class("media-pic"u8);
-            if (it.Image is not null) MediaPicture.Write(ref h, it.Image, MediaLoad.Lazy, [], "68px");
-            else Icon.Write(ref h, it.KindIcon);
+            if (it.Image is not null) MediaPicture.Write(ref h, it.Image, MediaLoad.Lazy, [], "68px", it.KindIcon);
+            else MediaPicture.Sign(ref h, it.KindIcon);
             h.Close(Tag.Div);
             h.Open(Tag.Div); h.Class("media-body"u8);
             h.Open(Tag.H3); h.Class("media-title"u8); h.Open(Tag.A); h.Class("media-link"u8); h.Set(Attr.Href, it.Href); h.Text(it.Title); h.Close(Tag.A); h.Close(Tag.H3);
@@ -111,7 +111,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
 }
 
 /// <summary>The state sign of a <see cref="MediaTag"/>: a small round sign in the state's colour with an icon (Ok a tick, Warn a minus for partly, Info a plus, Accent an arrow down, Quiet an x).</summary>
-public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet }
+public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet, Danger }
 
 /// <summary>
 /// One fact in the line of a details banner (<see cref="MediaHero.Tags"/>), plain words with a middle dot between them: <paramref name="Text"/>, optionally behind <paramref name="Lead"/> and an icon ("AniList" star "7,9"), optionally with a state sign (<paramref name="Dot"/>) in front,
@@ -242,8 +242,8 @@ public sealed partial class MediaHero(string title, string text) : IComponent
         if (Tone is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(Tone), "A tone is a category colour from 0 to 7.");
         if (Shot is not null && !Base.Service.RequestChecks.IsOwnImagePath(Shot)) throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(Shot));
         var picture = Shot ?? Mark ?? Image;
-        // a details head is never white: without a picture of its own its ground is the cover, large and soft, or the dark ground a picture waits on
-        var ground = picture is null && IsDetails;
+        // a details head is never white: without a picture of its own its ground is the cover, large and soft, or the dark ground a picture waits on; a low banner takes its cover the same way
+        var ground = picture is null && (IsDetails || Compact && Poster is not null);
         h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (picture is not null || ground) h.Class("has-image"u8); if (ground) h.Class("from-cover"u8); if (Tone is { } tone) { h.Class("has-shot"u8); h.Class("tone-" + tone.ToString(System.Globalization.CultureInfo.InvariantCulture)); } if (Mark is not null) h.Class("has-mark"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8); if (Menu.Length > 0) h.Class("has-menu"u8); if (MenuWideOnly) h.Class("menu-wide"u8);
         if (IsDetails) h.Use("c/MediaDetails.css");
         if (Tone is not null) h.Use("c/MediaWindow.css");          // the window form keeps its own look (decision 1038)
@@ -251,13 +251,13 @@ public sealed partial class MediaHero(string title, string text) : IComponent
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
             // the smallest file is enough: it is drawn very soft
-            if (Poster is not null) MediaPicture.Write(ref h, PosterSources.Length > 0 ? PosterSources[0].Src : Poster, Load ?? load, [], "100vw");
+            if (Poster is not null) MediaPicture.Write(ref h, PosterSources.Length > 0 ? PosterSources[0].Src : Poster, Load ?? load, [], "100vw", null);
             h.Close(Tag.Div);
         }
         if (picture is not null)
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
-            if (Shot is null && Mark is null) MediaPicture.Write(ref h, picture, Load ?? load, Sources, "100vw");
+            if (Shot is null && Mark is null) MediaPicture.Write(ref h, picture, Load ?? load, Sources, "100vw", null);
             else { h.Open(Tag.Img); h.Set(Attr.Src, picture); h.Set(Attr.Alt, ""); h.Close(Tag.Img); }
             h.Close(Tag.Div);
         }
@@ -279,7 +279,7 @@ public sealed partial class MediaHero(string title, string text) : IComponent
         if (Poster is not null)
         {
             h.Open(Tag.Div); h.Class("media-hero-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
-            MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px");
+            MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px", null);
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("stack"u8);
@@ -365,7 +365,7 @@ public sealed partial class MediaHero(string title, string text) : IComponent
             h.Open(link ? Tag.A : Tag.Span); h.Class("media-tag"u8); if (link) h.Set(Attr.Href, t.Href!);
             if (t.Dot != MediaDot.None)     // the state as a small round sign with an icon, never a bare dot (the owner, 21 Dec: no dots as a sign for a state)
             {
-                h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
+                h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", MediaDot.Danger => "danger", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
                 Icon.WriteSmall(ref h, t.Dot switch { MediaDot.Ok => Ic.Check, MediaDot.Accent => Ic.Down, MediaDot.Warn => Ic.Minus, MediaDot.Info => Ic.Plus, _ => Ic.X });
                 h.Close(Tag.Span);
             }
