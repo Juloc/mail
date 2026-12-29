@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.33 (pre-release)
+
+- A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version
+
 ## 0.1.0-dev.32 (pre-release)
 
 - Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
