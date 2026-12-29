@@ -30,6 +30,7 @@
 .over-key.two:not([data-on]) > .icon + .icon, .over-key.two[data-on] > .icon:first-child { display: none; }
 .over-tool { flex: var(--tool-grow, none); display: flex; flex-direction: var(--tool-way, row); min-width: 0; }
 .over-body { overflow-y: auto; padding: 4px var(--s3) var(--s2); }
+.over-body > * + :not(.over-line, .over-group, .over-step, .over-range), .over-body > :not(.over-line, .over-group, .over-step, .over-range) + * { margin-top: var(--s3); }     /* a field, tabs or keys keep their distance; lines and steps bring their own */
 .over-group { margin: var(--s3) var(--s2) 0; color: var(--text-2); font-size: var(--text-m); font-weight: 600; }
 .over-line {
   position: relative;

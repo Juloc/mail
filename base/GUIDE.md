@@ -113,6 +113,10 @@ public sealed class Rating(string labelKey, string stars) : IComponent
 
 - `Texts/de.txt` and `Texts/en.txt`, lines `key = value`, lower-case keys, `#` comments, same keys in both (else the start fails); German is the default. Use `h.T("key")`.
 
+## What the hub sets for a person
+
+A person who came through the hub has language, light or dark, colour, density and time zone from there, until they set one in the app (decision 1138). The app does nothing for it: `Caller.Language`, `.Theme`, `.Accent`, `.Density`, `.Zone` and every read of the person's settings are already what counts (own value, else the hub's, else the installation's or the app's, else the device's). `Caller.Hub` says where the values come from. Code of an app that reads `user_settings` by its own SQL sees only the own values: read the view `person_settings`. An app that shows its own appearance card takes `AppearanceCard.For(caller, ...)`, not the constructor. A colour set in the app's own stylesheet stays unless the person chose one.
+
 ## Sending a notification
 
 ```csharp

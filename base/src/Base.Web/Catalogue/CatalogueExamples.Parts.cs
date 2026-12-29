@@ -363,7 +363,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic; Badge.Fit ends a long one in dots inside its column), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
+    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
     private static IComponent BadgeTextExample()
     {
         // show

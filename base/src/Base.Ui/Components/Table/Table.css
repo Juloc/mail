@@ -221,7 +221,7 @@ b-table { display: block; }
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
 .t-explorer .table.rich tr.t-child > td::before, .t-explorer .table.rich tr.t-child > td::after { display: none; }
-@media (hover: hover) { .t-explorer .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: var(--surface-2) !important; } }
+@media (hover: hover) { .t-explorer .table.rich tr.t-child:where(.clickable, .selecting *, :has(td.c-title a[href], .t-fold-in, .t-under-btn)):hover > td { background: var(--hover, var(--surface-2)) !important; } }
 .t-explorer .table.rich tr.t-child:is(.opened, .selected) > td { background: var(--accent-soft) !important; }
 /* a state tag in a column of its own: the same width for every state (StateTag { Fixed = true }); in a row it is as high as the row's text */
 /* the phone: two lines, the name above (one line, ends in dots, never breaks a word), the most important fact under it, the switch and "⋯" at the right */

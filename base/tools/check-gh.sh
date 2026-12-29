@@ -35,12 +35,23 @@ sha="$(git rev-parse HEAD)"
 # The workflow to start when nothing runs yet: tests in the base, build in an app.
 workflow=build; [ -f .github/workflows/tests.yml ] && workflow=tests
 # A push to a work branch starts nothing in the base (decision 730). An app may start its check with the push, from a file of any name (server.yml with "name: build"):
-# that run is the one to wait for (decision 1136), found by the commit and the workflow's own name, and a second one would cancel it (one concurrency group, decision 983).
+# that run is the one to wait for (decision 1136), found by the commit and the workflow's own name in this branch's file, and a second one would cancel it (one concurrency group, decision 983).
 # the run of <event> for this commit, asked every few seconds for at most <seconds>
+# GitHub names a run after the workflow on the DEFAULT branch, so a push run is judged by the file as this branch has it (decision 1140): its "name:" is build or tests
+push_run() {
+  local run flow path
+  while read -r run flow; do
+    [ -n "$flow" ] || continue
+    path="$(gh api "repos/{owner}/{repo}/actions/workflows/$flow" --jq .path 2>/dev/null)"
+    if git show "HEAD:$path" 2>/dev/null | grep -qE "^name:[[:space:]]*[\"']?(build|tests)[\"']?[[:space:]]*(#.*)?\r?$"; then echo "$run"; return 0; fi
+  done < <(gh run list --branch "$branch" --commit "$sha" --event push --json databaseId,workflowDatabaseId --jq '.[] | "\(.databaseId) \(.workflowDatabaseId)"' 2>/dev/null)
+}
 find_run() { # find_run <event> <seconds>
   local until=$((SECONDS + $2))
   while :; do
-    id="$(gh run list --branch "$branch" --commit "$sha" --event "$1" --json databaseId,workflowName --jq '[.[] | select(.workflowName == "tests" or .workflowName == "build")][0].databaseId // empty' 2>/dev/null)"
+    if [ "$1" = push ]; then id="$(push_run)"; else
+      id="$(gh run list --branch "$branch" --commit "$sha" --event "$1" --json databaseId,workflowName --jq '[.[] | select(.workflowName == "tests" or .workflowName == "build")][0].databaseId // empty' 2>/dev/null)"
+    fi
     [ -z "$id" ] || return 0
     [ "$SECONDS" -lt "$until" ] || return 1
     sleep "${CHECK_GH_FIND_EVERY_S:-5}"

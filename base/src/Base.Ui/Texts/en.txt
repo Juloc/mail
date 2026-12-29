@@ -73,6 +73,9 @@ settings.density_airy = Airy
 settings.zone = Time zone
 settings.zone_device = As this device
 settings.zone_hint = The zone of every date and time you see. "As this device" needs script to learn your zone; without it the zone of the installation is used.
+settings.as_hub = As in {hub}: {value}
+settings.as_hub_unset = As in {hub}: default
+settings.as_hub_plain = As in {hub}
 
 # common words of buttons and lists
 common.back = Back

@@ -77,6 +77,7 @@ export function fromDesk(data) {
   }
   if (data.t === 'base.desk.back' || data.t === 'base.desk.backbar') return Object.keys(data).length === 1 ? { type: data.t.slice('base.desk.'.length) } : null;
   if (data.t === 'base.desk.blur') return { type: 'blur' };
+  if (data.t === 'base.desk.look') return Object.keys(data).length === 1 ? { type: 'look' } : null;
   if (data.t === 'base.desk.nozoom') return { type: 'nozoom' };
   if (data.t === 'base.desk.sizing') return typeof data.on === 'boolean' ? { type: 'sizing', on: data.on } : null;
   if (data.t === 'base.desk.keys') return typeof data.locked === 'boolean' ? { type: 'keys', locked: data.locked } : null;
@@ -108,6 +109,8 @@ if (framed) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.origin !== desk) return;      // only the desk that frames this page, at the origin the server named
     const m = fromDesk(e.data);
+    // the person changed something at the desk's server that this page may take from it (decision 1138, LookSync.js): every program looks, with the dock or without
+    if (m?.type === 'look') { import(new URL('./c/LookSync.js', import.meta.url).href).then((look) => look.lookAgain()).catch(() => {}); return; }
     if (!m || (backOnly && !BACK_TYPES.includes(m.type))) return;
     if (m.type === 'nozoom') { noZoom(); return; }
     for (const fn of listeners[m.type]) { try { fn(m); } catch { /* one listener does not stop the others */ } }

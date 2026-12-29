@@ -7,7 +7,7 @@
 .fold-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); }
 .fold-sub > .meter-row { flex: 0 1 11rem; }
 .fold-middle > .fold-chevron { box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border-radius: 50%; background: var(--surface-2); color: var(--accent-ink); }
-.fold-middle:hover > .fold-chevron { background: var(--accent-soft); }
+.fold-middle:hover > .fold-chevron { background: var(--hover, var(--accent-soft)); }
 @container fold (max-width: 839px) {     /* narrow: the first line holds the lead, the chevron and the actions; the name and the figures stand under it */
   .fold-card > summary.fold-middle { padding-inline: var(--s3); column-gap: var(--s1); }
   .fold-side { display: contents; }

@@ -153,6 +153,7 @@ class BDesk extends HTMLElement {
     document.addEventListener('fullscreenchange', this.#fullscreenChange);
     addEventListener('pagehide', this.#leave);
     addEventListener('message', this.#message);
+    this.#watchLook();
     // a phone keeps few programs alive: what is over the cap (the oldest first, the order the server wrote) is let go, never the one in front
     if (matchMedia(PHONE).matches) for (const win of this.#all.filter((w) => !w.classList.contains('focus')).slice(0, Math.max(0, this.#all.length - PHONE_MAX))) win.remove();
     // the program in front is kept for the next load as soon as it changes (decision 1132): the classes are the switcher's (Switch.js), the page is what its frame says
@@ -195,6 +196,7 @@ class BDesk extends HTMLElement {
     document.removeEventListener('fullscreenchange', this.#fullscreenChange);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
+    this.#looks?.close();
     this.#allKeys.end();
     this.#watch?.disconnect();
     removeEventListener('resize', this.#resized);
@@ -349,6 +351,8 @@ class BDesk extends HTMLElement {
       this.#allKeys.forget(win); this.#holdKeys(); this.#follow(win, frame); this.#backLoaded(win);
       // decision 996: a desk without zoom asks every program it frames for the same (a pinch in a frame would zoom the whole desk); dock.js of the program checks the sender
       if (document.documentElement.classList.contains('app-touch')) this.#tell(win, { t: 'base.desk.nozoom' });
+      // a page that loaded right after a change may be older than the change: it looks too
+      if (Date.now() - this.#lookAt < 60000) this.#tell(win, { t: 'base.desk.look' });
     });
   }
 
@@ -1153,6 +1157,29 @@ class BDesk extends HTMLElement {
   #docked(win) {
     const marks = [win, ...document.querySelectorAll(`[data-dock][data-app="${CSS.escape(win.dataset.app ?? '')}"]`)].map((e) => e.getAttribute('data-dock')).filter((m) => m !== null);
     return marks.some((m) => m !== 'no') ? true : marks.length ? false : null;
+  }
+
+  // language, light or dark, density or colour changed at this server (decision 1138): the programs look at what counts for them. Said by the appearance page (AutoSave.js), or seen when this page is loaded again with another look
+  #lookAt = 0;
+  #looks = null;
+
+  #watchLook() {
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.#looks = new BroadcastChannel('base.look');
+      this.#looks.addEventListener('message', () => this.#lookChanged());
+    }
+    const root = document.documentElement;
+    const mine = [root.lang, root.dataset.scheme ?? '', root.dataset.density ?? '', document.querySelector('link[href^="/accent/"]')?.getAttribute('href') ?? ''].join('|');
+    try {
+      const kept = sessionStorage.getItem('base.desk.look');
+      sessionStorage.setItem('base.desk.look', mine);
+      if (kept !== null && kept !== mine) this.#lookChanged();
+    } catch { /* storage is off: only the word of the appearance page */ }
+  }
+
+  #lookChanged() {
+    this.#lookAt = Date.now();
+    for (const win of this.#all) this.#tell(win, { t: 'base.desk.look' });
   }
 
   #message = (e) => {

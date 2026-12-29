@@ -28,6 +28,9 @@ public enum ListVariant { Rows, Dense, Group, Table, Tiles, Tray }
 /// <summary>The width of the side list on a wide screen: <c>Wide</c> (today's, 256 px) or <c>Narrow</c> (197 px, rows of 37 px, icons of 18 px, the content close to it: 22 px at its left and 32 px at its right). Opt-in: only an app that names <c>Narrow</c> gets the attribute <c>data-side="narrow"</c>; every other page is written as before.</summary>
 public enum Side { Wide, Narrow }
 
+/// <summary>How clear a pressable thing answers the mouse: <c>Soft</c> (today's trace of the accent) or <c>Strong</c> (the accent itself). Opt-in: only an app that names <c>Strong</c> gets it.</summary>
+public enum Hover { Soft, Strong }
+
 /// <summary>Which of the two drawn forms a part has (decisions 953 and 984): <c>App</c> (a part only: what <see cref="Look.Forms"/> says), <c>A</c> (the default) or <c>B</c>.</summary>
 public enum PartForm { App, A, B }
 
@@ -64,6 +67,9 @@ public sealed record PartForms(PartForm Bars = PartForm.App, PartForm Rows = Par
 public sealed record Look(Radius Radius, Density Density, Elevation Elevation, Font Font, CardVariant Cards = CardVariant.Soft, ListVariant Lists = ListVariant.Rows, Side Side = Side.Wide)
 {
     public static Look Default { get; } = new(Radius.Round, Density.Airy, Elevation.Soft, Font.InterTight);
+
+    /// <summary>What is under the mouse, for the whole app from this one place (<c>data-hover</c>, Kit/tokens.css).</summary>
+    public Hover Hover { get; init; } = Hover.Soft;
 
     /// <summary>The default forms of the charts and small measures (decision 953).</summary>
     public PartForms Forms { get; init; } = PartForms.Default;
