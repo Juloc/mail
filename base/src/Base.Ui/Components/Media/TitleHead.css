@@ -7,6 +7,7 @@
 .title-head-body { --gutter: var(--s4); display: grid; min-width: 0; }
 .title-head-poster { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r-m); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
 .title-head-poster.square { aspect-ratio: 1; }
+.title-head-poster > .pic-sign { position: absolute; inset: 0; margin: auto; color: var(--on-scrim); }
 .title-head-poster > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .title-head-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge-large); pointer-events: none; }
 .title-head-heart { position: absolute; z-index: 2; top: var(--s3); inset-inline-end: var(--s3); }

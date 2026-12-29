@@ -73,6 +73,8 @@ settings.density_airy = Luftig
 settings.zone = Zeitzone
 settings.zone_device = Wie dieses Gerät
 settings.zone_hint = Die Zone aller Daten und Zeiten, die du siehst. „Wie dieses Gerät“ braucht Script, um deine Zone zu erfahren; ohne gilt die Zone der Installation.
+settings.as_hub = Wie in {hub}: {value}
+settings.as_hub_unset = Wie in {hub}: nicht gesetzt
 
 # common words of buttons and lists
 common.back = Zurück

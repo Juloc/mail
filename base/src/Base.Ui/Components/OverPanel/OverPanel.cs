@@ -220,8 +220,8 @@ public sealed class OverStep(string textKey, string value, string lessKey, strin
     }
 }
 
-/// <summary>How large an <see cref="OverKey"/> is: the usual 44 px, 56 px for the keys that matter while it plays, 76 px in the accent for the one main key.</summary>
-public enum OverKeySize { Usual, Large, Main }
+/// <summary>How large an <see cref="OverKey"/> is: the usual 44 px, 56 px for the keys that matter while it plays, 72 px in the accent for the one main key, and that key in a bar, 48 px.</summary>
+public enum OverKeySize { Usual, Large, Main, MainInBar }
 
 /// <summary>
 /// A round key with a sign over a thing that has to stay in sight (a video, a book, a cover): play, back, the next one. It has no plate of its own, so that the thing stays free; the main one wears the accent.
@@ -243,7 +243,7 @@ public sealed class OverKey(string textKey, string iconName) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Button); h.Class("btn icon-only over-key"u8); if (Size == OverKeySize.Large) h.Class("large"u8); else if (Size == OverKeySize.Main) h.Class("go main"u8); if (OtherIcon is not null) h.Class("two"u8);
+        h.Open(Tag.Button); h.Class("btn icon-only over-key"u8); if (Size == OverKeySize.Large) h.Class("large"u8); else if (Size == OverKeySize.Main) h.Class("go main"u8); else if (Size == OverKeySize.MainInBar) h.Class("go in-bar"u8); if (OtherIcon is not null) h.Class("two"u8);
         h.Set(Attr.Type, "button"); if (Opens is not null) h.Set(Attr.PopoverTarget, Opens); if (Pressed is { } on) h.Set(Attr.AriaPressed, on ? "true" : "false");
         h.AttrT(Attr.AriaLabel, textKey); h.AttrT(Attr.Title, textKey); OverPanel.Put(ref h, Data);
         Icon.Write(ref h, iconName); if (OtherIcon is not null) Icon.Write(ref h, OtherIcon);

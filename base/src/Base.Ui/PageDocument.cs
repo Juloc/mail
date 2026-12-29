@@ -44,6 +44,8 @@ internal static class PageDocument
         h.Set(Attr.DataElevation, Look.Word(steps.Elevation)); h.Set(Attr.DataFont, Look.Word(steps.Font));
         h.Set(Attr.DataCards, Look.Word(steps.Cards)); h.Set(Attr.DataLists, Look.Word(steps.Lists));     // the default variants of cards and lists (decision 387)
         if (steps.Side == Side.Narrow) h.Set(Attr.DataSide, Look.Word(steps.Side));      // opt-in: written only for an app that names it
+        // for a person who came through the hub: what counts for them now, so an open window can ask whether that changed (decision 1138, dock.js)
+        if (caller is { Hub: not null }) h.Set(Attr.Data("look"), string.Join('|', caller.Language, caller.Theme, caller.Accent, caller.Density, caller.Zone));
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
         h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, (keyboardResizes, appTouch) switch

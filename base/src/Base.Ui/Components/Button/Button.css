@@ -59,6 +59,7 @@
 .btn.icon-only.over-key.large { height: 56px; }
 .btn.icon-only.over-key.large .icon { width: 24px; height: 24px; }
 .btn.icon-only.over-key.main { height: 72px; }
+.btn.icon-only.over-key.in-bar { height: 48px; }
 .btn.icon-only.over-key.main .icon { width: 30px; height: 30px; }
 .btn:is(.over-key, .over-tool)[aria-pressed="true"] { --btn-ink: var(--accent-ink); box-shadow: var(--raised-current); }
 .btn.over-tool { gap: var(--tool-gap, 8px); min-height: 44px; padding: 6px var(--tool-pad, 14px); font-size: var(--tool-text, var(--text-m)); }
