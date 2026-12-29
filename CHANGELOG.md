@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.30 (pre-release)
+
+- The text of a new mail starts six lines high and grows as you write; a search in a list starts with Enter or the magnifier
+
 ## 0.1.0-dev.29 (pre-release)
 
 - New framework: calmer pages that no longer move while they load, and the next page can be used at once
