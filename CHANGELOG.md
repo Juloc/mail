@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.32 (pre-release)
+
+- Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
+
 ## 0.1.0-dev.31 (pre-release)
 
 - In JulOS on a phone a reload brings back this page, pulling down reloads only this app; a search in a list starts with Enter or the magnifier
