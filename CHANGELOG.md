@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.0-dev.35 (pre-release)
+
+- Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk
+
 ## 0.1.0-dev.34 (pre-release)
 
 - A page no longer fails now and then right after somebody clicked on; the newest shared parts
