@@ -9,8 +9,11 @@ namespace Mail.Tidy;
 
 // Unsubscribing (DECISIONS 65): always the person's press. The address and the mail come from a stranger's mail, so they are read narrowly (UnsubscribeHeader) and reached only through base's Outbound.
 
-/// <summary>What one press would do, for the card of the approval: how, and whom it reaches (a host or an address).</summary>
-public sealed record UnsubscribePreview(string Action, string Sender, string How, string Reaches);
+/// <summary>
+/// What one press would do, for the question of the page and the card of the approval: how (<paramref name="Way"/>), the exact <paramref name="Target"/> (the whole address of the request or the link, or the recipient of the mail) and, for a mail,
+/// the account it leaves from and its subject and text in full.
+/// </summary>
+public sealed record UnsubscribePreview(string Action, string Sender, string Way, string Target, string? From, string? Subject, string? Text);
 
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
 public sealed class PreviewUnsubscribe(Unsubscriber unsubscriber) : Service<SenderInput, UnsubscribePreview>
@@ -24,9 +27,9 @@ public sealed class PreviewUnsubscribe(Unsubscriber unsubscriber) : Service<Send
         var offer = await unsubscriber.OfferAsync(c.UserId, c.In.Address, c.Ct);
         if (!offer.Ok) return offer.Error!;
         var w = offer.Value.Ways;
-        return w.OneClick ? new UnsubscribePreview("Unsubscribe with one request to the sender's server. It cannot be taken back.", c.In.Address, Unsubscribed.OneClick, w.Link!.Host)
-            : w.Mail is { } m ? new UnsubscribePreview("Send a mail that unsubscribes. It cannot be taken back.", c.In.Address, Unsubscribed.Mail, m.To)
-            : new UnsubscribePreview("Only a link is offered; nothing is sent. The person opens it.", c.In.Address, Unsubscribed.Link, w.Link!.Host);
+        return w.OneClick ? new UnsubscribePreview("Unsubscribe with one request to the sender's server. It cannot be taken back.", c.In.Address, Unsubscribed.OneClick, w.Link!.AbsoluteUri, null, null, null)
+            : w.Mail is { } m ? new UnsubscribePreview("Send this mail to unsubscribe. It cannot be taken back.", c.In.Address, Unsubscribed.Mail, m.To, offer.Value.From, m.Subject, m.Text)
+            : new UnsubscribePreview("Only a link is offered; nothing is sent. The person opens it.", c.In.Address, Unsubscribed.Link, w.Link!.AbsoluteUri, null, null, null);
     }
 }
 

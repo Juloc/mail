@@ -225,6 +225,13 @@ public sealed partial class TidyPageTests
         Assert.Contains("lists.example.com", html);
         Assert.Contains("name=\"unsubscribe\" value=\"news@example.com\"", html);
         Assert.Empty(k.Server.Sent);
+
+        // a mail: the dialog holds the recipient, the subject and the text in full
+        var subject = "stop " + new string('s', 190);
+        var text = "bye " + new string('t', 490);
+        k.Server.ListHeadersOf[newest] = new Mail.Data.Mailbox.ListHeaders($"<mailto:leave@lists.example.com?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(text)}>", null);
+        html = (await GetAsync(k, "/tidy/group/newsletters?s=news@example.com&ask=unsubscribe")).Html;
+        foreach (var shown in new[] { "leave@lists.example.com", subject, text }) Assert.Contains(shown, html);
     }
 
     [Fact]

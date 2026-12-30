@@ -219,15 +219,27 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (_ask == "unsubscribe" && _preview is { } p && _place.Sender is { } s)
         {
             var name = _senders.Senders.FirstOrDefault(x => x.Address == s)?.Name ?? s;
-            var question = p.How switch { Unsubscribed.OneClick => "tidy.unsubscribe.oneclick", Unsubscribed.Mail => "tidy.unsubscribe.mail", _ => "tidy.unsubscribe.link" };
-            page.AddDialog(new Confirm("tidy.unsubscribe.title", question, "where", p.Reaches, p.How == Unsubscribed.Link ? "tidy.unsubscribe.open" : "tidy.unsubscribe", close, close, danger: false)
-            {
-                TitleValues = [("name", Shown.Of(name))],
-                Fields = [("unsubscribe", s)],
-            });
+            page.AddDialog(new UnsubscribeDialog(p, name, close, s));
         }
         if (_ask == "rule") page.AddDialog(new RuleDialog(group, _senders, _place));
         if (_ask == "folder") page.AddDialog(new FolderDialog(_place, _owner));
+    }
+
+    /// <summary>The question before unsubscribing: everything the press does stands in it, so nothing else can happen behind it.</summary>
+    private sealed class UnsubscribeDialog(UnsubscribePreview p, string name, string close, string sender) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            const string form = "tidy-unsubscribe";
+            var question = p.Way switch { Unsubscribed.OneClick => "tidy.unsubscribe.oneclick", Unsubscribed.Mail => "tidy.unsubscribe.mail", _ => "tidy.unsubscribe.link" };
+            List<(string, IComponent)> facts = [("tidy.unsubscribe.to", new Base.Ui.Text(p.Target))];
+            if (p.Way == Unsubscribed.Mail) facts.AddRange([("tidy.unsubscribe.from", new Base.Ui.Text(p.From!)), ("tidy.unsubscribe.subject", new Base.Ui.Text(p.Subject!)), ("tidy.unsubscribe.text", new Base.Ui.Text(p.Text!))]);
+            new DialogCard("tidy.unsubscribe.title", close,
+                [new Muted(question), new Facts([.. facts]), new Base.Ui.Form(close, new HiddenField("unsubscribe", sender)) { Id = form, Layout = "" }],
+                [],
+                [new LinkButton(close, "common.cancel", ButtonKind.Quiet), new Button(p.Way == Unsubscribed.Link ? "tidy.unsubscribe.open" : "tidy.unsubscribe", ButtonKind.Primary) { FormId = form }], size: 's')
+            { TitleValues = [("name", Shown.Of(name))] }.Write(ref h);
+        }
     }
 
     private sealed class OpenLink(string link) : IComponent
