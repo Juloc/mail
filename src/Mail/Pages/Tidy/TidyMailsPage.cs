@@ -73,6 +73,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
     private (Guid Account, string Id) _shown;                  // the mail in the third area: the one the address names, else the first listed
     private KeptState _kept = new();                           // only a mail the address names can be kept: the list holds none
     private UnsubscribePreview? _preview;
+    private bool _changed;
     private Error? _noUnsubscribe;
     private string? _ask, _link;
     private Guid _owner;
@@ -90,7 +91,10 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (_ask == "unsubscribe" && _place.Sender is { } s)
         {
             // the question only: it names whom the press reaches
-            var seen = await c.Run(preview, new SenderInput(s));
+            var seen = await c.Run(preview, new UnsubscribeInput(s, c.Query("way")));
+            _changed = c.Query("changed") is not null;
+            // the way that was asked for may be gone with a newer mail: then the question is for what there is now
+            if (!seen.Ok && seen.Error!.Code == Unsubscriber.Changed.Code) seen = await c.Run(preview, new UnsubscribeInput(s));
             if (seen.Ok) _preview = seen.Value; else _noUnsubscribe = seen.Error;
         }
         var who = await c.Run(senders, new GroupQuery(group));
@@ -175,7 +179,9 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         }
         if (form.Get("unsubscribe") is { Length: > 0 } sender)
         {
-            var done = await c.Run(unsubscribe, new SenderInput(sender));
+            var done = await c.Run(unsubscribe, new UnsubscribeInput(sender, form.Get("way"), form.Get("shown")));
+            // not what the question showed: nothing was sent, the question comes again with what it is now
+            if (!done.Ok && done.Error!.Code == Unsubscriber.Changed.Code) return PageResult.Redirect(place.With(("ask", "unsubscribe"), ("way", form.Get("way")), ("changed", "1")));
             if (!done.Ok) return PageResult.Again(done.Error!);
             if (done.Value.How != Unsubscribed.Link) return PageResult.Redirect(here, "tidy.did_unsubscribed");
             _link = done.Value.Link;
@@ -219,14 +225,14 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (_ask == "unsubscribe" && _preview is { } p && _place.Sender is { } s)
         {
             var name = _senders.Senders.FirstOrDefault(x => x.Address == s)?.Name ?? s;
-            page.AddDialog(new UnsubscribeDialog(p, name, close, s));
+            page.AddDialog(new UnsubscribeDialog(p, name, close, s, _changed ? "tidy.unsubscribe.changed" : null));
         }
         if (_ask == "rule") page.AddDialog(new RuleDialog(group, _senders, _place));
         if (_ask == "folder") page.AddDialog(new FolderDialog(_place, _owner));
     }
 
     /// <summary>The question before unsubscribing: everything the press does stands in it, so nothing else can happen behind it.</summary>
-    private sealed class UnsubscribeDialog(UnsubscribePreview p, string name, string close, string sender) : IComponent
+    private sealed class UnsubscribeDialog(UnsubscribePreview p, string name, string close, string sender, string? why) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -235,7 +241,8 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
             List<(string, IComponent)> facts = [("tidy.unsubscribe.to", new Base.Ui.Text(p.Target))];
             if (p.Way == Unsubscribed.Mail) facts.AddRange([("tidy.unsubscribe.from", new Base.Ui.Text(p.From!)), ("tidy.unsubscribe.subject", new Base.Ui.Text(p.Subject!)), ("tidy.unsubscribe.text", new Base.Ui.Text(p.Text!))]);
             new DialogCard("tidy.unsubscribe.title", close,
-                [new Muted(question), new Facts([.. facts]), new Base.Ui.Form(close, new HiddenField("unsubscribe", sender)) { Id = form, Layout = "" }],
+                [.. why is null ? Array.Empty<IComponent>() : [Notice.Warn(why)], new Muted(question), new Facts([.. facts]),
+                    new Base.Ui.Form(close, new HiddenField("unsubscribe", sender), new HiddenField("way", p.Way), new HiddenField("shown", p.Shown)) { Id = form, Layout = "" }],
                 [],
                 [new LinkButton(close, "common.cancel", ButtonKind.Quiet), new Button(p.Way == Unsubscribed.Link ? "tidy.unsubscribe.open" : "tidy.unsubscribe", ButtonKind.Primary) { FormId = form }], size: 's')
             { TitleValues = [("name", Shown.Of(name))] }.Write(ref h);

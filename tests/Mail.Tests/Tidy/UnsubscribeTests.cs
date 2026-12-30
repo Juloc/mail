@@ -90,8 +90,13 @@ public sealed class UnsubscribeTests
         return (k, asked, id);
     }
 
-    private static Task<Result<UnsubscribeResult>> UnsubscribeAsync(GroupKit k, string sender = Sender, string? session = null) =>
-        k.CallAsync<UnsubscribeSender, SenderInput, UnsubscribeResult>(new SenderInput(sender), session);
+    /// <summary>The question, then the press with what it showed.</summary>
+    private static async Task<Result<UnsubscribeResult>> UnsubscribeAsync(GroupKit k, string sender = Sender, string? session = null, string? way = null)
+    {
+        var asked = await k.CallAsync<PreviewUnsubscribe, UnsubscribeInput, UnsubscribePreview>(new UnsubscribeInput(sender, way), session);
+        if (!asked.Ok) return asked.Error!;
+        return await k.CallAsync<UnsubscribeSender, UnsubscribeInput, UnsubscribeResult>(new UnsubscribeInput(sender, asked.Value.Way, asked.Value.Shown), session);
+    }
 
     private static Task<long> OutboxAsync(GroupKit k) => k.Data.Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", Ct, k.Owner);
 

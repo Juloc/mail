@@ -60,5 +60,22 @@ public static class Unsubscribed
     public const string OneClick = "oneclick", Mail = "mail", Link = "link";
 }
 
+/// <summary>
+/// An unsubscribe as it was asked: the sender, the way (<see cref="Unsubscribed"/>) and the fingerprint <c>shown</c> of what the question held. The press and the tool call carry all three; a question carries the sender and at most the way.
+/// </summary>
+public sealed record UnsubscribeInput(string Sender, string? Way = null, string? Shown = null)
+{
+    public string Address => Sender.Trim().ToLowerInvariant();
+
+    public Error? Check()
+    {
+        var v = new Validator();
+        v.Text("sender", Sender, 320);
+        if (Way is not null) v.Text("way", Way, 20);
+        if (Shown is not null) v.Text("shown", Shown, 100);
+        return v.Error;
+    }
+}
+
 /// <summary><paramref name="Link"/> only when the person has to open it; <paramref name="At"/> only when Mail did it.</summary>
 public sealed record UnsubscribeResult(string How, string? Link, DateTimeOffset? At);

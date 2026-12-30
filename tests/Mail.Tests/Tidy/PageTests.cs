@@ -234,6 +234,34 @@ public sealed partial class TidyPageTests
         foreach (var shown in new[] { "leave@lists.example.com", subject, text }) Assert.Contains(shown, html);
     }
 
+    private static string Hidden(string html, string name) => System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, $"name=\"{name}\" value=\"([^\"]*)\"").Groups[1].Value);
+
+    /// <summary>The fields the question's form holds, as a press sends them.</summary>
+    private static (string, string)[] Press(string html) => [("unsubscribe", Hidden(html, "unsubscribe")), ("way", Hidden(html, "way")), ("shown", Hidden(html, "shown"))];
+
+    [Fact]
+    public async Task A_newer_mail_between_question_and_press_sends_nothing_and_asks_again()
+    {
+        await using var k = await WithMailsAsync();
+        var shown = await k.AddAsync("News <news@example.com>", "Rundbrief neu", unsubscribable: true, days: 20);
+        k.Server.ListHeadersOf[shown] = new Mail.Data.Mailbox.ListHeaders("<mailto:leave@lists.example.com>", null);
+        const string ask = "/tidy/group/newsletters?s=news@example.com&ask=unsubscribe";
+        var question = (await GetAsync(k, ask)).Html;
+
+        var newer = await k.AddAsync("News <news@example.com>", "Rundbrief neuer", unsubscribable: true, days: 10);
+        k.Server.ListHeadersOf[newer] = new Mail.Data.Mailbox.ListHeaders("<mailto:other@lists.example.net?body=other%20words>", null);
+        var pressed = await PostAsync(k, "/tidy/group/newsletters?s=news@example.com", null, Press(question));
+
+        Assert.Equal(0, await k.Data.Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", Ct, k.Owner));
+        var again = (await GetAsync(k, pressed.Headers.Location!.ToString())).Html;
+        Assert.Contains("other@lists.example.net", again);
+        Assert.Contains("other words", again);
+
+        // the new question, pressed as it stands, does what it shows
+        await PostAsync(k, "/tidy/group/newsletters?s=news@example.com", null, Press(again));
+        Assert.Equal(1, await k.Data.Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", Ct, k.Owner));
+    }
+
     [Fact]
     public async Task Another_person_sees_and_changes_nothing_of_the_first()
     {
