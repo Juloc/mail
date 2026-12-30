@@ -30,12 +30,28 @@ public sealed record UnsubscribePreview(string Action, string Sender, string Way
     }
 }
 
+/// <summary>
+/// What unsubscribing from a sender would do: the way, the exact target, for a mail its subject and text, and <c>shown</c>. <c>unsubscribe_sender</c> takes <c>way</c> and <c>shown</c> from here and refuses when they no longer match.
+/// Without a way: one click where the newest mail offers it, else a mail, else the link; the way "mail" or "link" can be asked for.
+/// </summary>
+[Tool]
+public sealed class ReadUnsubscribe(Unsubscriber unsubscriber) : Service<UnsubscribeInput, UnsubscribePreview>
+{
+    // GoesOut false: it reads the person's own mailbox; the sender it names is only searched by
+    public override ServiceInfo Info => new(Op.Read, "mail.write") { ForeignText = true, GoesOut = false };
+
+    protected override Error? Validate(UnsubscribeInput input) => input.Check();
+
+    protected override ValueTask<Result<UnsubscribePreview>> Run(Call<UnsubscribeInput> c) => UnsubscribePreview.OfAsync(unsubscriber, c.UserId, c.In, c.Ct);
+}
+
+/// <summary>The card of the approval: only for a call that names what was shown, so no yes is asked for a call that would be refused.</summary>
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
 public sealed class PreviewUnsubscribe(Unsubscriber unsubscriber) : Service<UnsubscribeInput, UnsubscribePreview>
 {
-    public override ServiceInfo Info => new(Op.Read, "mail.write");
+    public override ServiceInfo Info => new(Op.Read, "mail.write") { ForeignText = true };
 
-    protected override Error? Validate(UnsubscribeInput input) => input.Check();
+    protected override Error? Validate(UnsubscribeInput input) => input.CheckPress();
 
     protected override ValueTask<Result<UnsubscribePreview>> Run(Call<UnsubscribeInput> c) => UnsubscribePreview.OfAsync(unsubscriber, c.UserId, c.In, c.Ct);
 }
@@ -48,8 +64,7 @@ public sealed class UnsubscribeSender(Unsubscriber unsubscriber, UnsubscribePost
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewUnsubscribe), GoesOut = true, ForeignText = true };
 
-    protected override Error? Validate(UnsubscribeInput input) =>
-        input.Check() ?? (input.Way is null || input.Shown is null ? Unsubscriber.Changed : null);
+    protected override Error? Validate(UnsubscribeInput input) => input.CheckPress();
 
     protected override async ValueTask<Result<UnsubscribeResult>> Run(Call<UnsubscribeInput> c)
     {

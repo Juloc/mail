@@ -21,7 +21,7 @@ public sealed class ToolMarkTableTests
         ["digest"] = (false, null, true), ["read_tidy_groups"] = (false, null, true), ["read_tidy_senders"] = (false, null, true), ["read_tidy_mails"] = (false, null, true), ["read_tidy_look"] = (false, null, false), ["refuse_tidy"] = (false, false, false),
         ["clean_groups"] = (false, false, false), ["undo_clean_run"] = (false, false, false), ["read_tidy_run"] = (false, null, false), ["read_tidy_rules"] = (false, null, true),
         // a rule moves mail on its own later; unsubscribing reaches the sender
-        ["save_tidy_rule"] = (true, false, false), ["delete_tidy_rule"] = (true, false, false), ["unsubscribe_sender"] = (true, true, true), ["read_tidy"] = (false, null, true), ["read_coupons"] = (false, null, true),
+        ["save_tidy_rule"] = (true, false, false), ["delete_tidy_rule"] = (true, false, false), ["unsubscribe_sender"] = (true, true, true), ["read_unsubscribe"] = (false, false, true), ["read_tidy"] = (false, null, true), ["read_coupons"] = (false, null, true),
         ["send_proposal"] = (true, true, true), ["delete_forever"] = (true, false, true), ["remove_mailbox"] = (true, false, false), ["set_mailbox_options"] = (true, false, true),
         ["archive_mail"] = (false, false, false), ["move_mail"] = (false, false, false), ["restore_mail"] = (false, false, false), ["trash_mail"] = (false, false, true),
         ["set_read"] = (false, false, false), ["set_star"] = (false, false, false), ["apply_tidy"] = (false, false, false), ["check_mailbox"] = (false, false, false),

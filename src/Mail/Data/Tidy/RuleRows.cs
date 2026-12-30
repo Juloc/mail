@@ -75,6 +75,9 @@ public sealed record UnsubscribeInput(string Sender, string? Way = null, string?
         if (Shown is not null) v.Text("shown", Shown, 100);
         return v.Error;
     }
+
+    /// <summary>For what acts or asks a yes: the way and the fingerprint are needed, else it is not what was shown.</summary>
+    public Error? CheckPress() => Check() ?? (Way is null || Shown is null ? Error.Conflict("tidy.unsubscribe_changed", "Read it first (read_unsubscribe) and send its way and shown.") : null);
 }
 
 /// <summary><paramref name="Link"/> only when the person has to open it; <paramref name="At"/> only when Mail did it.</summary>

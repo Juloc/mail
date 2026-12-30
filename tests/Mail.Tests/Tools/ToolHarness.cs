@@ -152,12 +152,14 @@ internal sealed class ToolHarness : IAsyncDisposable
     }
 
     /// <summary>One call of a tool through <c>POST /api/mcp/v1</c> with the person's access token: whether it failed and the answer (the text of the first content, as JSON).</summary>
-    public async Task<(bool IsError, JsonNode Body)> CallAsync(Person person, string tool, object? arguments = null)
+    public Task<(bool IsError, JsonNode Body)> CallAsync(Person person, string tool, object? arguments = null) => CallAsync(Kit, person.Bearer, tool, arguments);
+
+    public static async Task<(bool IsError, JsonNode Body)> CallAsync(AppKit kit, string bearer, string tool, object? arguments = null)
     {
         var rpc = JsonSerializer.Serialize(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new { name = tool, arguments = arguments ?? new { } } });
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent(rpc, Encoding.UTF8, "application/json") };
-        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + person.Bearer);
-        var response = await Kit.Client.SendAsync(request, Ct);
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
+        var response = await kit.Client.SendAsync(request, Ct);
         var text = await response.Content.ReadAsStringAsync(Ct);
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {text}");
         var result = JsonNode.Parse(text)!["result"]!;

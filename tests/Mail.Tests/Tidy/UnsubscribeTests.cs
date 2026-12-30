@@ -1,4 +1,5 @@
 using System.Net;
+using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
@@ -93,7 +94,7 @@ public sealed class UnsubscribeTests
     /// <summary>The question, then the press with what it showed.</summary>
     private static async Task<Result<UnsubscribeResult>> UnsubscribeAsync(GroupKit k, string sender = Sender, string? session = null, string? way = null)
     {
-        var asked = await k.CallAsync<PreviewUnsubscribe, UnsubscribeInput, UnsubscribePreview>(new UnsubscribeInput(sender, way), session);
+        var asked = await k.CallAsync<ReadUnsubscribe, UnsubscribeInput, UnsubscribePreview>(new UnsubscribeInput(sender, way), session);
         if (!asked.Ok) return asked.Error!;
         return await k.CallAsync<UnsubscribeSender, UnsubscribeInput, UnsubscribeResult>(new UnsubscribeInput(sender, asked.Value.Way, asked.Value.Shown), session);
     }
@@ -134,6 +135,36 @@ public sealed class UnsubscribeTests
 
         k.Server.ListHeadersOf[id] = new ListHeaders("<http://example.com/page>", null);
         Assert.Equal("tidy.no_unsubscribe", (await UnsubscribeAsync(k)).Error!.Code);
+    }
+
+    [Fact]
+    public async Task The_approval_of_a_tool_call_shows_all_of_it_and_a_newer_mail_refuses_it()
+    {
+        var (k, asked, _) = await StartAsync("<mailto:leave@example.com?subject=stop&body=please%20stop>", null);
+        await using var _k = k;
+        await using var tx = await SqlTx.BeginAsync(k.Data.Write, Ct);
+        var bearer = (await new AccessTokenStore(k.Data.Write).CreateAsync(tx, k.Owner, k.Owner, "test token", 30, false, DateTimeOffset.UtcNow, Ct))!.Token;
+        await tx.CommitAsync(Ct);
+
+        var (_, read) = await ToolHarness.CallAsync(k.Kit, bearer, "read_unsubscribe", new { sender = Sender });
+        var shown = ToolHarness.P(read, "shown")!.GetValue<string>();
+        var call = new { sender = Sender, way = ToolHarness.P(read, "way")!.GetValue<string>(), shown };
+        var (isError, refused) = await ToolHarness.CallAsync(k.Kit, bearer, "unsubscribe_sender", call);
+        Assert.True(isError);
+        Assert.Equal("approval_needed", ToolHarness.P(refused, "error")!.GetValue<string>());
+        var card = ToolHarness.P(refused, "preview");
+        Assert.Equal(("leave@example.com", "stop", "please stop"),
+            (ToolHarness.P(card, "target")!.GetValue<string>(), ToolHarness.P(card, "subject")!.GetValue<string>(), ToolHarness.P(card, "text")!.GetValue<string>()));
+        // without what was shown no yes is asked for: there is no card
+        Assert.Null(ToolHarness.P((await ToolHarness.CallAsync(k.Kit, bearer, "unsubscribe_sender", new { sender = Sender })).Body, "preview"));
+
+        var newer = await k.AddAsync($"Shop <{Sender}>", "News again", unsubscribable: true, days: 10);
+        k.Server.ListHeadersOf[newer] = new ListHeaders("<mailto:other@example.net>", null);
+        // the yes given to the first card runs this call: it is refused and nothing is sent
+        var run = await k.CallAsync<UnsubscribeSender, UnsubscribeInput, UnsubscribeResult>(new UnsubscribeInput(Sender, call.way, shown));
+        Assert.Equal("tidy.unsubscribe_changed", run.Error!.Code);
+        Assert.Equal(0, await OutboxAsync(k));
+        Assert.Empty(asked);
     }
 
     [Fact]

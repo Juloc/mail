@@ -58,7 +58,7 @@ internal sealed record GroupPlace(string Group, string? Sender, bool All, Guid A
 /// </summary>
 // The groups (target and total), the senders, the mails and the rules (the mark "immer ..."), and the mail of the third area (named by the address, else the first listed): it opens the mailbox like the reading page (PERF-02).
 [Page("/tidy/group/{group}", "mail.write", MaxBody = 65536), Budget(Calls = 6, Trips = 10, Kb = 400, Ms = 250)]
-public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders, ReadTidyMails mails, ReadTidyRules rules, ReadConversation conversation, PreviewUnsubscribe preview,
+public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders, ReadTidyMails mails, ReadTidyRules rules, ReadConversation conversation, ReadUnsubscribe preview,
     RefuseTidy refuse, TakeBackTidyRefusal takeBack, ReadTidyKept keptState, SetTidyTarget setTarget, SaveTidyRule saveRule, UnsubscribeSender unsubscribe) : Page
 {
     internal const int Size = 50;
