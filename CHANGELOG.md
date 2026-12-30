@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends has no mailbox read any more; mail that waited to be sent stays unsent
 
 ## 0.1.0-dev.35 (pre-release)
