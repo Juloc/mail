@@ -1,11 +1,12 @@
 using System.Text.RegularExpressions;
+using Mail.Reading;
 
 namespace Mail.Tidy;
 
 /// <summary>The mail a <c>mailto:</c> way asks for.</summary>
 public sealed record UnsubscribeMail(string To, string Subject, string Text);
 
-/// <summary>The ways a mail offers out of its list (RFC 2369, RFC 8058): an https address, whether it takes one click (only with a signature the server found good), and a mail. Both may be null.</summary>
+/// <summary>The ways a mail offers out of its list (RFC 2369, RFC 8058): an https address, whether it takes one click (only with a good signature of the sender's own domain), and a mail. Both may be null.</summary>
 public sealed record UnsubscribeWays(Uri? Link, bool OneClick, UnsubscribeMail? Mail)
 {
     public bool Any => Link is not null || Mail is not null;
@@ -25,30 +26,7 @@ public static partial class UnsubscribeHeader
     [GeneratedRegex(@"^[^\s@<>,;:""'\\()\[\]]+@[^\s@<>,;:""'\\()\[\]]+\.[^\s@<>,;:""'\\()\[\]]+$")]
     private static partial Regex Address();
 
-    /// <summary>The name under which Gmail signs what it found when a mail came in.</summary>
-    public const string Server = "mx.google.com";
-
-    [GeneratedRegex(@"\([^()]*\)")]
-    private static partial Regex Comment();
-
-    [GeneratedRegex("\"(\\\\.|[^\"\\\\])*\"")]
-    private static partial Regex Quoted();
-
-    /// <summary>
-    /// Whether the receiving server says the mail's DKIM signature holds (RFC 8058 wants the signature checked before one click): the topmost Authentication-Results header must be Gmail's own and say <c>dkim=pass</c>. What stands in
-    /// comments or quotes does not count.
-    /// </summary>
-    public static bool Signed(string? authentication)
-    {
-        var text = Quoted().Replace(authentication ?? "", "\"\"");
-        for (var before = ""; before != text;) (before, text) = (text, Comment().Replace(text, " "));          // comments may lie in comments
-        var parts = text.Split(';', StringSplitOptions.TrimEntries);
-        var server = parts[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return server.Length > 0 && server[0].Equals(Server, StringComparison.OrdinalIgnoreCase)
-            && parts.Skip(1).Any(p => p.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is [var first, ..] && first.Equals("dkim=pass", StringComparison.OrdinalIgnoreCase));
-    }
-
-    public static UnsubscribeWays Read(string? unsubscribe, string? post, string? authentication)
+    public static UnsubscribeWays Read(string? unsubscribe, string? post, string? authentication, string sender)
     {
         Uri? link = null;
         UnsubscribeMail? mail = null;
@@ -59,7 +37,7 @@ public static partial class UnsubscribeHeader
             if (link is null && Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0) link = uri;
             else if (mail is null && text.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) mail = MailOf(text["mailto:".Length..]);
         }
-        var oneClick = link is not null && Signed(authentication) && string.Equals((post ?? "").Trim(), "List-Unsubscribe=One-Click", StringComparison.OrdinalIgnoreCase);
+        var oneClick = link is not null && AuthenticationResults.Signed(authentication) && AuthenticationResults.Confirms(authentication, sender[(sender.LastIndexOf('@') + 1)..]) && string.Equals((post ?? "").Trim(), "List-Unsubscribe=One-Click", StringComparison.OrdinalIgnoreCase);
         return new UnsubscribeWays(link, oneClick, mail);
     }
 

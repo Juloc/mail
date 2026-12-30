@@ -20,15 +20,18 @@ public sealed class UnsubscribeTests
     [Theory]
     [InlineData(Signed, true)]
     [InlineData("mx.google.com;\r\n\tdkim=pass (2048-bit key) header.i=@example.com", true)]
+    [InlineData("mx.google.com; dkim=pass header.i=@mailer.example.net", false)]          // somebody's signature, not the sender's
     [InlineData(null, false)]
-    [InlineData("", false)]
     [InlineData("mx.google.com; dkim=fail header.i=@example.com", false)]
     [InlineData("mx.google.com; spf=pass smtp.mailfrom=example.com", false)]
     [InlineData("mx.example.net; dkim=pass header.i=@example.com", false)]
     [InlineData("mx.google.com; dkim=fail (but says dkim=pass) header.i=@example.com", false)]
     [InlineData("mx.google.com; dkim=fail reason=\"x; dkim=pass\"", false)]
     [InlineData("mx.google.com; dkim=passed", false)]
-    public void Only_the_servers_own_word_that_the_signature_holds_counts(string? header, bool signed) => Assert.Equal(signed, UnsubscribeHeader.Signed(header));
+    [InlineData("", false)]
+    [InlineData("mx.google.com; dkim=fail header.i=@example.com; dmarc=pass header.from=example.com", false)]
+    public void One_click_needs_a_good_signature_of_the_senders_own_domain(string? header, bool oneClick) =>
+        Assert.Equal(oneClick, UnsubscribeHeader.Read("<https://example.com/u>", "List-Unsubscribe=One-Click", header, Sender).OneClick);
 
     [Theory]
     [InlineData(null)]
@@ -65,7 +68,7 @@ public sealed class UnsubscribeTests
     [InlineData("https://example.com/u", null, null, false, null, null, null)]
     public void Only_safe_ways_are_read(string header, string? post, string? link, bool oneClick, string? to, string? subject, string? text)
     {
-        var ways = UnsubscribeHeader.Read(header, post, Signed);
+        var ways = UnsubscribeHeader.Read(header, post, Signed, Sender);
         Assert.Equal((link, oneClick), (ways.Link?.AbsoluteUri, ways.OneClick));
         Assert.Equal((to, subject, text), (ways.Mail?.To, ways.Mail?.Subject, ways.Mail?.Text));
     }
