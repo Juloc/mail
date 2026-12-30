@@ -247,7 +247,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
                     new Base.Ui.Form(close, new HiddenField("unsubscribe", sender), new HiddenField("way", p.Way), new HiddenField("shown", p.Shown)) { Id = form, Layout = "" }],
                 [],
                 [new LinkButton(close, "common.cancel", ButtonKind.Quiet), new Button(p.Way == Unsubscribed.Link ? "tidy.unsubscribe.open" : "tidy.unsubscribe", ButtonKind.Primary) { FormId = form }], size: 's')
-            { TitleValues = [("name", Shown.Of(name))] }.Write(ref h);
+            { Over = true, TitleValues = [("name", Shown.Of(name))] }.Write(ref h);          // over the page also without script: the bar of the page never lies on the text
         }
     }
 
