@@ -295,6 +295,7 @@ outbox.reason.too_large = Die Mail ist zu groß.
 outbox.reason.rejected = Der Mailserver hat die Mail abgelehnt.
 outbox.reason.broken = Die gespeicherte Mail ist beschädigt und kann nicht gesendet werden.
 outbox.reason.no_mailbox = Das Postfach dieser Mail ist nicht mehr verbunden.
+outbox.reason.access_ended = Dein Zugang war beendet. Die Mail wurde nicht gesendet.
 compose.discard_title = Mail verwerfen?
 compose.discard_text = Die Mail und ihre Dateien sind dann weg.
 hint.discarded = Verworfen.

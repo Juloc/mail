@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- A person whose access ends has no mailbox read any more; mail that waited to be sent stays unsent
+
 ## 0.1.0-dev.35 (pre-release)
 
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk

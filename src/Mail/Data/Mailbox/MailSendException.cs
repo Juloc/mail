@@ -10,9 +10,9 @@ public enum SendFault { Passing, Final, Unsure }
 public static class SendReason
 {
     public const string Unreachable = "unreachable", Busy = "busy", Unsure = "unsure", Address = "address", SignIn = "sign_in", TooLarge = "too_large",
-        Rejected = "rejected", Broken = "broken", NoMailbox = "no_mailbox";
+        Rejected = "rejected", Broken = "broken", NoMailbox = "no_mailbox", AccessEnded = "access_ended";
 
-    public static readonly IReadOnlyList<string> All = [Unreachable, Busy, Unsure, Address, SignIn, TooLarge, Rejected, Broken, NoMailbox];
+    public static readonly IReadOnlyList<string> All = [Unreachable, Busy, Unsure, Address, SignIn, TooLarge, Rejected, Broken, NoMailbox, AccessEnded];
 }
 
 /// <summary>

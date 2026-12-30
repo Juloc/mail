@@ -39,7 +39,7 @@ public sealed class CouponRound(NpgsqlDataSource db, IMailServerFactory factory,
         await SetMarksAsync(ct);
         await CouponMenu.RefreshAsync(db, ct);
         var total = CouponResult.None;
-        foreach (var owner in await db.QueryAsync("select distinct owner_id from mail_account where " + LabelOn + " or (coupon_promos and coupon_since is not null) order by owner_id", static r => r.GetGuid(0), ct))
+        foreach (var owner in await db.QueryAsync("select distinct owner_id from mail_account where (" + LabelOn + " or (coupon_promos and coupon_since is not null)) and " + Access.Holds("mail_account.owner_id") + " order by owner_id", static r => r.GetGuid(0), ct))
         {
             ct.ThrowIfCancellationRequested();
             try { total += await PersonAsync(owner, ct); }

@@ -1,3 +1,4 @@
+using Mail.Data.Mailbox;
 using System.Collections.Concurrent;
 using Base.Core;
 using Base.Data;
@@ -56,7 +57,7 @@ public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound 
     /// <summary>The hourly pass: the mails whose wait is over, and what could not be moved last time, for everybody's rules.</summary>
     public async Task RunDueAsync(CancellationToken ct)
     {
-        foreach (var (owner, account) in await db.QueryAsync("select a.owner_id, a.id from mail_account a where a.owner_id in (select owner_id from mail_rule) order by 1, 2", static r => (r.GetGuid(0), r.GetGuid(1)), ct))
+        foreach (var (owner, account) in await db.QueryAsync($"select a.owner_id, a.id from mail_account a where a.owner_id in (select owner_id from mail_rule) and {Access.Holds("a.owner_id")} order by 1, 2", static r => (r.GetGuid(0), r.GetGuid(1)), ct))
         {
             ct.ThrowIfCancellationRequested();
             // a move the mailbox refused or could not be reached for is tried again; only a rule's runs, never the person's own

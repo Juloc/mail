@@ -79,6 +79,7 @@ public static class MailHost
         // slice F: the outbox sends mail ten seconds after "Senden" (the time of the "Rückgängig"); a mail that will not be sent is told once (DECISIONS 38)
         builder.Services.AddSingleton<Mail.Outbox.OutboxNotice>();
         builder.Services.AddHostedService<Mail.Outbox.OutboxWorker>();
+        builder.Services.AddSingleton<Base.Accounts.IAccessEnding, Mail.Outbox.MailAccessEnding>();          // what waits to leave stays when the access ends (C-32)
         // slice D: the sync of the mail headers (one round per person, a worker every 60 seconds) and the live news for the lists
         builder.Services.AddSingleton<Mail.Sync.SyncRound>();
         builder.Services.AddHostedService<Mail.Sync.SyncWorker>();

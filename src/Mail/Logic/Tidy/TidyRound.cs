@@ -38,7 +38,7 @@ public sealed class TidyRound(NpgsqlDataSource db, IMailServerFactory factory, S
             """, ct);
         await TidyMenu.RefreshAsync(db, ct);
         var total = TidyResult.None;
-        foreach (var owner in await db.QueryAsync("select distinct owner_id from mail_account where cleanup <> 'off' and tidy_from_uid is not null order by owner_id", static r => r.GetGuid(0), ct))
+        foreach (var owner in await db.QueryAsync($"select distinct owner_id from mail_account where cleanup <> 'off' and tidy_from_uid is not null and {Access.Holds("mail_account.owner_id")} order by owner_id", static r => r.GetGuid(0), ct))
         {
             ct.ThrowIfCancellationRequested();
             try { total += await PersonAsync(owner, ct); }

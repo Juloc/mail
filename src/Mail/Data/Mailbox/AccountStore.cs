@@ -64,9 +64,9 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     public async Task<string?> CachedGmailIdAsync(Guid ownerId, Guid accountId, string folderId, uint uid, CancellationToken ct) =>
         (await db.QueryAsync("select gmail_id from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and uid = $4", static r => r.GetString(0), ct, ownerId, accountId, folderId, (long)uid)).FirstOrDefault();
 
-    /// <summary>The row with its sealed password, for the factory.</summary>
+    /// <summary>The row with its sealed password, for the factory: nothing for a person whose access does not hold.</summary>
     public async Task<SealedAccount?> GetSealedAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
-        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(12)), ct, ownerId, accountId)).FirstOrDefault();
+        (await db.QueryAsync($"select {Columns}, secret from mail_account where owner_id = $1 and id = $2 and {Access.Holds("mail_account.owner_id")}", r => new SealedAccount(Read(r), r.GetFieldValue<byte[]>(12)), ct, ownerId, accountId)).FirstOrDefault();
 
     /// <summary>Connects a new account; the password is sealed here (bound to the new account's id) and not kept. The same address twice for one person is refused by the database (unique violation).</summary>
     public async Task<MailAccount> AddAsync(Guid ownerId, AccountDetails d, string password, DateTimeOffset? checkedAt, CancellationToken ct)
@@ -104,7 +104,7 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
         return found;
     }
 
-    /// <summary>Every connected account with its owner (for the sync worker).</summary>
+    /// <summary>Every connected account whose owner's access holds (for the sync worker, the inbox watcher and the kept connections).</summary>
     public async Task<IReadOnlyList<AccountRef>> ConnectedAccountsAsync(CancellationToken ct) =>
-        await db.QueryAsync("select owner_id, id from mail_account order by owner_id, id", static r => new AccountRef(r.GetGuid(0), r.GetGuid(1)), ct);
+        await db.QueryAsync($"select owner_id, id from mail_account where {Access.Holds("mail_account.owner_id")} order by owner_id, id", static r => new AccountRef(r.GetGuid(0), r.GetGuid(1)), ct);
 }
