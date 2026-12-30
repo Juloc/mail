@@ -37,6 +37,8 @@ jobs:
       BASE_TEST_DB: Host=127.0.0.1;Port=5432;Database=base;Username=base;Password=ci-throwaway
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Own CSS and kit overrides only get fewer (KIT-07, decision 1133 of the base)
+        run: python3 base/tools/kit-override.py --root .
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
