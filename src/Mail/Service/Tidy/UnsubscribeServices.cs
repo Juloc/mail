@@ -41,7 +41,7 @@ public sealed class PreviewUnsubscribe(Unsubscriber unsubscriber) : Service<Unsu
 }
 
 /// <summary>
-/// "Abbestellen" for one sender: one click (RFC 8058) where the newest mail offers it, else a mail to its <c>mailto:</c> address through the outbox, else the https link is answered for the person to open. What Mail did itself is kept.
+/// "Abbestellen" for one sender, by the way the question showed and no other: one click (RFC 8058), a mail to its <c>mailto:</c> address through the outbox, or the https link answered for the person to open. What Mail did itself is kept.
 /// </summary>
 [Tool]
 public sealed class UnsubscribeSender(Unsubscriber unsubscriber, UnsubscribePost post, TimeProvider clock) : Service<UnsubscribeInput, UnsubscribeResult>
@@ -57,17 +57,15 @@ public sealed class UnsubscribeSender(Unsubscriber unsubscriber, UnsubscribePost
         if (!offer.Ok) return offer.Error!;
         // nothing runs but what the question showed: a newer mail may name another target or text
         if (UnsubscribeQuestion.Of(offer.Value, c.In.Address, c.In.Way) is not { } q || q.Mark != c.In.Shown) return Unsubscriber.Changed;
-        var w = offer.Value.Ways;
         var now = clock.GetUtcNow();
-        string how;
-        if (q.Way == Unsubscribed.OneClick && await post.SendAsync(w.Link!, c.Ct)) how = Unsubscribed.OneClick;
-        else if (q.Way != Unsubscribed.Link && w.Mail is { } m)
+        // only the way that was shown: a request that fails is not followed by a mail, that is another question
+        if (q.Way == Unsubscribed.Link) return new UnsubscribeResult(Unsubscribed.Link, q.Target, null);
+        if (q.Way == Unsubscribed.OneClick)
         {
-            await OutboxStore.AddAsync(c.Tx, c.UserId, offer.Value.Account, new OutgoingMail([m.To], [], [], m.Subject, m.Text, null, []), now + OutboxWorker.Delay, c.Ct);
-            how = Unsubscribed.Mail;
+            if (!await post.SendAsync(offer.Value.Ways.Link!, c.Ct)) return Unsubscriber.Refused;
         }
-        else if (w.Link is { } link) return new UnsubscribeResult(Unsubscribed.Link, link.AbsoluteUri, null);
-        else return Unsubscriber.NoWay;
+        else await OutboxStore.AddAsync(c.Tx, c.UserId, q.Account, new OutgoingMail([q.Target], [], [], q.Subject!, q.Text!, null, []), now + OutboxWorker.Delay, c.Ct);
+        var how = q.Way;
         await c.Tx.ExecAsync("insert into mail_unsubscribe (owner_id, sender, how, at) values ($1, $2, $3, $4) on conflict (owner_id, sender) do update set how = excluded.how, at = excluded.at",
             c.Ct, c.UserId, c.In.Address, how, now);
         return new UnsubscribeResult(how, null, now);

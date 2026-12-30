@@ -116,11 +116,14 @@ public sealed class UnsubscribeTests
     }
 
     [Fact]
-    public async Task A_refused_click_falls_back_to_the_mail_and_without_one_to_the_link()
+    public async Task A_refused_click_tries_nothing_else_and_the_mail_is_its_own_question()
     {
         var (k, asked, id) = await StartAsync("<https://example.com/u>, <mailto:leave@example.com?subject=stop>", "List-Unsubscribe=One-Click", HttpStatusCode.Found);
         await using var _k = k;
-        Assert.Equal(Unsubscribed.Mail, (await UnsubscribeAsync(k)).Value.How);
+        Assert.Equal("tidy.unsubscribe_refused", (await UnsubscribeAsync(k)).Error!.Code);
+        Assert.Single(asked);
+        Assert.Equal(0, await OutboxAsync(k));
+        Assert.Equal(Unsubscribed.Mail, (await UnsubscribeAsync(k, way: Unsubscribed.Mail)).Value.How);
         Assert.Single(asked);
         Assert.Equal(1, await OutboxAsync(k));
 

@@ -73,7 +73,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
     private (Guid Account, string Id) _shown;                  // the mail in the third area: the one the address names, else the first listed
     private KeptState _kept = new();                           // only a mail the address names can be kept: the list holds none
     private UnsubscribePreview? _preview;
-    private bool _changed;
+    private string? _why;
     private Error? _noUnsubscribe;
     private string? _ask, _link;
     private Guid _owner;
@@ -91,10 +91,11 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (_ask == "unsubscribe" && _place.Sender is { } s)
         {
             // the question only: it names whom the press reaches
-            var seen = await c.Run(preview, new UnsubscribeInput(s, c.Query("way")));
-            _changed = c.Query("changed") is not null;
-            // the way that was asked for may be gone with a newer mail: then the question is for what there is now
-            if (!seen.Ok && seen.Error!.Code == Unsubscriber.Changed.Code) seen = await c.Run(preview, new UnsubscribeInput(s));
+            _why = c.Query("failed") is not null ? "tidy.unsubscribe.failed" : c.Query("changed") is not null ? "tidy.unsubscribe.changed" : null;
+            // after a request that failed the mail is offered, else the link: each is a question of its own
+            var seen = await c.Run(preview, new UnsubscribeInput(s, c.Query("failed") is not null ? Unsubscribed.Mail : c.Query("way")));
+            // the way that was asked for may not be there: then the question is for what there is now
+            if (!seen.Ok && seen.Error!.Code == Unsubscriber.Changed.Code) seen = await c.Run(preview, new UnsubscribeInput(s, c.Query("failed") is not null ? Unsubscribed.Link : null));
             if (seen.Ok) _preview = seen.Value; else _noUnsubscribe = seen.Error;
         }
         var who = await c.Run(senders, new GroupQuery(group));
@@ -181,6 +182,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         {
             var done = await c.Run(unsubscribe, new UnsubscribeInput(sender, form.Get("way"), form.Get("shown")));
             // not what the question showed: nothing was sent, the question comes again with what it is now
+            if (!done.Ok && done.Error!.Code == Unsubscriber.Refused.Code) return PageResult.Redirect(place.With(("ask", "unsubscribe"), ("failed", "1")));
             if (!done.Ok && done.Error!.Code == Unsubscriber.Changed.Code) return PageResult.Redirect(place.With(("ask", "unsubscribe"), ("way", form.Get("way")), ("changed", "1")));
             if (!done.Ok) return PageResult.Again(done.Error!);
             if (done.Value.How != Unsubscribed.Link) return PageResult.Redirect(here, "tidy.did_unsubscribed");
@@ -225,7 +227,7 @@ public sealed class TidyMailsPage(ReadTidyGroups groups, ReadTidySenders senders
         if (_ask == "unsubscribe" && _preview is { } p && _place.Sender is { } s)
         {
             var name = _senders.Senders.FirstOrDefault(x => x.Address == s)?.Name ?? s;
-            page.AddDialog(new UnsubscribeDialog(p, name, close, s, _changed ? "tidy.unsubscribe.changed" : null));
+            page.AddDialog(new UnsubscribeDialog(p, name, close, s, _why));
         }
         if (_ask == "rule") page.AddDialog(new RuleDialog(group, _senders, _place));
         if (_ask == "folder") page.AddDialog(new FolderDialog(_place, _owner));

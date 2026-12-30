@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Base.Data;
 using Mail.Tidy;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Tidy;
 
@@ -35,9 +36,9 @@ public sealed partial class TidyPageTests
         return await k.Kit.Client.SendAsync(post, Ct);
     }
 
-    private static async Task<GroupKit> WithMailsAsync()
+    private static async Task<GroupKit> WithMailsAsync(Action<IServiceCollection>? more = null)
     {
-        var k = await GroupKit.StartAsync();
+        var k = await GroupKit.StartAsync(more);
         k.Ai.Choose = subject => subject.Contains("Angebot") ? Groups.Offers : "";
         await k.AddAsync("Shop <shop@example.com>", "Angebot eins");
         await k.AddAsync("Shop <shop@example.com>", "Angebot zwei", days: 80);
@@ -238,6 +239,28 @@ public sealed partial class TidyPageTests
 
     /// <summary>The fields the question's form holds, as a press sends them.</summary>
     private static (string, string)[] Press(string html) => [("unsubscribe", Hidden(html, "unsubscribe")), ("way", Hidden(html, "way")), ("shown", Hidden(html, "shown"))];
+
+    [Fact]
+    public async Task A_failing_server_request_sends_no_mail_and_offers_the_mail_as_its_own_question()
+    {
+        await using var k = await WithMailsAsync(s => s.AddSingleton(new Mail.Integrations.UnsubscribePost(() => new Failing())));
+        var newest = await k.AddAsync("News <news@example.com>", "Rundbrief neu", unsubscribable: true, days: 20);
+        k.Server.ListHeadersOf[newest] = new Mail.Data.Mailbox.ListHeaders("<https://lists.example.com/u>, <mailto:leave@lists.example.com>", "List-Unsubscribe=One-Click",
+            "mx.google.com; dkim=pass header.i=@example.com header.s=s1");
+        var question = (await GetAsync(k, "/tidy/group/newsletters?s=news@example.com&ask=unsubscribe")).Html;
+        Assert.Contains("https://lists.example.com/u", question);
+
+        var pressed = await PostAsync(k, "/tidy/group/newsletters?s=news@example.com", null, Press(question));
+        Assert.Equal(0, await k.Data.Write.ScalarAsync<long>("select count(*) from mail_outbox where owner_id = $1", Ct, k.Owner));
+        var next = (await GetAsync(k, pressed.Headers.Location!.ToString())).Html;
+        Assert.Contains("leave@lists.example.com", next);
+        Assert.Equal(Unsubscribed.Mail, Hidden(next, "way"));
+    }
+
+    private sealed class Failing : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+    }
 
     [Fact]
     public async Task A_newer_mail_between_question_and_press_sends_nothing_and_asks_again()

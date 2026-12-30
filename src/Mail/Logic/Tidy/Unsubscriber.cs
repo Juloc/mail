@@ -38,6 +38,7 @@ public sealed class Unsubscriber(NpgsqlDataSource db, IMailServerFactory factory
     public static Error Unknown => Error.NotFound("tidy.sender_not_found", "There is no mail of this sender.");
     public static Error NoWay => Error.Conflict("tidy.no_unsubscribe", "The sender's newest mail offers no safe way to unsubscribe.");
 
+    public static Error Refused => Error.Conflict("tidy.unsubscribe_refused", "The sender's server did not accept the request. Nothing else was tried. A mail or the link is a question of its own.");
     public static Error Changed => Error.Conflict("tidy.unsubscribe_changed", "What unsubscribing would do is not what was shown. Nothing was sent. Ask again.");
 
     public async Task<Result<UnsubscribeOffer>> OfferAsync(Guid owner, string sender, CancellationToken ct)
