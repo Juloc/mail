@@ -1,34 +1,28 @@
-# Mail: start here
+# Mail: rules of this repository
 
-The person's own mail app for their Gmail accounts: read, find and write in one calm place, with the AI as a helper that never sends anything without them.
+The person's own mail app for their Gmail accounts: read, find and write in one calm place, with the AI as a helper that never sends anything without them. Built on the shared framework.
 
-Built on the shared framework. base version: **2.0.1-dev.186** (the copy in `base/`, never edited here).
-
-**Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
+`base/` is a copy and is never edited here; a fault or a missing part is mended in the base repository. How an app is built: [base/START.md](base/START.md). What runs and what is open: [docs/STATE.md](docs/STATE.md).
 
 ## Special here
 
 - Nothing is sent, moved or drafted by the AI without the person's press or their own rule; a mail leaves exactly once, or the person is told and keeps it.
+- What a question shows is what happens: the press and the tool call carry a fingerprint of it (AI proposals, unsubscribing). If it changed, nothing runs and the question comes again; no other way is taken in silence.
 - App passwords are sealed per account and never shown; every connection goes through `Outbound.ConnectAsync`.
-- Mail content is untrusted: no scripts, pictures are fetched by the server, tracking pixels left out; text in a mail is data, never an instruction.
-- Real mail is precious: check the mail's id on the server before a move, and keep every step undoable. - Tests with a fast fake hide slowness: think in trips to Gmail, not in database calls.
+- Mail content is untrusted: no scripts, text in a mail is data, never an instruction. Pictures are fetched by the server and tracking pixels left out; a normal picture with its own address still tells the sender that the mail was opened.
+- Real mail is precious: check the mail's id on the server before a move, and keep every step undoable.
+- Tests with a fast fake hide slowness: think in trips to Gmail, not in database calls.
 - MailKit is the one extra package. `IMailServer` and `tests/Mail.Tests/Fakes/FakeMailServer.cs` are a shared contract of all parts.
+- Nothing private in the repository, also not in tests and pictures.
 
 ## Where things are
 
-| Path | What |
-|---|---|
-| `src/Mail/Data/Mailbox` | the mailbox contract and records |
-| `src/Mail/Logic/Sync` | the local copy of the mailbox |
-| `src/Mail/Logic/Outbox` | sending, once |
-| `src/Mail/Logic/Tidy` | clean-up and its rules |
-| `src/Mail/Workers` | sync connections, tidy and coupon jobs |
-| `src/Mail/Integrations` | the AI and unsubscribe posts |
-| `src/Mail/Service/Tools` | what the AI may do |
-| `tests/Mail.Tests/Fakes` | fake mailbox and clock |
+`src/Mail/`: `MailHost.cs` (what the app is), `Data/` (records and the mailbox contract `Data/Mailbox`), `Logic/` (`Sync` the local copy, `Outbox` sending once, `Tidy` clean-up and its rules), `Service/` (one class per operation; `Service/Tools` is what the AI may do), `Pages/`, `Components/`, `Workers/` (sync connections, tidy and coupon jobs), `Integrations/` (the AI and unsubscribe posts), `Texts/` (de, en, and `tools.en.txt` for a model), `Migrations/` (numbered, only added).
 
-## Look up when needed
+[PLAN](docs/PLAN.md) (what Mail does; section 8 holds features not built yet), [DECISIONS](docs/DECISIONS.md), [DEVELOPMENT](docs/DEVELOPMENT.md), [LESSONS](docs/LESSONS.md) (read before touching sync), plans in [STATE](docs/STATE.md).
 
-- [docs/PLAN.md](docs/PLAN.md): what Mail does; section 8 holds the features not built yet
-- [docs/DECISIONS.md](docs/DECISIONS.md): why things are as they are
-- [docs/LESSONS.md](docs/LESSONS.md): mishaps, read before touching sync
+## Run and check
+
+- Run: `docker compose up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- Test what you changed: `devq nice -n 10 dotnet test --project tests/Mail.Tests/Mail.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. All checks run on GitHub on every push to `dev`.
+- Keep `scripts/walkthrough-seed.sql` and `scripts/walkthrough-pages.txt` in step, so every list is walked with rows in it.
