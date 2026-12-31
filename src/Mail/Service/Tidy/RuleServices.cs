@@ -53,7 +53,7 @@ public sealed class ReadTidyRules(TimeProvider clock) : Service<None, RulesView>
             where n <= {MaxSenders} order by rule_id, sender
             """, static r => (Rule: r.GetGuid(0), Sender: r.GetString(1), Out: r.GetBoolean(2), Own: r.GetBoolean(3), First: r.GetFieldValue<DateTimeOffset>(4)), c.UserId);
         var runs = batch.Add("""
-            select r.rule_id, r.id, r.day, count(i.gmail_id) filter (where i.state in ('moved', 'restored', 'lost'))::int, r.updated, r.undo
+            select r.rule_id, r.id, r.day, coalesce(sum(i.copies) filter (where i.state in ('moved', 'restored', 'lost')), 0)::int, r.updated, r.undo
             from mail_clean_run r join mail_clean_item i on i.run_id = r.id and i.owner_id = r.owner_id
             where r.owner_id = $1 and r.rule_id is not null and r.created > $2
             group by r.id order by r.updated desc

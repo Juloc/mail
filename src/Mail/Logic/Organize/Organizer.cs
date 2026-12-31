@@ -41,6 +41,7 @@ public static class Organizer
     public static Error UndoNone => Error.NotFound("organize.undo_none", "There is nothing to take back (any more).");
     public static Error InTrash => Error.Conflict("organize.in_trash", "These mails are in the trash already.");
     public static Error MovedOn => Error.Conflict("organize.moved_on", "These mails are not in this folder any more.");
+    public static Error MoreThanSaid => Error.Conflict("organize.more_than_said", "There is more of a mail in the folder than the question said. Nothing was changed: ask again.");
     public static Error NoIdentity => Error.Conflict("organize.no_id", "A mail cannot be identified safely, so nothing was changed.");
 
     /// <summary>Takes mails that left a folder on the server out of the cache. $1 owner, $2 account, $3 folder, $4 ids.</summary>
@@ -96,7 +97,11 @@ public static class Organizer
         HoldAsync(services.GetRequiredService<SyncRound>(), services.GetRequiredService<DataSources>().Write, owner, account, ids, also, ct);
 
     /// <summary>One move: whose mailbox, from where to where. <paramref name="FromAll"/>: the source is All Mail, which holds every mail outside trash and spam, so a mail found there may have been in the target all along.</summary>
-    public sealed record Route(NpgsqlDataSource Db, Guid Owner, Guid Account, string From, string To, bool FromAll = false);
+    public sealed record Route(NpgsqlDataSource Db, Guid Owner, Guid Account, string From, string To, bool FromAll = false)
+    {
+        /// <summary>Set for a step a question came before: it moves nothing when the source holds more than the question said.</summary>
+        public Questions? Questions { get; init; }
+    }
 
     /// <summary>What a move did with each id. The values are the labels the mail had before it was moved.</summary>
     public sealed class Moving
@@ -109,6 +114,9 @@ public static class Organizer
 
         /// <summary>In the target without this step: somebody else put it there. Nothing moved, nothing to take back.</summary>
         public HashSet<string> Already { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Nothing was moved: the source holds more than the question before the step said.</summary>
+        public bool MoreThanSaid { get; set; }
 
         /// <summary>The further copies of the mails that were moved by this call (<see cref="Copies"/>).</summary>
         public int Further { get; set; }
@@ -137,6 +145,11 @@ public static class Organizer
         if (wanted.Length == 0) return result;
         if (IsInbox(r.To)) await KeepInInboxAsync(r.Db, r.Owner, r.Account, wanted, ct);
         var found = await server.FindAsync(r.From, wanted, ct);
+        if (r.Questions?.MoreThanSaid(r.Owner, r.Account, r.From, found) == true)
+        {
+            result.MoreThanSaid = true;
+            return result;
+        }
         var move = wanted.Where(found.ContainsKey).ToList();
         if (r.FromAll && move.Count > 0)
         {
@@ -370,12 +383,13 @@ public static class Organizer
     public static async ValueTask<Result<Organized>> MoveAsync(IServiceProvider services, SqlTx tx, Prepared p, string from, string to, string toRole, TimeProvider clock, CancellationToken ct)
     {
         var db = services.GetRequiredService<DataSources>().Write;
-        var route = new Route(db, p.Owner, p.Account.Id, from, to, from == p.Folder && p.Role == "all");
+        var route = new Route(db, p.Owner, p.Account.Id, from, to, from == p.Folder && p.Role == "all") { Questions = toRole == "trash" ? services.GetRequiredService<Questions>() : null };
         using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [from, to], ct);
         Moving? moving = null;
         var failed = await OnServerAsync(p, async s => moving = await MoveMailsAsync(s, route, p.Ids, static _ => ListStep, ct, partly: true), ct);
         if (failed is not null) return failed;
         var done = moving!;
+        if (done.MoreThanSaid) return MoreThanSaid;
         // the Undo first, at once and on its own: from here on the mails are moved, whatever becomes of this request (trash_mail runs without a question because it can be taken back)
         var ours = done.Ours;
         var id = Guid.Empty;
@@ -442,18 +456,21 @@ public static class Organizer
         string[] there = [];
         var deleted = 0;
         var isTrash = true;
+        var more = false;
         var failed = await OnServerAsync(p, async s =>
         {
             // the role is asked from the mailbox itself: what is deleted here is gone for good
             isTrash = (await s.RolesAsync(ct)).GetValueOrDefault(p.Folder) == "trash";
             if (!isTrash) return;
             var found = await s.FindAsync(p.Folder, p.Ids, ct);
+            if (more = services.GetRequiredService<Questions>().MoreThanSaid(p.Owner, p.Account.Id, p.Folder, found)) return;
             var uids = Uids(found, found.Keys);
             if (uids.Length > 0) await s.DeleteAsync(p.Folder, uids, ct);
             (there, deleted) = ([.. found.Keys], uids.Length);
         }, ct);
         if (failed is not null) return failed;
         if (!isTrash) return NoTrash;
+        if (more) return MoreThanSaid;
         string[] gone = [.. p.Ids.Except(there, StringComparer.Ordinal)];
         if (gone.Length > 0) await services.GetRequiredService<DataSources>().Write.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, p.Folder, gone);
         if (there.Length == 0) return GoneFromTrash;

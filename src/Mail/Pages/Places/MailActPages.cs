@@ -1,3 +1,4 @@
+using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
@@ -24,7 +25,7 @@ internal static class ReturnTo
 /// (also "unread": the page would mark the mails read again).
 /// </summary>
 [Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
-public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, JoinUndos join, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes, ListMail lists) : Page
+public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, PreviewDeleteForever going, JoinUndos join, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes, ListMail lists) : Page
 {
     private enum Ask { None, Folder, Delete, Refused }
 
@@ -35,7 +36,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     private int _goneRows;                                // chosen rows that are not there any more
     private Guid _account;                                // or the conversation of the reading page: its account and its mails
     private string[] _mails = [];
-    private int _count;                                   // how many mails the question is about
+    private int _count, _listed;                          // how many mails the question is about (every copy), and how many mails they are
+    private bool _changed;                                // there is more now than the question before this press said
     private IReadOnlyList<FolderRow> _choices = [];
 
     private bool Conversation => _mails.Length > 0;
@@ -80,12 +82,19 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var targets = await TargetsAsync(c, action == MailActions.DeleteForever ? MailActions.DeleteForeverYes : action, target);
         // an account or mail that is not the person's stays "not found"; a mailbox that does not answer is said on the list
         if (!targets.Ok) return await Refuse(c, Conversation ? _account : Guid.Empty, targets.Error!);
-        if (action == MailActions.DeleteForever)
+        // the question says what goes on the server now, every copy of a mail counted; a "yes" that would take more than it said is asked again (C-33)
+        var said = int.TryParse(form.Get("n"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null;
+        if (action == MailActions.DeleteForever || (action == MailActions.DeleteForeverYes && said is not null))
         {
-            _count = Conversation ? targets.Value.Count : targets.Value.Count + _goneRows;          // mails, not rows
-            if (_count == 0) return PageResult.From(Organizer.GoneFromTrash);
-            _ask = Ask.Delete;
-            return PageResult.Render();
+            var goes = await GoingAsync(c, targets.Value);
+            if (!goes.Ok) return await Refuse(c, Conversation ? _account : Guid.Empty, goes.Error!);
+            if (action == MailActions.DeleteForever || goes.Value.Going > said)
+            {
+                (_count, _listed, _changed) = (goes.Value.Going, goes.Value.Listed, action == MailActions.DeleteForeverYes);
+                if (_count == 0) return PageResult.From(Organizer.GoneFromTrash);
+                _ask = Ask.Delete;
+                return PageResult.Render();
+            }
         }
         var deleting = action == MailActions.DeleteForeverYes;
         if (targets.Value.Count == 0)
@@ -143,6 +152,20 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var back = leaves ? _page : next;
         // the page knows exactly where to go on: the next mail, the rest of the conversation or the same list (base would lead back to the mail that just left)
         return PageResult.Onward(why is null ? next : Told(next, stuck, why, partly: true), hint, values, undo.Count == 0 ? null : new HintAction(MailUndoPage.Address(undo, back), "common.undo", Post: true));
+    }
+
+    // what deleting these for good would take, asked of the mailbox folder by folder, a hundred at most at a time
+    private async ValueTask<Result<(int Going, int Listed)>> GoingAsync(PageContext c, IReadOnlyList<RowRef> targets)
+    {
+        var (all, listed) = (0, 0);
+        foreach (var group in targets.GroupBy(r => (r.Account, r.Folder)))
+            foreach (var ids in group.Select(r => r.Id).Distinct(StringComparer.Ordinal).Chunk(MailSelection.MaxMails))
+            {
+                var said = await c.Run(going, new MailSelection(group.Key.Account, group.Key.Folder, ids));
+                if (!said.Ok && said.Error!.Code != "mail.not_found") return said.Error!;          // none of these is there any more: nothing of them goes
+                if (said.Ok) (all, listed) = (all + said.Value.Going, listed + said.Value.Listed);
+            }
+        return (all, listed);
     }
 
     /// <summary>
@@ -267,8 +290,15 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         if (_threads) hidden.Add(new HiddenField("threads", "1"));
         if (_ask == Ask.Delete)
         {
-            hidden.Insert(0, new HiddenField("do", MailActions.DeleteForeverYes));
-            page.Title("org.delete_forever").AddDialog(new ConfirmDialog(_count == 1 ? "org.delete_title_one" : "org.delete_title", [new Muted("org.delete_text")], "org.delete_do", ListAddress.Act, cancel) { Fields = [.. hidden], TitleValues = [("n", _count.ToString(System.Globalization.CultureInfo.InvariantCulture))] });
+            var number = _count.ToString(CultureInfo.InvariantCulture);
+            hidden.InsertRange(0, [new HiddenField("do", MailActions.DeleteForeverYes), new HiddenField("n", number)]);
+            List<IComponent> words = [];
+            if (_changed) words.Add(Notice.Warn("org.delete_changed"));
+            // a mail that lies there more than once: said in words, since the list shows it as the same mail
+            if (_count > _listed)
+                words.Add(new Muted(_listed == 1 ? new Say("org.delete_copies_one", ("n", number)) : new Say("org.delete_copies", ("mails", _listed.ToString(CultureInfo.InvariantCulture)), ("n", number))));
+            words.Add(new Muted("org.delete_text"));
+            page.Title("org.delete_forever").AddDialog(new ConfirmDialog(_count == 1 ? "org.delete_title_one" : "org.delete_title", [.. words], "org.delete_do", ListAddress.Act, cancel) { Fields = [.. hidden], TitleValues = [("n", number)] });
             return;
         }
         const string id = "move-form";

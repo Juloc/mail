@@ -51,7 +51,7 @@ public sealed class PreviewDraftProposal(IServiceProvider services) : Service<Pr
 }
 
 [NoTool("a preview is run by the tool door for the tool that names it, as part of its question")]
-public sealed class PreviewMoveProposal(IServiceProvider services) : Service<ProposalRun, MovePreview>
+public sealed class PreviewMoveProposal(IServiceProvider services, Organize.Questions questions) : Service<ProposalRun, MovePreview>
 {
     private const int FromLength = 28, SubjectLength = 36;
 
@@ -80,16 +80,19 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
             var name = (await server.FoldersAsync(ct)).FirstOrDefault(f => f.Id == move.Target)?.Name ?? move.Target;
             // each mail is looked up by its Gmail id, as the run does: another mail under the same number is never shown as the one meant
             var heads = new Dictionary<(string, string), MailHeader>();
+            var further = 0;
             foreach (var folder in pending.GroupBy(m => m.Folder, StringComparer.Ordinal))
             {
                 var found = await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId).Where(i => i.Length > 0)], ct);
                 if (found.Count == 0) continue;
+                questions.Say(c.UserId, move.AccountId, folder.Key, found);
+                further += Organize.Organizer.Copies(found, found.Keys);
                 foreach (var h in await server.HeadersOfAsync(folder.Key, [.. found.Values.Select(u => u[0]).Order()], ct)) heads[(folder.Key, h.GmailId)] = h;
             }
             var mails = pending.Select(m => heads.TryGetValue((m.Folder, m.GmailId), out var h)
                 ? new MovePreviewMail(m.Folder, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true)
                 : new MovePreviewMail(m.Folder, "", "", false)).ToList();
-            return new MovePreview($"Move exactly these {mails.Count} mails into the target folder. Nothing else is moved.", await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
+            return new MovePreview($"Move exactly these {mails.Count + further} mails into the target folder. Nothing else is moved." + (further > 0 ? " Some of the listed mails lie there more than once: every copy is moved." : ""), await MailAccess.AddressOfAsync(services, c.UserId, move.AccountId, ct), move.Target, Cut(name, NewMove.MaxFolder), mails);
         }
     }
 

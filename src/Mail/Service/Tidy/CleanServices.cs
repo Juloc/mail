@@ -13,6 +13,7 @@ internal static class CleanStart
 {
     public static Error Busy => Error.Conflict("tidy.run_busy", "A run of Aufräumen is still going. Wait for it, or stop it.");
     public static Error Nothing => Error.Conflict("tidy.run_empty", "There is nothing to tidy with this choice.");
+    public static Error MoreThanShown => Error.Conflict("tidy.more_than_shown", "There is more to tidy than was shown. Nothing was moved: look at the numbers and press again.");
 
     public static async ValueTask<Result<RunView>> RunAsync<T>(Call<T> c, IReadOnlyList<CleanChoice> choices, Jobs jobs, CleanRound clean, TimeProvider clock)
     {
@@ -34,12 +35,15 @@ internal static class CleanStart
             var mails = choice.Mails;
             var all = senders is null && mails is null;
             total += await c.Tx.ExecAsync(GroupSql.With + """
-                insert into mail_clean_item (run_id, owner_id, account_id, gmail_id, grp, sender, target, folder)
-                select $3, $1, i.account_id, i.gmail_id, i.grp, i.sender, $5, $6 from item i
+                insert into mail_clean_item (run_id, owner_id, account_id, gmail_id, grp, sender, target, folder, copies)
+                select $3, $1, i.account_id, i.gmail_id, i.grp, i.sender, $5, $6, i.copies from item i
                 where i.grp = $4 and ($7 or i.sender = any($8) or (i.account_id, i.gmail_id) in (select * from unnest($9::uuid[], $10::text[])))
                 on conflict do nothing
                 """, c.Ct, owner, GroupSql.Cutoff(clock), run, choice.Group, target.Target, target.Folder ?? "", all, senders ?? [],
                 (mails ?? []).Select(m => m.Account).ToArray(), (mails ?? []).Select(m => m.Id).ToArray());
+            // what the page showed is what may go (C-33): more than that is shown first
+            if (choice.Shown is { } shown && (await c.Tx.QueryAsync("select coalesce(sum(copies), 0)::int from mail_clean_item where owner_id = $1 and run_id = $2 and grp = $3", static r => r.GetInt32(0), c.Ct, owner, run, choice.Group))[0] > shown)
+                return MoreThanShown;
         }
         if (total == 0) return Nothing;          // the whole write is rolled back, also a "no" of this press
         await jobs.QueueAsync(c.Tx, CleanJob.Name, CleanJob.Key(run, false), new CleanWork(owner, run, false), ct: c.Ct);
@@ -63,9 +67,10 @@ internal static class CleanStart
 internal static class RunRead
 {
     private const string Sql = """
-        select r.id, r.state, r.undo, r.created, r.rule_id, coalesce(i.grp, ''), count(i.gmail_id)::int,
-               count(*) filter (where i.state = 'waiting')::int, count(*) filter (where i.state = 'moved')::int, count(*) filter (where i.state = 'kept')::int, count(*) filter (where i.state = 'gone')::int,
-               count(*) filter (where i.state = 'failed')::int, count(*) filter (where i.state = 'restored')::int, count(*) filter (where i.state = 'lost')::int, max(nullif(i.reason, ''))
+        select r.id, r.state, r.undo, r.created, r.rule_id, coalesce(i.grp, ''), coalesce(sum(i.copies), 0)::int,
+               coalesce(sum(i.copies) filter (where i.state = 'waiting'), 0)::int, coalesce(sum(i.copies) filter (where i.state = 'moved'), 0)::int, coalesce(sum(i.copies) filter (where i.state = 'kept'), 0)::int,
+               coalesce(sum(i.copies) filter (where i.state = 'gone'), 0)::int, coalesce(sum(i.copies) filter (where i.state = 'failed'), 0)::int, coalesce(sum(i.copies) filter (where i.state = 'restored'), 0)::int,
+               coalesce(sum(i.copies) filter (where i.state = 'lost'), 0)::int, max(nullif(i.reason, ''))
         from mail_clean_run r left join mail_clean_item i on i.run_id = r.id and i.owner_id = r.owner_id
         where r.owner_id = $1 and r.id = any($2)
         group by r.id, i.grp order by r.created desc, r.id, i.grp

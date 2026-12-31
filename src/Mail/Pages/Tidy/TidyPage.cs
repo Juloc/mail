@@ -23,12 +23,13 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
     private int _rules, _labels;
     private AiState? _ai;                       // asked only while a group waits for the AI
     private HashSet<string> _off = [];
-    private bool _info;
+    private bool _info, _more;
 
     public override async ValueTask Load(PageContext c)
     {
         _off = TidyWords.Off(c.Query("off"));
         _info = c.Query("never") == "1";
+        _more = c.Query("more") == "1";
         var found = await c.Run(groups, default);
         if (!found.Ok) { c.Fail(found.Error!); return; }
         _view = found.Value;
@@ -61,8 +62,12 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
                 return halted.Ok ? PageResult.Redirect(back, "tidy.did_halted") : PageResult.Again(halted.Error!);
             case "run":
                 // what is ticked is what is taken; a group with its switch off is not sent
-                var chosen = form.GetAll("g").Where(g => Groups.All.Contains(g)).Distinct().Select(g => new CleanChoice(g)).ToList();
+                // with the number each tile showed: more than that is shown first, not moved
+                var shown = form.GetAll("shown");
+                var chosen = form.GetAll("g").Where(g => Groups.All.Contains(g)).Distinct()
+                    .Select(g => new CleanChoice(g) { Shown = int.TryParse(shown.FirstOrDefault(v => v.StartsWith(g + ":", StringComparison.Ordinal))?[(g.Length + 1)..], out var n) ? n : null }).ToList();
                 var run = await c.Run(start, new CleanInput(chosen));
+                if (!run.Ok && run.Error!.Code == "tidy.more_than_shown") return PageResult.Redirect(TidyWords.Address("/tidy", ("off", off), ("more", "1")));
                 return run.Ok ? PageResult.Redirect(TidyWords.Address("/tidy", ("run", run.Value.Id.ToString("D")))) : PageResult.Again(run.Error!);
             case "stoprun" when Guid.TryParse(form.Get("run"), out var stop):
                 var stopped = await c.Run(stopRun, stop);
@@ -81,12 +86,14 @@ public sealed class TidyPage(ReadTidyGroups groups, ReadTidyRuns runs, ReadTidyR
         page.Add(new TidyHead("proposals", _rules, _runs.Any(r => r.Total > 0), TidyWords.Address("/tidy", ("never", "1"), ("off", TidyWords.OffText(_off)))));
         // named parts: the end of a look-through or a run is put in place without a page load (SumBar.js)
         List<IComponent> notices = [];
+        if (_more) notices.Add(Notice.Warn("err.tidy.more_than_shown"));
         if (_labels > 0) notices.Add(new LabelsLine(_labels));
         if (_view.Look.State == LookState.Failed) notices.Add(Notice.Info("tidy.look_failed"));
         if (_ai is { } ai) notices.Add(new TidyAiLine(ai, _view.Look));
         if (_run is { Undo: RunState.Done } back) notices.Add(Notice.Info(back.Lost > 0 ? "tidy.back_partly" : "tidy.back_all"));
         page.Add(new SwapPart("tidy-notices", [.. notices]));
-        page.Add(new SwapPart("tidy-tiles", new Base.Ui.Form(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off))), new TidyBoard(_view, Shown(), _off)) { Id = PickForm, Layout = "" }));
+        IComponent[] shown = [new TidyBoard(_view, Shown(), _off), .. _view.Groups.Where(g => g.Count > 0).Select(g => new HiddenField("shown", g.Group + ":" + g.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+        page.Add(new SwapPart("tidy-tiles", new Base.Ui.Form(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off))), shown) { Id = PickForm, Layout = "" }));
         page.Add(new SwapPart("tidy-bar", new TidyBar(_view, Shown(), _off)));
         if (_info) page.AddDialog(TidyNever.Dialog(TidyWords.Address("/tidy", ("off", TidyWords.OffText(_off)))));
     }

@@ -12,7 +12,7 @@ namespace Mail.Tidy;
 /// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
 /// filled copy, a folder table too small to be counted), and a join chosen on such a guess took 25 seconds. The mails are grouped by their id byte by byte (<c>collate "C"</c>): sorting tens of thousands by a language's rules took much longer.</para>
 /// <para><c>free</c> holds the mails past the guards that need no group (rules for a sender read it). Archive and folder targets are for mail in the inbox only: elsewhere it is filed already.</para>
-/// <para><c>item</c> has one row per mail (account and id, whatever folders it is in) with <c>grp</c> null for a sort nobody judged yet (<c>judged_by</c>: rule or ai).</para>
+/// <para><c>item</c> has one row per mail (account and id, whatever folders it is in; <c>copies</c> says how often it lies where a run takes it from) with <c>grp</c> null for a sort nobody judged yet (<c>judged_by</c>: rule or ai).</para>
 /// </summary>
 public static class GroupSql
 {
@@ -50,7 +50,9 @@ public static class GroupSql
             select h.account_id, h.gmail_id collate "C" as gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
                    bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk', 'archive'))) as excluded,
                    coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, max(h.signs) as signs, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
-                   min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder          -- the inbox has this one name (IMAP); what else is left here is a label
+                   min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder,          -- the inbox has this one name (IMAP); what else is left here is a label
+                   -- how often the mail lies in the folder a run takes it from: every copy moves, so every copy is counted
+                   coalesce(nullif(count(*) filter (where h.folder_id = '{Organizer.Inbox}'), 0), cardinality(array_positions(array_agg(h.folder_id), min(h.folder_id))))::int as copies
             from mail_header h
             where h.owner_id = $1 and h.gmail_id <> '' and h.account_id = any (array(select account_id from ready))
             group by h.account_id, h.gmail_id collate "C"),
@@ -60,7 +62,7 @@ public static class GroupSql
               and m.sender not in (select address from written)
               and m.sender not in (select sender from answered)),
         item as materialized (
-            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.seen, m.from_text, m.row_id, m.inbox_folder, m.other_folder, x.grp, x.judged_by
+            select m.account_id, m.gmail_id, m.sender, m.pattern, m.at, m.arrived, m.seen, m.from_text, m.row_id, m.inbox_folder, m.other_folder, m.copies, x.grp, x.judged_by
             from free m
             left join mail_sort x on x.owner_id = $1 and x.account_id = m.account_id and x.sender = m.sender and x.pattern = m.pattern
             where x.grp is null or (x.grp <> '{Groups.Nothing}'

@@ -17,27 +17,27 @@ public sealed class RuleRunner(NpgsqlDataSource db, LookSteps steps, CleanRound 
 {
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _one = new();
 
-    private sealed record Found(string GmailId, string Sender, string Group, Guid Rule, string Target, string Folder);
+    private sealed record Found(string GmailId, string Sender, string Group, Guid Rule, string Target, string Folder, int Copies = 1);
 
     /// <summary>A mail a rule may take, before its wait: <paramref name="Kind"/> is the group its sort was judged into (null: nobody judged), <paramref name="Signs"/> what its own words say (<see cref="MailSigns"/>).</summary>
     private sealed record Candidate(Found Mail, string? Kind, int Signs, DateTimeOffset Arrived);
 
     private static readonly string FindSql = GroupSql.With + $"""
         , chosen as (
-            select i.account_id, i.gmail_id, i.sender, i.grp, r.id as rule, r.target, r.folder, i.grp as kind, i.arrived, i.row_id
+            select i.account_id, i.gmail_id, i.sender, i.grp, r.id as rule, r.target, r.folder, i.grp as kind, i.arrived, i.row_id, i.copies
             from item i join mail_rule r on r.owner_id = $1 and r.grp = i.grp
             where i.account_id = $3 and i.inbox_folder is not null and i.arrived >= r.created
               and i.sender not in (select s.sender from mail_rule_sender s where s.owner_id = $1 and s.own)
               and (r.id, i.sender) not in (select s.rule_id, s.sender from mail_rule_sender s where s.owner_id = $1 and s.excluded)
             union all
             select f.account_id, f.gmail_id, f.sender, '', r.id, r.target, r.folder,
-                   case when x.judged_by = '{JudgedBy.Rule}' and x.grp = '{Groups.Newsletters}' and not f.unsub then null else x.grp end, f.arrived, f.row_id
+                   case when x.judged_by = '{JudgedBy.Rule}' and x.grp = '{Groups.Newsletters}' and not f.unsub then null else x.grp end, f.arrived, f.row_id, f.copies
             from free f join mail_rule_sender s on s.owner_id = $1 and s.own and s.sender = f.sender join mail_rule r on r.id = s.rule_id and r.owner_id = $1
             left join mail_sort x on x.owner_id = $1 and x.account_id = f.account_id and x.sender = f.sender and x.pattern = f.pattern
             where f.account_id = $3 and f.inbox_folder is not null and f.arrived >= r.created
               and f.sender not in (select n.sender from mail_sort_no n where n.owner_id = $1 and n.sender <> '')
               and f.gmail_id not in (select n.gmail_id from mail_sort_no n where n.owner_id = $1 and n.account_id = $3))
-        select c.gmail_id, c.sender, c.grp, c.rule, c.target, c.folder, c.kind, coalesce(h.signs, 0)::int, c.arrived
+        select c.gmail_id, c.sender, c.grp, c.rule, c.target, c.folder, c.kind, coalesce(h.signs, 0)::int, c.arrived, c.copies
         from chosen c join mail_header h on h.owner_id = $1 and h.row_id = c.row_id::uuid
         where c.gmail_id not in (select t.gmail_id from mail_clean_item t join mail_clean_run u on u.id = t.run_id and u.rule_id is not null where t.owner_id = $1 and t.account_id = $3)
           and c.gmail_id not in (select l.gmail_id from mail_tidy_leave l where l.owner_id = $1 and l.account_id = $3)

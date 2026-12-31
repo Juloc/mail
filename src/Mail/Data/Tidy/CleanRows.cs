@@ -7,9 +7,9 @@ public sealed record MailPick(Guid Account, string Id);
 
 /// <summary>
 /// One group as the person left it before "Aufräumen": the whole group, or only the <paramref name="Senders"/> and <paramref name="Mails"/> named; without what was unticked (<paramref name="SkipSenders"/>, <paramref name="SkipMails"/>),
-/// which is also remembered as "no".
+/// which is also remembered as "no". <paramref name="Shown"/>: how many mails of it the page showed; a run that would take more is not started (null: nothing was shown).
 /// </summary>
-public sealed record CleanChoice(string Group, IReadOnlyList<string>? Senders = null, IReadOnlyList<MailPick>? Mails = null, IReadOnlyList<string>? SkipSenders = null, IReadOnlyList<MailPick>? SkipMails = null);
+public sealed record CleanChoice(string Group, IReadOnlyList<string>? Senders = null, IReadOnlyList<MailPick>? Mails = null, IReadOnlyList<string>? SkipSenders = null, IReadOnlyList<MailPick>? SkipMails = null, int? Shown = null);
 
 public sealed record CleanInput(IReadOnlyList<CleanChoice> Choices)
 {

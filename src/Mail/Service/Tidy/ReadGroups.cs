@@ -35,7 +35,7 @@ public sealed class ReadTidyGroups(TimeProvider clock) : Service<None, GroupsVie
 
     // grp null: the mails of sorts nobody judged yet, only counted
     private static readonly string Sql = GroupSql.With + $"""
-        , ranked as (select i.grp, i.row_id, (count(*) over (partition by i.grp))::int as total, row_number() over (partition by i.grp order by i.at desc, i.gmail_id) as n from item i)
+        , ranked as (select i.grp, i.row_id, (sum(i.copies) over (partition by i.grp))::int as total, row_number() over (partition by i.grp order by i.at desc, i.gmail_id) as n from item i)
         select r.grp, r.total, {GroupRead.Columns}
         from ranked r {GroupRead.Join("r")}
         where r.n <= {Examples} and (r.grp is not null or r.n = 1)
@@ -72,10 +72,10 @@ public sealed class ReadTidySenders(TimeProvider clock) : Service<GroupQuery, Se
     public override ServiceInfo Info => new(Op.Read, "mail.read") { Transient = true, ForeignText = true };
 
     private static readonly string Sql = GroupSql.With + $"""
-        select i.sender, min(i.from_text), count(*)::int, min(u.at)
+        select i.sender, min(i.from_text), sum(i.copies)::int, min(u.at)
         from item i left join mail_unsubscribe u on u.owner_id = $1 and u.sender = i.sender
         where i.grp = $3
-        group by i.sender order by count(*) desc, i.sender limit {Most + 1}
+        group by i.sender order by sum(i.copies) desc, i.sender limit {Most + 1}
         """;
 
     // asked for the listed senders alone, so the mails of all of them are not gone through a second time inside the statement above

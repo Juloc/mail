@@ -128,6 +128,8 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Reading.FrameMailboxes>();
         // F2: deleting for good is behind one switch (Data/Organize/OrganizeSwitches.cs), off until the owner decides
         builder.Services.TryAddSingleton(new Mail.Organize.OrganizeSwitches());
+        // C-33: what a question before a step said would go (in memory only)
+        builder.Services.TryAddSingleton<Mail.Organize.Questions>();
         // S2: the AI sorts new inbox mail into the person's labels, once an hour; the AI only through the base's HubAi (AI-01), a test puts its own ITidyAi in
         builder.Services.TryAddSingleton<Mail.Tidy.ITidyAi>(sp => new Mail.Tidy.HubTidyAi(sp.GetRequiredService<HubAi>()));
         builder.Services.AddSingleton<Mail.Tidy.TidyRound>();

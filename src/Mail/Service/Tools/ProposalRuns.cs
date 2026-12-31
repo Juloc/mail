@@ -94,7 +94,7 @@ public sealed record MoveDone(int Moved, int Already, int Failed)
 /// When a later folder fails after mails were moved, the answer says how many moved and how many failed: the moved ones are written down (with their undo), the proposal stays open and the next run moves only the rest.
 /// </summary>
 [Tool(Main = true)]
-public sealed class MoveProposal(IServiceProvider services, DataSources data, SyncRound round) : Service<ProposalRun, MoveDone>
+public sealed class MoveProposal(IServiceProvider services, DataSources data, SyncRound round, Questions questions) : Service<ProposalRun, MoveDone>
 {
     public override ServiceInfo Info => new(Op.Write, "mail.write") { Preview = typeof(PreviewMoveProposal), Undo = typeof(UndoMoveProposal), GoesOut = false, ForeignText = true };
 
@@ -130,6 +130,7 @@ public sealed class MoveProposal(IServiceProvider services, DataSources data, Sy
                 foreach (var folder in pending.GroupBy(m => m.Folder, StringComparer.Ordinal))
                 {
                     var here = await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId)], c.Ct);
+                    if (questions.MoreThanSaid(c.UserId, move.AccountId, folder.Key, here)) return Organizer.MoreThanSaid;
                     string[] missing = [.. folder.Where(m => !here.ContainsKey(m.GmailId)).Select(m => m.GmailId)];
                     if (missing.Length > 0 && (await server.FindAsync(move.Target, missing, c.Ct)).Count < missing.Length) return MailGone;
                 }

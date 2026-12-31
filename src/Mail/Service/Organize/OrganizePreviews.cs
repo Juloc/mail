@@ -5,6 +5,7 @@ using Base.Data;
 using Base.Service;
 using Mail.Data.Mailbox;
 using Mail.Tools;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Organize;
 
@@ -12,7 +13,15 @@ namespace Mail.Organize;
 // The heads come from the cache, and from the mailbox for a mail or folder it does not keep (All Mail). A preview refuses the same way a run does (not the caller's, not there, the wrong folder).
 
 /// <summary>What one approval is about: the sentence, the mailbox and one short line per mail (date, sender, subject).</summary>
-public sealed record SelectionPreview(string Action, string Mailbox, IReadOnlyList<string> Mails);
+public sealed record SelectionPreview(string Action, string Mailbox, IReadOnlyList<string> Mails)
+{
+    /// <summary>How many mails go on the server now, every copy counted, and how many of the named ones are there. The question on a page says these; the AI's card says them in <see cref="Action"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Going { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Listed { get; init; }
+}
 
 internal static class SelectionPreviews
 {
@@ -28,27 +37,33 @@ internal static class SelectionPreviews
         var mails = (await sql.QueryAsync("select gmail_id, from_text, subject, date from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = any($4)",
             static r => (Id: r.GetString(0), From: r.GetString(1), Subject: r.GetString(2), Date: r.GetFieldValue<DateTimeOffset>(3)), ct, owner, p.Account.Id, p.Folder, p.Ids)).DistinctBy(m => m.Id).ToList();
         string[] unknown = [.. p.Ids.Except(mails.Select(m => m.Id), StringComparer.Ordinal)];
-        if (unknown.Length > 0)
+        // the mailbox says what would go now: a folder may hold one mail more than once, and every copy goes
+        var asked = await MailAccess.LiveAsync<Lying>(async token =>
         {
-            var asked = await MailAccess.LiveAsync<List<MailHeader>>(async token =>
+            try
             {
-                try
-                {
-                    if (await p.ServerAsync(token) is not { } server) return MailAccess.NotConnected;
-                    return (await server.HeadersOfAsync(p.Folder, [.. (await server.FindAsync(p.Folder, unknown, token)).Values.Select(u => u[0]).Order()], token)).ToList();
-                }
-                catch (MailServerException) { return Organizer.ServerFailed; }
-            }, ct);
-            if (!asked.Ok) return asked.Error!;
-            mails.AddRange(asked.Value.Select(h => (Id: h.GmailId, h.From, h.Subject, h.Date)));
-        }
+                if (await p.ServerAsync(token) is not { } server) return MailAccess.NotConnected;
+                var found = await server.FindAsync(p.Folder, p.Ids, token);
+                uint[] unread = [.. unknown.Where(found.ContainsKey).Select(i => found[i][0]).Order()];
+                return new Lying(found, unread.Length == 0 ? [] : await server.HeadersOfAsync(p.Folder, unread, token));
+            }
+            catch (MailServerException) { return Organizer.ServerFailed; }
+        }, ct);
+        if (!asked.Ok) return asked.Error!;
+        var there = asked.Value.Found;
+        services.GetRequiredService<Questions>().Say(owner, p.Account.Id, p.Folder, there);
+        mails.AddRange(asked.Value.Heads.Select(h => (Id: h.GmailId, h.From, h.Subject, h.Date)));
         if (mails.Count == 0) return Error.NotFound("mail.not_found", "These mails are not in this folder any more.");
         var mailbox = p.Account.Address;
         var each = Math.Min(MaxLine, (Room - mailbox.Length) / p.Ids.Length);
         var lines = mails.OrderByDescending(m => m.Date).Select(m => Line(m.Date, m.From, m.Subject, each)).ToList();
         for (var i = mails.Count; i < p.Ids.Length; i++) lines.Add("(a mail that is not in this folder any more)");
-        return new SelectionPreview(action(p.Ids.Length), mailbox, lines);
+        var further = Organizer.Copies(there, there.Keys);
+        var sentence = action(p.Ids.Length + further) + (further > 0 ? " Some of the listed mails lie there more than once: every copy goes." : "");
+        return new SelectionPreview(sentence, mailbox, lines) { Going = there.Count + further, Listed = there.Count };
     }
+
+    private sealed record Lying(IReadOnlyDictionary<string, IReadOnlyList<uint>> Found, IReadOnlyList<MailHeader> Heads);
 
     private static string Line(DateTimeOffset date, string from, string subject, int length)
     {
