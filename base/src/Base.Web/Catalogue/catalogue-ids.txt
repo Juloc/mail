@@ -169,6 +169,7 @@ hub-sign-in-in-its-own-window
 icons
 icons-of-the-machine-and-the-day
 inline-change
+install-key
 install-question
 item-bar-over-the-pages-of-one-thing
 item-page
