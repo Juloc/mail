@@ -117,19 +117,21 @@ internal static class MailboxDialog
                 new Muted("mailbox.step_not_there")]);
         fields.Add(password);
         if (!edit && !view.Other) fields.Add(check);
-        if (view.Other)
-        {
-            fields.Add(new FoldCard("mailbox.more", new FormControl("user_name", "mailbox.user_name", form, maxLength: 254, start: account?.UserName ?? "").Hint("mailbox.user_name_hint").Hints("off").Raw())
-                { Quiet = true, Open = account is { UserName.Length: > 0 } || form.Value("user_name").Length > 0 });
-            if (account?.Cached is { Count: > 0 } cached) fields.Add(Folders(form, account, cached, view));
-        }
+        // at another server the sign-in name and the AI's settings are seldom wanted right away: they stand under "Mehr Angaben"
+        var rest = view.Other ? new List<IComponent> { new FormControl("user_name", "mailbox.user_name", form, maxLength: 254, start: account?.UserName ?? "").Hint("mailbox.user_name_hint").Hints("off").Raw() } : fields;
         // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
-        fields.Add(new FormSelect("cleanup", "mailbox.cleanup", form,
+        rest.Add(new FormSelect("cleanup", "mailbox.cleanup", form,
             [new Choice(Cleanup.Auto, "mailbox.cleanup_auto"), new Choice(Cleanup.Review, "mailbox.cleanup_review"), new Choice(Cleanup.Off, "mailbox.cleanup_off")], account?.Cleanup ?? Cleanup.Off).Hint("mailbox.cleanup_hint"));
         // S3: the coupon sources (both off by default); a failed post keeps the chosen label and the switch (decision 24). A new mailbox has no labels yet, so only "none" stands there.
-        fields.Add(new FormSelect("coupon_folder", "mailbox.coupons", form,
+        rest.Add(new FormSelect("coupon_folder", "mailbox.coupons", form,
             [new Choice("", "mailbox.coupons_none"), .. (account?.Labels ?? []).Select(l => new Choice(l.Id, "mailbox.coupons_none", Text: l.Name))], account?.CouponFolder ?? "").Hint("mailbox.coupons_hint"));
         if (!view.Other) fields.Add(new FormSwitch("coupon_promos", "mailbox.coupons_promos", form, account?.CouponPromos ?? false, "mailbox.coupons_promos_hint"));
+        if (view.Other)
+        {
+            var set = account is not null && (account.UserName.Length > 0 || account.Cleanup != Cleanup.Off || account.CouponFolder.Length > 0);
+            fields.Add(new FoldCard("mailbox.more", [.. rest]) { Quiet = true, Open = set || form.Value("user_name").Length > 0 || form.Error("user_name") is not null || form.Error("coupon_folder") is not null });
+            if (account?.Cached is { Count: > 0 } cached) fields.Add(Folders(form, account, cached, view));
+        }
         if (view.Other)
             // the check first: it is what Enter does
             fields.Add(new El(Tag.Div, check, new Button("mailbox.find", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "find", IconName = Ic.Search, NoValidate = true }).Class("cluster"));
@@ -165,9 +167,10 @@ internal static class MailboxDialog
             ? (State: FormState.Empty, Start: found.SmtpPort.ToString(CultureInfo.InvariantCulture)) : (State: form, Start: (account?.SmtpPort ?? 465).ToString(CultureInfo.InvariantCulture));
         fields.Add(new FormControl("imap_host", "mailbox.imap_host", imap.State, maxLength: 253, start: imap.Start).Hint("mailbox.host_hint").Hints("off").Raw());
         fields.Add(new FormControl("smtp_host", "mailbox.smtp_host", smtp.State, maxLength: 253, start: smtp.Start).Hints("off").Raw());
+        // the number says the way: 993 and 465 encrypted from the first byte, 143 and 587 by STARTTLS
         fields.Add(new FieldPair(
-            new FormSelect("imap_port", "mailbox.imap_port", imapPort.State, [new Choice("993", "mailbox.port_993"), new Choice("143", "mailbox.port_143")], imapPort.Start),
-            new FormSelect("smtp_port", "mailbox.smtp_port", smtpPort.State, [new Choice("465", "mailbox.port_465"), new Choice("587", "mailbox.port_587")], smtpPort.Start)));
+            new FormSelect("imap_port", "mailbox.imap_port", imapPort.State, [new Choice("993", "mailbox.port", Text: "993"), new Choice("143", "mailbox.port", Text: "143")], imapPort.Start),
+            new FormSelect("smtp_port", "mailbox.smtp_port", smtpPort.State, [new Choice("465", "mailbox.port", Text: "465"), new Choice("587", "mailbox.port", Text: "587")], smtpPort.Start)));
     }
 
     // where the server marks no folder and names none, the person says which one it is; open when the archive or the trash is missing
@@ -177,7 +180,7 @@ internal static class MailboxDialog
         FormSelect Pick(string field, string key, string chosen, string role, bool make = false)
         {
             var taken = choosable.FirstOrDefault(f => f.Role == role);
-            List<Choice> choices = [new Choice("", "mailbox.folder_auto", Text: taken is null ? null : view.Auto + " (" + taken.Name + ")"),
+            List<Choice> choices = [taken is null ? new Choice("", "mailbox.folder_none") : new Choice("", "mailbox.folder_auto", Text: view.Auto + " (" + taken.Name + ")"),
                 .. choosable.Select(f => new Choice(f.Id, "mailbox.folder_auto", Text: f.Name))];
             if (make && taken is null) choices.Add(new Choice(MailboxInput.NewFolder, "mailbox.folder_new"));
             return new FormSelect(field, key, form, [.. choices], chosen);
