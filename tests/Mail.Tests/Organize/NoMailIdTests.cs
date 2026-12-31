@@ -3,54 +3,44 @@ using Mail.Tests.Mailbox;
 
 namespace Mail.Tests;
 
-/// <summary>GreenMail gives mails no lasting id: the app never names a mail by its number alone, so move, read, star, trash and delete for good refuse and the server keeps everything as it was.</summary>
+/// <summary>GreenMail gives mails no lasting id, as most servers do: Mail makes one from the head of a mail, so move, read, star, trash and delete for good still name each mail by more than its number.</summary>
 [Collection(GreenMailCollection.Name)]
 public sealed class NoMailIdTests(GreenMailFixture gm)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task On_a_server_without_mail_ids_move_flag_and_delete_refuse_and_change_nothing()
+    public async Task On_a_server_without_mail_ids_the_steps_find_each_mail_by_the_id_made_from_its_head()
     {
         gm.RequireDocker();
         var person = gm.NextAccount();
         await gm.CreateFoldersAsync(person, "Projects");
         await gm.RemakeFolderAsync(person, "Trash", "old one");
         await gm.DeliverAsync(person, "keep me", "text");
+        await gm.DeliverAsync(person, "move me", "text");
         await using var mail = await RealMail.StartAsync(person.Address, gm.ImapPort);
         await mail.SyncAsync();
-        var inbox = await mail.CachedIdAsync("INBOX", "keep me");          // what the app holds as the mail's id: nothing
-        var trash = await mail.CachedIdAsync("Trash", "old one");
+        var keep = await mail.CachedIdAsync("INBOX", "keep me");
+        var move = await mail.CachedIdAsync("INBOX", "move me");
+        var old = await mail.CachedIdAsync("Trash", "old one");
         var number = (await mail.CachedUidAsync("INBOX", "keep me")).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Equal(("", ""), (inbox, trash));
+        Assert.All(new[] { keep, move, old }, id => Assert.StartsWith("x", id));
+        Assert.Equal(3, new[] { keep, move, old }.Distinct().Count());
 
-        async Task<List<string>> ServerAsync()
-        {
-            await using var s = await mail.OpenAsync();
-            var all = new List<string>();
-            foreach (var f in (await s.FoldersAsync(Ct)).OrderBy(f => f.Id, StringComparer.Ordinal))
-                all.AddRange((await s.HeadersAsync(f.Id, 0, 100, Ct)).Select(h => $"{f.Id} {h.Uid} {h.Subject} {h.Seen} {h.Starred} [{h.GmailId}]"));
-            return all;
-        }
-
-        var before = await ServerAsync();
-        Assert.Equal(2, before.Count);
-        Assert.All(before, line => Assert.EndsWith("[]", line));
-
-        string?[] codes =
-        [
-            (await mail.RunAsync<MoveMail, MoveSelection, Organized>(new(mail.Id, "INBOX", [inbox], "Projects"))).Error?.Code,
-            (await mail.RunAsync<TrashMail, MailSelection, Organized>(new(mail.Id, "INBOX", [inbox]))).Error?.Code,
-            (await mail.RunAsync<SetRead, ReadChange, Organized>(new(mail.Id, "INBOX", [inbox], true))).Error?.Code,
-            (await mail.RunAsync<SetStar, StarChange, Organized>(new(mail.Id, "INBOX", [inbox], true))).Error?.Code,
-            (await mail.RunAsync<DeleteForever, MailSelection, DeletedMails>(new(mail.Id, "Trash", [trash]))).Error?.Code,
-        ];
-        Assert.All(codes, code => Assert.Equal("organize.no_id", code));
-        // and a number passed off as an id finds nothing either
+        // a number passed off as an id finds nothing
         Assert.NotNull((await mail.RunAsync<TrashMail, MailSelection, Organized>(new(mail.Id, "INBOX", [number]))).Error);
         Assert.NotNull((await mail.RunAsync<SetRead, ReadChange, Organized>(new(mail.Id, "INBOX", [number], true))).Error);
-        Assert.Equal(before, await ServerAsync());
-        Assert.Single(await mail.CacheAsync("INBOX"));
-        Assert.Single(await mail.CacheAsync("Trash"));
+
+        Assert.Null((await mail.RunAsync<SetRead, ReadChange, Organized>(new(mail.Id, "INBOX", [keep], true))).Error);
+        Assert.Null((await mail.RunAsync<SetStar, StarChange, Organized>(new(mail.Id, "INBOX", [keep], true))).Error);
+        Assert.Null((await mail.RunAsync<MoveMail, MoveSelection, Organized>(new(mail.Id, "INBOX", [move], "Projects"))).Error);
+        Assert.Null((await mail.RunAsync<DeleteForever, MailSelection, DeletedMails>(new(mail.Id, "Trash", [old]))).Error);
+
+        await using var server = await mail.OpenAsync();
+        var inbox = Assert.Single(await server.HeadersAsync("INBOX", 0, 10, Ct));
+        Assert.Equal(("keep me", true, true, keep), (inbox.Subject, inbox.Seen, inbox.Starred, inbox.GmailId));
+        var moved = Assert.Single(await server.HeadersAsync("Projects", 0, 10, Ct));
+        Assert.Equal(("move me", move), (moved.Subject, moved.GmailId));          // the same id in its new folder
+        Assert.Empty(await server.HeadersAsync("Trash", 0, 10, Ct));
     }
 }

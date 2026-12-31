@@ -22,7 +22,7 @@ namespace Mail.Organize;
 public static class Organizer
 {
     /// <summary>The roles of a folder a mail may be moved into by hand or by the AI: the ordinary places and the person's labels (never a view like All Mail, Starred, drafts or sent; archive_mail is the way into All Mail).</summary>
-    private static readonly string[] TargetRoles = ["inbox", "trash", "junk", "label"];
+    private static readonly string[] TargetRoles = ["inbox", "trash", "junk", "label", "archive"];
 
     /// <summary>The step of a tried move made on the lists or by the list tools.</summary>
     public static readonly Guid ListStep = Guid.Empty;
@@ -33,9 +33,9 @@ public static class Organizer
     public static Error ServerFailed => new(ErrorKind.BadGateway, "mail.server_failed", "The mailbox did not answer. Try again in a moment.");
     public static Error NotInTrash => Error.Conflict("organize.not_in_trash", "Only mail in the trash can be restored or deleted for good.");
     public static Error GoneFromTrash => Error.Conflict("organize.gone_from_trash", "These mails are not in the trash any more.");
-    public static Error NoArchive => Error.Invalid("organize.no_archive", "This account has no archive (All Mail is not shown to Mail). Gmail: Settings, Labels, All Mail, Show in IMAP.");
+    public static Error NoArchive => Error.Invalid("organize.no_archive", "Mail knows no archive folder in this mailbox. Gmail: Settings, Labels, All Mail, Show in IMAP. Else: choose the folder in the mailbox's settings.");
     public static Error DeleteOff => Error.NotFound("organize.delete_off", "Deleting for good is switched off.");
-    public static Error NoTrash => Error.Conflict("organize.no_trash", "Gmail does not show its trash to Mail, so nothing can be moved there or deleted. In Gmail's settings, under Labels, switch on \"Show in IMAP\" for the trash.");
+    public static Error NoTrash => Error.Conflict("organize.no_trash", "Mail knows no trash in this mailbox, so nothing can be moved there or deleted. Gmail: under Labels switch on \"Show in IMAP\" for the trash. Else: choose the folder in the mailbox's settings.");
     public static Error NotHere => Error.Conflict("organize.not_here", "This cannot be done with mail in this folder.");
     public static Error UndoGone => Error.Conflict("organize.undo_gone", "The mails cannot be found any more, so this cannot be taken back.");
     public static Error UndoNone => Error.NotFound("organize.undo_none", "There is nothing to take back (any more).");
@@ -330,6 +330,9 @@ public static class Organizer
         return new Prepared(services, owner, account, folder, role, ids);
     }
 
+    /// <summary>Where "archive" puts a mail: all mail on Gmail, else the archive folder. Null: the mailbox has none.</summary>
+    public static Task<string?> ArchiveFolderAsync(IMailServer server, CancellationToken ct) => FolderOfRoleAsync(server, server.IsGmail ? "all" : "archive", ct);
+
     /// <summary>The folder with this role on the server now (All Mail is in no copy of Mail's), or null.</summary>
     public static async Task<string?> FolderOfRoleAsync(IMailServer server, string role, CancellationToken ct) =>
         (await server.RolesAsync(ct)).Where(x => x.Value == role).Select(x => x.Key).Order(StringComparer.Ordinal).FirstOrDefault();
@@ -368,7 +371,8 @@ public static class Organizer
         if (done.Gone.Count > 0) await db.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, from, done.Gone.ToArray());          // on its own: an error below rolls the transaction back
         var there = done.There;
         if (there.Length == 0) return MovedOn;
-        var strips = toRole is "trash" or "junk";
+        // on Gmail the trash and spam take every label off, so the mail leaves every folder of the copy; elsewhere it lies in one folder
+        var strips = toRole is "trash" or "junk" && p.Account.Kind == AccountKind.Gmail;
         if (strips) await tx.ExecAsync(ForgetEverywhereSql, ct, p.Owner, p.Account.Id, there);
         else await tx.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, from, there);
         if (ours.Count > 0) await ForgetTriesAsync(tx, route, [.. ours.Keys], ct);

@@ -14,7 +14,7 @@ public sealed record MailPlacing(string Folder, string Role);
 public sealed record PlacedMail(string Id, IReadOnlyList<MailPlacing> Places)
 {
     // the folders a step can take a mail from, the best first. Not the views (starred, important): a move out of them would only take the mark off
-    private static readonly string[] Order = ["inbox", "label", "junk", "sent", "drafts", "all"];
+    private static readonly string[] Order = ["inbox", "label", "junk", "sent", "drafts", "archive", "all"];
 
     public static bool Holds(string role) => role == "trash" || Order.Contains(role);
 
@@ -31,6 +31,6 @@ public sealed record PlacedMail(string Id, IReadOnlyList<MailPlacing> Places)
     public string? MoveFrom(string target) =>
         InTrash ? null : Inbox is { } inbox && inbox != target ? inbox : Places.Any(p => p.Folder == target) ? null : Best;
 
-    /// <summary>The folder a step on the whole conversation takes this mail from: the inbox first, then a label, spam, sent, drafts, All Mail. Null: none but the trash.</summary>
+    /// <summary>The folder a step on the whole conversation takes this mail from: the inbox first, then a label, spam, sent, drafts, the archive, All Mail. Null: none but the trash.</summary>
     public string? Best => Places.Where(p => Order.Contains(p.Role)).OrderBy(p => Array.IndexOf(Order, p.Role)).ThenBy(p => p.Folder, StringComparer.Ordinal).FirstOrDefault()?.Folder;
 }

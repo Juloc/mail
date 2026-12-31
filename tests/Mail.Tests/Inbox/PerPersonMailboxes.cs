@@ -55,6 +55,8 @@ public sealed class PerPersonMailboxes : IMailServerFactory
         public Task DeleteAsync(string folder, IReadOnlyList<uint> uids, CancellationToken ct) => s.DeleteAsync(folder, uids, ct);
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) => s.SendAsync(mail, ct);
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => s.WasSentAsync(messageId, ct);
+        public bool IsGmail => s.IsGmail;
+        public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct) => s.KeepSentAsync(mail, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

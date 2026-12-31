@@ -95,11 +95,13 @@ public sealed record OutgoingMail(IReadOnlyList<string> To, IReadOnlyList<string
 }
 
 /// <summary>
-/// The one door to a person's mailbox (IMAP and SMTP). One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.
+/// The one door to a person's mailbox (IMAP and SMTP), at Gmail or at any other server. One instance per request or per sync round, opened by <see cref="IMailServerFactory"/>.
 /// The AI's reads pass <c>markSeen: false</c>, so a mail it reads stays unread (DECISIONS 8).
 /// </summary>
 public interface IMailServer : IAsyncDisposable
 {
+    /// <summary>Whether the server is Gmail: it files sent mail by itself and keeps every mail under "all mail". Anywhere else Mail files the copy (<see cref="KeepSentAsync"/>) and archives into a folder.</summary>
+    bool IsGmail { get; }
     Task<IReadOnlyList<MailFolder>> FoldersAsync(CancellationToken ct);
     Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct);
     /// <summary>When the server took in each of these mails of a folder (IMAP INTERNALDATE), by UID, asking for nothing else of them; a UID that is not there is left out.</summary>
@@ -152,6 +154,8 @@ public interface IMailServer : IAsyncDisposable
     Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Sends the mail. A failure is a <see cref="MailSendException"/> that says whether it may be tried again.</summary>
     Task SendAsync(OutgoingMail mail, CancellationToken ct);
+    /// <summary>Puts the copy of a mail that was sent into the sent folder; nothing on Gmail, which does that itself.</summary>
+    Task KeepSentAsync(OutgoingMail mail, CancellationToken ct);
     /// <summary>Whether the mailbox holds a sent mail with this Message-ID (Gmail: all mail; else the sent folder). Throws when it cannot be looked: "no" is only ever an answer of the server.</summary>
     Task<bool> WasSentAsync(string messageId, CancellationToken ct);
 

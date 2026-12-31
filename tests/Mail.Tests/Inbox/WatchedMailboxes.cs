@@ -88,6 +88,8 @@ internal sealed class WatchedMailboxes(FakeClock clock) : IMailServerFactory
         public Task<MailFile?> FileAsync(ThreadRef mail, string part, CancellationToken ct) => _s.FileAsync(mail, part, ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => _s.ThreadMembersAsync(threadId, ct);
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => _s.WasSentAsync(messageId, ct);
+        public bool IsGmail => _s.IsGmail;
+        public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct) => _s.KeepSentAsync(mail, ct);
         public ValueTask DisposeAsync() { Closed = true; return ValueTask.CompletedTask; }
     }
 }

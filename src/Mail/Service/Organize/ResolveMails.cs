@@ -6,7 +6,8 @@ using Mail.Tools;
 namespace Mail.Organize;
 
 /// <summary>
-/// Where the mails of a conversation lie, for the reading page's actions: from Mail's copy, asked at the moment of the step, and for a mail no folder of the copy holds (archived) the mailbox's All Mail.
+/// Where the mails of a conversation lie, for the reading page's actions: from Mail's copy, asked at the moment of the step, and for a mail no folder of the copy holds the mailbox's All Mail (on Gmail: archived) or, on
+/// another server, its folders one after another.
 /// Only the caller's own account; the step itself then finds each mail by its id on the server (<see cref="Organizer"/>).
 /// </summary>
 [NoTool("the reading page's own helper; the AI names mails by folder and id")]
@@ -34,8 +35,18 @@ public sealed class ResolveMails(IServiceProvider services) : Service<Conversati
             {
                 await using var server = await MailAccess.OpenAsync(services, c.UserId, c.In.Account, c.Ct);
                 if (server is null) return MailAccess.NotConnected;
-                if (await Organizer.FolderOfRoleAsync(server, "all", c.Ct) is { } all)
-                    foreach (var none in places.Values.Where(p => p.Count == 0)) none.Add(new MailPlacing(all, "all"));
+                if (server.IsGmail)
+                {
+                    if (await Organizer.FolderOfRoleAsync(server, "all", c.Ct) is { } all)
+                        foreach (var none in places.Values.Where(p => p.Count == 0)) none.Add(new MailPlacing(all, "all"));
+                }
+                else
+                    foreach (var (folder, role) in (await server.RolesAsync(c.Ct)).Where(r => PlacedMail.Holds(r.Value)).OrderBy(r => r.Key, StringComparer.Ordinal))
+                    {
+                        string[] lost = [.. places.Where(p => p.Value.Count == 0).Select(p => p.Key)];
+                        if (lost.Length == 0) break;
+                        foreach (var id in (await server.FindAsync(folder, lost, c.Ct)).Keys) places[id].Add(new MailPlacing(folder, role));
+                    }
             }
             catch (MailServerException) { return Organizer.ServerFailed; }
         }

@@ -245,7 +245,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         var all = await c.Run(folders, new FolderQuery(accounts[0]));
         if (!all.Ok) return await Refuse(c, accounts[0], all.Error!);
         var here = rows.Value.Select(r => r.Folder).Distinct().ToArray();
-        _choices = [.. all.Value.Where(f => f.Role is "inbox" or "trash" or "junk" or "label" && !(here.Length == 1 && f.Id == here[0]))
+        _choices = [.. all.Value.Where(f => f.Role is "inbox" or "trash" or "junk" or "label" or "archive" && !(here.Length == 1 && f.Id == here[0]))
             // the first one is chosen when the question opens: never the trash or the spam folder by mistake, they stand last (OrderBy keeps the order of the folder list otherwise)
             .OrderBy(static f => f.Role switch { "trash" => 2, "junk" => 1, _ => 0 })];
         _ask = Ask.Folder;
@@ -273,7 +273,7 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         }
         const string id = "move-form";
         hidden.Insert(0, new HiddenField("do", MailActions.MoveTo));
-        hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : "") { Search = _choices.Count >= 8 });          // a long list is searched by typing
+        hidden.Add(new FormSelect("target", "org.move_field", Form, [.. _choices.Select(f => f.Role is "inbox" or "trash" or "archive" ? new Choice(f.Id, "nav." + f.Role) : new Choice(f.Id, "org.move_field", Text: f.Name))], _choices.Count > 0 ? _choices[0].Id : "") { Search = _choices.Count >= 8 });          // a long list is searched by typing
         page.Title("org.move_title").AddDialog(new DialogCard("org.move_title", cancel,
             [new Muted("org.move_text"), new Form(ListAddress.Act, [.. hidden]) { Id = id, Layout = "stack" }],
             [],

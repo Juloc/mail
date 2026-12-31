@@ -138,6 +138,8 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
                     return false;
                 }
                 if (found) { await DoneAsync(row); return true; }
+                // only Gmail files what it took by itself. Anywhere else an empty Sent says nothing about whether the mail left, so it is not sent again: the person decides
+                if (!server.IsGmail) { await FailAsync(row, SendReason.Unsure); return false; }
                 if (row.Unsure == 1)
                 {
                     await data.Write.ExecAsync("update mail_outbox set state = 'waiting', unsure = 2, reason = 'unsure', due_at = $3, started = null where id = $1 and state = 'sending' and started = $2",
@@ -162,6 +164,12 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
                 else if (fault.Fault == SendFault.Passing) await LaterAsync(row, fault.Reason);
                 else await UnsureAsync(row);
                 return false;
+            }
+            // the copy in Sent, before the row goes: a stop in between is then found there and the mail is not sent again. The mail has left: a copy that cannot be filed is told in the log, never retried
+            try { await WithinAsync(async c => { await server.KeepSentAsync(mail, c); return true; }, LookLimit, stop); }
+            catch (Exception e) when (!stop.IsCancellationRequested)
+            {
+                log.LogWarning("Outbox row {Id}: the mail left, but its copy could not be put into Sent ({Kind}).", row.Id, (e as MailServerException)?.Code ?? e.GetType().Name);
             }
             await DoneAsync(row);
             return true;

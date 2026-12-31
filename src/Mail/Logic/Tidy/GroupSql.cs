@@ -6,7 +6,7 @@ namespace Mail.Tidy;
 /// <summary>
 /// The one place that says which mails may be in a group (DECISIONS 64). Every reading of groups, senders and mails, and the choice of what the AI is asked about, starts with <see cref="With"/>, so a guard stands once and the AI
 /// has no say in it. <c>$1</c> the owner, <c>$2</c> the cutoff (<see cref="Cutoff"/>).
-/// <para>Never in <c>item</c>: mail of an account whose sent mail is not copied to its end (then nobody knows whom the person writes to); mail without a lasting id; mail that also lies in sent, drafts, trash or spam; starred mail;
+/// <para>Never in <c>item</c>: mail of an account whose sent mail is not copied to its end (then nobody knows whom the person writes to); mail without a lasting id; mail that also lies in sent, drafts, trash, spam or an archive folder (the person filed it); starred mail;
 /// mail of the last <see cref="Days"/> days; mail from an address the person wrote to (To and Cc of sent mail) or from the person's own; mail from a sender without List-Unsubscribe whom the person has answered; a bill without a word
 /// that it is paid; a mail or sender the person said "no" to in that group.</para>
 /// <para>The guards that compare with other mails are written so that the database reads the list of the other mails once (<c>not in</c>, <c>(... in ...) is true</c>, never a join): its guess of the sizes can be far off (a freshly
@@ -48,7 +48,7 @@ public static class GroupSql
             select sender from mail_header where owner_id = $1 and unsub),
         mail as (
             select h.account_id, h.gmail_id collate "C" as gmail_id, min(h.sender) as sender, min(h.pattern) as pattern, min(h.thread_id) as thread_id, max(greatest(h.arrived, h.date)) as at,
-                   bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk'))) as excluded,
+                   bool_or(h.starred) as starred, bool_or((h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role in ('sent', 'drafts', 'trash', 'junk', 'archive'))) as excluded,
                    coalesce(bool_or(h.unsub), false) as unsub, max(h.bill) as bill, max(h.signs) as signs, bool_and(h.seen) as seen, min(h.from_text) as from_text, min(h.row_id::text) as row_id, min(h.arrived) as arrived,
                    min(h.folder_id) filter (where h.folder_id = '{Organizer.Inbox}') as inbox_folder, min(h.folder_id) filter (where h.folder_id <> '{Organizer.Inbox}') as other_folder          -- the inbox has this one name (IMAP); what else is left here is a label
             from mail_header h

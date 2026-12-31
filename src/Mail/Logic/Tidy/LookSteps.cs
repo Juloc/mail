@@ -20,7 +20,7 @@ public sealed class LookSteps(NpgsqlDataSource db, IMailServerFactory factory, S
     public const int Regular = 3;
 
     /// <summary>Folders whose mails are never in a group, so nothing is asked about them.</summary>
-    private const string Outside = "('sent', 'drafts', 'trash', 'junk')";
+    private const string Outside = "('sent', 'drafts', 'trash', 'junk', 'archive')";
 
     // the heads of one account's inbox alone, which is what a rule asks for when new mail has come
     private const string InboxOf = "($2::uuid is null or (h.account_id = $2 and (h.account_id, h.folder_id) in (select account_id, folder_id from mail_sync where owner_id = $1 and role = 'inbox')))";

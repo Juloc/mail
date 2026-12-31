@@ -7,7 +7,7 @@ namespace Mail.Organize;
 // They answer the id of that Undo. Archive, move and restore are routine and name the Undo; trash deletes data and is dangerous (TOOL-03: only a routine tool names an Undo, so trash_mail
 // is always asked for, and its answer still carries the id for undo_organize and the toast).
 
-/// <summary>Archives mails: out of the inbox, into All Mail. Only for mail of the inbox (from a label folder the same move would take the label off); a mail that search_mail found in All Mail is archived from the inbox too.</summary>
+/// <summary>Archives mails: out of the inbox, into All Mail (on a server that is not Gmail into its archive folder). Only for mail of the inbox (from a label folder the same move would take the label off); a mail that search_mail found in All Mail is archived from the inbox too.</summary>
 [Tool(Main = true)]
 public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) : Service<MailSelection, Organized>
 {
@@ -21,9 +21,9 @@ public sealed class ArchiveMail(IServiceProvider services, TimeProvider clock) :
         if (!prepared.Ok) return prepared.Error!;
         await using var p = prepared.Value;
         if (p.Role is not ("inbox" or "all")) return Organizer.NotHere;
-        // All Mail is in no copy of Mail's: the mailbox says where it is
+        // All Mail is in no copy of Mail's: the mailbox says where it is, or which folder is its archive
         string? target;
-        try { target = await p.ServerAsync(c.Ct) is { } server ? await Organizer.FolderOfRoleAsync(server, "all", c.Ct) : null; }
+        try { target = await p.ServerAsync(c.Ct) is { } server ? await Organizer.ArchiveFolderAsync(server, c.Ct) : null; }
         catch (Data.Mailbox.MailServerException) { return Organizer.ServerFailed; }
         if (target is null) return Organizer.NoArchive;
         var done = await Organizer.MoveAsync(services, c.Tx, p, p.Role == "all" ? Organizer.Inbox : p.Folder, target, "all", clock, c.Ct);

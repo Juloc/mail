@@ -1,15 +1,15 @@
 # What a model reads about the tools of Mail (TOOL-01). English only, written for a model: what the tool does and when to use it.
 
 # slice C: the tool door and the proposals
-list_folders = Lists the folders and labels of the person's mailbox with their ids and the number of unread mails, read from Mail's own copy, which is updated every minute. Use it first to learn the folder ids the other tools take. All Mail is not listed: it is no folder to list or to move into (archive_mail is the way there). Reads only. The answer also tells per account the cleanup level the person chose (accounts: auto = you may propose moves and, later, move on your own; review = propose moves, the person confirms; off = the person does not want the AI to move anything there, so do not call propose_move for it).
+list_folders = Lists the folders and labels of the person's mailbox with their ids and the number of unread mails, read from Mail's own copy, which is updated every minute. Use it first to learn the folder ids the other tools take. All Mail is not listed: it is no folder to list or to move into (archive_mail is the way there). A mailbox at another server than Gmail has folders instead of labels, among them its archive folder (role archive). Reads only. The answer also tells per account the cleanup level the person chose (accounts: auto = you may propose moves and, later, move on your own; review = propose moves, the person confirms; off = the person does not want the AI to move anything there, so do not call propose_move for it).
 list_folders.account = The account's address or id. The folders of all the person's accounts when left out.
 list_mail = Lists the mails of one folder from Mail's own copy of the headers, updated every minute (the newest ones when "since" is 0, else oldest first from a UID on): each mail with its id (lasting: what archive_mail, move_mail, trash_mail, set_read, set_star, propose_move and the others take, together with account and folder), sender, subject, date, a short snippet, whether it is read or starred. It never marks anything as read. Pass the "next" of the answer as "since" to get only newer mail.
 list_mail.folder = The folder's id as list_folders gives it. INBOX when left out.
 list_mail.since = Only mails with a UID above this one. 0 when left out.
 list_mail.max = How many mails at most, 1 to 50. 20 when left out.
 list_mail.account = The account's address or id. All the person's accounts when left out (then "since" cannot be used and "next" is 0).
-search_mail = Searches all of the person's mail with Gmail's own search language (from:, to:, subject:, after:, has:attachment, label:, plain words). Returns the same short entries as list_mail, each with its id; the folder of a hit (on Gmail: All Mail) works with that id in the tools that change mail. It never marks anything as read.
-search_mail.query = The Gmail search text, for example from:anna after:2026/12/01.
+search_mail = Searches all of the person's mail. A Gmail mailbox takes Gmail's own search language (from:, to:, subject:, after:, has:attachment, label:, plain words); a mailbox at another server is searched for the words as they are, in subject, sender, recipient and text. Returns the same short entries as list_mail, each with its id; the folder of a hit (on Gmail: All Mail) works with that id in the tools that change mail. It never marks anything as read.
+search_mail.query = The search text: for Gmail its search language, for example from:anna after:2026/12/01; for another server plain words.
 search_mail.max = How many mails at most, 1 to 50. 20 when left out.
 search_mail.account = The account's address or id. All the person's accounts are searched and merged by date when left out.
 read_mail = Reads one mail as plain text with its id, its recipients and the names and sizes of its attachments (never their content). It leaves the mail unread. The person's own mail is private: use it only for what the person asked.
@@ -44,7 +44,7 @@ send_proposal.hash = The hash propose_send returned.
 draft_proposal = Saves the mail of a proposal made with propose_draft as a draft in the mailbox. It needs the person's approval of exactly this id and hash (unless the person freed this tool); the question shows the whole mail. Nothing is sent or deleted. A proposal that was changed, was already run or belongs to another person is refused.
 draft_proposal.id = The id propose_draft returned.
 draft_proposal.hash = The hash propose_draft returned.
-move_proposal = Moves the group of mails of a proposal made with propose_move into its target folder. It needs the person's approval of exactly this id and hash (unless the person freed this tool); the question lists every mail and the target. It moves exactly those mails, each found by its Gmail id, and nothing else, and undo_move_proposal moves them back. Answers moved, already (in the target before this call, so not moved twice; a mail somebody else put there is not taken back by undo_move_proposal) and failed: when failed is above 0 the proposal stays open and a second call moves only those. A mail without a Gmail id is never moved (organize.no_id). A move into the trash is refused with proposal.use_trash_mail: use trash_mail for that. A proposal that was changed, was already run or belongs to another person is refused.
+move_proposal = Moves the group of mails of a proposal made with propose_move into its target folder. It needs the person's approval of exactly this id and hash (unless the person freed this tool); the question lists every mail and the target. It moves exactly those mails, each found by its id, and nothing else, and undo_move_proposal moves them back. Answers moved, already (in the target before this call, so not moved twice; a mail somebody else put there is not taken back by undo_move_proposal) and failed: when failed is above 0 the proposal stays open and a second call moves only those. A mail without a Gmail id is never moved (organize.no_id). A move into the trash is refused with proposal.use_trash_mail: use trash_mail for that. A proposal that was changed, was already run or belongs to another person is refused.
 move_proposal.id = The id propose_move returned.
 move_proposal.hash = The hash propose_move returned.
 
@@ -52,7 +52,7 @@ move_proposal.hash = The hash propose_move returned.
 # S5: the morning overview
 digest = One compact picture of the person's mail for a daily overview (for example a morning summary; you write the summary, this only hands over the facts). It is Mail's own copy, updated every minute, so it is fast and never asks Gmail; use list_mail or search_mail when you need more than that. Per mailbox: newCount (inbox mails since the time asked), unread (unread in the inbox), newest (up to 15 of the new ones, newest first, with folder, uid, id and a short snippet: pass folder, uid and account to read_mail to read one, account, folder and id to the tools that change mail), lastSynced, cleanup (the person's level) and tidyOpen (moves proposed that the person has not decided). Once for the person: couponsSoon, the open coupons that run out within 7 days (shop, value, expires, hasCode; never the code). It never marks anything as read.
 digest.since = An ISO time, for example 2026-12-19T06:00:00Z. 24 hours ago when left out. Never more than 7 days back: an older time is cut to 7 days (the answer's since shows the time used).
-archive_mail = Archives mails: takes them out of the inbox and keeps them in All Mail. Only for mail of the inbox (named with the inbox folder, or with All Mail as search_mail gave it). Answers an id (all zeros when there is nothing to take back) that undo_organize takes, and in words how many of how many are done, how many were archived already and how many are not there any more. At most 100 mails of one folder in one call.
+archive_mail = Archives mails: takes them out of the inbox and keeps them in All Mail (on a server other than Gmail: moves them into its archive folder). Only for mail of the inbox (named with the inbox folder, or with All Mail as search_mail gave it). Answers an id (all zeros when there is nothing to take back) that undo_organize takes, and in words how many of how many are done, how many were archived already and how many are not there any more. At most 100 mails of one folder in one call.
 archive_mail.account = The id of the account the mails are in, as list_folders or list_mail gives it.
 archive_mail.folder = The folder id the mails are in, as list_mail or search_mail gave it.
 archive_mail.ids = The ids of the mails, as list_mail, search_mail, read_mail, read_thread or digest gave them, at most 100.
@@ -61,7 +61,7 @@ move_mail.account = The id of the account the mails are in.
 move_mail.folder = The folder id the mails are in, as list_mail or search_mail gave it.
 move_mail.ids = The ids of the mails, at most 100.
 move_mail.target = The id of the folder to move them into, as list_folders gives it.
-trash_mail = Puts mails into the trash, where Gmail keeps them for 30 days. It deletes data, so it always needs the person's approval. Gmail takes every label off them: undo_organize with the id of the answer puts mails and labels back for one day; after that restore_mail brings them into the inbox only. Refused (organize.no_trash) when Gmail does not show its trash to Mail.
+trash_mail = Puts mails into the trash (Gmail keeps them there for 30 days; another server until its trash is emptied). It deletes data, so it always needs the person's approval. Gmail takes every label off them: undo_organize with the id of the answer puts mails and labels back for one day; after that restore_mail brings them into the inbox only. Refused (organize.no_trash) when Mail knows no trash in the mailbox.
 trash_mail.account = The id of the account the mails are in.
 trash_mail.folder = The folder id the mails are in, as list_mail or search_mail gave it.
 trash_mail.ids = The ids of the mails, at most 100.
@@ -69,7 +69,7 @@ restore_mail = Takes mails out of the trash and puts them into the inbox only: l
 restore_mail.account = The id of the account the mails are in.
 restore_mail.folder = The folder id of the trash, as list_folders gives it.
 restore_mail.ids = The ids of the mails in the trash, at most 100.
-delete_forever = Deletes mails of the trash for good. This cannot be taken back, so it always needs the person's approval of exactly these mails. Refused for mail that is not in the trash folder (and organize.no_trash when Gmail does not show its trash). Answers how many were deleted and how many of the named ones are not in the trash any more; organize.gone_from_trash when none of them is.
+delete_forever = Deletes mails of the trash for good. This cannot be taken back, so it always needs the person's approval of exactly these mails. Refused for mail that is not in the trash folder (and organize.no_trash when Mail knows no trash in the mailbox). Answers how many were deleted and how many of the named ones are not in the trash any more; organize.gone_from_trash when none of them is.
 delete_forever.account = The id of the account the mails are in.
 delete_forever.folder = The folder id of the trash, as list_folders gives it.
 delete_forever.ids = The ids of the mails in the trash, at most 100.
@@ -111,12 +111,12 @@ set_mailbox_options.account = The mailbox's address, as list_folders gives it. L
 set_mailbox_options.name = The new shown name, at most 40 characters.
 set_mailbox_options.cleanup = "auto", "review" or "off": whether the AI may move mail on its own, only propose moves, or does nothing.
 set_mailbox_options.couponFolder = The id of a label of this mailbox, as list_folders gives it, that the AI reads for coupons. An empty text for none.
-set_mailbox_options.couponPromos = True to let the AI also read Gmail's tab "Werbung" (promotions) for coupons.
+set_mailbox_options.couponPromos = True to let the AI also read Gmail's tab "Werbung" (promotions) for coupons; only for a Gmail mailbox.
 undo_mailbox_options = Puts back the settings set_mailbox_options replaced. Works once; refused when there is nothing to take back.
 undo_mailbox_options.id = The id set_mailbox_options answered.
-remove_mailbox = Disconnects a mailbox: its stored app password, Mail's copy of its headers, its waiting mail and the AI's proposals for it are deleted for good. The mail at Google stays. It cannot be undone, and only the person can connect a mailbox again (it needs the app password). It always needs the person's approval.
+remove_mailbox = Disconnects a mailbox: its stored password, Mail's copy of its headers, its waiting mail and the AI's proposals for it are deleted for good. The mail at the provider stays. It cannot be undone, and only the person can connect a mailbox again (it needs the password). It always needs the person's approval.
 remove_mailbox.account = The mailbox's address, as list_folders gives it.
-undo_move_proposal = Moves the mails of a move proposal that move_proposal moved back to the folders they came from, with the labels they had. Works from the proposal's id; each mail is found by its Gmail id; mails that are not in the target folder any more are left alone. Answers how many are back (count of total) and says when some failed: call it again for those. Refused when nothing can be taken back.
+undo_move_proposal = Moves the mails of a move proposal that move_proposal moved back to the folders they came from, with the labels they had. Works from the proposal's id; each mail is found by its id; mails that are not in the target folder any more are left alone. Answers how many are back (count of total) and says when some failed: call it again for those. Refused when nothing can be taken back.
 undo_move_proposal.id = The id of the proposal, as propose_move returned it.
 
 # Aufräumen step 1: groups of old mail (DECISIONS 64)

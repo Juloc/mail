@@ -47,6 +47,12 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         _objectId = imap.Capabilities.Contains(ImapCapability.ObjectID);
     }
 
+    /// <summary>Whether the server is Gmail (its extensions): it files sent mail itself, keeps every mail under all mail and labels, not folders, hold them.</summary>
+    public bool IsGmail => _gmail;
+
+    /// <summary>Whether the topmost Authentication-Results of a mail counts: only Gmail's own word is known here. At another server a sender could have written the header themselves.</summary>
+    private bool Trusted => _account.Kind != AccountKind.Other;
+
     /// <summary>Connects and signs in over IMAP. Throws <see cref="MailServerException"/> with a stable code and a message without the password.</summary>
     public static async Task<MailKitServer> ConnectAsync(MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
     {
@@ -118,7 +124,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         // a server that keeps every folder under the inbox ("INBOX.Sent") does not list the inbox among them
         if (!result.Any(f => f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase))) result.Insert(0, _imap.Inbox);
         _folders = result;
-        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail);
+        _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail, _account.Folders);
         return result;
     }
 
@@ -129,15 +135,30 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         ["spam"] = "junk", ["junk"] = "junk", ["junk e-mail"] = "junk", ["important"] = "important", ["wichtig"] = "important",
     };
 
+    /// <summary>The usual German and English names on a server that is not Gmail. No "all", "starred" or "important": those are Gmail's, a folder of that name is the person's own.</summary>
+    private static readonly Dictionary<string, string> UsualNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["drafts"] = "drafts", ["draft"] = "drafts", ["entw\u00fcrfe"] = "drafts", ["entwurf"] = "drafts",
+        ["sent"] = "sent", ["sent items"] = "sent", ["sent mail"] = "sent", ["sent messages"] = "sent", ["gesendet"] = "sent", ["gesendete objekte"] = "sent", ["gesendete elemente"] = "sent", ["gesendete nachrichten"] = "sent",
+        ["trash"] = "trash", ["deleted items"] = "trash", ["deleted messages"] = "trash", ["bin"] = "trash", ["papierkorb"] = "trash", ["gel\u00f6schte objekte"] = "trash", ["gel\u00f6schte elemente"] = "trash", ["gel\u00f6scht"] = "trash",
+        ["spam"] = "junk", ["junk"] = "junk", ["junk e-mail"] = "junk", ["junk-e-mail"] = "junk", ["spamverdacht"] = "junk", ["unerw\u00fcnscht"] = "junk",
+        ["archive"] = "archive", ["archives"] = "archive", ["archived"] = "archive", ["archiv"] = "archive",
+    };
+
+    /// <summary>A folder at the top, or right under the inbox ("INBOX.Sent"): only there a name says what the folder is for; "Projects/Trash" is the person's own.</summary>
+    private static bool Shallow(string fullName, string name) =>
+        fullName.Length == name.Length || (fullName.Length == name.Length + 6 && fullName.StartsWith("INBOX", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Gmail's own container of its system folders: never a label of the person, even when the server lists it as selectable.</summary>
     private static bool Container(string fullName) => fullName is "[Gmail]" or "[Google Mail]";
 
     /// <summary>A folder a person can read: not a pure container (NoSelect) and not a name the server lists but does not have (NonExistent, Gmail does this for some labels); the server refuses to open such a folder.</summary>
     private static bool Selectable(FolderAttributes a) => (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
 
-    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.
-    /// On Gmail (<paramref name="gmail"/>) the trash is only the folder with the Trash attribute, never a name: a label the person called "Trash" or "Bin" stays a label (deleting for good there would delete mail that is not in the trash).</summary>
-    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders, bool gmail = false)
+    /// <summary>The role of each folder: by the server's special-use attributes first (the inbox, drafts, sent, trash, all mail, starred = Flagged, junk, important, and on a server that is not Gmail the archive); a role no folder has by attribute is then given by the usual name; every other selectable folder is a label. A NoSelect or NonExistent folder has no role.
+    /// On Gmail (<paramref name="gmail"/>) the trash is only the folder with the Trash attribute, never a name: a label the person called "Trash" or "Bin" stays a label (deleting for good there would delete mail that is not in the trash).
+    /// A folder the person chose by hand (<paramref name="chosen"/>, not on Gmail) has that part, and no other folder does.</summary>
+    public static Dictionary<string, string> RolesOf(IReadOnlyList<(string FullName, string Name, FolderAttributes Attributes)> folders, bool gmail = false, FolderChoice? chosen = null)
     {
         var roles = new Dictionary<string, string>();
         var open = folders.Where(f => Selectable(f.Attributes) && !Container(f.FullName)).ToList();
@@ -147,11 +168,20 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
             var role = f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase) || (a & FolderAttributes.Inbox) != 0 ? "inbox"
                 : (a & FolderAttributes.Drafts) != 0 ? "drafts" : (a & FolderAttributes.Sent) != 0 ? "sent" : (a & FolderAttributes.Trash) != 0 ? "trash"
                 : (a & FolderAttributes.All) != 0 ? "all" : (a & FolderAttributes.Flagged) != 0 ? "starred"
-                : (a & FolderAttributes.Junk) != 0 ? "junk" : (a & FolderAttributes.Important) != 0 ? "important" : null;     // spam and "important" are Gmail's, not the person's labels: the AI never sorts into them
+                : (a & FolderAttributes.Junk) != 0 ? "junk" : (a & FolderAttributes.Important) != 0 ? "important"     // spam and "important" are Gmail's, not the person's labels: the AI never sorts into them
+                : !gmail && (a & FolderAttributes.Archive) != 0 ? "archive" : null;
             if (role is not null) roles[f.FullName] = role;
         }
+        if (!gmail && chosen is not null)
+            foreach (var (folder, role) in new[] { (chosen.Drafts, "drafts"), (chosen.Sent, "sent"), (chosen.Trash, "trash"), (chosen.Archive, "archive") })
+            {
+                if (folder.Length == 0 || !open.Any(f => f.FullName == folder) || roles.GetValueOrDefault(folder) == "inbox") continue;
+                foreach (var other in roles.Where(r => r.Value == role).Select(r => r.Key).ToList()) roles[other] = "label";
+                roles[folder] = role;
+            }
+        var names = gmail ? NamesOfRoles : UsualNames;
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName)))
-            if (NamesOfRoles.TryGetValue(f.Name, out var role) && !roles.ContainsValue(role) && !(gmail && role == "trash")) roles[f.FullName] = role;
+            if (names.TryGetValue(f.Name, out var role) && (gmail || Shallow(f.FullName, f.Name)) && !roles.ContainsValue(role) && !(gmail && role == "trash")) roles[f.FullName] = role;
         foreach (var f in open.Where(f => !roles.ContainsKey(f.FullName))) roles[f.FullName] = "label";
         return roles;
     }
@@ -257,6 +287,8 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
             | MessageSummaryItems.BodyStructure | MessageSummaryItems.PreviewText | MessageSummaryItems.InternalDate;
         if (_gmail) items |= MessageSummaryItems.GMailMessageId | MessageSummaryItems.GMailThreadId;
         if (_objectId) items |= MessageSummaryItems.EmailId | MessageSummaryItems.ThreadId;
+        // the conversation is made from these where the server names none
+        if (!_gmail) items |= MessageSummaryItems.References;
         return items;
     }
 
@@ -269,15 +301,11 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return one.Length <= MaxSnippet ? one : one[..MaxSnippet];
     }
 
-    /// <summary>The id of a mail that stays when its UID changes: Gmail's message id, else IMAP's EMAILID, else empty.</summary>
-    private static string IdOf(IMessageSummary s) => s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture) : s.EmailId ?? "";
-
-    private static MailHeader ToHeader(string folderId, IMessageSummary s, bool? attachments = null)
+    private MailHeader ToHeader(string folderId, IMessageSummary s, bool? attachments = null)
     {
         var env = s.Envelope;
         var flags = s.Flags ?? MessageFlags.None;
-        var threadId = s.GMailThreadId is { } t ? t.ToString(CultureInfo.InvariantCulture) : s.ThreadId ?? "";
-        return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), threadId, env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
+        return new MailHeader(folderId, s.UniqueId.Id, IdOf(s), ThreadOf(s), env?.From.Mailboxes.FirstOrDefault() is { } sender ? Address(sender) : "", env?.Subject ?? "",
             env?.Date ?? s.InternalDate ?? default, Snippet(s.PreviewText), flags.HasFlag(MessageFlags.Seen), flags.HasFlag(MessageFlags.Flagged),
             attachments ?? s.Attachments?.Any() == true, s.Size ?? 0, s.InternalDate,
             // the recipients, one a line: what Mail suggests addresses from (never shown in a list)
@@ -327,13 +355,14 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
     });
 
     /// <summary>
-    /// With Gmail its search for message ids (OR-ed, 20 in a command). A server with OBJECTID alone has no search for an EMAILID in MailKit, so the ids of the whole folder are fetched. Without either nothing is found.
+    /// With Gmail its search for message ids (OR-ed, 20 in a command). A server with OBJECTID alone has no search for an EMAILID in MailKit, so the ids of the whole folder are fetched. Without either the ids are the made ones
+    /// (<see cref="DerivedId"/>): the mails of their days are asked for.
     /// </summary>
     public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Guard<IReadOnlyDictionary<string, uint>>(async () =>
     {
         var found = new Dictionary<string, uint>(StringComparer.Ordinal);
         var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
-        if (wanted.Count == 0 || !(_gmail || _objectId)) return found;
+        if (wanted.Count == 0) return found;
         var selected = (await FolderAsync(folderId, ct)).IsOpen;
         await LookAsync(await OpenAsync(folderId, FolderAccess.ReadOnly, ct));
         // a kept connection may still hold the folder as it was before it got new numbers: selected anew, asked once more
@@ -349,6 +378,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         async Task LookAsync(IMailFolder f)
         {
             IList<IMessageSummary> summaries;
+            if (!_gmail && !_objectId) { await FindDerivedAsync(f, wanted, found, ct); return; }
             if (_gmail)
             {
                 var numbers = wanted.Select(i => ulong.TryParse(i, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n != 0);
@@ -398,7 +428,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         var found = await f.FetchAsync([new UniqueId(uid)], new FetchRequest(MessageSummaryItems.UniqueId, ["List-Unsubscribe", "List-Unsubscribe-Post", "Authentication-Results"]), ct);
         var headers = found.FirstOrDefault()?.Headers;
         // the list of headers answers the first of a name, which is the topmost
-        return new ListHeaders(headers?["List-Unsubscribe"], headers?["List-Unsubscribe-Post"], headers?["Authentication-Results"]);
+        return new ListHeaders(headers?["List-Unsubscribe"], headers?["List-Unsubscribe-Post"], Trusted ? headers?["Authentication-Results"] : null);
     });
 
     public Task<IReadOnlyList<MailHeader>> HeadersOfAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Guard<IReadOnlyList<MailHeader>>(async () =>
@@ -578,19 +608,23 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return message;
     }
 
+    /// <summary>The folder with this part; made (at the top of the person's folders, under this name) when the mailbox has none.</summary>
+    private async Task<IMailFolder> RoleFolderAsync(string role, string name, CancellationToken ct)
+    {
+        var all = await AllFoldersAsync(ct);
+        if (all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == role) is { } known) return known;
+        var made = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync(name, true, ct)
+            ?? throw new MailServerException("mail.failed", "The mail server did not create the folder.");
+        all.Add(made);
+        _roles![made.FullName] = role;
+        return made;
+    }
+
     /// <summary>Appends the draft to the drafts folder (made when the mailbox has none) and returns its UID.</summary>
     public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => Guard(async () =>
     {
         var message = Build(mail);
-        var all = await AllFoldersAsync(ct);
-        var drafts = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "drafts");
-        if (drafts is null)
-        {
-            drafts = await _imap.GetFolder(_imap.PersonalNamespaces[0]).CreateAsync("Drafts", true, ct)
-                ?? throw new MailServerException("mail.failed", "The mail server did not create the drafts folder.");
-            all.Add(drafts);
-            _roles![drafts.FullName] = "drafts";
-        }
+        var drafts = await RoleFolderAsync("drafts", "Drafts", ct);
         var uid = await drafts.AppendAsync(new AppendRequest(message, MessageFlags.Draft | MessageFlags.Seen), ct);
         if (uid is { } known) return known.Id;
         // a server without UIDPLUS does not say where it put the mail: find it by its Message-Id
@@ -598,6 +632,23 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         var messageId = message.MessageId ?? throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
         var found = await drafts.SearchAsync(SearchQuery.HeaderContains("Message-Id", messageId), ct);
         return found.Count > 0 ? found.Max(u => u.Id) : throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
+    });
+
+    /// <summary>
+    /// The copy of a mail that was sent, put into the sent folder (made when the mailbox has none), read. Gmail files what it sends itself, so there nothing is done; so is a server that filed it by itself already
+    /// (it is asked by the Message-ID first).
+    /// </summary>
+    public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct) => Guard(async () =>
+    {
+        if (_gmail) return;
+        var message = Build(mail);
+        var sent = await RoleFolderAsync("sent", "Sent", ct);
+        if (mail.MessageId is { Length: > 0 } id)
+        {
+            await sent.OpenAsync(FolderAccess.ReadOnly, ct);
+            if ((await sent.SearchAsync(SearchQuery.HeaderContains("Message-Id", id), ct)).Count > 0) return;
+        }
+        await sent.AppendAsync(new AppendRequest(message, MessageFlags.Seen), ct);
     });
 
     /// <summary>Connects to the account's outgoing server and signs in with the same name and password as for the incoming one; the connection goes through the outside-address check.</summary>
@@ -650,13 +701,17 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         catch (Exception) { /* the server has the mail */ }
     }
 
-    /// <summary>Gmail files every mail it took under all mail, so it is asked there by the Message-ID; another server is asked for the header in its sent folder.</summary>
+    /// <summary>Gmail files every mail it took under all mail, so it is asked there by the Message-ID; another server is asked for the header in its sent folder, where only what Mail or the server put there stands.</summary>
     public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => Guard(async () =>
     {
         var all = await AllFoldersAsync(ct);
         var role = _gmail ? "all" : "sent";
-        var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == role)
-            ?? throw new MailServerException("mail.folder_missing", "The folder of the sent mail does not exist on the mail server.");
+        var home = all.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == role);
+        if (home is null)
+        {
+            if (!_gmail) return false;          // nothing was ever filed here
+            throw new MailServerException("mail.folder_missing", "The folder of the sent mail does not exist on the mail server.");
+        }
         await home.OpenAsync(FolderAccess.ReadOnly, ct);
         var found = await home.SearchAsync(_gmail ? SearchQuery.GMailRawSearch("rfc822msgid:" + messageId) : SearchQuery.HeaderContains("Message-Id", messageId), ct);
         return found.Count > 0;

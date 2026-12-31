@@ -9,7 +9,7 @@ using MimeKit;
 namespace Mail.Tests.Mailbox;
 
 /// <summary>
-/// A GreenMail mail server in a probe container (image greenmail/standalone, IMAPS and SMTPS on random ports of 127.0.0.1, labelled <c>agent.chat=mail-a1</c>), started once for a test class and removed with its volumes at the end.
+/// A GreenMail mail server in a probe container (image greenmail/standalone, IMAPS and SMTPS on random ports of 127.0.0.1, labelled <c>agent.chat=koordinator-werk</c>), started once for a test class and removed with its volumes at the end.
 /// Without Docker <see cref="Available"/> is false and the tests skip. GreenMail's certificate is self-signed: <see cref="Options"/> accepts it, and only test code has that option (the app has no setting for it).
 /// The people <c>user1@example.com</c> to <c>userN@example.com</c> exist with one throwaway password; each test takes its own through <see cref="NextAccount"/>.
 /// </summary>
@@ -54,7 +54,7 @@ public sealed class GreenMailFixture : IAsyncLifetime
         var version = Docker(20, "version", "--format", "{{.Server.Version}}");
         if (version.Code != 0) { Why = "Docker does not answer"; return; }
         var users = string.Join(',', Enumerable.Range(1, Users).Select(i => $"user{i}:{Password}@example.com"));
-        var run = Docker(600, "run", "-d", "--label", "agent.chat=mail-a1", "-e",
+        var run = Docker(600, "run", "-d", "--label", "agent.chat=koordinator-werk", "-e",
             $"GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.users={users}",
             "-p", "127.0.0.1::3993", "-p", "127.0.0.1::3465", Image);
         if (run.Code != 0) { Why = "the GreenMail container did not start: " + run.Out; return; }

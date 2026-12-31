@@ -68,8 +68,7 @@ public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, 
     {
         if (target != TargetKind.Folder)
         {
-            var role = target == TargetKind.Trash ? "trash" : "all";
-            var found = await Organizer.FolderOfRoleAsync(server, role, ct);
+            var found = target == TargetKind.Trash ? await Organizer.FolderOfRoleAsync(server, "trash", ct) : await Organizer.ArchiveFolderAsync(server, ct);
             return (found, found is not null ? "" : target == TargetKind.Trash ? "organize.no_trash" : "organize.no_archive");
         }
         var named = (await server.FoldersAsync(ct)).FirstOrDefault(f => f.Role == "label" && (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(f.Id, name, StringComparison.OrdinalIgnoreCase)));

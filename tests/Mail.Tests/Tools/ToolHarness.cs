@@ -61,6 +61,8 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task DeleteAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Delete:{f}:{string.Join(',', uids)}"); return s.DeleteAsync(f, uids, ct); }
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) { calls.Add("Send"); return s.SendAsync(mail, ct); }
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) { calls.Add("WasSent"); return s.WasSentAsync(messageId, ct); }
+        public bool IsGmail => s.IsGmail;
+        public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct) => s.KeepSentAsync(mail, ct);
         public ValueTask DisposeAsync() => s.DisposeAsync();
     }
 }

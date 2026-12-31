@@ -81,7 +81,8 @@ public sealed class MailKitServerTests(GreenMailFixture gm)
         Assert.InRange(all[1].Snippet.Length, 20, 200);
         Assert.StartsWith("Dear reader, this sentence", all[1].Snippet);
         Assert.DoesNotContain('\n', all[1].Snippet);
-        Assert.Equal("", all[0].GmailId); // GreenMail is no Gmail
+        Assert.All(all, h => Assert.StartsWith("x", h.GmailId));          // GreenMail gives no lasting ids: they are made from the head
+        Assert.Equal(all.Count, all.Select(h => h.GmailId).Distinct().Count());
 
         var after = await server.HeadersAsync(inbox, all[0].Uid, 100, Ct);
         Assert.Equal(["second", "third"], after.Select(h => h.Subject));

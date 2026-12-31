@@ -43,7 +43,7 @@ public sealed partial class MailKitServer
             | MessageSummaryItems.BodyStructure | MessageSummaryItems.InternalDate | MessageSummaryItems.References;
         if (_gmail) items |= MessageSummaryItems.GMailMessageId | MessageSummaryItems.GMailThreadId | MessageSummaryItems.GMailLabels;
         if (_objectId) items |= MessageSummaryItems.EmailId | MessageSummaryItems.ThreadId;
-        return items;
+        return items;          // References and the envelope are among them: the made ids need them
     }
 
     private const string AuthenticationHeader = "Authentication-Results";
@@ -148,7 +148,7 @@ public sealed partial class MailKitServer
 
     /// <summary>
     /// Finds each mail by its lasting id and hands it to <paramref name="take"/> with its folder open: first in the folder it was seen in (the remembered UID only counts when it still carries the id, else the folder is searched),
-    /// then in all mail (it may have been moved since). A mail without an id is never looked for; a mail that is nowhere is left out.
+    /// then in all mail (it may have been moved since), or on a server without one in its other folders. A mail without an id is never looked for; a mail that is nowhere is left out.
     /// </summary>
     private async Task LocateAsync(IReadOnlyList<ThreadRef> mails, Func<IMailFolder, IMessageSummary, Task> take, CancellationToken ct)
     {
@@ -162,8 +162,23 @@ public sealed partial class MailKitServer
             missing.AddRange(group.Select(m => m.GmailId).Where(id => !found.Contains(id)));
         }
         if (missing.Count == 0) return;
-        var all = (await AllFoldersAsync(ct)).FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all");
-        if (all is not null) await InFolderAsync(all.FullName, [.. missing.Select(id => new ThreadRef(all.FullName, 0, id))], new HashSet<string>(StringComparer.Ordinal), take, ct);
+        var folders = await AllFoldersAsync(ct);
+        var all = folders.FirstOrDefault(f => _roles!.GetValueOrDefault(f.FullName) == "all");
+        if (all is not null)
+        {
+            await InFolderAsync(all.FullName, [.. missing.Select(id => new ThreadRef(all.FullName, 0, id))], new HashSet<string>(StringComparer.Ordinal), take, ct);
+            return;
+        }
+        if (_gmail) return;
+        // no folder holds everything: the others one after another, the inbox first, the ones asked already not again
+        var asked = mails.Select(m => m.FolderId).ToHashSet(StringComparer.Ordinal);
+        var there = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folder in folders.Where(f => _roles!.ContainsKey(f.FullName) && !asked.Contains(f.FullName)).OrderBy(f => _roles![f.FullName] == "inbox" ? 0 : 1))
+        {
+            var left = missing.Where(id => !there.Contains(id)).Select(id => new ThreadRef(folder.FullName, 0, id)).ToList();
+            if (left.Count == 0) break;
+            await InFolderAsync(folder.FullName, left, there, take, ct);
+        }
     }
 
     private async Task InFolderAsync(string folderId, IReadOnlyList<ThreadRef> mails, HashSet<string> found, Func<IMailFolder, IMessageSummary, Task> take, CancellationToken ct)
@@ -192,7 +207,7 @@ public sealed partial class MailKitServer
         // Gmail leaves the label of the folder that is open out of the list, so the sent folder itself counts too
         var sent = s.GMailLabels?.Contains("\\Sent", StringComparer.OrdinalIgnoreCase) == true || _roles?.GetValueOrDefault(f.FullName) == "sent";
         // the first one of the name is the topmost, which is the receiving server's own; further ones are whatever the sender wrote
-        var authentication = AsItCame(s.Headers, AuthenticationHeader);
+        var authentication = Trusted ? AsItCame(s.Headers, AuthenticationHeader) : null;
         var spam = _roles?.GetValueOrDefault(f.FullName) == "junk" || (f.Attributes & FolderAttributes.Junk) != 0 || s.GMailLabels?.Contains("\\Spam", StringComparer.OrdinalIgnoreCase) == true;
         // counted before anything else: MailKit's TextBody, HtmlBody and Attachments walk the whole structure, whatever a sender put into it
         if (Leaves(s.Body) is not { } leaves) return new ThreadMail(ToHeader(f.FullName, s, attachments: false), to, cc, null, null, [], [], TooBig: true, Sent: sent, ReplyTo: replyTo, Arrived: s.InternalDate, Bcc: bcc, MessageId: thread.Id, References: thread.References, InReplyTo: thread.InReplyTo, Authentication: authentication, Spam: spam);

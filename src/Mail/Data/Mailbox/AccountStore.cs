@@ -43,6 +43,8 @@ public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Addr
     /// <summary>The name for the sign-in; empty: the address.</summary>
     public string UserName { get; init; } = "";
     public FolderChoice Folders { get; init; } = new();
+    /// <summary>The folders Mail's copy knows, for the settings dialog only.</summary>
+    public IReadOnlyList<CachedFolder>? Cached { get; init; }
 
     /// <summary>What the person signs in with.</summary>
     public string Login => UserName.Length > 0 ? UserName : Address;
@@ -61,6 +63,9 @@ public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Addr
 /// <summary>A label folder of an account (id as the server knows it, the name the person gave it): what the coupon source may be (S3).</summary>
 public sealed record MailLabel(string Id, string Name);
 
+/// <summary>A folder of an account as Mail's copy knows it, with its part (<see cref="MailFolder.Role"/>).</summary>
+public sealed record CachedFolder(string Id, string Name, string Role);
+
 /// <summary>What a person gives for an account (the password comes apart: it is sealed at once).</summary>
 public sealed record AccountDetails(string Name, string Address, string ImapHost, int ImapPort, string SmtpHost, int SmtpPort, string Cleanup = Mail.Data.Mailbox.Cleanup.Off, string CouponFolder = "", bool CouponPromos = false)
 {
@@ -69,6 +74,12 @@ public sealed record AccountDetails(string Name, string Address, string ImapHost
     public string SmtpSecurity { get; init; } = MailSecurity.Tls;
     public string UserName { get; init; } = "";
     public FolderChoice Folders { get; init; } = new();
+
+    /// <summary>The details an account has.</summary>
+    public static AccountDetails Of(MailAccount a) => new(a.Name, a.Address, a.ImapHost, a.ImapPort, a.SmtpHost, a.SmtpPort, a.Cleanup, a.CouponFolder, a.CouponPromos)
+    {
+        Kind = a.Kind, ImapSecurity = a.ImapSecurity, SmtpSecurity = a.SmtpSecurity, UserName = a.UserName, Folders = a.Folders,
+    };
 
     /// <summary>The account these details would be, for a check before it is saved.</summary>
     public MailAccount AsAccount(Guid id = default, Guid ownerId = default) => new(id, ownerId, Name, Address, ImapHost, ImapPort, SmtpHost, SmtpPort, null, Cleanup: Cleanup, CouponFolder: CouponFolder, CouponPromos: CouponPromos)
@@ -117,6 +128,22 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     /// <summary>Whether the folder is one of this account's labels in the sync cache (S3: the only folders a coupon source may be). Only the person's own account (DATA-03).</summary>
     public async Task<bool> HasLabelAsync(Guid ownerId, Guid accountId, string folderId, CancellationToken ct) =>
         (await db.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and role = 'label' and folder_id = $3", static r => r.GetInt32(0), ct, ownerId, accountId, folderId)).Count > 0;
+
+    /// <summary>Whether Mail's copy knows this folder of the account, other than the inbox: what a person may choose for a part.</summary>
+    public async Task<bool> HasFolderAsync(Guid ownerId, Guid accountId, string folderId, CancellationToken ct) =>
+        (await db.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3 and role <> 'inbox'", static r => r.GetInt32(0), ct, ownerId, accountId, folderId)).Count > 0;
+
+    /// <summary>Writes the chosen folders into Mail's copy: each has its part and no other folder has it. What was set back to "by itself" the next sync tells.</summary>
+    public async Task SetRolesAsync(Guid ownerId, Guid accountId, FolderChoice chosen, CancellationToken ct)
+    {
+        foreach (var (folder, role) in new[] { (chosen.Drafts, "drafts"), (chosen.Sent, "sent"), (chosen.Trash, "trash"), (chosen.Archive, "archive") })
+            if (folder.Length > 0)
+                await db.ExecAsync("update mail_sync set role = case when folder_id = $3 then $4 else 'label' end where owner_id = $1 and account_id = $2 and (folder_id = $3 or role = $4) and role <> 'inbox'", ct, ownerId, accountId, folder, role);
+    }
+
+    /// <summary>A folder Mail just made, so it is known before the next sync.</summary>
+    public async Task AddFolderAsync(Guid ownerId, Guid accountId, string folderId, string name, string role, CancellationToken ct) =>
+        await db.ExecAsync("insert into mail_sync (owner_id, account_id, folder_id, name, role, unread) values ($1, $2, $3, $4, $5, 0) on conflict (account_id, folder_id) do update set role = excluded.role", ct, ownerId, accountId, folderId, name, role);
 
     /// <summary>The Gmail id Mail's copy knows under this number, or null when it knows no mail there. Only the person's own account (DATA-03).</summary>
     public async Task<string?> CachedGmailIdAsync(Guid ownerId, Guid accountId, string folderId, uint uid, CancellationToken ct) =>

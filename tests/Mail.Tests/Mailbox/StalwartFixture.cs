@@ -11,7 +11,7 @@ public sealed record OnServer(string Folder, uint Uid, string Id, string Subject
 
 /// <summary>
 /// A Stalwart mail server in a probe container: GreenMail has no lasting mail ids, Stalwart offers OBJECTID (RFC 8474: EMAILID). Image <see cref="Image"/>, pinned by its digest, IMAPS on a random port of
-/// 127.0.0.1 with a self-signed certificate (accepted by test code only, as with GreenMail), labelled <c>agent.chat=mail-organize</c>, removed with its volumes at the end.
+/// 127.0.0.1 with a self-signed certificate (accepted by test code only, as with GreenMail), labelled <c>agent.chat=koordinator-werk</c>, removed with its volumes at the end.
 /// The made-up people <c>user1@example.com</c> to <c>userN@example.com</c> have one throwaway password. Without Docker the tests skip; in CI they fail instead (TEST-01).
 /// The server's own trash, "Deleted Items", cannot be deleted or remade (NOPERM), so it keeps its UIDVALIDITY for good.
 /// </summary>
@@ -93,7 +93,7 @@ public sealed class StalwartFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         if (GreenMailFixture.Docker(20, "version", "--format", "{{.Server.Version}}").Code != 0) { Why = "Docker does not answer"; return; }
-        var create = GreenMailFixture.Docker(600, "create", "--label", "agent.chat=mail-organize", "-p", "127.0.0.1::993", Image);
+        var create = GreenMailFixture.Docker(600, "create", "--label", "agent.chat=koordinator-werk", "-p", "127.0.0.1::993", Image);
         if (create.Code != 0) { Why = "the Stalwart container was not made: " + create.Out; return; }
         _container = create.Out.Split('\n').Last().Trim();
         var tree = Directory.CreateTempSubdirectory("stalwart-");

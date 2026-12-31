@@ -44,6 +44,9 @@ public sealed class FakeMailServer : IMailServer
     private int _waiting;
     /// <summary>A server without IDLE.</summary>
     public bool NoIdle { get; set; }
+    /// <summary>A Gmail server files what it sends itself; anywhere else Mail puts the copy into Sent (<see cref="Kept"/>).</summary>
+    public bool IsGmail { get; set; } = true;
+    public List<OutgoingMail> Kept { get; } = [];
     /// <summary>Every wait fails like a lost connection (IDLE that keeps breaking).</summary>
     public bool BreakWaits { get; set; }
     /// <summary>The clock the end of a wait goes by.</summary>
@@ -475,6 +478,12 @@ public sealed class FakeMailServer : IMailServer
         if (AfterTaking is { } after) await after(mail, ct);
     }
 
+    public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct)
+    {
+        if (!IsGmail) lock (Sent) Kept.Add(mail);
+        return Task.CompletedTask;
+    }
+
     public Task<bool> WasSentAsync(string messageId, CancellationToken ct)
     {
         Looks++;
@@ -545,6 +554,8 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task DeleteAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.DeleteAsync(f, uids, ct);
         public Task SendAsync(OutgoingMail m, CancellationToken ct) => s.SendAsync(m, ct);
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => s.WasSentAsync(messageId, ct);
+        public bool IsGmail => s.IsGmail;
+        public Task KeepSentAsync(OutgoingMail m, CancellationToken ct) => s.KeepSentAsync(m, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -34,7 +34,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     private Guid _account, _owner;
     private string _id = "", _here = "/", _back = "/";
     private string? _images;          // the one mail whose pictures from outside the person asked for
-    private bool _all, _mayWrite;
+    private bool _all, _mayWrite, _unconfirmed;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -98,6 +98,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         }
         else
         {
+            _unconfirmed = v.Unconfirmed;
             var subject = Shown.Of(v.Subject);
             if (subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(subject);
             var facts = EntryFacts.Of(v.Mails.Count + v.Older, Math.Max(accounts.Count, BoxMenu.Accounts(_owner)), v.AccountName, [.. v.Folders.Select(f => (f.Role, f.Name))], v.InInbox);
@@ -148,9 +149,9 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     {
         "mail.slow" => "err.mail.slow",
         "mail.not_connected" => "err.mail.not_connected",
-        "mail.auth_failed" => "err.mailbox.auth_failed",
+        "mail.auth_failed" => "err.mail.sign_in",
         "mail.imap_disabled" => "err.mailbox.imap_disabled",
-        "mail.tls_failed" => "err.mailbox.tls_failed",
+        "mail.tls_failed" => "err.mail.tls",
         "mail.secret_unreadable" => "err.mailbox.secret_unreadable",
         _ => "err.mail.server_failed",
     };
@@ -193,7 +194,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
                 Size = m.Size,
                 ReplacedBy = m.OutsidePictures && !held ? address + "?" + MailHtmlPage.PicturesParam + "=1" : null,
                 LoadImagesHref = held ? WithImages(m.Id) : null,
-                NoteKey = "mail.suspicious",
+                NoteKey = _unconfirmed ? "mail.unconfirmed" : "mail.suspicious",
                 LoadKey = "mail.show_pictures",
             });
             return [.. parts];

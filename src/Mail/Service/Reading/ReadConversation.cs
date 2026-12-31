@@ -71,7 +71,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         }
         shown.Reverse();
         var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
-            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
+            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash, Unconfirmed: cached.Other);
 
         // last: a fault anywhere before leaves every mail unread
         if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);

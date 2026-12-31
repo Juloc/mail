@@ -114,6 +114,11 @@ public sealed class SetMailboxOptions(IServiceProvider services, AccountStore st
         var cleanup = c.In.Cleanup ?? before.Cleanup;
         var folder = c.In.CouponFolder?.Trim() ?? before.CouponFolder;
         var promos = c.In.CouponPromos ?? before.CouponPromos;
+        if (promos && before.Kind != AccountKind.Gmail)          // the tab "Werbung" is Gmail's
+        {
+            var tab = new Validator(); tab.Fail("couponPromos", Validator.NotValid);
+            return tab.Error!;
+        }
         if (folder.Length > 0 && folder != before.CouponFolder && !await store.HasLabelAsync(c.UserId, before.Id, folder, c.Ct))
         {
             var bad = new Validator(); bad.Fail("couponFolder", Validator.NotValid);
@@ -175,7 +180,7 @@ public sealed class PreviewRemoveMailbox(IServiceProvider services) : Service<Ma
         var found = await MailAccess.AccountsAsync(services, c.UserId, c.In.Account, c.Ct);
         if (!found.Ok) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         var a = found.Value[0];
-        return new RemovePreview("Disconnect this mailbox for good: its stored password, Mail's copy of its headers, waiting mail and the proposals of the AI are deleted. The mail at Google stays.", a.Label, a.Address);
+        return new RemovePreview("Disconnect this mailbox for good: its stored password, Mail's copy of its headers, waiting mail and the proposals of the AI are deleted. The mail at the provider stays.", a.Label, a.Address);
     }
 }
 

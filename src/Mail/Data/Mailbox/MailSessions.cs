@@ -369,6 +369,7 @@ public sealed class MailSessions : IAsyncDisposable
         public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Ask(s => s.FindAsync(folderId, gmailIds, ct), ct);
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => Ask(s => s.ReadThreadAsync(mails, ct), ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Ask(s => s.ThreadMembersAsync(threadId, ct), ct);
+        public bool IsGmail => Inner.IsGmail;
         public Task<MailFile?> FileAsync(ThreadRef mail, string partId, CancellationToken ct) => Ask(s => s.FileAsync(mail, partId, ct), ct);
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => Ask(s => s.RolesAsync(ct), ct);
         public Task<FolderMarks> MarksAsync(string folderId, CancellationToken ct) => Ask(s => s.MarksAsync(folderId, ct), ct);
@@ -388,6 +389,7 @@ public sealed class MailSessions : IAsyncDisposable
         public Task DeleteAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.DeleteAsync(folderId, uids, ct), ct, again: false);
         public Task<uint> SaveDraftAsync(OutgoingMail mail, CancellationToken ct) => Ask(s => s.SaveDraftAsync(mail, ct), ct, again: false);
         public Task SendAsync(OutgoingMail mail, CancellationToken ct) => throw new MailServerException("mail.failed", "A kept connection does not send.");
+        public Task KeepSentAsync(OutgoingMail mail, CancellationToken ct) => Ask(async s => { await s.KeepSentAsync(mail, ct); return true; }, ct, again: false);
         public Task<bool> WasSentAsync(string messageId, CancellationToken ct) => Ask(s => s.WasSentAsync(messageId, ct), ct);
         public Task<MailFolder?> InboxAsync(CancellationToken ct) => Ask(s => s.InboxAsync(ct), ct);
         public Task<bool> WaitForChangeAsync(string folderId, TimeSpan max, CancellationToken ct) => Ask(s => s.WaitForChangeAsync(folderId, max, ct), ct);
