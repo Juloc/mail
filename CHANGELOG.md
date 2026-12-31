@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Its page in the store has pictures, a description and what it does
 - Any mailbox can be connected beside Gmail: name, address, password and the two servers, which Mail looks up by itself where it can
 - A mailbox at Netcup or any other server with IMAP and SMTP can be added beside Gmail, in the settings; read, search, write, archive, delete and tidy up work there too
 - At such a mailbox, a mail whose sending is uncertain no longer sends you to look in "Sent", where it would not stand: it says the recipient may already have it
