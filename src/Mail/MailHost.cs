@@ -91,9 +91,11 @@ public static class MailHost
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.AccountStore>();
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailServerFactory>(sp => new Mail.Data.Mailbox.MailServerFactory(
             sp.GetRequiredService<Mail.Data.Mailbox.AccountStore>(), sp.GetRequiredService<SecretBox>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<Mail.Data.Mailbox.MailServerFactory>()));
-        // R3: "Prüfen" and the check before saving open the fixed Gmail servers; a test puts its own probe in through `configure`
+        // R3: "Prüfen" and the check before saving open the mailbox's servers; a test puts its own probe in through `configure`
         builder.Services.TryAddSingleton<Mail.Data.Mailbox.IMailboxProbe>(_ => new Mail.Data.Mailbox.MailKitProbe());
         builder.Services.TryAddSingleton<Mail.Mailboxes.MailboxChecker>();
+        // the servers of a new mailbox at another server, asked of the address's own domain; a test puts its own in
+        builder.Services.TryAddSingleton<Mail.Data.Mailbox.IServerFinder, Mail.Data.Mailbox.ServerFinder>();
         // the reading page: the HTML of opened mails in memory only (DECISIONS 39), and how long it waits for Gmail (a test sets short ones)
         builder.Services.TryAddSingleton(sp => new Mail.Reading.HtmlStore(sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton(Mail.Reading.ReadLimits.Default);

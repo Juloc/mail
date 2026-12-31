@@ -1,3 +1,4 @@
+using System.Globalization;
 using Base.Service;
 using Base.Core;
 using Base.Ui;
@@ -69,11 +70,22 @@ internal sealed class MailboxesCard(IReadOnlyList<MailAccount> accounts) : IComp
     }
 }
 
-/// <summary>The one dialog for a new mailbox and for changing one (P3): the name, the address, the app password. No host and no port: Mail talks to Gmail only.</summary>
+/// <summary>What the dialog shows besides the mailbox: whose it becomes, its kind, the servers that were just found and the word for "by itself".</summary>
+internal sealed record DialogView(string Person, string Kind, FoundServers? Found = null, string Auto = "")
+{
+    public bool Other => Kind == AccountKind.Other;
+}
+
+/// <summary>
+/// The one dialog for a new mailbox and for changing one (P3). Gmail: the name, the address, the app password; no host and no port. Another server: the name, the address, the two servers (left empty, Mail asks the
+/// address's domain for them) and the password; a new mailbox picks the kind on top.
+/// </summary>
 internal static class MailboxDialog
 {
     public const string FormId = "mailbox-form";
     private const string TwoSteps = "https://myaccount.google.com/signinoptions/twosv", AppPasswords = "https://myaccount.google.com/apppasswords";
+
+    public static string New(string kind) => MailboxesCard.Base + "/new" + (kind == AccountKind.Other ? "?kind=other" : "");
 
     private static LinkButton ToGoogle(string href, string key) => new(href, key, ButtonKind.Neutral) { IconName = Ic.External, NewTab = true, Mini = true };
 
@@ -86,37 +98,51 @@ internal static class MailboxDialog
         public void Write(ref Html h) => h.T("mailbox.whose", "name", name);
     }
 
-    public static void Define(PageBody page, FormState form, MailAccount? account, string person)
+    public static void Define(PageBody page, FormState form, MailAccount? account, DialogView view)
     {
         var edit = account is not null;
-        var fields = new List<IComponent>
-        {
-            new FormControl("name", "mailbox.name", form, maxLength: 40, start: account?.Name ?? "").Hint("mailbox.name_hint").Hints("off").Required().Autofocus(),
-            new FormControl("address", "mailbox.address", form, maxLength: 254, start: account?.Address ?? "").Hints("email", "email").Raw().Required(),
-            // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
-            new FormSelect("cleanup", "mailbox.cleanup", form,
-                [new Choice(Cleanup.Auto, "mailbox.cleanup_auto"), new Choice(Cleanup.Review, "mailbox.cleanup_review"), new Choice(Cleanup.Off, "mailbox.cleanup_off")], account?.Cleanup ?? Cleanup.Off).Hint("mailbox.cleanup_hint"),
-            // S3: the coupon sources (both off by default); a failed post keeps the chosen label and the switch (decision 24). A new mailbox has no labels yet, so only "none" stands there.
-            new FormSelect("coupon_folder", "mailbox.coupons", form,
-                [new Choice("", "mailbox.coupons_none"), .. (account?.Labels ?? []).Select(l => new Choice(l.Id, "mailbox.coupons_none", Text: l.Name))], account?.CouponFolder ?? "").Hint("mailbox.coupons_hint"),
-            new FormSwitch("coupon_promos", "mailbox.coupons_promos", form, account?.CouponPromos ?? false, "mailbox.coupons_promos_hint"),
-            // never filled back: the field is empty on every visit; on an edit empty keeps the old password
-            new FormControl("password", "mailbox.password", form, ControlKind.Password, 100).Hint(edit ? "mailbox.password_hint_edit" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho(),
-        };
-        // Google has no app passwords for an account without the confirmation in two steps and only says that the setting is not available: a new mailbox shows both steps and what that message means, before the field, right after the address
+        var name = new FormControl("name", "mailbox.name", form, maxLength: 40, start: account?.Name ?? "").Hint("mailbox.name_hint").Hints("off").Required().Autofocus();
+        var address = new FormControl("address", view.Other ? "mailbox.mail_address" : "mailbox.address", form, maxLength: 254, start: account?.Address ?? "").Hints("email", "email").Raw().Required();
+        // never filled back: the field is empty on every visit; on an edit empty keeps the old password
+        var password = new FormControl("password", view.Other ? "mailbox.other_password" : "mailbox.password", form, ControlKind.Password, view.Other ? 200 : 100)
+            .Hint(edit ? "mailbox.password_hint_edit" : view.Other ? "mailbox.other_password_hint" : "mailbox.password_hint").Hints("new-password").Reveal().NoEcho();
         // "Prüfen" stands at what it checks; the foot of the window keeps the keys that end it, so they fit on a phone
         var check = new Button("mailbox.check", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh };
-        if (edit) fields.Add(new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
-        else
+
+        var fields = new List<IComponent> { name, address };
+        if (view.Other) Servers(fields, form, account, view);
+        else if (!edit)
+            // Google has no app passwords for an account without the confirmation in two steps and only says that the setting is not available: a new mailbox shows both steps and what that message means, before the field, right after the address
+            fields.AddRange([new TextSteps(Step("mailbox.step_two", TwoSteps, "mailbox.step_two_do"), Step("mailbox.step_password", AppPasswords, "mailbox.make_app_password")) { LabelKey = "mailbox.steps" },
+                new Muted("mailbox.step_not_there")]);
+        fields.Add(password);
+        if (!edit && !view.Other) fields.Add(check);
+        if (view.Other)
         {
-            var password = fields[^1];
-            fields.RemoveAt(fields.Count - 1);
-            fields.InsertRange(2, [new TextSteps(Step("mailbox.step_two", TwoSteps, "mailbox.step_two_do"), Step("mailbox.step_password", AppPasswords, "mailbox.make_app_password")) { LabelKey = "mailbox.steps" },
-                new Muted("mailbox.step_not_there"), password, check]);
+            fields.Add(new FoldCard("mailbox.more", new FormControl("user_name", "mailbox.user_name", form, maxLength: 254, start: account?.UserName ?? "").Hint("mailbox.user_name_hint").Hints("off").Raw())
+                { Quiet = true, Open = account is { UserName.Length: > 0 } || form.Value("user_name").Length > 0 });
+            if (account?.Cached is { Count: > 0 } cached) fields.Add(Folders(form, account, cached, view));
         }
+        // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
+        fields.Add(new FormSelect("cleanup", "mailbox.cleanup", form,
+            [new Choice(Cleanup.Auto, "mailbox.cleanup_auto"), new Choice(Cleanup.Review, "mailbox.cleanup_review"), new Choice(Cleanup.Off, "mailbox.cleanup_off")], account?.Cleanup ?? Cleanup.Off).Hint("mailbox.cleanup_hint"));
+        // S3: the coupon sources (both off by default); a failed post keeps the chosen label and the switch (decision 24). A new mailbox has no labels yet, so only "none" stands there.
+        fields.Add(new FormSelect("coupon_folder", "mailbox.coupons", form,
+            [new Choice("", "mailbox.coupons_none"), .. (account?.Labels ?? []).Select(l => new Choice(l.Id, "mailbox.coupons_none", Text: l.Name))], account?.CouponFolder ?? "").Hint("mailbox.coupons_hint"));
+        if (!view.Other) fields.Add(new FormSwitch("coupon_promos", "mailbox.coupons_promos", form, account?.CouponPromos ?? false, "mailbox.coupons_promos_hint"));
+        if (view.Other)
+            // the check first: it is what Enter does
+            fields.Add(new El(Tag.Div, check, new Button("mailbox.find", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "find", IconName = Ic.Search, NoValidate = true }).Class("cluster"));
+        else if (edit) fields.Insert(fields.IndexOf(password) + 1, new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
+
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
-        if (!edit) body.Add(new RowList([new ListRow(new Avatar(person), new Whose(person), new T("mailbox.whose_sub"))]));
-        body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : MailboxesCard.Base + "/new", [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
+        if (view.Found is not null) body.Add(Notice.Info("mailbox.found"));
+        if (!edit)
+        {
+            body.Add(new Tabs("mailbox.kind", new NavLink(New(AccountKind.Gmail), "mailbox.kind_gmail", !view.Other), new NavLink(New(AccountKind.Other), "mailbox.kind_other", view.Other)) { Fit = true });
+            body.Add(new RowList([new ListRow(new Avatar(view.Person), new Whose(view.Person), new T("mailbox.whose_sub"))]));
+        }
+        body.Add(new Form(edit ? $"{MailboxesCard.Base}/{account!.Id}" : New(view.Kind), [.. fields]) { Id = FormId, Confirms = SaveMailbox.Purpose, Layout = "stack" });
         IComponent[] start = edit ? [new LinkButton($"{MailboxesCard.Base}/{account!.Id}/remove", "mailbox.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }] : [];
         page.AddDialog(new DialogCard(edit ? "mailbox.edit" : "mailbox.new", MailboxesPage.Address, [.. body], start,
             [
@@ -125,48 +151,112 @@ internal static class MailboxDialog
             ]));
     }
 
+    private static void Servers(List<IComponent> fields, FormState form, MailAccount? account, DialogView view)
+    {
+        var found = view.Found;
+        // what was just found stands in the empty field; what was typed stays as typed
+        (FormState State, string Start) At(string field, string? typed, string stored) =>
+            found is not null && typed is { Length: > 0 } && form.Value(field).Trim().Length == 0 ? (FormState.Empty, typed) : (form, stored);
+        var imap = At("imap_host", found?.ImapHost, account?.ImapHost ?? "");
+        var smtp = At("smtp_host", found?.SmtpHost, account?.SmtpHost ?? "");
+        var imapPort = found is { ImapHost.Length: > 0 } && form.Value("imap_host").Trim().Length == 0
+            ? (State: FormState.Empty, Start: found.ImapPort.ToString(CultureInfo.InvariantCulture)) : (State: form, Start: (account?.ImapPort ?? 993).ToString(CultureInfo.InvariantCulture));
+        var smtpPort = found is { SmtpHost.Length: > 0 } && form.Value("smtp_host").Trim().Length == 0
+            ? (State: FormState.Empty, Start: found.SmtpPort.ToString(CultureInfo.InvariantCulture)) : (State: form, Start: (account?.SmtpPort ?? 465).ToString(CultureInfo.InvariantCulture));
+        fields.Add(new FormControl("imap_host", "mailbox.imap_host", imap.State, maxLength: 253, start: imap.Start).Hint("mailbox.host_hint").Hints("off").Raw());
+        fields.Add(new FormControl("smtp_host", "mailbox.smtp_host", smtp.State, maxLength: 253, start: smtp.Start).Hints("off").Raw());
+        fields.Add(new FieldPair(
+            new FormSelect("imap_port", "mailbox.imap_port", imapPort.State, [new Choice("993", "mailbox.port_993"), new Choice("143", "mailbox.port_143")], imapPort.Start),
+            new FormSelect("smtp_port", "mailbox.smtp_port", smtpPort.State, [new Choice("465", "mailbox.port_465"), new Choice("587", "mailbox.port_587")], smtpPort.Start)));
+    }
+
+    // where the server marks no folder and names none, the person says which one it is; open when the archive or the trash is missing
+    private static FoldCard Folders(FormState form, MailAccount account, IReadOnlyList<CachedFolder> cached, DialogView view)
+    {
+        var choosable = cached.Where(f => f.Role != "inbox").ToList();
+        FormSelect Pick(string field, string key, string chosen, string role, bool make = false)
+        {
+            var taken = choosable.FirstOrDefault(f => f.Role == role);
+            List<Choice> choices = [new Choice("", "mailbox.folder_auto", Text: taken is null ? null : view.Auto + " (" + taken.Name + ")"),
+                .. choosable.Select(f => new Choice(f.Id, "mailbox.folder_auto", Text: f.Name))];
+            if (make && taken is null) choices.Add(new Choice(MailboxInput.NewFolder, "mailbox.folder_new"));
+            return new FormSelect(field, key, form, [.. choices], chosen);
+        }
+        return new FoldCard("mailbox.folders",
+            Pick("archive_folder", "mailbox.folder_archive", account.Folders.Archive, "archive", make: true),
+            Pick("trash_folder", "mailbox.folder_trash", account.Folders.Trash, "trash"),
+            Pick("sent_folder", "mailbox.folder_sent", account.Folders.Sent, "sent"),
+            Pick("drafts_folder", "mailbox.folder_drafts", account.Folders.Drafts, "drafts"))
+        { Quiet = true, Open = choosable.All(f => f.Role != "archive") || choosable.All(f => f.Role != "trash") };
+    }
+
     /// <summary>
     /// The post of both dialogs: "check" opens the mailbox and, when that works, saves it at once with the same input (the form's confirm field satisfies the step-up) and says how many mails are unread;
-    /// a check that fails shows the form again with the name and address kept (the password is never echoed, FORM-02). Anything else saves (the check runs first inside the service, so a typo is caught).
+    /// a check that fails shows the form again with what was typed kept (the password is never echoed, FORM-02). "find" asks for the servers; so does any post of a mailbox at another server with both left empty,
+    /// which then shows them for a look before anything is opened with the password. Anything else saves (the check runs first inside the service, so a typo is caught).
     /// </summary>
-    public static async ValueTask<PageResult> PostAsync(PageContext c, FormData form, Guid? id, CheckMailboxForm check, SaveMailbox save)
+    public static async ValueTask<(PageResult Result, FoundServers? Found)> PostAsync(PageContext c, FormData form, Guid? id, string kind, CheckMailboxForm check, SaveMailbox save, FindServers find)
     {
-        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"), form.Get("coupon_folder"), form.Get("coupon_promos") == "1");
-        if (form.Get("act") == "check")
+        var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"), form.Get("coupon_folder"), form.Get("coupon_promos") == "1")
+        {
+            Kind = kind, ImapHost = form.Get("imap_host"), SmtpHost = form.Get("smtp_host"), UserName = form.Get("user_name"),
+            ImapPort = Port(form.Get("imap_port"), 993), SmtpPort = Port(form.Get("smtp_port"), 465),
+            Folders = new(form.Get("drafts_folder"), form.Get("sent_folder"), form.Get("trash_folder"), form.Get("archive_folder")),
+        };
+        var act = form.Get("act");
+        if (kind == AccountKind.Other && (act == "find" || (input.ImapHost.Trim().Length == 0 && input.SmtpHost.Trim().Length == 0)))
+        {
+            var servers = await c.Run(find, input.Address);
+            // shown again with what was typed; "found" is no field of the form, so nothing is marked as wrong
+            return servers.Ok
+                ? (PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "Look at the found servers.", new Dictionary<string, string> { ["found"] = "required" })), servers.Value)
+                : (PageResult.Again(servers.Error!), null);
+        }
+        if (act == "check")
         {
             var r = await c.Run(check, input);
-            if (!r.Ok) return PageResult.Again(r.Error!);
+            if (!r.Ok) return (PageResult.Again(r.Error!), null);
             var kept = await c.Run(save, input);
-            return kept.Ok
+            return (kept.Ok
                 ? PageResult.Redirect(MailboxesPage.Address, "mailbox.checked_saved", [("count", r.Value.Unread)])
-                : PageResult.Again(kept.Error!);
+                : PageResult.Again(kept.Error!), null);
         }
         var saved = await c.Run(save, input);
-        return saved.Ok ? PageResult.Redirect(MailboxesPage.Address, "mailbox.saved") : PageResult.Again(saved.Error!);
+        return (saved.Ok ? PageResult.Redirect(MailboxesPage.Address, "mailbox.saved") : PageResult.Again(saved.Error!), null);
     }
+
+    // anything that is no number is a port that is not allowed
+    private static int Port(string sent, int otherwise) => sent.Length == 0 ? otherwise : int.TryParse(sent, NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 0;
 }
 
-/// <summary>A new mailbox (a dialog page, P3).</summary>
-[Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 4096)]
-public sealed class MailboxNewPage(CheckMailboxForm check, SaveMailbox save) : Page
+/// <summary>A new mailbox (a dialog page, P3); <c>?kind=other</c> is one at another server than Gmail.</summary>
+[Page("/settings/mailboxes/new", Permissions.Session, MaxBody = 8192)]
+public sealed class MailboxNewPage(CheckMailboxForm check, SaveMailbox save, FindServers find) : Page
 {
-    private string _person = "";
+    private string _person = "", _kind = AccountKind.Gmail;
+    private FoundServers? _found;
 
-    public override ValueTask Load(PageContext c) { _person = c.Caller!.Name; return ValueTask.CompletedTask; }
+    private void Read(PageContext c) => (_person, _kind) = (c.Caller!.Name, c.Query("kind") == AccountKind.Other ? AccountKind.Other : AccountKind.Gmail);
+
+    public override ValueTask Load(PageContext c) { Read(c); return ValueTask.CompletedTask; }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        return await MailboxDialog.PostAsync(c, form, null, check, save);
+        Read(c);
+        (var result, _found) = await MailboxDialog.PostAsync(c, form, null, _kind, check, save, find);
+        return result;
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null, _person); }
+    public override void Define(PageBody page) { page.Title("mailbox.new"); MailboxDialog.Define(page, Form, null, new(_person, _kind, _found)); }
 }
 
 /// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
-[Page("/settings/mailboxes/{id:guid}", Permissions.Session, MaxBody = 4096)]
-public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, SaveMailbox save) : Page
+[Page("/settings/mailboxes/{id:guid}", Permissions.Session, MaxBody = 8192)]
+public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, SaveMailbox save, FindServers find, TextCatalog texts) : Page
 {
     private MailAccount? _account;
+    private FoundServers? _found;
+    private string _auto = "";
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
     public override async ValueTask Load(PageContext c)
@@ -174,14 +264,19 @@ public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, Sa
         var r = await c.Run(read, IdOf(c));
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _account = r.Value;
+        _auto = Base.Web.Notifications.PersonTexts.Plain(texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage), "mailbox.folder_auto");
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        return await MailboxDialog.PostAsync(c, form, IdOf(c), check, save);
+        // the kind is the stored one, never what a form says
+        var stored = await c.Run(read, IdOf(c));
+        if (!stored.Ok) { c.Fail(stored.Error!); return PageResult.Fail(stored.Error!); }
+        (var result, _found) = await MailboxDialog.PostAsync(c, form, IdOf(c), stored.Value.Kind, check, save, find);
+        return result;
     }
 
-    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, ""); }
+    public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, new("", _account?.Kind ?? AccountKind.Gmail, _found, _auto)); }
 }
 
 /// <summary>How many mails of the outbox go with the mailbox.</summary>
