@@ -9,7 +9,7 @@ using static Mail.Tests.Outbox.OutboxKit;
 namespace Mail.Tests.Outbox;
 
 /// <summary>The worker of the outbox (DECISIONS 38): a mail leaves exactly once, or the person is told and still has it. Fake mailbox, clock set by hand.</summary>
-public sealed class OutboxTests
+public sealed partial class OutboxTests
 {
     private static MailSendException Fault(SendFault fault, string reason) => new(fault, reason);
     private static readonly OutgoingFile Note = new("notiz.txt", "text/plain", [1, 2, 3]);

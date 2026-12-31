@@ -488,7 +488,8 @@ public sealed class FakeMailServer : IMailServer
     {
         Looks++;
         if (LookFault is { } fault) throw fault;
-        lock (Sent) return Task.FromResult(Sent.Any(m => m.MessageId == messageId));
+        // only Gmail files what it took: elsewhere the Sent folder holds what Mail put there
+        lock (Sent) return Task.FromResult((IsGmail ? Sent : Kept).Any(m => m.MessageId == messageId));
     }
 
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
