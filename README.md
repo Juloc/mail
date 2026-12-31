@@ -8,19 +8,19 @@ All your mailboxes in one inbox. It runs on your own server, and it stays quiet.
 
 ## Read it like a conversation
 
-A reply sits right under the mail it answers. You see at once who said what, and what is still open.
+Everything that belongs together stands on one page, the newest answer on top. You see at once who said what.
 
 <img src="docs/pictures/conversation-phone.webp" width="49%" alt="A conversation on a phone"> <img src="docs/pictures/inbox-phone-dark.webp" width="49%" alt="The inbox on a phone in the dark">
 
 ## Get rid of years of newsletters
 
-Mail sorts old mail into piles: newsletters, parcels, sign-in codes. Look at a pile, press once, and it is gone. Changed your mind? It all comes back.
+Mail sorts old mail into piles: newsletters, parcels, sign-in codes. Look at a pile, press once, and it is gone. Changed your mind? For 30 days it all comes back.
 
 ![Old mail in piles, ready to be cleared out](docs/pictures/tidy.webp)
 
 ## Use the voucher before it runs out
 
-That 10 % code from last month is still in there somewhere. Mail finds it and reminds you in time.
+That 10 % code from last month is still in there somewhere. With an AI connected, Mail finds it and reminds you in time.
 
 ![Vouchers found in the mailbox, the next to expire on top](docs/pictures/vouchers.webp)
 
