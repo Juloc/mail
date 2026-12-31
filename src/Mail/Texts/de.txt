@@ -290,6 +290,7 @@ outbox.sending = Die Mail wird gerade gesendet und lässt sich so lange nicht ä
 outbox.reason.unreachable = Das Postfach war nicht erreichbar.
 outbox.reason.busy = Der Mail-Server hat die Mail noch nicht angenommen.
 outbox.reason.unsure = Vielleicht ist die Mail schon raus. Sieh unter „Gesendet“ nach, bevor du sie nochmal sendest.
+outbox.reason.unsure_elsewhere = Vielleicht hat der Empfänger die Mail schon. „Gesendet“ zeigt das bei diesem Postfach nicht. Frag nach oder warte, bevor du sie nochmal sendest.
 outbox.reason.address = Der Mailserver hat eine Empfängeradresse abgelehnt.
 outbox.reason.sign_in = Der Mail-Server lässt Mail nicht mehr ins Postfach. Prüfe das Passwort in den Einstellungen.
 outbox.reason.too_large = Die Mail ist zu groß.

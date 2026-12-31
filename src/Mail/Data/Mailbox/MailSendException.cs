@@ -12,7 +12,10 @@ public static class SendReason
     public const string Unreachable = "unreachable", Busy = "busy", Unsure = "unsure", Address = "address", SignIn = "sign_in", TooLarge = "too_large",
         Rejected = "rejected", Broken = "broken", NoMailbox = "no_mailbox", AccessEnded = "access_ended";
 
-    public static readonly IReadOnlyList<string> All = [Unreachable, Busy, Unsure, Address, SignIn, TooLarge, Rejected, Broken, NoMailbox, AccessEnded];
+    /// <summary><see cref="Unsure"/> for a mailbox at another server than Gmail, where "Sent" does not tell whether the mail left.</summary>
+    public const string UnsureElsewhere = "unsure_elsewhere";
+
+    public static readonly IReadOnlyList<string> All = [Unreachable, Busy, Unsure, UnsureElsewhere, Address, SignIn, TooLarge, Rejected, Broken, NoMailbox, AccessEnded];
 }
 
 /// <summary>

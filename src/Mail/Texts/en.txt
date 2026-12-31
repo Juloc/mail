@@ -290,6 +290,7 @@ outbox.sending = The mail is being sent and cannot be changed until then.
 outbox.reason.unreachable = The mailbox could not be reached.
 outbox.reason.busy = The mail server has not taken the mail yet.
 outbox.reason.unsure = The mail may have left already. Look under "Sent" before you send it again.
+outbox.reason.unsure_elsewhere = The recipient may already have the mail. "Sent" does not show that at this mailbox. Ask them or wait before you send it again.
 outbox.reason.address = The mail server refused a recipient's address.
 outbox.reason.sign_in = The mail server does not let Mail into the mailbox any more. Check the password in the settings.
 outbox.reason.too_large = The mail is too large.

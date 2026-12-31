@@ -31,6 +31,10 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
     /// <summary>How many rows of one account are worked on at a time.</summary>
     private const int PerAccount = 3;
 
+    // the reason as it is stored: at another server than Gmail "Sent" says nothing about a mail whose answer was lost, so "not certain" has words of its own there
+    private static string ReasonSql(string reason) =>
+        $"case when {reason} = '{SendReason.Unsure}' and exists (select 1 from mail_account a where a.id = mail_outbox.account_id and a.kind = '{AccountKind.Other}') then '{SendReason.UnsureElsewhere}' else {reason} end";
+
     public TimeSpan OpenLimit { get; init; } = TimeSpan.FromMinutes(1);
     public TimeSpan LookLimit { get; init; } = TimeSpan.FromMinutes(1);
     public TimeSpan SendLimit { get; init; } = TimeSpan.FromMinutes(5);
@@ -57,8 +61,8 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
         if (services.GetService<IMailServerFactory>() is not { } factory) return [];
         var now = _time.GetUtcNow();
         // left in "sending" by a process that is gone or by a try that never came back: whether the mail left is not known. Only the age says so, never "older than this process": during an update the old process may still be handing it over
-        await data.Write.ExecAsync("""
-            update mail_outbox set state = 'waiting', unsure = greatest(unsure, 1), reason = 'unsure', due_at = $1, started = null
+        await data.Write.ExecAsync($"""
+            update mail_outbox set state = 'waiting', unsure = greatest(unsure, 1), reason = {ReasonSql($"'{SendReason.Unsure}'")}, due_at = $1, started = null
             where state = 'sending' and (started is null or started <= $2) and not (id = any($3))
             """, ct, now, now - StaleAfter, _busy.Keys.ToArray());
         var due = await data.Write.QueryAsync("""
@@ -83,7 +87,7 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
             // the app stops in the middle of this row: written down as "not certain", so the next start asks Sent at once. A process that is killed cannot do this; then the age of the row says it (StaleAfter)
-            await data.Write.ExecAsync("update mail_outbox set state = 'waiting', unsure = 1, reason = 'unsure', due_at = $2, started = null where id = $1 and state = 'sending'", CancellationToken.None, id, _time.GetUtcNow());
+            await data.Write.ExecAsync($"update mail_outbox set state = 'waiting', unsure = 1, reason = {ReasonSql($"'{SendReason.Unsure}'")}, due_at = $2, started = null where id = $1 and state = 'sending'", CancellationToken.None, id, _time.GetUtcNow());
             return false;
         }
         catch (Exception e)
@@ -191,18 +195,18 @@ public sealed class OutboxWorker(DataSources data, IServiceProvider services, Ou
     private async Task LaterAsync(Row row, string reason)
     {
         if (Over(row)) { await FailAsync(row, reason); return; }
-        await data.Write.ExecAsync("update mail_outbox set state = 'waiting', reason = $3, due_at = $4, started = null where id = $1 and state = 'sending' and started = $2",
+        await data.Write.ExecAsync($"update mail_outbox set state = 'waiting', reason = {ReasonSql("$3")}, due_at = $4, started = null where id = $1 and state = 'sending' and started = $2",
             CancellationToken.None, row.Id, row.Started, reason, NextTry(row));
     }
 
     /// <summary>The mail may have left: Sent is asked after the gap (also past the 24 hours: asking costs nothing and may end it well).</summary>
     private async Task UnsureAsync(Row row) =>
-        await data.Write.ExecAsync("update mail_outbox set state = 'waiting', unsure = 1, reason = 'unsure', due_at = $3, started = null where id = $1 and state = 'sending' and started = $2",
+        await data.Write.ExecAsync($"update mail_outbox set state = 'waiting', unsure = 1, reason = {ReasonSql($"'{SendReason.Unsure}'")}, due_at = $3, started = null where id = $1 and state = 'sending' and started = $2",
             CancellationToken.None, row.Id, row.Started, NextTry(row));
 
     private async Task FailAsync(Row row, string reason)
     {
-        await data.Write.ExecAsync("update mail_outbox set state = 'failed', reason = $3, started = null where id = $1 and state = 'sending' and started = $2", CancellationToken.None, row.Id, row.Started, reason);
+        await data.Write.ExecAsync($"update mail_outbox set state = 'failed', reason = {ReasonSql("$3")}, started = null where id = $1 and state = 'sending' and started = $2", CancellationToken.None, row.Id, row.Started, reason);
         await notice.TellAsync(CancellationToken.None, row.Id);
     }
 
