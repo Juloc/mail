@@ -64,8 +64,8 @@ public sealed class CheckMailbox(IServiceProvider services, MailboxChecker check
         var a = account.Value;
         var unread = await MailAccess.LiveAsync(async ct => await checker.CheckAsync(c.UserId, a.Id, a.Address, "", ct), c.Ct);          // "": the stored password of this person's own account
         if (!unread.Ok) return unread.Error!;
-        // the time of the last check, written as the page's "Prüfen" writes it (an execute service has no transaction of its own); a null password keeps the stored one
-        await store.UpdateAsync(c.UserId, a.Id, Gmail.Details(a.Name, a.Address, a.Cleanup, a.CouponFolder, a.CouponPromos), null, clock.GetUtcNow(), c.Ct);
+        // the time of the last check, written as the page's "Prüfen" writes it (an execute service has no transaction of its own)
+        await store.CheckedAsync(c.UserId, a.Id, clock.GetUtcNow(), c.Ct);
         return new MailboxStatus(a.Address, unread.Value);
     }
 }

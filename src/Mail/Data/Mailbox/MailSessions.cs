@@ -91,8 +91,8 @@ public sealed class MailSessions : IAsyncDisposable
         {
             if (!_slots.TryGetValue((owner, account), out slot!)) _slots[(owner, account)] = slot = new Slot();
             // removed, moved to another address or server, or given another password: what was signed in before is of no use
-            if (slot.Account is { } was && (sealedAccount is null || was.Address != sealedAccount.Account.Address || was.ImapHost != sealedAccount.Account.ImapHost
-                || was.ImapPort != sealedAccount.Account.ImapPort || !slot.Secret.AsSpan().SequenceEqual(sealedAccount.Secret)))
+            if (slot.Account is { } was && (sealedAccount is null || was.Address != sealedAccount.Account.Address || !was.SameSignIn(sealedAccount.Account) || was.ImapHost != sealedAccount.Account.ImapHost
+                || was.ImapPort != sealedAccount.Account.ImapPort || was.Folders != sealedAccount.Account.Folders || !slot.Secret.AsSpan().SequenceEqual(sealedAccount.Secret)))
                 Empty(slot);
             (slot.Account, slot.Secret) = (sealedAccount?.Account, sealedAccount?.Secret ?? []);
         }
