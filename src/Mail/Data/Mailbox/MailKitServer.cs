@@ -20,7 +20,7 @@ namespace Mail.Data.Mailbox;
 public sealed record MailServerOptions(RemoteCertificateValidationCallback? ServerCertificateValidation = null, OutboundRules? Outbound = null, IProtocolLogger? Protocol = null);
 
 /// <summary>
-/// <see cref="IMailServer"/> on MailKit: IMAP over TLS (SslOnConnect, 993 by default) and SMTP over TLS (465 SslOnConnect, 587 StartTls; any other port is read as SslOnConnect, never as plain text).
+/// <see cref="IMailServer"/> on MailKit: IMAP and SMTP at the account's own servers, encrypted from the first byte or by STARTTLS as the account says, never as plain text (<see cref="MailSecurity"/>).
 /// One instance is one open IMAP connection for one request, one sync round or one inbox watcher (the contract). The app password is held only for the SMTP login of <see cref="SendAsync"/> and never written to a log or an exception.
 /// </summary>
 public sealed partial class MailKitServer : IMailServer, IPooledServer
@@ -58,21 +58,30 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         {
             // the connection is made by the base's outside-address check (SEC-09): no internal address is ever reached; MailKit then speaks TLS over that stream and checks the certificate
             var stream = await Outbound.ConnectAsync(account.ImapHost, account.ImapPort, options?.Outbound ?? new OutboundRules(), ct);
-            await imap.ConnectAsync(stream, account.ImapHost, account.ImapPort, SecureSocketOptions.SslOnConnect, ct);
-            await imap.AuthenticateAsync(account.Address, password, ct);
+            await imap.ConnectAsync(stream, account.ImapHost, account.ImapPort, Encrypted(account.ImapSecurity), ct);
+            await imap.AuthenticateAsync(account.Login, password, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
+            var plain = !imap.IsSecure;
             imap.Dispose();
-            throw Translate(e);
-        }
-        catch
-        {
-            imap.Dispose();
-            throw;
+            if (e is OperationCanceledException && ct.IsCancellationRequested) throw;
+            throw Connecting(e, plain);
         }
         return new MailKitServer(imap, account, password, options) { _counter = questions };
     }
+
+    /// <summary>The way MailKit is told to encrypt: STARTTLS is required, a server that does not offer it is not talked to.</summary>
+    private static SecureSocketOptions Encrypted(string security) => security == MailSecurity.StartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect;
+
+    /// <summary>A failure while connecting or signing in; <paramref name="plain"/>: the connection was not encrypted yet.</summary>
+    private static MailServerException Connecting(Exception e, bool plain) => e switch
+    {
+        // not the caller's stop: the time limit of the connection itself
+        OperationCanceledException => new("mail.unreachable", "The mail server could not be reached.", new TimeoutException("No answer in time.", e)),
+        NotSupportedException when plain => new("mail.tls_failed", "The mail server offers no encryption (STARTTLS).", e),
+        _ => Translate(e),
+    };
 
     /// <summary>Turns what MailKit and the network throw into the one exception of the app. The text names no secret; for a refused login the server's own words are left out altogether.</summary>
     internal static MailServerException Translate(Exception e) => e switch
@@ -106,6 +115,8 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
     {
         if (_folders is not null) return _folders;
         var result = (await _imap.GetFoldersAsync(_imap.PersonalNamespaces[0], false, ct)).Where(f => f.FullName.Length > 0).Take(MaxFolders).ToList();
+        // a server that keeps every folder under the inbox ("INBOX.Sent") does not list the inbox among them
+        if (!result.Any(f => f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase))) result.Insert(0, _imap.Inbox);
         _folders = result;
         _roles = RolesOf(result.Select(f => (f.FullName, f.Name, f.Attributes)).ToList(), _gmail);
         return result;
@@ -589,8 +600,34 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         return found.Count > 0 ? found.Max(u => u.Id) : throw new MailServerException("mail.failed", "The draft was saved, but the mail server did not say where.");
     });
 
+    /// <summary>Connects to the account's outgoing server and signs in with the same name and password as for the incoming one; the connection goes through the outside-address check.</summary>
+    private static async Task SignInAsync(SmtpClient smtp, MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
+    {
+        if (options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
+        var stream = await Outbound.ConnectAsync(account.SmtpHost, account.SmtpPort, options?.Outbound ?? new OutboundRules(), ct);
+        await smtp.ConnectAsync(stream, account.SmtpHost, account.SmtpPort, Encrypted(account.SmtpSecurity), ct);
+        await smtp.AuthenticateAsync(account.Login, password, ct);
+    }
+
+    /// <summary>For "Prüfen": signs in at the outgoing server and leaves, nothing is sent. A fault has a code that begins with <c>mail.out_</c>.</summary>
+    public static async Task CheckOutgoingAsync(MailAccount account, string password, MailServerOptions? options, CancellationToken ct)
+    {
+        using var smtp = new SmtpClient { Timeout = Timeout };
+        try
+        {
+            await SignInAsync(smtp, account, password, options, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            var fault = Connecting(e, !smtp.IsSecure);
+            throw new MailServerException("mail.out_" + fault.Code["mail.".Length..], fault.Message, fault.InnerException);
+        }
+        try { await smtp.DisconnectAsync(true, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { /* signed in, which is what was asked */ }
+    }
+
     /// <summary>
-    /// Sends by SMTP over TLS with the same address and app password as the IMAP login. A failure is a <see cref="MailSendException"/> (which side of the hand-over it happened on matters); once the server has taken the mail
+    /// Sends by SMTP, encrypted, with the same sign-in name and password as for IMAP. A failure is a <see cref="MailSendException"/> (which side of the hand-over it happened on matters); once the server has taken the mail
     /// nothing after it, not even a failed goodbye, is a failure.
     /// </summary>
     public async Task SendAsync(OutgoingMail mail, CancellationToken ct)
@@ -601,14 +638,12 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
         catch (Exception e) when (e is not OperationCanceledException) { throw new MailSendException(SendFault.Final, SendReason.Broken, e); }
         if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0) throw new MailSendException(SendFault.Final, SendReason.Address);
         using var smtp = new SmtpClient { Timeout = Timeout };
-        if (_options?.ServerCertificateValidation is { } check) smtp.ServerCertificateValidationCallback = check;
         try
         {
-            var stream = await Outbound.ConnectAsync(_account.SmtpHost, _account.SmtpPort, _options?.Outbound ?? new OutboundRules(), ct);
-            await smtp.ConnectAsync(stream, _account.SmtpHost, _account.SmtpPort, _account.SmtpPort == 587 ? SecureSocketOptions.StartTls : SecureSocketOptions.SslOnConnect, ct);
-            await smtp.AuthenticateAsync(_account.Address, _password ?? throw new MailServerException("mail.failed", "This connection cannot send."), ct);
+            await SignInAsync(smtp, _account, _password ?? throw new MailServerException("mail.failed", "This connection cannot send."), _options, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException) { throw MailSendException.BeforeHandOver(e); }
+        // also the time limit of the connection itself: nothing was handed over, so it is not "nobody knows"
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { throw MailSendException.BeforeHandOver(e); }
         try { await smtp.SendAsync(new SendRequest(message), ct); }
         catch (Exception e) when (e is not OperationCanceledException) { throw MailSendException.DuringHandOver(e); }
         try { await smtp.DisconnectAsync(true, ct); }

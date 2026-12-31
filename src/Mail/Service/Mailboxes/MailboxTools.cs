@@ -62,7 +62,7 @@ public sealed class CheckMailbox(IServiceProvider services, MailboxChecker check
         var account = await MailAccess.OneAsync(services, c.UserId, c.In.Account, c.Ct);
         if (!account.Ok) return account.Error!;
         var a = account.Value;
-        var unread = await MailAccess.LiveAsync(async ct => await checker.CheckAsync(c.UserId, a.Id, a.Address, "", ct), c.Ct);          // "": the stored password of this person's own account
+        var unread = await MailAccess.LiveAsync(async ct => await checker.CheckAsync(c.UserId, a.Id, a, "", ct), c.Ct);          // "": the stored password of this person's own account
         if (!unread.Ok) return unread.Error!;
         // the time of the last check, written as the page's "Prüfen" writes it (an execute service has no transaction of its own)
         await store.CheckedAsync(c.UserId, a.Id, clock.GetUtcNow(), c.Ct);

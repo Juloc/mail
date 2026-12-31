@@ -18,9 +18,12 @@ internal sealed class FakeProbe : IMailboxProbe
     public int Unread { get; set; } = 3;
     public List<(string Address, string Password)> Asked { get; } = [];
 
-    public Task<int> UnreadAsync(string address, string password, CancellationToken ct)
+    public List<MailAccount> Opened { get; } = [];
+
+    public Task<int> UnreadAsync(MailAccount mailbox, string password, CancellationToken ct)
     {
-        Asked.Add((address, password));
+        Opened.Add(mailbox);
+        Asked.Add((mailbox.Address, password));
         return Refuse is { } code ? Task.FromException<int>(new MailServerException(code, "refused")) : Task.FromResult(Unread);
     }
 }

@@ -90,7 +90,7 @@ public sealed class SaveMailbox(AccountStore store, MailboxChecker checker, Time
         var unchanged = stored is not null && i.Password.Length == 0 && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase);
         if (!unchanged)
         {
-            var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
+            var checkedMailbox = await checker.CheckAsync(c.UserId, i.Id, Gmail.Details(i.Name, i.Address).AsAccount(i.Id ?? default), i.Password, c.Ct);
             if (!checkedMailbox.Ok) return checkedMailbox.Error!;
         }
         var details = Gmail.Details(i.Name, i.Address, i.Cleanup, i.CouponFolder, i.CouponPromos);
@@ -130,7 +130,7 @@ public sealed class CheckMailboxForm(AccountStore store, MailboxChecker checker,
     {
         var i = c.In.Clean();
         if (i.Id is { } id && await store.GetAsync(c.UserId, id, c.Ct) is null) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
-        var result = await checker.CheckAsync(c.UserId, i.Id, i.Address, i.Password, c.Ct);
+        var result = await checker.CheckAsync(c.UserId, i.Id, Gmail.Details(i.Name, i.Address).AsAccount(i.Id ?? default), i.Password, c.Ct);
         if (!result.Ok) return result.Error!;
         // a saved mailbox that was checked as it is saved (its address unchanged) carries the time; a typed password that works is not saved by "Prüfen"
         if (i.Id is { } known && await store.GetAsync(c.UserId, known, c.Ct) is { } stored && string.Equals(stored.Address, i.Address, StringComparison.OrdinalIgnoreCase) && i.Password.Length == 0)
