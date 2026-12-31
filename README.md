@@ -1,24 +1,46 @@
+<img src="docs/pictures/icon.svg" width="88" alt="">
+
 # Mail
 
-Your own mail app: read, find and write your mail in one calm place, with your AI as a helper that never sends anything without you.
+All your mailboxes in one inbox. It runs on your own server, and it stays quiet.
 
-![Inbox](docs/mockups/shots/inbox-1440-light.png)
+![The inbox on a computer, with a conversation open beside it](docs/pictures/inbox.webp)
 
-## What it does
+## Read it like a conversation
 
-- **Your mailboxes, on your own server.** Connect Gmail with an app password, or a mailbox at any other provider with IMAP and SMTP; passwords are stored encrypted and never shown again.
-- **A quiet inbox.** Unread, starred and with attachments at one tap; search across your whole mailbox.
-- **Conversations, not single mails.** A reply sits under the mail it answers.
-- **Safe reading.** Mails cannot run scripts. Pictures show by themselves, fetched by your own server so the sender never meets your device; tracking pixels are left out, and a suspicious mail keeps its pictures back until you ask. A picture with a personal address can still tell the sender that the mail was opened.
-- **Undo.** Archive, move and even send can be taken back for a few seconds.
-- **Your AI helps, you decide.** It sums up your new mail and writes replies; each send, move and draft waits for your press.
+A reply sits right under the mail it answers. You see at once who said what, and what is still open.
 
-![Thread on a phone](docs/mockups/shots/thread-375-dark.png)
+<img src="docs/pictures/conversation-phone.webp" width="49%" alt="A conversation on a phone"> <img src="docs/pictures/inbox-phone-dark.webp" width="49%" alt="The inbox on a phone in the dark">
 
-## Install
+## Get rid of years of newsletters
 
-Mail is installed from the store of JulOS (the Docker-App store): open the store, choose Mail, press Install. Then open Mail, go to Settings › Connections › Mailbox, choose Gmail (make an app password at Google: Google account › Security › App passwords) or "Another mailbox" (its address, password and the two server names your provider shows you).
+Mail sorts old mail into piles: newsletters, parcels, sign-in codes. Look at a pile, press once, and it is gone. Changed your mind? It all comes back.
 
-## More
+![Old mail in piles, ready to be cleared out](docs/pictures/tidy.webp)
 
-- [How it works and what is kept](docs/PLAN.md)
+## Use the voucher before it runs out
+
+That 10 % code from last month is still in there somewhere. Mail finds it and reminds you in time.
+
+![Vouchers found in the mailbox, the next to expire on top](docs/pictures/vouchers.webp)
+
+## Let your AI write, you send
+
+Ask your AI what came in today, or let it write an answer. Nothing leaves your mailbox before you press send.
+
+## Install it
+
+Open the store in [JulOS](https://github.com/Juloc/JulOS), choose Mail and press Install. Then add your mailbox under Settings, Mailboxes. Gmail, Netcup and any other provider with IMAP will do.
+
+Without JulOS it needs Docker:
+
+```bash
+git clone https://github.com/Juloc/mail.git
+cd mail
+docker compose up -d --build
+docker compose logs app
+```
+
+Open `http://localhost:8080` and type in the setup code from the last command.
+
+[What is new](CHANGELOG.md) · [Something is wrong?](https://github.com/Juloc/mail/issues)
