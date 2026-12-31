@@ -9,5 +9,64 @@
   "protected": false,
   "exceptions": [],
   "data_volume": "data",
-  "data_user": 1654
+  "data_user": 1654,
+  "category": "Kommunikation",
+  "icon": "docs/pictures/icon.svg",
+  "homepage": "https://github.com/Juloc/mail",
+  "labels": {
+    "de": "Mail",
+    "en": "Mail"
+  },
+  "description": {
+    "de": "Alle deine Postfächer in einem ruhigen Posteingang. Gmail, Netcup und jeder andere Anbieter mit IMAP.",
+    "en": "All your mailboxes in one quiet inbox. Gmail, Netcup and any other provider with IMAP."
+  },
+  "features": [
+    {
+      "de": "Antworten stehen direkt unter der Mail, auf die sie sich beziehen",
+      "en": "Replies sit right under the mail they answer"
+    },
+    {
+      "de": "Räumt Jahre alter Newsletter mit einem Druck weg, und holt sie auf Wunsch zurück",
+      "en": "Clears years of old newsletters with one press, and brings them back if you want"
+    },
+    {
+      "de": "Findet Gutscheine und erinnert dich, bevor sie ablaufen",
+      "en": "Finds vouchers and reminds you before they run out"
+    },
+    {
+      "de": "Deine KI schreibt Entwürfe, abschicken tust du",
+      "en": "Your AI writes drafts, you are the one who sends"
+    },
+    {
+      "de": "Auf dem Handy, am PC und im Dunkeln",
+      "en": "On your phone, on your computer and in the dark"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "store/pictures/posteingang.webp",
+      "caption": "Dein Posteingang"
+    },
+    {
+      "src": "store/pictures/gespraech-handy.webp",
+      "caption": "Ein Gespräch am Handy"
+    },
+    {
+      "src": "store/pictures/aufraeumen.webp",
+      "caption": "Alte Mails in Stapeln"
+    },
+    {
+      "src": "store/pictures/gutscheine.webp",
+      "caption": "Gutscheine, die bald ablaufen"
+    },
+    {
+      "src": "store/pictures/posteingang-dunkel.webp",
+      "caption": "Im Dunkeln"
+    },
+    {
+      "src": "store/pictures/schreiben.webp",
+      "caption": "Schnell geantwortet"
+    }
+  ]
 }
