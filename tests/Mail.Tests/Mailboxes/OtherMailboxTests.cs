@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Mail.Data.Mailbox;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -71,6 +72,78 @@ public sealed partial class MailboxTests
         Assert.Equal(["anna@example.com"], finder.Asked);
         Assert.Empty(probe.Asked);
         Assert.Empty(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
+    }
+
+    // the value a field of the page holds, and the chosen one of a choice
+    private static string Field(string html, string name) => Regex.Match(html, $"<input[^>]*\\bname=\"{name}\"[^>]*\\bvalue=\"([^\"]*)\"").Groups[1].Value;
+
+    private static string Chosen(string html, string name) =>
+        Regex.Match(Regex.Match(html, $"<select[^>]*\\bname=\"{name}\".*?</select>", RegexOptions.Singleline).Value, "value=\"([^\"]*)\"[^>]*\\bselected").Groups[1].Value;
+
+    private static (string, string, string, string) Servers(string html) => (Field(html, "imap_host"), Chosen(html, "imap_port"), Field(html, "smtp_host"), Chosen(html, "smtp_port"));
+
+    private static Dictionary<string, string> Filled(string act = "find") => new(Other(imap: "imap.example.org", smtp: "smtp.example.org", act: act)) { ["imap_port"] = "993", ["smtp_port"] = "465" };
+
+    [Fact]
+    public async Task A_lookup_the_person_asks_for_replaces_the_servers_and_ports_that_stand_in_the_fields()
+    {
+        var (kit, probe, finder) = await StartOtherAsync();
+        await using var _ = kit;
+        var (owner, session) = await kit.AddPersonAsync("anna-again", "member");
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(kit, session, NewOther, Filled("save"))).StatusCode);
+        var account = Assert.Single(await kit.App.Services.GetRequiredService<AccountStore>().ListAsync(owner, Ct));
+        probe.Asked.Clear();
+
+        foreach (var address in new[] { NewOther, $"/settings/mailboxes/{account.Id}" })
+        {
+            var html = await (await PostAsync(kit, session, address, Filled())).Content.ReadAsStringAsync(Ct);
+            Assert.Equal(("imap.example.com", "143", "smtp.example.com", "587"), Servers(html));
+            Assert.Contains("Server gefunden.", html);
+        }
+        Assert.Empty(probe.Asked);
+        Assert.Equal(2, finder.Asked.Count);
+    }
+
+    [Fact]
+    public async Task A_lookup_that_finds_nothing_says_so_and_changes_nothing_and_one_that_finds_half_names_what_is_missing()
+    {
+        var (kit, _, finder) = await StartOtherAsync();
+        await using var __ = kit;
+        var (_, session) = await kit.AddPersonAsync("anna-nothing", "member");
+
+        finder.Found = FoundServers.None;
+        var none = await (await PostAsync(kit, session, NewOther, Filled())).Content.ReadAsStringAsync(Ct);
+        Assert.Equal(("imap.example.org", "993", "smtp.example.org", "465"), Servers(none));
+        Assert.Contains("Für diese Adresse nennt die Domain keine Server.", WebUtility.HtmlDecode(none));
+        Assert.DoesNotContain("Server gefunden", none);
+
+        finder.Found = new("imap.example.com", 143, "", 465);
+        var half = WebUtility.HtmlDecode(await (await PostAsync(kit, session, NewOther, Filled())).Content.ReadAsStringAsync(Ct));
+        Assert.Equal(("imap.example.com", "143", "smtp.example.org", "465"), Servers(half));
+        Assert.Contains("Nur der Eingangsserver wurde gefunden.", half);
+
+        finder.Found = new("", 993, "smtp.example.com", 587);
+        half = WebUtility.HtmlDecode(await (await PostAsync(kit, session, NewOther, Filled())).Content.ReadAsStringAsync(Ct));
+        Assert.Equal(("imap.example.org", "993", "smtp.example.com", "587"), Servers(half));
+        Assert.Contains("Nur der Ausgangsserver wurde gefunden.", half);
+    }
+
+    [Fact]
+    public async Task The_password_stands_right_under_the_address_and_the_servers_in_a_second_column()
+    {
+        var (kit, _, _) = await StartOtherAsync();
+        await using var __ = kit;
+        var (_, session) = await kit.AddPersonAsync("anna-order", "member");
+
+        var html = await Text(kit, session, NewOther);
+
+        int At(string part) => html.IndexOf(part, StringComparison.Ordinal);
+        // the second column begins between the password and the incoming server
+        int[] at = [At("name=\"address\""), At("name=\"password\""), html.LastIndexOf("class=\"sheet-col\"", At("name=\"imap_host\""), StringComparison.Ordinal),
+            At("name=\"imap_host\""), At("name=\"smtp_host\""), At("value=\"find\""), At("name=\"user_name\"")];
+        Assert.DoesNotContain(-1, at);
+        Assert.Equal(at.Order(), at);
+        Assert.Contains("size-l", html);
     }
 
     [Theory]

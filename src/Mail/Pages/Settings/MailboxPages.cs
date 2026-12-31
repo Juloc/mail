@@ -77,8 +77,8 @@ internal sealed record DialogView(string Person, string Kind, FoundServers? Foun
 }
 
 /// <summary>
-/// The one dialog for a new mailbox and for changing one (P3). Gmail: the name, the address, the app password; no host and no port. Another server: the name, the address, the two servers (left empty, Mail asks the
-/// address's domain for them) and the password; a new mailbox picks the kind on top.
+/// The one dialog for a new mailbox and for changing one (P3). Gmail: the name, the address, the app password; no host and no port. Another server: the name, the address, the password and then the two servers (left empty,
+/// Mail asks the address's domain for them), large and in two columns from 900 px (rule 18: on a computer a window is wide, not long); a new mailbox picks the kind on top.
 /// </summary>
 internal static class MailboxDialog
 {
@@ -110,13 +110,19 @@ internal static class MailboxDialog
         var check = new Button("mailbox.check", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "check", IconName = Ic.Refresh };
 
         var fields = new List<IComponent> { name, address };
-        if (view.Other) Servers(fields, form, account, view);
-        else if (!edit)
+        if (!view.Other && !edit)
             // Google has no app passwords for an account without the confirmation in two steps and only says that the setting is not available: a new mailbox shows both steps and what that message means, before the field, right after the address
             fields.AddRange([new TextSteps(Step("mailbox.step_two", TwoSteps, "mailbox.step_two_do"), Step("mailbox.step_password", AppPasswords, "mailbox.make_app_password")) { LabelKey = "mailbox.steps" },
                 new Muted("mailbox.step_not_there")]);
         fields.Add(password);
         if (!edit && !view.Other) fields.Add(check);
+        if (view.Other)
+        {
+            // the check first: it is what Enter does
+            var servers = Servers(form, account, view);
+            servers.Add(new El(Tag.Div, check, new Button("mailbox.find", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "find", IconName = Ic.Search, NoValidate = true }).Class("cluster"));
+            fields = [new DialogCols([.. fields], [.. servers]) { LateColumns = true }];
+        }
         // at another server the sign-in name and the AI's settings are seldom wanted right away: they stand under "Mehr Angaben"
         var rest = view.Other ? new List<IComponent> { new FormControl("user_name", "mailbox.user_name", form, maxLength: 254, start: account?.UserName ?? "").Hint("mailbox.user_name_hint").Hints("off").Raw() } : fields;
         // the level of the AI's cleaning up (KIT-02: the catalogue's choice; a native select, works without script); a failed post keeps the chosen one (decision 24)
@@ -129,16 +135,16 @@ internal static class MailboxDialog
         if (view.Other)
         {
             var set = account is not null && (account.UserName.Length > 0 || account.Cleanup != Cleanup.Off || account.CouponFolder.Length > 0);
-            fields.Add(new FoldCard("mailbox.more", [.. rest]) { Quiet = true, Open = set || form.Value("user_name").Length > 0 || form.Error("user_name") is not null || form.Error("coupon_folder") is not null });
+            fields.Add(new FoldCard("mailbox.more", new DialogCols([.. rest.Take(2)], [.. rest.Skip(2)]) { LateColumns = true })
+                { Quiet = true, Open = set || form.Value("user_name").Length > 0 || form.Error("user_name") is not null || form.Error("coupon_folder") is not null });
             if (account?.Cached is { Count: > 0 } cached) fields.Add(Folders(form, account, cached, view));
         }
-        if (view.Other)
-            // the check first: it is what Enter does
-            fields.Add(new El(Tag.Div, check, new Button("mailbox.find", ButtonKind.Neutral) { FormId = FormId, Name = "act", Value = "find", IconName = Ic.Search, NoValidate = true }).Class("cluster"));
-        else if (edit) fields.Insert(fields.IndexOf(password) + 1, new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
+        if (!view.Other && edit) fields.Insert(fields.IndexOf(password) + 1, new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
 
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
-        if (view.Found is not null) body.Add(Notice.Info("mailbox.found"));
+        // a lookup that found one way only says which field it left as it was
+        if (view.Found is { } said)
+            body.Add(said.ImapHost.Length == 0 ? Notice.Warn("mailbox.found_no_imap") : said.SmtpHost.Length == 0 ? Notice.Warn("mailbox.found_no_smtp") : Notice.Info("mailbox.found"));
         if (!edit)
         {
             body.Add(new Tabs("mailbox.kind", new NavLink(New(AccountKind.Gmail), "mailbox.kind_gmail", !view.Other), new NavLink(New(AccountKind.Other), "mailbox.kind_other", view.Other)) { Fit = true });
@@ -150,27 +156,28 @@ internal static class MailboxDialog
             [
                 new LinkButton(MailboxesPage.Address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
                 new Button("mailbox.save", ButtonKind.Primary) { FormId = FormId, Name = "act", Value = "save", IconName = Ic.Check },
-            ]));
+            ], view.Other ? 'l' : 'm'));
     }
 
-    private static void Servers(List<IComponent> fields, FormState form, MailAccount? account, DialogView view)
+    private static List<IComponent> Servers(FormState form, MailAccount? account, DialogView view)
     {
         var found = view.Found;
-        // what was just found stands in the empty field; what was typed stays as typed
-        (FormState State, string Start) At(string field, string? typed, string stored) =>
-            found is not null && typed is { Length: > 0 } && form.Value(field).Trim().Length == 0 ? (FormState.Empty, typed) : (form, stored);
+        // what a lookup found replaces what stood in the field (it was asked for, and a password must not go to the old server); what was not found stays
+        (FormState State, string Start) At(string field, string? looked, string stored) => looked is { Length: > 0 } ? (FormState.Empty, looked) : (form, stored);
+        string? Port(string? host, int? port) => host is { Length: > 0 } ? port?.ToString(CultureInfo.InvariantCulture) : null;
         var imap = At("imap_host", found?.ImapHost, account?.ImapHost ?? "");
         var smtp = At("smtp_host", found?.SmtpHost, account?.SmtpHost ?? "");
-        var imapPort = found is { ImapHost.Length: > 0 } && form.Value("imap_host").Trim().Length == 0
-            ? (State: FormState.Empty, Start: found.ImapPort.ToString(CultureInfo.InvariantCulture)) : (State: form, Start: (account?.ImapPort ?? 993).ToString(CultureInfo.InvariantCulture));
-        var smtpPort = found is { SmtpHost.Length: > 0 } && form.Value("smtp_host").Trim().Length == 0
-            ? (State: FormState.Empty, Start: found.SmtpPort.ToString(CultureInfo.InvariantCulture)) : (State: form, Start: (account?.SmtpPort ?? 465).ToString(CultureInfo.InvariantCulture));
-        fields.Add(new FormControl("imap_host", "mailbox.imap_host", imap.State, maxLength: 253, start: imap.Start).Hint("mailbox.host_hint").Hints("off").Raw());
-        fields.Add(new FormControl("smtp_host", "mailbox.smtp_host", smtp.State, maxLength: 253, start: smtp.Start).Hints("off").Raw());
-        // the number says the way: 993 and 465 encrypted from the first byte, 143 and 587 by STARTTLS
-        fields.Add(new FieldPair(
-            new FormSelect("imap_port", "mailbox.imap_port", imapPort.State, [new Choice("993", "mailbox.port", Text: "993"), new Choice("143", "mailbox.port", Text: "143")], imapPort.Start),
-            new FormSelect("smtp_port", "mailbox.smtp_port", smtpPort.State, [new Choice("465", "mailbox.port", Text: "465"), new Choice("587", "mailbox.port", Text: "587")], smtpPort.Start)));
+        var imapPort = At("imap_port", Port(found?.ImapHost, found?.ImapPort), (account?.ImapPort ?? 993).ToString(CultureInfo.InvariantCulture));
+        var smtpPort = At("smtp_port", Port(found?.SmtpHost, found?.SmtpPort), (account?.SmtpPort ?? 465).ToString(CultureInfo.InvariantCulture));
+        return
+        [
+            new FormControl("imap_host", "mailbox.imap_host", imap.State, maxLength: 253, start: imap.Start).Hint("mailbox.host_hint").Hints("off").Raw(),
+            new FormControl("smtp_host", "mailbox.smtp_host", smtp.State, maxLength: 253, start: smtp.Start).Hints("off").Raw(),
+            // the number says the way: 993 and 465 encrypted from the first byte, 143 and 587 by STARTTLS
+            new FieldPair(
+                new FormSelect("imap_port", "mailbox.imap_port", imapPort.State, [new Choice("993", "mailbox.port", Text: "993"), new Choice("143", "mailbox.port", Text: "143")], imapPort.Start),
+                new FormSelect("smtp_port", "mailbox.smtp_port", smtpPort.State, [new Choice("465", "mailbox.port", Text: "465"), new Choice("587", "mailbox.port", Text: "587")], smtpPort.Start)),
+        ];
     }
 
     // where the server marks no folder and names none, the person says which one it is; open when the archive or the trash is missing
@@ -185,11 +192,9 @@ internal static class MailboxDialog
             if (make && taken is null) choices.Add(new Choice(MailboxInput.NewFolder, "mailbox.folder_new"));
             return new FormSelect(field, key, form, [.. choices], chosen);
         }
-        return new FoldCard("mailbox.folders",
-            Pick("archive_folder", "mailbox.folder_archive", account.Folders.Archive, "archive", make: true),
-            Pick("trash_folder", "mailbox.folder_trash", account.Folders.Trash, "trash"),
-            Pick("sent_folder", "mailbox.folder_sent", account.Folders.Sent, "sent"),
-            Pick("drafts_folder", "mailbox.folder_drafts", account.Folders.Drafts, "drafts"))
+        return new FoldCard("mailbox.folders", new DialogCols(
+            [Pick("archive_folder", "mailbox.folder_archive", account.Folders.Archive, "archive", make: true), Pick("trash_folder", "mailbox.folder_trash", account.Folders.Trash, "trash")],
+            [Pick("sent_folder", "mailbox.folder_sent", account.Folders.Sent, "sent"), Pick("drafts_folder", "mailbox.folder_drafts", account.Folders.Drafts, "drafts")]) { LateColumns = true })
         { Quiet = true, Open = choosable.All(f => f.Role != "archive") || choosable.All(f => f.Role != "trash") };
     }
 

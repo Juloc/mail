@@ -7,6 +7,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A mailbox at Netcup or any other server with IMAP and SMTP can be added beside Gmail, in the settings; read, search, write, archive, delete and tidy up work there too
 - At such a mailbox, a mail whose sending is uncertain no longer sends you to look in "Sent", where it would not stand: it says the recipient may already have it
 - At such a mailbox, a mail that lies twice in a folder is archived, moved, deleted, starred and marked read in both copies; before, one stayed on the server unseen
+- "Look up servers" now replaces the servers already standing in the fields, so a password does not go to the old provider; the dialog of such a mailbox is wider on a computer, with the password right under the address
 - The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)
 - Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends has no mailbox read any more; mail that waited to be sent stays unsent
