@@ -35,7 +35,7 @@ internal static class SelectionPreviews
                 try
                 {
                     if (await p.ServerAsync(token) is not { } server) return MailAccess.NotConnected;
-                    return (await server.HeadersOfAsync(p.Folder, [.. (await server.FindAsync(p.Folder, unknown, token)).Values.Order()], token)).ToList();
+                    return (await server.HeadersOfAsync(p.Folder, [.. (await server.FindAsync(p.Folder, unknown, token)).Values.Select(u => u[0]).Order()], token)).ToList();
                 }
                 catch (MailServerException) { return Organizer.ServerFailed; }
             }, ct);

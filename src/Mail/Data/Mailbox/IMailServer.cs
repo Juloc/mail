@@ -109,10 +109,10 @@ public interface IMailServer : IAsyncDisposable
     /// <summary>The newest mails of a folder with a UID below <paramref name="beforeUid"/> (<c>uint.MaxValue</c>: no limit), at most <paramref name="max"/>; returned oldest first. The sync walks back through a folder with it.</summary>
     Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct);
     /// <summary>
-    /// The current UID in this folder of each of these mail ids (<see cref="MailHeader.GmailId"/>: Gmail's message id, else IMAP's EMAILID). An id that is not in the folder is left out; a server with neither kind of id
-    /// finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
+    /// The current UIDs in this folder of each of these mail ids (<see cref="MailHeader.GmailId"/>: Gmail's message id, else IMAP's EMAILID, else a made one), lowest first: a folder may hold the same mail more than once, and what changes
+    /// a mail changes every copy. An id that is not in the folder is left out; a server that knows no ids of its own and whose mails carry no head to make one from finds nothing. A cached UID is only a memory (a server may renumber a folder), so what changes a mail asks here first (F2).
     /// </summary>
-    Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct);
     /// <summary>
     /// Several mails of a conversation for the reading page, without downloading attachments: the structure first, then only the text and HTML parts and the pictures the HTML names by <c>cid:</c> (at most 30 and 2 MB a mail). A mail
     /// of too many or too deeply nested parts is <see cref="ThreadMail.TooBig"/>. Read-only, so nothing is marked. A mail is taken only when it carries the asked id: in the folder named, else in all mail. A mail that is nowhere is left out. The header of each result names the folder and UID it was read at.

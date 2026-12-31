@@ -44,9 +44,9 @@ public sealed class DovecotTests(DovecotFixture dovecot) : IClassFixture<Dovecot
         var first = Assert.Single(await server.HeadersAsync("INBOX", 0, 10, Ct));
         Assert.StartsWith("x", first.GmailId);
 
-        await server.MoveAsync("INBOX", [(await server.FindAsync("INBOX", [first.GmailId], Ct))[first.GmailId]], "INBOX.Alt", Ct);
+        await server.MoveAsync("INBOX", (await server.FindAsync("INBOX", [first.GmailId], Ct))[first.GmailId], "INBOX.Alt", Ct);
 
-        var there = (await server.FindAsync("INBOX.Alt", [first.GmailId], Ct))[first.GmailId];
+        var there = Assert.Single((await server.FindAsync("INBOX.Alt", [first.GmailId], Ct))[first.GmailId]);
         var moved = Assert.Single(await server.HeadersOfAsync("INBOX.Alt", [there], Ct));
         Assert.Equal((first.GmailId, first.ThreadId), (moved.GmailId, moved.ThreadId));
         Assert.Empty(await server.FindAsync("INBOX", [first.GmailId], Ct));

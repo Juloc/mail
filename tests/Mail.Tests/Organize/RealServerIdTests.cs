@@ -170,7 +170,7 @@ public sealed class RealServerIdTests(StalwartFixture server) : IClassFixture<St
     {
         await using var mail = await StartAsync(Receipts, "one", "two", "three");
         var id = await RenumberAsync(mail, Receipts, "two");
-        await using (var s = await mail.OpenAsync()) await s.MoveAsync(Receipts, [.. (await s.FindAsync(Receipts, [id], Ct)).Values], where, Ct);
+        await using (var s = await mail.OpenAsync()) await s.MoveAsync(Receipts, [.. (await s.FindAsync(Receipts, [id], Ct)).Values.SelectMany(u => u)], where, Ct);
         var before = await OnServerAsync(mail);
         Assert.Equal(where, Of(before, "two").Folder);
 

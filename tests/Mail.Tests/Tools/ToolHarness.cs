@@ -39,7 +39,7 @@ internal sealed class RecordingFactory(FakeMailServerFactory inner) : IMailServe
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) { calls.Add($"Headers:{f}:{since}"); return s.HeadersAsync(f, since, max, ct); }
         public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) { calls.Add($"Arrivals:{f}"); return s.ArrivalsAsync(f, uids, ct); }
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) { calls.Add($"HeadersBefore:{f}:{before}"); return s.HeadersBeforeAsync(f, before, max, ct); }
-        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) { calls.Add($"Find:{f}"); return s.FindAsync(f, ids, ct); }
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) { calls.Add("Roles"); return s.RolesAsync(ct); }
         public Task<FolderMarks> MarksAsync(string f, CancellationToken ct) { calls.Add($"Marks:{f}"); return s.MarksAsync(f, ct); }
         public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) { calls.Add($"Unsubscribable:{f}"); return s.UnsubscribableAsync(f, from, to, ct); }

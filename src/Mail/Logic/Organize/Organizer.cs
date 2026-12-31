@@ -56,17 +56,23 @@ public static class Organizer
 
     public static bool IsInbox(string folder) => string.Equals(folder, Inbox, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The numbers of every copy of these mails (<see cref="IMailServer.FindAsync"/>), lowest first.</summary>
+    public static uint[] Uids(IReadOnlyDictionary<string, IReadOnlyList<uint>> found, IEnumerable<string> ids) => [.. ids.SelectMany(i => found[i]).Order()];
+
+    /// <summary>How many more mails than ids these are: the further copies of a mail that lies more than once in the folder. A count of what was done on the server takes them in.</summary>
+    public static int Copies(IReadOnlyDictionary<string, IReadOnlyList<uint>> found, IEnumerable<string> ids) => ids.Sum(i => found[i].Count - 1);
+
     /// <summary>
     /// The one way a read or star mark is set at the server: the numbers are asked by the mails' ids right before. Answers the ids that were found (and so changed) with their numbers.
     /// <paramref name="before"/> sees them before anything is changed (the values an Undo puts back).
     /// </summary>
-    public static async Task<IReadOnlyDictionary<string, uint>> SetFlagsByIdAsync(IMailServer server, string folder, IReadOnlyList<string> ids, bool? seen, bool? starred, CancellationToken ct,
-        Func<IReadOnlyDictionary<string, uint>, Task>? before = null)
+    public static async Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> SetFlagsByIdAsync(IMailServer server, string folder, IReadOnlyList<string> ids, bool? seen, bool? starred, CancellationToken ct,
+        Func<IReadOnlyDictionary<string, IReadOnlyList<uint>>, Task>? before = null)
     {
         var found = await server.FindAsync(folder, ids, ct);
         if (found.Count == 0) return found;
         if (before is not null) await before(found);
-        await server.SetFlagsAsync(folder, [.. found.Values.Order()], seen, starred, ct);
+        await server.SetFlagsAsync(folder, Uids(found, found.Keys), seen, starred, ct);
         return found;
     }
 
@@ -104,6 +110,9 @@ public static class Organizer
         /// <summary>In the target without this step: somebody else put it there. Nothing moved, nothing to take back.</summary>
         public HashSet<string> Already { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The further copies of the mails that were moved by this call (<see cref="Copies"/>).</summary>
+        public int Further { get; set; }
+
         /// <summary>Neither in the source nor in the target.</summary>
         public HashSet<string> Gone { get; } = new(StringComparer.Ordinal);
 
@@ -137,9 +146,9 @@ public static class Organizer
         }
         if (move.Count > 0)
         {
-            uint[] uids = [.. move.Select(i => found[i]).Order()];
+            var uids = Uids(found, move);
             var labels = await server.LabelsAsync(r.From, uids, ct);
-            var before = move.ToDictionary(i => i, i => labels.TryGetValue(found[i], out var l) ? l.ToArray() : [], StringComparer.Ordinal);
+            var before = move.ToDictionary(i => i, i => found[i].SelectMany(u => labels.GetValueOrDefault(u) ?? []).Distinct().ToArray(), StringComparer.Ordinal);
             await RememberTriesAsync(r, before, step, ct);
             try { await server.MoveAsync(r.From, uids, r.To, ct); }
             catch (MailServerException)
@@ -148,10 +157,12 @@ public static class Organizer
                 var went = partly ? await WentAsync(server, r, move, ct) : [];
                 if (went.Count == 0) throw;
                 foreach (var id in went) result.Moved[id] = before[id];
+                result.Further = Copies(found, went);
                 result.Checked = false;          // the rest is where it was: said as not done
                 return result;
             }
             foreach (var id in move) result.Moved[id] = before[id];
+            result.Further = Copies(found, move);
         }
         var rest = wanted.Where(i => !found.ContainsKey(i)).ToArray();
         if (rest.Length == 0) return result;
@@ -225,7 +236,7 @@ public static class Organizer
         db.ExecAsync("insert into mail_tidy_leave (owner_id, account_id, gmail_id) select $1, $2, i from unnest($3::text[]) i where i <> '' on conflict do nothing", ct, owner, account, ids);
 
     /// <summary>For an Undo: moves the mails back by their id and finds the ones that are back already (a first try whose answer was lost). Moves into the inbox are remembered like any other (<see cref="KeepInInboxAsync"/>).</summary>
-    public static async Task<(IReadOnlySet<string> Moved, string[] There, bool Checked)> MoveOrFindAsync(NpgsqlDataSource db, Guid owner, Guid account, IMailServer server, string from, string to, IReadOnlyList<string> ids, CancellationToken ct)
+    public static async Task<(IReadOnlySet<string> Moved, string[] There, bool Checked, int Further)> MoveOrFindAsync(NpgsqlDataSource db, Guid owner, Guid account, IMailServer server, string from, string to, IReadOnlyList<string> ids, CancellationToken ct)
     {
         var wanted = IdsOf(ids);
         if (IsInbox(to)) await KeepInInboxAsync(db, owner, account, wanted, ct);
@@ -233,11 +244,12 @@ public static class Organizer
         // All Mail holds a mail whether it is back or not: out of it, the target is asked first
         var back = found.Count > 0 && (await server.RolesAsync(ct)).GetValueOrDefault(from) == "all" ? (await server.FindAsync(to, [.. found.Keys], ct)).Keys.ToHashSet(StringComparer.Ordinal) : [];
         var moved = found.Keys.Where(i => !back.Contains(i)).ToHashSet(StringComparer.Ordinal);
-        if (moved.Count > 0) await server.MoveAsync(from, [.. moved.Select(i => found[i]).Order()], to, ct);
+        if (moved.Count > 0) await server.MoveAsync(from, Uids(found, moved), to, ct);
+        var further = Copies(found, moved);
         var rest = wanted.Where(i => !found.ContainsKey(i)).ToArray();
-        if (rest.Length == 0) return (moved, [.. moved, .. back], true);
-        try { return (moved, [.. moved, .. back, .. (await server.FindAsync(to, rest, ct)).Keys], true); }
-        catch (MailServerException) when (moved.Count > 0) { return (moved, [.. moved, .. back], false); }
+        if (rest.Length == 0) return (moved, [.. moved, .. back], true, further);
+        try { return (moved, [.. moved, .. back, .. (await server.FindAsync(to, rest, ct)).Keys], true, further); }
+        catch (MailServerException) when (moved.Count > 0) { return (moved, [.. moved, .. back], false, further); }
     }
 
     /// <summary>A label of the person's own, not one of Gmail's system labels.</summary>
@@ -257,8 +269,8 @@ public static class Organizer
         try
         {
             var found = await server.FindAsync(folder, [.. wanted.Keys], ct);
-            var now = await server.LabelsAsync(folder, [.. found.Values], ct);
-            var missing = found.Select(f => (Id: f.Key, Uid: f.Value, Labels: wanted[f.Key].Where(Restorable).Except(now.TryGetValue(f.Value, out var has) ? has : []).Order(StringComparer.Ordinal).ToArray()))
+            var now = await server.LabelsAsync(folder, Uids(found, found.Keys), ct);
+            var missing = found.SelectMany(f => f.Value.Select(uid => (Id: f.Key, Uid: uid, Labels: wanted[f.Key].Where(Restorable).Except(now.TryGetValue(uid, out var has) ? has : []).Order(StringComparer.Ordinal).ToArray())))
                 .Where(x => x.Labels.Length > 0).ToList();
             var intoInbox = missing.Where(x => x.Labels.Contains("\\Inbox")).Select(x => x.Id).ToArray();
             if (intoInbox.Length > 0) await KeepInInboxAsync(db, owner, account, intoInbox, ct);
@@ -282,7 +294,11 @@ public static class Organizer
         if (from != to) await tx.ExecAsync(ForgetSql, ct, owner, account, from, ids);
         if ((await tx.QueryAsync("select 1 from mail_sync where owner_id = $1 and account_id = $2 and folder_id = $3", static r => r.GetInt32(0), ct, owner, account, to)).Count == 0) return;
         IReadOnlyList<MailHeader> heads = [];
-        try { heads = await server.HeadersOfAsync(to, [.. (await server.FindAsync(to, ids, ct)).Values.Order()], ct); }
+        try
+        {
+            var there = await server.FindAsync(to, ids, ct);
+            heads = await server.HeadersOfAsync(to, Uids(there, there.Keys), ct);
+        }
         catch (MailServerException) { }          // they are back; the next sync brings their rows
         if (heads.Count > 0) await tx.ExecAsync(SyncRound.UpsertSql, ct, SyncRound.UpsertArgs(owner, account, to, heads));
     }
@@ -380,7 +396,7 @@ public static class Organizer
         try { if (await p.ServerAsync(ct) is { } now) await CacheBackAsync(now, tx, p.Owner, p.Account.Id, from, to, there, ct); }
         catch (Exception e) when (e is MailServerException or OperationCanceledException) { }
         var missing = p.Ids.Length - there.Length;
-        return new Organized(id, there.Length, done.Checked ? missing : done.Gone.Count, done.Already.Count, done.Checked ? 0 : missing - done.Gone.Count, strips && ours.Values.Any(l => l.Any(OwnLabel)));
+        return new Organized(id, there.Length + done.Further, done.Checked ? missing : done.Gone.Count, done.Already.Count, done.Checked ? 0 : missing - done.Gone.Count, strips && ours.Values.Any(l => l.Any(OwnLabel)));
     }
 
     /// <summary>Sets read or star on the server, then in the cache; remembers the values before as the Undo. Mails that are not in the folder any more are counted as gone.</summary>
@@ -390,19 +406,24 @@ public static class Organizer
         var starred = flag == "starred" ? value : (bool?)null;
         if (seen == false) services.GetService<Mail.Reading.ReadMarks>()?.Cancel(p.Account.Id, p.Ids);
         using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [p.Folder], ct);
+        // of the copies of one mail the one that differs from the new value counts, so the Undo takes the step back
         var cached = (await tx.QueryAsync("select gmail_id, seen, starred from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = any($4)",
-            static r => (Id: r.GetString(0), Seen: r.GetBoolean(1), Starred: r.GetBoolean(2)), ct, p.Owner, p.Account.Id, p.Folder, p.Ids)).ToDictionary(x => x.Id, x => flag == "seen" ? x.Seen : x.Starred, StringComparer.Ordinal);
+            static r => (Id: r.GetString(0), Seen: r.GetBoolean(1), Starred: r.GetBoolean(2)), ct, p.Owner, p.Account.Id, p.Folder, p.Ids))
+            .GroupBy(x => x.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Any(x => (flag == "seen" ? x.Seen : x.Starred) != value) ? !value : value, StringComparer.Ordinal);
+        var further = 0;
         Dictionary<string, bool> before = new(StringComparer.Ordinal);
         var failed = await OnServerAsync(p, async s =>
         {
             var set = await SetFlagsByIdAsync(s, p.Folder, p.Ids, seen, starred, ct, async found =>
             {
                 // the values the Undo puts back: from the copy, else from the server, before anything changes
-                var unknown = found.Where(f => !cached.ContainsKey(f.Key)).ToDictionary(f => f.Value, f => f.Key);
+                var unknown = found.Where(f => !cached.ContainsKey(f.Key)).SelectMany(f => f.Value.Select(uid => (Uid: uid, Id: f.Key))).ToDictionary(x => x.Uid, x => x.Id);
                 if (unknown.Count > 0)
-                    foreach (var h in await s.HeadersOfAsync(p.Folder, [.. unknown.Keys.Order()], ct)) cached[unknown[h.Uid]] = flag == "seen" ? h.Seen : h.Starred;
+                    foreach (var h in await s.HeadersOfAsync(p.Folder, [.. unknown.Keys.Order()], ct))
+                        if (!cached.TryGetValue(unknown[h.Uid], out var had) || had == value) cached[unknown[h.Uid]] = flag == "seen" ? h.Seen : h.Starred;
             });
             before = set.Keys.ToDictionary(k => k, k => cached.GetValueOrDefault(k), StringComparer.Ordinal);
+            further = Copies(set, set.Keys);
         }, ct);
         if (failed is not null) return failed;
         string[] gone = [.. p.Ids.Where(i => !before.ContainsKey(i))];
@@ -411,7 +432,7 @@ public static class Organizer
         await SetInCacheAsync(tx, p.Owner, p.Account.Id, flag, value, [.. before.Keys], ct);
         var id = Guid.NewGuid();
         await RememberAsync(tx, clock, id, p, "flag", p.Folder, null, flag, [.. before.Keys], [.. before.Values], null, ct);
-        return new Organized(id, before.Count, gone.Length);
+        return new Organized(id, before.Count + further, gone.Length);
     }
 
     /// <summary>Deletes the mails of the trash for good, on the server and then in the cache. No Undo. Mails that are not in the trash any more are counted as gone.</summary>
@@ -419,6 +440,7 @@ public static class Organizer
     {
         using var held = await HoldAsync(services, p.Owner, p.Account.Id, p.Ids, [p.Folder], ct);
         string[] there = [];
+        var deleted = 0;
         var isTrash = true;
         var failed = await OnServerAsync(p, async s =>
         {
@@ -426,8 +448,9 @@ public static class Organizer
             isTrash = (await s.RolesAsync(ct)).GetValueOrDefault(p.Folder) == "trash";
             if (!isTrash) return;
             var found = await s.FindAsync(p.Folder, p.Ids, ct);
-            if (found.Count > 0) await s.DeleteAsync(p.Folder, [.. found.Values.Order()], ct);
-            there = [.. found.Keys];
+            var uids = Uids(found, found.Keys);
+            if (uids.Length > 0) await s.DeleteAsync(p.Folder, uids, ct);
+            (there, deleted) = ([.. found.Keys], uids.Length);
         }, ct);
         if (failed is not null) return failed;
         if (!isTrash) return NoTrash;
@@ -435,7 +458,7 @@ public static class Organizer
         if (gone.Length > 0) await services.GetRequiredService<DataSources>().Write.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, p.Folder, gone);
         if (there.Length == 0) return GoneFromTrash;
         await tx.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, p.Folder, there);
-        return new DeletedMails(there.Length, gone.Length);
+        return new DeletedMails(deleted, gone.Length);
     }
 
     /// <summary>Takes back what an action did (the id it answered): mails go back to their folder and get their labels back, flags their values. Only the caller's own record; it is used up by the first Undo that did everything it could.</summary>
@@ -483,24 +506,26 @@ public static class Organizer
         var total = u.GmailIds.Length;
         using var held = await HoldAsync(services, owner, u.Account, u.GmailIds, [u.Target!, u.Folder, Inbox], ct);
         var back = 0;
+        var further = 0;
         var retry = false;
         var failed = await WithServerAsync(services, owner, u.Account, async s =>
         {
             var moved = await MoveOrFindAsync(db, owner, u.Account, s, u.Target!, u.Folder, u.GmailIds, ct);
-            back = moved.There.Length;
+            (back, further) = (moved.There.Length + moved.Further, moved.Further);
             var given = await GiveBackLabelsAsync(db, owner, u.Account, s, u.Folder, labels.Where(l => moved.There.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value), ct);
             retry = !moved.Checked || given is null;
             await CacheBackAsync(s, tx, owner, u.Account, u.Target!, u.Folder, moved.There, ct);
             if (given is not null && given.Contains("\\Inbox") && !IsInbox(u.Folder)) await CacheBackAsync(s, tx, owner, u.Account, Inbox, Inbox, moved.There, ct);
         }, ct);
         if (failed is not null) return failed;
-        return back == 0 && !retry ? UndoGone : Outcome(back, total, retry);
+        return back == 0 && !retry ? UndoGone : Outcome(back, total + further, retry);
     }
 
     private static async ValueTask<Result<Undone>> UndoFlagAsync(IServiceProvider services, SqlTx tx, Guid owner, Step u, CancellationToken ct)
     {
         var before = u.GmailIds.Select((id, i) => (Id: id, Value: u.Before[i])).ToDictionary(x => x.Id, x => x.Value, StringComparer.Ordinal);
         string[] done = [];
+        var further = 0;
         if (u.Flag == "seen") services.GetService<Mail.Reading.ReadMarks>()?.Cancel(u.Account, u.GmailIds);
         using var held = await HoldAsync(services, owner, u.Account, u.GmailIds, [u.Folder], ct);
         var failed = await WithServerAsync(services, owner, u.Account, async s =>
@@ -509,7 +534,10 @@ public static class Organizer
             foreach (var value in new[] { true, false })
             {
                 string[] group = [.. IdsOf(u.GmailIds).Where(id => before[id] == value)];
-                if (group.Length > 0) found.AddRange((await SetFlagsByIdAsync(s, u.Folder, group, u.Flag == "seen" ? value : null, u.Flag == "starred" ? value : null, ct)).Keys);
+                if (group.Length == 0) continue;
+                var set = await SetFlagsByIdAsync(s, u.Folder, group, u.Flag == "seen" ? value : null, u.Flag == "starred" ? value : null, ct);
+                found.AddRange(set.Keys);
+                further += Copies(set, set.Keys);
             }
             done = [.. found];
         }, ct);
@@ -517,7 +545,7 @@ public static class Organizer
         if (done.Length == 0) return UndoGone;
         foreach (var group in done.GroupBy(id => before[id]))
             await SetInCacheAsync(tx, owner, u.Account, u.Flag!, group.Key, [.. group], ct);
-        return Outcome(done.Length, before.Count, false);
+        return Outcome(done.Length + further, before.Count + further, false);
     }
 
     private static Undone Outcome(int back, int total, bool retry) => new(back, total, retry

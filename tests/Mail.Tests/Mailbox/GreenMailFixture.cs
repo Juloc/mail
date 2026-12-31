@@ -130,6 +130,18 @@ public sealed class GreenMailFixture : IAsyncLifetime
         await smtp.DisconnectAsync(true);
     }
 
+    /// <summary>Puts the mail with this subject into the inbox a second time, as it is: a real copy with the same head and size.</summary>
+    public async Task CopyInInboxAsync(MailAccount account, string subject)
+    {
+        using var imap = new ImapClient { ServerCertificateValidationCallback = AcceptAll };
+        await imap.ConnectAsync("127.0.0.1", ImapPort, SecureSocketOptions.SslOnConnect);
+        await imap.AuthenticateAsync(account.Address, Password);
+        await imap.Inbox.OpenAsync(MailKit.FolderAccess.ReadWrite);
+        var found = await imap.Inbox.SearchAsync(MailKit.Search.SearchQuery.SubjectContains(subject));
+        await imap.Inbox.CopyToAsync(found, new MailKit.CopyRequest(imap.Inbox));
+        await imap.DisconnectAsync(true);
+    }
+
     /// <summary>Makes folders (a fresh GreenMail user has only the inbox).</summary>
     public async Task CreateFoldersAsync(MailAccount account, params string[] names)
     {

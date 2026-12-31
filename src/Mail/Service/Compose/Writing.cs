@@ -111,8 +111,8 @@ internal static class OldDrafts
             var drafts = roles.FirstOrDefault(r => r.Value == "drafts").Key;
             var trash = roles.FirstOrDefault(r => r.Value == "trash").Key;
             if (drafts is null || trash is null) return;
-            if (!(await server.FindAsync(drafts, [draft.Id], limit.Token)).TryGetValue(draft.Id, out var uid)) return;
-            await server.MoveAsync(drafts, [uid], trash, limit.Token);
+            if (!(await server.FindAsync(drafts, [draft.Id], limit.Token)).TryGetValue(draft.Id, out var uids)) return;
+            await server.MoveAsync(drafts, uids, trash, limit.Token);
             await db.ExecAsync("delete from mail_header where owner_id = $1 and account_id = $2 and folder_id = $3 and gmail_id = $4", limit.Token, owner, draft.Account, drafts, draft.Id);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)

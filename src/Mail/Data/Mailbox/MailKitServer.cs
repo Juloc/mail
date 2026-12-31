@@ -358,11 +358,11 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
     /// With Gmail its search for message ids (OR-ed, 20 in a command). A server with OBJECTID alone has no search for an EMAILID in MailKit, so the ids of the whole folder are fetched. Without either the ids are the made ones
     /// (<see cref="DerivedId"/>): the mails of their days are asked for.
     /// </summary>
-    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Guard<IReadOnlyDictionary<string, uint>>(async () =>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Guard<IReadOnlyDictionary<string, IReadOnlyList<uint>>>(async () =>
     {
-        var found = new Dictionary<string, uint>(StringComparer.Ordinal);
+        var found = new Dictionary<string, SortedSet<uint>>(StringComparer.Ordinal);
         var wanted = gmailIds.Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
-        if (wanted.Count == 0) return found;
+        if (wanted.Count == 0) return new Dictionary<string, IReadOnlyList<uint>>();
         var selected = (await FolderAsync(folderId, ct)).IsOpen;
         await LookAsync(await OpenAsync(folderId, FolderAccess.ReadOnly, ct));
         // a kept connection may still hold the folder as it was before it got new numbers: selected anew, asked once more
@@ -373,7 +373,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
             catch (Exception e) when (e is ImapCommandException or FolderNotOpenException) { }
             await LookAsync(await OpenAsync(folderId, FolderAccess.ReadOnly, ct));
         }
-        return found;
+        return found.ToDictionary(f => f.Key, f => (IReadOnlyList<uint>)[.. f.Value], StringComparer.Ordinal);
 
         async Task LookAsync(IMailFolder f)
         {
@@ -391,7 +391,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
             else if (f.Count == 0) return;
             else summaries = await f.FetchAsync(0, -1, new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.EmailId), ct);
             foreach (var s in summaries)
-                if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
+                if (IdOf(s) is var id && wanted.Contains(id)) Note(found, id, s.UniqueId.Id);
         }
     });
 

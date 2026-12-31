@@ -366,7 +366,7 @@ public sealed class MailSessions : IAsyncDisposable
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folderId, uint sinceUid, int max, CancellationToken ct) => Ask(s => s.HeadersAsync(folderId, sinceUid, max, ct), ct);
         public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) => Ask(s => s.ArrivalsAsync(folderId, uids, ct), ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folderId, uint beforeUid, int max, CancellationToken ct) => Ask(s => s.HeadersBeforeAsync(folderId, beforeUid, max, ct), ct);
-        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Ask(s => s.FindAsync(folderId, gmailIds, ct), ct);
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct) => Ask(s => s.FindAsync(folderId, gmailIds, ct), ct);
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> mails, CancellationToken ct) => Ask(s => s.ReadThreadAsync(mails, ct), ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string threadId, CancellationToken ct) => Ask(s => s.ThreadMembersAsync(threadId, ct), ct);
         public bool IsGmail => Inner.IsGmail;

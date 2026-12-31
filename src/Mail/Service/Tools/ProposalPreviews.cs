@@ -84,7 +84,7 @@ public sealed class PreviewMoveProposal(IServiceProvider services) : Service<Pro
             {
                 var found = await server.FindAsync(folder.Key, [.. folder.Select(m => m.GmailId).Where(i => i.Length > 0)], ct);
                 if (found.Count == 0) continue;
-                foreach (var h in await server.HeadersOfAsync(folder.Key, [.. found.Values.Order()], ct)) heads[(folder.Key, h.GmailId)] = h;
+                foreach (var h in await server.HeadersOfAsync(folder.Key, [.. found.Values.Select(u => u[0]).Order()], ct)) heads[(folder.Key, h.GmailId)] = h;
             }
             var mails = pending.Select(m => heads.TryGetValue((m.Folder, m.GmailId), out var h)
                 ? new MovePreviewMail(m.Folder, Cut(h.From, FromLength), Cut(h.Subject, SubjectLength), true)

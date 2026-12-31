@@ -33,7 +33,7 @@ public sealed class PerPersonMailboxes : IMailServerFactory
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string folder, uint since, int max, CancellationToken ct) { lock (f.HeaderCalls) f.HeaderCalls.Add((owner, folder, since)); return s.HeadersAsync(folder, since, max, ct); }
         public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string folder, IReadOnlyList<uint> uids, CancellationToken ct) => s.ArrivalsAsync(folder, uids, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string folder, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(folder, before, max, ct);
-        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folder, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(folder, ids, ct);
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string folder, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(folder, ids, ct);
         public Task<IReadOnlyDictionary<string, string>> RolesAsync(CancellationToken ct) => s.RolesAsync(ct);
         public Task<FolderMarks> MarksAsync(string folder, CancellationToken ct) => s.MarksAsync(folder, ct);
         public Task<FolderHits> UnsubscribableAsync(string f, uint from, uint to, CancellationToken ct) => s.UnsubscribableAsync(f, from, to, ct);

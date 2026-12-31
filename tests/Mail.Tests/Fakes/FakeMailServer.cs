@@ -240,10 +240,10 @@ public sealed class FakeMailServer : IMailServer
     /// <summary>Folders whose search for mail ids fails, so a test can have one of two lookups of a step fail.</summary>
     public HashSet<string> FailingFinds { get; } = [];
 
-    public Task<IReadOnlyDictionary<string, uint>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct)
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string folderId, IReadOnlyList<string> gmailIds, CancellationToken ct)
     {
         if (FailingFinds.Contains(folderId)) throw new MailServerException("mail.failed", "The mail server answered with an error.");
-        return Task.FromResult<IReadOnlyDictionary<string, uint>>(In(folderId).Where(m => m.GmailId.Length > 0 && gmailIds.Contains(m.GmailId)).DistinctBy(m => m.GmailId).ToDictionary(m => m.GmailId, m => m.Uid));
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<uint>>>(In(folderId).Where(m => m.GmailId.Length > 0 && gmailIds.Contains(m.GmailId)).GroupBy(m => m.GmailId).ToDictionary(g => g.Key, g => (IReadOnlyList<uint>)[.. g.Select(m => m.Uid).Order()]));
     }
 
     public Task<IReadOnlyDictionary<uint, IReadOnlyList<string>>> LabelsAsync(string folderId, IReadOnlyList<uint> uids, CancellationToken ct) =>
@@ -533,7 +533,7 @@ public sealed class FakeMailServerFactory(FakeMailServer server) : IMailServerFa
         public Task<IReadOnlyList<MailHeader>> HeadersAsync(string f, uint since, int max, CancellationToken ct) => s.HeadersAsync(f, since, max, ct);
         public Task<IReadOnlyDictionary<uint, DateTimeOffset>> ArrivalsAsync(string f, IReadOnlyList<uint> uids, CancellationToken ct) => s.ArrivalsAsync(f, uids, ct);
         public Task<IReadOnlyList<MailHeader>> HeadersBeforeAsync(string f, uint before, int max, CancellationToken ct) => s.HeadersBeforeAsync(f, before, max, ct);
-        public Task<IReadOnlyDictionary<string, uint>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<uint>>> FindAsync(string f, IReadOnlyList<string> ids, CancellationToken ct) => s.FindAsync(f, ids, ct);
         public Task<IReadOnlyList<ThreadMail>> ReadThreadAsync(IReadOnlyList<ThreadRef> m, CancellationToken ct) => s.ReadThreadAsync(m, ct);
         public Task<MailFile?> FileAsync(ThreadRef m, string part, CancellationToken ct) => s.FileAsync(m, part, ct);
         public Task<IReadOnlyList<ThreadMember>> ThreadMembersAsync(string t, CancellationToken ct) => s.ThreadMembersAsync(t, ct);

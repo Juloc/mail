@@ -113,7 +113,7 @@ public sealed class CleanRound(NpgsqlDataSource db, IMailServerFactory factory, 
             // a star set a moment ago is at the server before it is in the copy
             var found = await server.FindAsync(source, wanted, ct);
             var starred = (await server.MarksAsync(source, ct)).Starred.ToHashSet();
-            var stars = found.Where(f => starred.Contains(f.Value)).Select(f => f.Key).ToList();
+            var stars = found.Where(f => f.Value.Any(starred.Contains)).Select(f => f.Key).ToList();
             await MarkAsync(owner, run, account, stars, ItemState.Kept, "", ct);
             string[] move = [.. wanted.Except(stars, StringComparer.Ordinal)];
             if (move.Length == 0) continue;

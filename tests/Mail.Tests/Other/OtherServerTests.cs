@@ -124,6 +124,71 @@ public sealed class OtherServerTests(GreenMailFixture gm)
         Assert.Equal((true, true, keep), (there.Starred, there.Seen, there.GmailId));
     }
 
+    /// <summary>A mailbox whose inbox holds "twice" two times over, synced: both copies have the one made id.</summary>
+    private async Task<(Netzpost Mail, string Twice)> WithACopyAsync()
+    {
+        var person = gm.NextAccount();
+        await gm.CreateFoldersAsync(person, Folders);
+        foreach (var subject in new[] { "keep", "twice" }) await gm.DeliverAsync(person, subject, "text " + subject);
+        await gm.CopyInInboxAsync(person, "twice");
+        var mail = await ConnectAsync(person);
+        await mail.SyncAsync();
+        Assert.Equal(["keep", "twice", "twice"], await mail.OnServerAsync("INBOX"));
+        var ids = (await mail.CacheAsync()).Where(m => m.Subject == "twice").Select(m => m.Id).ToList();
+        Assert.Equal(2, ids.Count);
+        return (mail, Assert.Single(ids.Distinct()));
+    }
+
+    [Fact]
+    public async Task Archive_trash_and_delete_for_good_take_every_copy_of_a_mail_that_lies_twice_in_a_folder()
+    {
+        gm.RequireDocker();
+        var (mail, twice) = await WithACopyAsync();
+        await using var _ = mail;
+        async Task<int> CopiesAsync(string folder) => (await mail.CacheAsync()).Count(m => m.Folder == folder && m.Id == twice);
+
+        var archived = await mail.RunAsync<ArchiveMail, MailSelection, Organized>(new(mail.Account.Id, "INBOX", [twice]));
+        Assert.Null(archived.Error?.Code);
+        Assert.Equal(["keep"], await mail.OnServerAsync("INBOX"));
+        Assert.Equal(["twice", "twice"], await mail.OnServerAsync("Archiv"));
+        Assert.Equal((2, 0, 2), (archived.Value.Count, await CopiesAsync("INBOX"), await CopiesAsync("Archiv")));
+        var back = await mail.RunAsync<UndoOrganize, Guid, Undone>(archived.Value.Id);
+        Assert.Equal((2, 2), (back.Value.Count, back.Value.Total));
+        Assert.Equal(["keep", "twice", "twice"], await mail.OnServerAsync("INBOX"));
+
+        var trashed = await mail.RunAsync<TrashMail, MailSelection, Organized>(new(mail.Account.Id, "INBOX", [twice]));
+        Assert.Null(trashed.Error?.Code);
+        Assert.Equal(2, trashed.Value.Count);
+        Assert.Equal(["twice", "twice"], await mail.OnServerAsync("Papierkorb"));
+
+        var deleted = await mail.RunAsync<DeleteForever, MailSelection, DeletedMails>(new(mail.Account.Id, "Papierkorb", [twice]));
+        Assert.Null(deleted.Error?.Code);
+        Assert.Equal((2, 0), (deleted.Value.Count, deleted.Value.Gone));
+        Assert.Empty(await mail.OnServerAsync("Papierkorb"));
+        Assert.Equal(["keep"], await mail.OnServerAsync("INBOX"));
+        Assert.Equal(0, await CopiesAsync("Papierkorb"));
+    }
+
+    [Fact]
+    public async Task Star_and_read_take_every_copy_of_a_mail_that_lies_twice_in_a_folder()
+    {
+        gm.RequireDocker();
+        var (mail, twice) = await WithACopyAsync();
+        await using var _ = mail;
+        async Task<(bool, bool)[]> OnServerMarksAsync()
+        {
+            await using var server = await mail.OpenAsync();
+            return [.. (await server.HeadersAsync("INBOX", 0, 10, Ct)).Where(m => m.Subject == "twice").Select(m => (m.Starred, m.Seen))];
+        }
+
+        var starred = await mail.RunAsync<SetStar, StarChange, Organized>(new(mail.Account.Id, "INBOX", [twice], true));
+        Assert.Null(starred.Error?.Code);
+        Assert.Null((await mail.RunAsync<SetRead, ReadChange, Organized>(new(mail.Account.Id, "INBOX", [twice], true))).Error?.Code);
+        Assert.Equal([(true, true), (true, true)], await OnServerMarksAsync());
+        Assert.Null((await mail.RunAsync<UndoOrganize, Guid, Undone>(starred.Value.Id)).Error?.Code);
+        Assert.Equal([(false, true), (false, true)], await OnServerMarksAsync());
+    }
+
     [Fact]
     public async Task A_sent_reply_gets_its_copy_in_Sent_once_and_stands_in_the_conversation()
     {

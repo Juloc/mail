@@ -11,7 +11,7 @@ public sealed partial class MailKitServer
 {
     /// <summary>
     /// The id of a mail that stays when its UID or folder changes: Gmail's message id, else IMAP's EMAILID, else one made from what a move and a copy keep as it is — Message-ID, Date line, sender, subject and size.
-    /// It begins with the day of the Date line, so the mail is found again by asking for that day alone. Two copies that are the same in all of these have one id (they are the same mail).
+    /// It begins with the day of the Date line, so the mail is found again by asking for that day alone. Two copies that are the same in all of these have one id (they are the same mail), and <see cref="IMailServer.FindAsync"/> names both.
     /// </summary>
     private string IdOf(IMessageSummary s) =>
         s.GMailMessageId is { } g ? g.ToString(CultureInfo.InvariantCulture)
@@ -47,8 +47,15 @@ public sealed partial class MailKitServer
     /// <summary>A folder up to this size is read whole when the day of a made id finds nothing (a server that searches Date lines otherwise than they are written).</summary>
     private const int LookWhole = 2000;
 
-    /// <summary>The UIDs of the wanted made ids in the open folder: only the mails of their days are asked for.</summary>
-    private async Task FindDerivedAsync(IMailFolder f, IReadOnlyCollection<string> wanted, Dictionary<string, uint> found, CancellationToken ct)
+    // one more copy of a mail: an id may stand more than once in a folder
+    private static void Note(Dictionary<string, SortedSet<uint>> found, string id, uint uid)
+    {
+        if (!found.TryGetValue(id, out var uids)) found[id] = uids = [];
+        uids.Add(uid);
+    }
+
+    /// <summary>The UIDs of the wanted made ids in the open folder, every copy of each: only the mails of their days are asked for.</summary>
+    private async Task FindDerivedAsync(IMailFolder f, IReadOnlyCollection<string> wanted, Dictionary<string, SortedSet<uint>> found, CancellationToken ct)
     {
         var days = wanted.Select(DayOf).OfType<int>().Distinct().ToList();
         if (days.Count == 0 || f.Count == 0) return;
@@ -56,7 +63,7 @@ public sealed partial class MailKitServer
         void Take(IEnumerable<IMessageSummary> summaries)
         {
             foreach (var s in summaries)
-                if (IdOf(s) is var id && wanted.Contains(id)) found[id] = s.UniqueId.Id;
+                if (IdOf(s) is var id && wanted.Contains(id)) Note(found, id, s.UniqueId.Id);
         }
         if (days.All(d => d > 0))
             foreach (var group in days.Chunk(20))

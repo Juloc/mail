@@ -191,7 +191,7 @@ public sealed partial class MailKitServer
                 if (mails.Any(m => m.Uid == s.UniqueId.Id && m.GmailId == IdOf(s)) && found.Add(IdOf(s))) summaries.Add(s);
         var rest = mails.Select(m => m.GmailId).Where(id => !found.Contains(id)).ToList();
         if (rest.Count > 0 && await FindAsync(folderId, rest, ct) is { Count: > 0 } now)
-            foreach (var s in await f.FetchAsync(now.Values.Select(u => new UniqueId(u)).ToList(), ReadRequest(), ct))
+            foreach (var s in await f.FetchAsync(now.Values.SelectMany(u => u).Select(u => new UniqueId(u)).ToList(), ReadRequest(), ct))
                 if (rest.Contains(IdOf(s)) && found.Add(IdOf(s))) summaries.Add(s);
         foreach (var s in summaries) await take(f, s);
     }
