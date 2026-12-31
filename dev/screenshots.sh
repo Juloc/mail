@@ -1,23 +1,58 @@
 #!/usr/bin/env bash
-# The pictures of the README (DOC-04, DOC-05), made again from nothing by the base's walkthrough (base/tools/walkthrough.sh --pictures):
-#   a throwaway instance with a throwaway PostgreSQL, a test account with a random password nobody keeps, the made-up rows of
-#   scripts/walkthrough-seed.sql, and every page of PAGES at 375 px and 1440 px, light and dark, in English, into docs/screenshots/.
-#   Chromium is driven with .NET alone (no package); it needs Docker and a Chromium on the machine. Everything is removed afterwards.
-#   It also reports what the walkthrough measures (a page wider than its window, a jump while loading, errors).
-#
-# Usage: dev/screenshots.sh            SHOTS_PAGES="name=path ..." overrides PAGES; SHOTS_OUT another folder than docs/screenshots
-#
-# What an app changes: PAGES (a name and an address of the app for each picture) and its made-up rows in scripts/walkthrough-seed.sql.
-# Pictures are named <name>-<phone|wide>-<light|dark>.png; the README links the ones it shows, each with an alt text (DOC-04).
-# Made from the base (templates/app/screenshots.sh). Every name and text in the pictures must be invented (SEC-06): look at them.
+# All pictures of the README (docs/pictures/) and of the store (store/pictures/), made again from nothing with one call: dev/screenshots.sh
+# A throwaway PostgreSQL in Docker, the real app with a stand-in mailbox full of made-up mail (dev/pictures-seed.sql, dev/pictures.cs), and a headless Chromium.
+# Needs Docker, the .NET SDK, Chromium and ImageMagick (magick). Everything it starts is removed afterwards. Look at the pictures before they go in.
+# PICTURES_RAW=<folder> keeps the plain screenshots (PNG) there.
 set -euo pipefail
-root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
+work="$(mktemp -d)"
+raw="${PICTURES_RAW:-$work/raw}"
+db="mail-pictures-$$"
+trap 'docker rm -f -v "$db" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+mkdir -p "$raw" "$work/photos" docs/pictures store/pictures
+rm -rf "$raw"/data-*
 
-# ---- the pages: "name=address" (a path of the app) ----
-PAGES="${SHOTS_PAGES:-list=/ new=/items/new settings=/settings}"
+# three small pictures from the lake, drawn here
+lake() { # lake <file> <sky top> <sky bottom> <sun x> <water> <hill>
+  magick -size 480x360 "gradient:$2-$3" \
+    -fill "#ffe29a" -draw "circle $4,120 $4,152" \
+    -fill "$6" -draw "path 'M 0,230 C 90,150 170,190 240,215 C 320,170 400,160 480,205 L 480,240 L 0,240 Z'" \
+    -fill "$5" -draw "rectangle 0,232 480,360" \
+    -stroke "#ffffff80" -strokewidth 3 -draw "line $(($4 - 40)),262 $(($4 + 40)),262 line $(($4 - 24)),284 $(($4 + 24)),284 line $(($4 - 10)),306 $(($4 + 10)),306" \
+    -stroke none -fill "#3b2f2f" -draw "polygon 70,300 170,300 150,318 90,318" \
+    -fill "#fdf6ec" -draw "polygon 118,240 118,296 158,296" -quality 86 "$1"
+}
+lake "$work/photos/lake-1.jpg" "#7ec8f2" "#dff1fb" 360 "#3f8fb5" "#4c7a5a"
+lake "$work/photos/lake-2.jpg" "#f7a072" "#fde2a7" 240 "#8a6f8f" "#5d5a6e"
+lake "$work/photos/lake-3.jpg" "#2d3a6b" "#e58c8a" 130 "#33486f" "#26304d"
 
-walk="base/tools/walkthrough.sh"
-[ -x "$walk" ] || walk="tools/walkthrough.sh"          # in the base repository itself
-[ -x "$walk" ] || { echo "screenshots: no walkthrough found (base/tools/walkthrough.sh; sync the base)" >&2; exit 2; }
-exec "$walk" --pictures "${SHOTS_OUT:-docs/screenshots}" "$PAGES"
+docker run -d --name "$db" -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:18-alpine >/dev/null
+port="$(docker port "$db" 5432 | head -n 1 | sed 's/.*://')"
+for _ in $(seq 60); do docker exec "$db" pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 0.5; done
+PICTURES_DB="Host=127.0.0.1;Port=$port;Username=postgres" dotnet run dev/pictures.cs -- "$root" "$raw" "$work/photos"
+
+# GitHub: rounded corners, a hairline and a soft shadow on transparent ground, so they stand on a light and on a dark page
+framed() { # framed <raw> <name> <width> <radius>
+  magick "$raw/$1.png" -resize "$3x" -alpha set \
+    \( +clone -alpha transparent -fill white -draw "roundrectangle 0,0 %[fx:w-1],%[fx:h-1] $4,$4" \) -compose DstIn -composite \
+    -compose over \( +clone -alpha transparent -fill none -stroke "#80808055" -strokewidth 2 -draw "roundrectangle 1,1 %[fx:w-2],%[fx:h-2] $4,$4" \) -composite \
+    \( +clone -background black -shadow 28x18+0+10 \) +swap -background none -layers merge +repage \
+    -quality 82 -define webp:alpha-quality=90 -define webp:method=6 "docs/pictures/$2.webp"
+}
+framed en-inbox inbox 1920 22
+framed en-conversation-phone conversation-phone 720 44
+framed en-inbox-phone-dark inbox-phone-dark 720 44
+framed en-tidy tidy 1920 22
+framed en-vouchers vouchers 1920 22
+cp base/src/Base.Web/AppIcons/mail/icon.svg docs/pictures/icon.svg
+
+# the store: as they are, under 250 KB
+store() { magick "$raw/$1.png" -resize "$3x" -quality 82 -define webp:method=6 "store/pictures/$2.webp"; }
+store de-inbox posteingang 1920
+store de-conversation-phone gespraech-handy 780
+store de-tidy aufraeumen 1920
+store de-vouchers gutscheine 1920
+store de-inbox-dark posteingang-dunkel 1920
+store de-compose schreiben 1920
+ls -l docs/pictures store/pictures
