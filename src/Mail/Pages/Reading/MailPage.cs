@@ -34,7 +34,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     private Guid _account, _owner;
     private string _id = "", _here = "/", _back = "/";
     private string? _images;          // the one mail whose pictures from outside the person asked for
-    private bool _all, _mayWrite, _unconfirmed;
+    private bool _all, _mayWrite;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -98,7 +98,6 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         }
         else
         {
-            _unconfirmed = v.Unconfirmed;
             var subject = Shown.Of(v.Subject);
             if (subject.Length == 0) page.Title("mail.nosubject"); else page.TitleOf(subject);
             var facts = EntryFacts.Of(v.Mails.Count + v.Older, Math.Max(accounts.Count, BoxMenu.Accounts(_owner)), v.AccountName, [.. v.Folders.Select(f => (f.Role, f.Name))], v.InInbox);
@@ -187,14 +186,15 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         if (m.Framed)
         {
             var address = MailHtmlPage.Address(_account, m.Id);
-            // pictures from outside come by themselves; a suspicious mail only when the person asked, for this mail and this view
-            var held = m.OutsidePictures && m.Suspicious && _images != m.Id;
+            // pictures from outside come by themselves; only held back ones when the person asked, for this mail and this view (DECISIONS 69)
+            var held = m.Held && _images != m.Id;
+            if (m.Suspicious && !m.Held) parts.Add(Notice.Warn("mail.suspicious_warning"));
             parts.Add(new LockedFrame(address)
             {
                 Size = m.Size,
                 ReplacedBy = m.OutsidePictures && !held ? address + "?" + MailHtmlPage.PicturesParam + "=1" : null,
                 LoadImagesHref = held ? WithImages(m.Id) : null,
-                NoteKey = _unconfirmed ? "mail.unconfirmed" : "mail.suspicious",
+                NoteKey = "mail.suspicious",
                 LoadKey = "mail.show_pictures",
             });
             return [.. parts];
@@ -205,7 +205,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         return [.. parts];
     }
 
-    /// <summary>This page again with the pictures from outside of this one suspicious mail; the others stay as they are.</summary>
+    /// <summary>This page again with the pictures from outside of this one held back mail; the others stay as they are.</summary>
     private string WithImages(string mailId)
     {
         var address = _all ? Older() : MailLink.To(_account, _id, _back);

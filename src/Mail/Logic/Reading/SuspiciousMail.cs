@@ -6,8 +6,8 @@ using Mail.Compose;
 namespace Mail.Reading;
 
 /// <summary>
-/// Whether a mail is one whose pictures are not fetched by themselves: it lies in spam, Gmail does not confirm its sender, its sender's name shows an address of another domain, or the text of a link names a domain that is neither
-/// the link's nor the sender's. A mail the person sent is never one. In doubt it is.
+/// Whether a mail looks suspicious: it lies in spam, Gmail does not confirm its sender, its sender's name shows an address of another domain, or the text of a link names a domain that is neither
+/// the link's nor the sender's. A mail the person sent is never one. In doubt it is. Only some of these hold its pictures back (<see cref="HoldsPictures"/>, DECISIONS 69).
 /// </summary>
 public static partial class SuspiciousMail
 {
@@ -16,20 +16,27 @@ public static partial class SuspiciousMail
     /// <summary>How long one page may look at the mails of a conversation; what is left when it is used up counts as suspicious.</summary>
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
-    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default) =>
-        Reason(from, authentication, html, spam, own, ct) is not null;
+    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default, bool gmail = true) =>
+        Reason(from, authentication, html, spam, own, ct, gmail) is not null;
 
-    /// <summary>Why the mail is suspicious as one fixed word (spam, sender, name, link, time), null when it is not. The word is safe for a log.</summary>
-    public static string? Reason(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default)
+    /// <summary>Whether a mail that is suspicious for this reason keeps its pictures back: spam, a sender Gmail calls forged, or a look that ran out of time.</summary>
+    public static bool HoldsPictures(string? reason) => reason is "spam" or "sender" or "time";
+
+    /// <summary>
+    /// Why the mail is suspicious as one fixed word (spam, sender: Gmail says <c>dmarc=fail</c>, unconfirmed: Gmail does not confirm the sender, name, link, time), null when it is not. The word is safe for a log.
+    /// Only at Gmail (<paramref name="gmail"/>) is anything known about the sender.
+    /// </summary>
+    public static string? Reason(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default, bool gmail = true)
     {
         if (own) return null;
         if (spam) return "spam";
         try
         {
+            if (gmail && AuthenticationResults.Refused(authentication)) return "sender";
             var address = ComposeChecks.AddressOf(from);
             var at = address.LastIndexOf('@');
             var domain = at < 0 ? "" : address[(at + 1)..];
-            if (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain)) return "sender";
+            if (gmail && (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain))) return "unconfirmed";
             ct.ThrowIfCancellationRequested();
             return NamesAnother(from, domain) ? "name" : LinksElsewhere(html ?? "", domain, ct) ? "link" : null;
         }

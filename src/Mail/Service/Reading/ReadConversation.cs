@@ -65,17 +65,18 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             if (framed && !looking.Run(ct =>
             {
                 outside = MailShape.HasOutsidePictures(m.Html!, ct);
-                why = outside ? SuspiciousMail.Reason(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct) : null;
+                why = outside ? SuspiciousMail.Reason(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct, gmail: !cached.Other) : null;
                 suspicious = why is not null;
             }))
                 (outside, suspicious, why) = (m.Html!.Contains("//", StringComparison.Ordinal), true, "time");
             // a fixed word only: never an address, a subject or an id
-            if (outside && why is not null) log.LogInformation("Pictures of a mail are held back: {Reason}.", why == "sender" && cached.Other ? "unconfirmed" : why);
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious));
+            var held = outside && SuspiciousMail.HoldsPictures(why);
+            if (held) log.LogInformation("Pictures of a mail are held back: {Reason}.", why);
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held));
         }
         shown.Reverse();
         var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
-            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash, Unconfirmed: cached.Other);
+            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
 
         // last: a fault anywhere before leaves every mail unread
         if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);

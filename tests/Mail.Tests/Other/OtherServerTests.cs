@@ -218,6 +218,5 @@ public sealed class OtherServerTests(GreenMailFixture gm)
 
         var conversation = (await mail.RunAsync<ReadConversation, ConversationQuery, Conversation>(new(mail.Account.Id, question.Id))).Value;
         Assert.Equal([(answer.Id, true), (question.Id, false)], conversation.Mails.Select(m => (m.Id, m.Own)));
-        Assert.True(conversation.Unconfirmed);
     }
 }
