@@ -28,7 +28,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [typeof(Mail.Sync.SyncWorker), typeof(Mail.Workers.TidyWorker), typeof(Mail.Workers.CouponWorker), typeof(Mail.Outbox.OutboxWorker), typeof(Base.Web.JobWorker), typeof(Mail.Workers.TextFiller)];     // slice D: tests run a round by hand, never by the clock
+    private static readonly Type[] BackgroundWork = [typeof(Mail.Sync.SyncWorker), typeof(Mail.Workers.TidyWorker), typeof(Mail.Workers.CouponWorker), typeof(Mail.Outbox.OutboxWorker), typeof(Base.Web.JobWorker)];     // slice D: tests run a round by hand, never by the clock
 
     /// <summary>The inbox watcher acts at once on every account a test adds (the store tells it), so it would write the cache under the test's feet: no app of a test hosts it unless the test asks.</summary>
     private static readonly Type[] Watcher = [typeof(Mail.Sync.InboxWatcher)];
@@ -66,8 +66,8 @@ internal sealed class AppKit : IAsyncDisposable
             services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
-            Type[] off = [.. background ? [] : BackgroundWork, .. watcher ? [] : Watcher, .. keeper ? [] : Keeper];
-            if (off.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
+            Type[] off = [typeof(Mail.Workers.TextFiller), .. background ? [] : BackgroundWork, .. watcher ? [] : Watcher, .. keeper ? [] : Keeper]; // no test hosts the filler: it would open mailboxes at a moment of its own
+            b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
         });
         await MailHost.StartAsync(kit.App);
         kit.Client = listen ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(kit.App.Urls.First()) } : kit.App.GetTestClient();
