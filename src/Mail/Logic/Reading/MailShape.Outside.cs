@@ -33,6 +33,9 @@ public static partial class MailShape
     [GeneratedRegex(@"url\(\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)'|(?<v>[^""'()\s]+))\s*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 500)]
     private static partial Regex CssUrl();
 
+    [GeneratedRegex(@"background\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 500)]
+    private static partial Regex BackgroundAttribute();
+
     /// <summary>What one search may still look at.</summary>
     private sealed class Looked(CancellationToken ct)
     {
@@ -113,8 +116,12 @@ public static partial class MailShape
                 return written == css.Value ? piece.Value : piece.Value[..(css.Index - piece.Index)] + written;
             }
             if (piece.Groups["attrs"] is not { Success: true, Length: > 0 } attributes) return piece.Value;
+            // only what could show a picture counts against the limit: a newsletter styles thousands of cells before its last picture
             var text = attributes.Value;
-            var may = text.Contains("src", StringComparison.OrdinalIgnoreCase) || text.Contains("background", StringComparison.OrdinalIgnoreCase) || text.Contains("style", StringComparison.OrdinalIgnoreCase);
+            var name = piece.Groups["name"].ValueSpan;
+            var may = name.Equals("img", StringComparison.OrdinalIgnoreCase) || name.Equals("source", StringComparison.OrdinalIgnoreCase)
+                ? text.Contains("src", StringComparison.OrdinalIgnoreCase) || text.Contains("background", StringComparison.OrdinalIgnoreCase) || text.Contains("style", StringComparison.OrdinalIgnoreCase)
+                : text.Contains("url(", StringComparison.OrdinalIgnoreCase) || (text.Contains("background", StringComparison.OrdinalIgnoreCase) && BackgroundAttribute().IsMatch(text));
             return may && looked.Next() ? Element(piece, attributes, looked, picture) : piece.Value;
         });
     }

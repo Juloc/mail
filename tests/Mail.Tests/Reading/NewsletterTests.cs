@@ -46,3 +46,36 @@ public sealed class NewsletterTests
     public void An_address_over_another_mail_address_stays_found() =>
         Assert.True(SuspiciousMail.Is(From, Good, "<a href=\"mailto:thief@example.net\">help@example.org</a>", spam: false, own: false));
 }
+
+/// <summary>The pictures of newsletters written the way common senders write them: all are seen, and the tracking pixels are not. Made-up mail and example addresses only.</summary>
+public sealed class NewsletterPictureTests
+{
+    private static string Picture(string name) => "https://img.example.net/" + name + ".png";
+
+    [Fact]
+    public void A_long_newsletter_of_styled_cells_keeps_the_pictures_at_its_end()
+    {
+        // a builder writes a style on every cell and span: thousands of them before the footer
+        var html = "<table>" + string.Concat(Enumerable.Repeat("<tr><td style=\"padding:0;color:#222\"><span style=\"font-size:14px\">Text</span></td></tr>", 1200))
+            + "<tr><td><img src=\"" + Picture("footer") + "\" width=\"600\"></td></tr><tr><td style=\"background-image:url(" + Picture("band") + ")\">x</td></tr></table>";
+        Assert.Equal([Picture("footer"), Picture("band")], MailShape.OutsideAddresses(html));
+    }
+
+    [Fact]
+    public void A_mailer_newsletter_with_mobile_variants_and_spacers_shows_its_pictures_and_no_pixel()
+    {
+        const string Html = """
+            <!--[if mso]><v:imagedata src="https://img.example.net/outlook-only.png"/><![endif]--><!--[if !mso]><!-->
+            <img src="https://img.example.net/header.png" width="600" height="auto" style="display:block;max-width:100%;border:0">
+            <!--<![endif]-->
+            <img class="mobile" src="https://img.example.net/mobile.png" style="max-height:0;overflow:hidden;width:100%" width="100%">
+            <picture><source media="(max-width:600px)" srcset="https://img.example.net/narrow.png"><img src="//img.example.net/protocol-relative.png"></picture>
+            <img src="http://img.example.net/plain-http.png" width=300 height=200>
+            <td background="https://img.example.net/hero.png" style="background:#fff url('https://img.example.net/hero2.png') no-repeat">
+            <img src="https://t.example.net/open.gif" width="1" height="1" alt="">
+            """;
+        Assert.Equal([
+            "https://img.example.net/header.png", "https://img.example.net/mobile.png", "//img.example.net/protocol-relative.png", "http://img.example.net/plain-http.png",
+            "https://img.example.net/hero.png", "https://img.example.net/hero2.png"], MailShape.OutsideAddresses(Html));
+    }
+}
