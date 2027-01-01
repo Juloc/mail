@@ -1,10 +1,19 @@
-<img src="docs/pictures/icon.svg" width="88" alt="">
+<p align="center"><img src="docs/pictures/head.webp" alt="Mail: all your mailboxes in one quiet inbox, on your own server"></p>
 
-# Mail
+<p align="center">
+  <a href="https://github.com/Juloc/mail/releases"><img src="https://img.shields.io/github/v/release/Juloc/mail?include_prereleases&label=release&color=e85d63" alt="Newest release"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512bd4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" alt="Runs in Docker">
+  <a href="https://github.com/Juloc/JulOS"><img src="https://img.shields.io/badge/part_of-JulOS-8b6fe0" alt="Part of JulOS"></a>
+</p>
 
-All your mailboxes in one inbox. It runs on your own server, and it stays quiet.
-
-![The inbox on a computer, with a conversation open beside it](docs/pictures/inbox.webp)
+<p align="center">
+  <a href="#install-it">Install</a> ·
+  <a href="https://github.com/Juloc/mail/releases">What is new</a> ·
+  <a href="https://github.com/Juloc/JulOS">JulOS</a> ·
+  <a href="https://github.com/Juloc/mail/issues">Something is wrong?</a>
+</p>
 
 ## Read it like a conversation
 
@@ -28,6 +37,12 @@ That 10 % code from last month is still in there somewhere. With an AI connected
 
 Ask your AI what came in today, or let it write an answer. Nothing leaves your mailbox before you press send.
 
+## At home in JulOS
+
+<a href="https://github.com/Juloc/JulOS"><img src="docs/pictures/julos.webp" alt="Part of JulOS: your own desk in the browser, one sign-in for all your apps"></a>
+
+Mail opens in a window on your JulOS desk, next to your calendar, your files and everything else. You sign in once. It also runs fine on its own.
+
 ## Install it
 
 Open the store in [JulOS](https://github.com/Juloc/JulOS), choose Mail and press Install. Then add your mailbox under Settings, Mailboxes. Gmail, Netcup and any other provider with IMAP will do.
@@ -42,5 +57,3 @@ docker compose logs app
 ```
 
 Open `http://localhost:8080` and type in the setup code from the last command.
-
-[What is new](CHANGELOG.md) · [Something is wrong?](https://github.com/Juloc/mail/issues)

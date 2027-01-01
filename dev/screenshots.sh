@@ -40,12 +40,25 @@ framed() { # framed <raw> <name> <width> <radius>
     \( +clone -background black -shadow 28x18+0+10 \) +swap -background none -layers merge +repage \
     -quality 82 -define webp:alpha-quality=90 -define webp:method=6 "docs/pictures/$2.webp"
 }
-framed en-inbox inbox 1920 22
 framed en-conversation-phone conversation-phone 720 44
 framed en-inbox-phone-dark inbox-phone-dark 720 44
 framed en-tidy tidy 1920 22
 framed en-vouchers vouchers 1920 22
 cp base/src/Base.Web/AppIcons/mail/icon.svg docs/pictures/icon.svg
+
+# the head of the README and the strip "part of JulOS": dev/banner/*.html, filled here and photographed on transparent ground
+banner() { # banner <name> <width> <height> <sed script>
+  sed -e "$4" "dev/banner/$1.html" >"$work/$1.html"
+  chromium --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --force-device-scale-factor=2 \
+    --window-size="$2,$3" --screenshot="$work/$1.png" "file://$work/$1.html" >/dev/null 2>&1
+  magick "$work/$1.png" -resize 1920x -quality 86 -define webp:alpha-quality=95 -define webp:method=6 "docs/pictures/$1.webp"
+}
+icons="$root/base/src/Base.Web/AppIcons"
+font="/@font-face/s|FONT|file://$root/base/src/Base.Ui/Kit/fonts/InterTightVariable.woff2|"
+banner head 1280 460 "$font; s|NAME|Mail|; s|LINE|All your mailboxes in one quiet inbox. On your own server.|; s|ICON|file://$icons/mail/icon.svg|; s|SHOT|file://$raw/en-inbox.png|; s|PHONE|file://$raw/en-conversation-phone.png|"
+family=""
+for app in to-do calendar files finance health school remote docker caddy ai pages nas; do [ -f "$icons/$app/icon.svg" ] && family+="<img src=\"file://$icons/$app/icon.svg\">"; done
+banner julos 1280 210 "$font; s|JULOS|file://$icons/julos/icon.svg|; s|ICONS|$family|"
 
 # the store: as they are, under 250 KB
 store() { magick "$raw/$1.png" -resize "$3x" -quality 82 -define webp:method=6 "store/pictures/$2.webp"; }
