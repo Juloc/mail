@@ -76,6 +76,7 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
     public void Write(ref Html h)
     {
         h.Use("c/Menu.js");
+        h.Use("c/PointerMenu.js");          // whatever has a "⋯" opens it at the pointer too (decision 1179)
         h.Open(Tag.BMenu);
         Begin(ref h, AlignStart);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, Kind, iconOnly: !ShowLabel, wide: false); if (KeyClasses is not null) h.Class(KeyClasses);
