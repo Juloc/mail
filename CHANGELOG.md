@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- No more warning about genuine mails of senders you have known for a while
 - A mail opens at once: its head and first words stand there, the rest comes by itself
 - A page says that the next one is loading, in a window and as an installed app; the notice above a mail stands straight; the page beside a mail stays in place
 - Pictures in mails load by themselves; only spam and forged senders hold them back

@@ -94,7 +94,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         var (picked, mails, sent) = (read.Picked, read.Mails, read.Sent);
         if (mails.FirstOrDefault(m => m.Header.GmailId == q.Id) is not { } opened) return NotThere;
 
-        var shown = Show(c, cached, mails, sent);
+        var shown = await ShowAsync(c, cached, mails, sent);
         var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
             mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
 
@@ -111,8 +111,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
     }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
-    // the mails as the page shows them, the newest first
-    private List<ShownMail> Show(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent)
+    // the mails as the page shows them, the newest first; a link that names another domain is no reason to warn when the confirmed sender has written for a while (DECISIONS 69)
+    private async Task<List<ShownMail>> ShowAsync(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent)
+    {
+        var links = new Dictionary<string, string>(StringComparer.Ordinal);
+        var shown = Show(c, cached, mails, sent, links);
+        if (links.Count == 0 || cached.Other) return shown;          // at another server nobody confirms a sender, so a known address says nothing
+        var known = await KnownSenders.OfAsync(db, c.UserId, links.Values, [.. links.Keys], c.Ct);
+        return [.. shown.Select(m => links.TryGetValue(m.Id, out var sender) && known.Contains(sender) ? m with { Suspicious = false } : m)];
+    }
+
+    private List<ShownMail> Show(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent, Dictionary<string, string> links)
     {
         var q = c.In;
         var shown = new List<ShownMail>(mails.Count);
@@ -137,6 +146,8 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             // a fixed word only: never an address, a subject or an id
             var held = outside && SuspiciousMail.HoldsPictures(why);
             if (held) log.LogInformation("Pictures of a mail are held back: {Reason}.", why);
+            else if (why == "link") links[m.Header.GmailId] = Mail.Compose.ComposeChecks.AddressOf(m.Header.From).ToLowerInvariant();
+            else if (suspicious) log.LogInformation("A mail carries a warning: {Reason}.", why);
             shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held));
         }
         shown.Reverse();
@@ -159,7 +170,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             """, static r => (Id: r.GetString(0), From: r.GetString(1), Subject: r.GetString(2), Date: r.GetFieldValue<DateTimeOffset>(3), Snippet: r.GetString(4), Starred: r.GetBoolean(5)),
             c.Ct, c.UserId, q.Account, missing);
         var sent = CachedMail.SentOf(copies);
-        var full = Show(c, cached, kept, sent);
+        var full = await ShowAsync(c, cached, kept, sent);
         var shown = picked.Refs.Select(r => full.FirstOrDefault(m => m.Id == r.GmailId)
                 ?? (heads.FirstOrDefault(h => h.Id == r.GmailId) is { Id: not null } h ? new ShownMail(h.Id, h.From, sent.Contains(h.Id), [], [], h.Date, h.Snippet, false, false, false, []) : null))
             .OfType<ShownMail>().ToList();
