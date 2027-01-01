@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Codes to copy, keys on each mail, a right click, a search that suggests, and the texts of your mails kept sealed so that they open at once
 - No more warning about genuine mails of senders you have known for a while
 - A mail opens at once: its head and first words stand there, the rest comes by itself
 - A page says that the next one is loading, in a window and as an installed app; the notice above a mail stands straight; the page beside a mail stays in place
