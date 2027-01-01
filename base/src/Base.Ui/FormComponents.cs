@@ -152,7 +152,7 @@ public sealed class FormControl : IComponent
     private readonly ControlKind _kind;
     private int _maxLength;
     private int? _rows;
-    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first, _dial;
+    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first, _dial, _steps;
     private static readonly Attr DataFirst = Attr.Data("first");
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern, _unit;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
@@ -209,6 +209,18 @@ public sealed class FormControl : IComponent
     public FormControl Dial() { _dial = true; return this; }
 
     public FormControl Range(string? min, string? max) { _min = min; _max = max; return this; }
+
+    /// <summary>
+    /// A number with a key on each side (decision 1184): minus, the number that can still be typed, plus; a step of one, held down it goes on, and the limits of <see cref="Range"/> hold. The keys need script; without it the field is the
+    /// plain number field. The one way to step a number.
+    /// </summary>
+    public FormControl Steps()
+    {
+        if (_kind != ControlKind.Number) throw new InvalidOperationException($"The field '{_name}' is not a number: only a number has steps.");
+        _steps = true;
+        _inputmode ??= "numeric";
+        return this;
+    }
 
     /// <summary>What the browser may fill in (<c>autocomplete</c>) and which keyboard a phone shows (<c>inputmode</c>).</summary>
     public FormControl Hints(string? autocomplete = null, string? inputmode = null) { _autocomplete = autocomplete; _inputmode = inputmode; return this; }
@@ -327,6 +339,12 @@ public sealed class FormControl : IComponent
             if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
             if (_dial && _kind == ControlKind.Time) ClockPick.Begin(ref h, value, _placeholderKey ?? "clock.empty", false);
             if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteField(ref h, value, null, _placeholderKey ?? "datepicker.empty", _id, _hintKey, error); }
+            if (_steps)
+            {
+                h.Use("c/NumberSteps.css"); h.Use("c/NumberSteps.js");
+                h.Open(Tag.BSteps); h.Class("num-steps"u8);
+                StepKey(ref h, -1, "form.less", Ic.Minus);
+            }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -336,6 +354,7 @@ public sealed class FormControl : IComponent
             if (_suggestions is { Count: > 0 }) h.Set(Attr.List, _id + "-list");
             Common(ref h, error, focus);
             h.Close(Tag.Input);
+            if (_steps) { StepKey(ref h, 1, "form.more", Ic.Plus); h.Close(Tag.BSteps); }
             if (_suggestions is { Count: > 0 })
             {
                 h.Open(Tag.Datalist); h.Set(Attr.Id, _id + "-list");
@@ -355,6 +374,13 @@ public sealed class FormControl : IComponent
             }
         }
         FieldFrame.End(ref h, _id, _hintKey, error, _hintWords);
+    }
+
+    private static void StepKey(ref Html h, int by, string labelKey, string icon)
+    {
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("neutral"u8); h.Class("field-h"u8); h.Class("icon-only"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("by"), by > 0 ? "1" : "-1"); h.AttrT(Attr.AriaLabel, labelKey);
+        Icon.Write(ref h, icon);
+        h.Close(Tag.Button);
     }
 
     /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script a text to type a day into, in the page's language, with a calendar, that keeps the ISO value in this input; without script the native field works.</summary>

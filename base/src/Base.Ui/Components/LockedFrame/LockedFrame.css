@@ -1,5 +1,5 @@
 /* LockedFrame: outside HTML (a mail) in a locked frame, and plain text of a mail. The frame is a WHITE reading surface in both schemes on purpose: the HTML of a mail is written for white and
-   brings its own colours, so the page's dark scheme must not turn it into dark text on a dark ground. The height is one of three steps the server chose, and the frame scrolls inside (no script may grow it, see LockedFrame.cs). */
+   brings its own colours, so the page's dark scheme must not turn it into dark text on a dark ground. The height is the mail's where the browser can (below); else one of three steps the server chose, and the frame scrolls inside (no script, see LockedFrame.cs). */
 .locked { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; container-type: inline-size; }     /* a container: the notice above the frame (.notice-line, Notice.css) asks how wide the frame is, not the window */
 .locked-frame { display: block; width: 100%; height: clamp(24rem, 75dvh, 64rem); border: 1px solid color-mix(in oklab, currentcolor 18%, transparent); border-radius: var(--r-m); background: Canvas; color-scheme: light; }
 .locked-frame.locked-short { height: 15rem; }
@@ -10,5 +10,12 @@
 .locked-swap.locked-medium { height: 28rem; }
 .locked-swap .locked-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .locked-swap .locked-behind { opacity: 0; pointer-events: none; }
+/* the frame is as high as the mail and only the page scrolls (decision 1185); a floor for an empty mail, a ceiling for a hostile one (it scrolls inside). Elsewhere the three steps above */
+@supports (frame-sizing: content-height) {
+  .locked .locked-frame { frame-sizing: content-height; height: auto; min-height: 6rem; max-height: 1000rem; }
+  .locked .locked-swap { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; }
+  .locked .locked-swap .locked-frame { position: static; grid-area: 1 / 1; height: auto; }
+  .locked .locked-swap .locked-behind { position: absolute; inset: 0 0 auto; }
+}
 .locked-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .locked-text > a { color: var(--accent-ink); text-decoration: underline; }

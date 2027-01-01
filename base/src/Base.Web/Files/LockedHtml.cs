@@ -3,6 +3,7 @@ using Base.Web.Net;
 using System.Buffers;
 using System.Buffers.Text;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Base.Ui;
@@ -39,21 +40,40 @@ public static partial class LockedHtml
     /// </summary>
     internal static string Look(bool allowOutsideImages, int width = 0) => "<style>body{overflow-wrap:break-word}a{overflow-wrap:anywhere}pre{white-space:pre-wrap}"
         // only in a narrow frame (a phone): a picture written for a wide one stays inside it
-        + "@media (max-width:640px){img{max-width:min(100%,calc(100vw - 16px))!important;height:auto!important}td,th{overflow-wrap:anywhere}}"
+        + "@media (max-width:640px){img{max-width:100%!important;height:auto!important}td,th{overflow-wrap:anywhere}}"
+        + Pictures
         + (width > 0 ? Fit(width) : "")
         + (allowOutsideImages ? "img[src^=\"http:\" i],img[src^=\"cid:\" i]" : "img:not([src^=\"data:\" i])") + "{opacity:0!important}</style>";
 
+    // A frame that takes the mail's height shows no scrollbar of its own: one that stood there while it was still low would stay and narrow the mail.
+    // in a table cell 100% holds no picture back: it needs the frame's width. Where the frame is measured (frame-sizing) a unit of the viewport is zero and would make the picture vanish, so there it is a ladder of fixed steps
+    private static readonly string Pictures = "@supports not (frame-sizing:content-height){@media (max-width:640px){img{max-width:min(100%,calc(100vw - 16px))!important}}}"
+        + "@supports (frame-sizing:content-height){html{scrollbar-width:none}" + Ladder(639, at => "img{max-width:min(100%," + (at - Step + 1 - 16).ToString(CultureInfo.InvariantCulture) + "px)!important}") + "}";
+
+    /// <summary>One media query every <see cref="Step"/> px from <paramref name="from"/> down, widest first, so the narrowest that matches wins.</summary>
+    private static string Ladder(int from, Func<int, string> rule)
+    {
+        var css = new StringBuilder();
+        for (var at = from; at >= NarrowestFrame; at -= Step) css.Append(CultureInfo.InvariantCulture, $"@media (max-width:{at}px){{{rule(at)}}}");
+        return css.ToString();
+    }
+
     /// <summary>
-    /// A mail laid out <paramref name="width"/> px wide in a narrower frame is shown whole, scaled down (decision 1182): <c>zoom</c> is the frame's width (<c>100cqw</c> of the root, without a scrollbar) over the mail's width with the body's margin;
-    /// <c>tan(atan2())</c> makes the number of the two lengths. The address of a link at the foot of the frame keeps its size. A browser that does not know it shows the mail as before, to be scrolled sideways.
+    /// A mail laid out <paramref name="width"/> px wide in a narrower frame is shown whole, scaled down (decision 1182). Where the frame takes the mail's height (<c>frame-sizing</c>, decision 1185) the <c>zoom</c> is one of fixed steps of
+    /// <see cref="Step"/> px: a sandboxed frame is measured with every unit of the viewport or a container at zero. Elsewhere it is the frame's width (<c>100cqw</c> of the root, without a scrollbar) over the mail's width with the body's margin,
+    /// <c>tan(atan2())</c> making the number of the two lengths. The address of a link at the foot of the frame keeps its size. A browser that knows neither shows the mail as before, to be scrolled sideways.
     /// </summary>
     private static string Fit(int width)
     {
-        var all = (width + Margins).ToString(CultureInfo.InvariantCulture);
-        return "@media (max-width:" + (width + Margins - 1).ToString(CultureInfo.InvariantCulture) + "px){html{container-type:inline-size}body{zoom:min(1,tan(atan2(100cqw," + all + "px)))}"
-            + "img{max-width:min(100%," + width.ToString(CultureInfo.InvariantCulture) + "px)!important}"
-            + "body a[href]::after{zoom:max(1,tan(atan2(" + all + "px,100cqw)))}}";
+        var px = width + Margins;
+        var all = px.ToString(CultureInfo.InvariantCulture);
+        var narrower = "@media (max-width:" + (px - 1).ToString(CultureInfo.InvariantCulture) + "px){";
+        return narrower + "body a[href]::after{zoom:max(1,tan(atan2(" + all + "px,100vw)))}}"
+            + "@supports not (frame-sizing:content-height){" + narrower + "img{max-width:min(100%," + width.ToString(CultureInfo.InvariantCulture) + "px)!important}html{container-type:inline-size}body{zoom:min(1,tan(atan2(100cqw," + all + "px)))}}}"
+            + "@supports (frame-sizing:content-height){" + Ladder(px - 1, at => string.Create(CultureInfo.InvariantCulture, $"img{{max-width:min(100%,{width}px)!important}}body{{zoom:{Math.Floor(1000.0 * (at - Step + 1) / px) / 1000}}}")) + "}";
     }
+
+    private const int Step = 6, NarrowestFrame = 240;
 
     private const int Margins = 16;                              // the body's own margin, left and right
     private const int NarrowestFixed = 340, WidestFixed = 1000;  // below it fits a phone anyway; above it no mail is laid out, and scaled it could not be read
@@ -113,15 +133,21 @@ public static partial class LockedHtml
     internal static string WithoutMetaAndLink(string html) =>
         MetaOrLinkStart().Replace(MetaOrLinkTag().Replace(html, ""), "&lt;$1");
 
+    /// <summary>Lets the page of <paramref name="origin"/>, and no other, learn the height of the mail (decision 1185). The mail's own tag of this name is gone: every meta tag is taken out.</summary>
+    private static string Sizing(string? origin) =>
+        origin is null ? "" : "<meta name=\"responsive-embedded-sizing\" content=\"allow-origins=" + WebUtility.HtmlEncode(origin) + "\">";
+
+    private static string? OriginOf(HttpContext ctx) => ctx.Request.Host.HasValue ? ctx.Request.Scheme + "://" + ctx.Request.Host.Value : null;
+
     /// <summary>
     /// The HTML as it is sent: <see cref="Head"/> after a doctype at the very start (else first of all; the parser then makes the document and its head around it and the mail's own <c>&lt;head&gt;</c> joins it), <see cref="Tail"/> at the end.
     /// Every <c>&lt;meta&gt;</c> and <c>&lt;link&gt;</c> of the mail is taken out first (<see cref="WithoutMetaAndLink"/>); nothing else is looked for, so a comment or a script that mimics a <c>&lt;head&gt;</c> cannot move the base elsewhere.
     /// </summary>
-    public static string Prepare(string? html, bool allowOutsideImages = false)
+    public static string Prepare(string? html, bool allowOutsideImages = false, string? origin = null)
     {
         html = WithoutMetaAndLink(html ?? "");
         var at = Doctype().Match(html) is { Success: true } d ? d.Length : 0;
-        return string.Concat(html.AsSpan(0, at), Head, Look(allowOutsideImages, FixedWidth(html)), html.AsSpan(at)) + Tail;
+        return string.Concat(html.AsSpan(0, at), Head + Sizing(origin), Look(allowOutsideImages, FixedWidth(html)), html.AsSpan(at)) + Tail;
     }
 
     /// <summary>
@@ -202,7 +228,7 @@ public static partial class LockedHtml
     public static async Task WriteAsync(HttpContext ctx, string? html, bool allowOutsideImages)
     {
         WriteHeaders(ctx, allowOutsideImages);
-        var bytes = Encoding.UTF8.GetBytes(Prepare(html, allowOutsideImages));
+        var bytes = Encoding.UTF8.GetBytes(Prepare(html, allowOutsideImages, OriginOf(ctx)));
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentLength = bytes.Length;
         if (HttpMethods.IsHead(ctx.Request.Method)) return;
@@ -232,7 +258,7 @@ public static partial class LockedHtml
 
         public async Task ExecuteAsync(HttpContext ctx)
         {
-            var text = Prepare(html);
+            var text = Prepare(html, origin: OriginOf(ctx));
             var pieces = new List<(int Start, int Length, OutsidePicture? Picture)>();
             var from = 0;
             for (var at = text.IndexOf(mark, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mark, at + mark.Length, StringComparison.Ordinal))

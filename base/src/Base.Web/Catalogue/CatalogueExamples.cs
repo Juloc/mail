@@ -206,6 +206,7 @@ internal static partial class CatalogueExamples
         return new Form(Here,
             new FormControl("title", "catalog.field.title", state, maxLength: 100).Placeholder("catalog.field.title_ph").Required(),
             new FormControl("amount", "catalog.field.amount", state, ControlKind.Number).Range("0", "100").Hint("catalog.field.hint"),
+            new FormControl("count", "catalog.field.amount", state, ControlKind.Number, start: "2").Range("1", "365").Steps(),
             new FormControl("date", "catalog.field.date", state, ControlKind.Date),
             new FormControl("note", "catalog.field.note", state, ControlKind.Multiline, maxLength: 500).Hint("catalog.field.note_hint", ("n", 500)),
             new FormControl("q", "common.search", state, ControlKind.Search).LabelHidden("catalog.field.search"),

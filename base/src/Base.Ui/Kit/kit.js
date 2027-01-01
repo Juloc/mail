@@ -41,7 +41,7 @@ document.addEventListener('keydown', (e) => {
   if (back instanceof HTMLElement) back.click();
 });
 
-// The segmented choice made of buttons (.mini): a thumb that slides to the pressed button; the switch that is a button (.sw, role="switch"); the stepper (.step) rolls its number. Markup written for the Family Design page works as it is.
+// The segmented choice made of buttons (.mini): a thumb that slides to the pressed button; the switch that is a button (.sw, role="switch"). Markup written for the Family Design page works as it is.
 const place = (m) => {
   const bs = [...m.querySelectorAll(':scope > button')];
   if (!bs.length) return;
@@ -56,8 +56,6 @@ document.addEventListener('click', (e) => {
   if (seg) { const m = seg.parentElement; for (const b of m.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed', String(b === seg)); place(m); return; }
   const sw = t?.closest('button.sw[role="switch"]');
   if (sw) { sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true')); return; }
-  const st = t?.closest('.step > button');
-  if (st) { const s = st.parentElement, n = s.querySelector('b'), bs = s.querySelectorAll(':scope > button'); if (!n) return; const v = Math.max(5, (parseInt(n.textContent) || 0) + (st === bs[0] ? -5 : 5)); n.replaceChildren(); const sp = document.createElement('span'); sp.textContent = String(v); n.append(sp); }
 });
 
 // The eye of a password field (.pw, FormControl.Reveal): a plain button that turns the field to text and back. The stylesheet draws it only with script, from the first paint, so without script the field is the plain password field.

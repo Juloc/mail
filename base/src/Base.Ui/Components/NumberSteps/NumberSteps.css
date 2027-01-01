@@ -1,0 +1,6 @@
+/* A number with a minus and a plus key (FormControl.Steps, decision 1184). */
+.num-steps { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.num-steps > .input { flex: 1 1 0; min-width: 0; text-align: center; appearance: textfield; }
+.num-steps > .input::-webkit-inner-spin-button, .num-steps > .input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.num-steps > .btn { flex: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (scripting: none) { .num-steps > .btn { display: none; } }
