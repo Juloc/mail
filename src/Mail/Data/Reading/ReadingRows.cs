@@ -30,10 +30,10 @@ public sealed record FolderTag(string Role, string Name);
 
 /// <summary>
 /// A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown. <see cref="Starred"/>: a shown mail is starred. <see cref="InInbox"/>: a shown mail lies in the inbox. <see cref="InTrash"/>: the opened mail lies in the trash.
-/// <see cref="More"/>: every text is shown, the mailbox is still asked whether the conversation has further mails.
+/// <see cref="More"/>: the mailbox is still asked and the page will be told. <see cref="Coming"/>: a text is not here yet, its head and first words stand in its place.
 /// </summary>
 public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older,
-    bool Starred = false, bool InInbox = false, bool InTrash = false, bool Slow = false, bool More = false);
+    bool Starred = false, bool InInbox = false, bool InTrash = false, bool Slow = false, bool More = false, bool Coming = false);
 
 /// <summary>One file of one mail, for a download.</summary>
 public sealed record MailFileQuery(Guid Account, string Id, string Part);

@@ -395,6 +395,11 @@ public sealed partial class ReadPageTests
         {
             a.Server.Hang = hang;
             a.Server.Away = !hang;
+            if (hang)
+            {
+                await kit.PageAsync(a, at);          // first the head and first words, without a sentence
+                await Task.Delay(400);
+            }
             var page = Entry(await kit.PageAsync(a, at));
             Assert.Contains($"href=\"{at}\"", page);
             Assert.Contains("the first words", page);

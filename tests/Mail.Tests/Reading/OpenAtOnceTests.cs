@@ -56,6 +56,56 @@ public sealed class OpenAtOnceTests
     }
 
     [Fact]
+    public async Task A_text_that_is_not_here_yet_leaves_head_and_first_words_and_comes_by_the_part()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Coming");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Coming", "the first words " + new string('x', 250) + " the end of the text");
+        await kit.SyncAsync(a);
+        a.Server.Delay = Slow;
+
+        var watch = Stopwatch.StartNew();
+        var both = await Task.WhenAll(kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)), kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));          // two presses in a row
+        Assert.True(watch.Elapsed < AtOnce, $"the pages took {watch.Elapsed.TotalSeconds:0.00} s");
+        foreach (var page in both)
+        {
+            Assert.Contains("the first words", page);
+            Assert.DoesNotContain("the end of the text", page);
+            Assert.False(page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now"));
+            Assert.Contains("http-equiv=\"refresh\"", page);          // without script the page asks again
+        }
+        Assert.False((await kit.CacheAsync(a)).Single().Seen);          // not shown, not read
+        a.Server.Delay = TimeSpan.Zero;
+
+        var part = await kit.PageAsync(a, Part(a, mail.GmailId));
+
+        Assert.Contains("the end of the text", part);
+        Assert.True((await kit.CacheAsync(a)).Single().Seen);
+        Assert.Single(a.Server.Read);          // both presses and the part asked once
+        var again = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Contains("the end of the text", again);
+        Assert.DoesNotContain("http-equiv=\"refresh\"", again);
+    }
+
+    [Fact]
+    public async Task A_mailbox_that_does_not_answer_says_so_only_after_the_wait()
+    {
+        await using var kit = await ReadingKit.StartAsync(new ReadLimits(TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(600)));
+        var a = await kit.PersonAsync("Anna Silent");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Silent", "some words");
+        await kit.SyncAsync(a);
+        a.Server.Hang = true;
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        var part = await kit.PageAsync(a, Part(a, mail.GmailId));
+
+        Assert.False(page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now"));
+        Assert.True(part.Contains("Das Postfach braucht gerade lange") || part.Contains("The mailbox is slow right now"));
+        Assert.Contains("some words", part);
+        Assert.False((await kit.CacheAsync(a)).Single().Seen);
+    }
+
+    [Fact]
     public async Task A_mailbox_that_fails_in_the_middle_leaves_the_texts_memory_holds()
     {
         await using var kit = await ReadingKit.StartAsync();

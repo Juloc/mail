@@ -104,6 +104,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             // with its line or the switch the title stands in the entry on every width; without either a phone keeps the whole subject big above the mail
             if (facts.Count == 0 && views is null) page.KeepTitle();
             List<IComponent> parts = [];
+            if (v.Coming) parts.Add(new NoScriptRefresh(2));          // without script nothing is replaced: the page asks again by itself
             var view = new ConversationView(_account, _id, _back, _here, _all, _images, _mayWrite);
             var keys = Keys(v);
             if (keys is not null) page.Add(keys);

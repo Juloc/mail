@@ -18,13 +18,15 @@ namespace Mail.Reading;
 /// <summary>
 /// The conversation of one mail for the reading page: found by the mail's lasting id in the person's own account (else "not found"), read by <see cref="MailReader"/> from memory and a ready connection, without its attachments, the newest mail first.
 /// Nothing of the text is stored (DECISIONS 5); it stays in memory for a while (<see cref="MailMemory"/>, <see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read: the copy at once, the server after the page is
-/// answered (<see cref="ReadMarks"/>). When Gmail is slow or away, the page shows what Mail's copy holds (head and first words) with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
+/// answered (<see cref="ReadMarks"/>). The reading page does not wait for Gmail (DECISIONS 70): it shows what memory and Mail's copy hold, and the rest takes its place by itself. When Gmail is slow or away, the page shows that with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
 public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, LiveHub live, ILogger<ReadConversation> log)
     : Service<ConversationQuery, Conversation>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
+
+    private static readonly TimeSpan FirstLook = TimeSpan.FromMilliseconds(150);
 
     public static Error NotThere => Error.NotFound("mail.not_found", "The mail was not found.");
 
@@ -53,7 +55,21 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
 
         ThreadRead? read;
         var (reading, age) = reader.Join(c.UserId, q, cached);
-        try { read = await reading.WaitAsync(limits.Read > age ? limits.Read - age : TimeSpan.Zero, c.Ct); }
+        var left = limits.Read > age ? limits.Read - age : TimeSpan.Zero;
+        // the page waits only a moment: then it shows what is at hand, and the texts take their place by themselves. After the whole wait it says that the mailbox is slow
+        if (q.Quick && left > TimeSpan.Zero && cached.Copies.Any(x => x.GmailId == q.Id))
+        {
+            await Task.WhenAny(reading, Task.Delay(left < FirstLook ? left : FirstLook, c.Ct));
+            c.Ct.ThrowIfCancellationRequested();
+            if (!reading.IsCompleted)
+            {
+                Tell(reading, c.UserId, left);
+                var held = await HeldAsync(c, cached, slow: false);
+                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, held!.Coming ? "from the copy first" : "from memory");
+                return held;
+            }
+        }
+        try { read = await reading.WaitAsync(left, c.Ct); }
         catch (Exception e) when (e is TimeoutException || (e is OperationCanceledException && !c.Ct.IsCancellationRequested))
         {
             reader.Forget(c.UserId, q);
@@ -79,12 +95,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         return conversation;
     }
 
-    // what is read is told to the open page, which asks again
-    private void Tell(Task reading, Guid owner) => _ = reading.ContinueWith(_ =>
+    // what is read is told to the open page, which asks again. Not when a text came later than the wait: the page has said by then that the mailbox is slow, and does not move a second time
+    private void Tell(Task reading, Guid owner, TimeSpan? within = null)
     {
-        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Top);
-        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
-    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        var watch = Stopwatch.StartNew();
+        _ = reading.ContinueWith(_ =>
+        {
+            if (within is { } wait && watch.Elapsed >= wait) return;
+            live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Top);
+            live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
 
     // the mails as the page shows them, the newest first
     private List<ShownMail> Show(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent)
@@ -143,7 +164,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         // only what is shown with its text
         if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. kept.Where(m => !m.Header.Seen)], copies, c.Ct);
         return new Conversation(subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older, kept.Any(m => m.Header.Starred) || heads.Any(h => h.Starred), picked.InInbox, picked.InTrash,
-            Slow: slow && missing.Length > 0, More: !slow);
+            Slow: slow && missing.Length > 0, More: !slow, Coming: !slow && missing.Length > 0);
     }
 
     private static DateTimeOffset Arrival(ThreadMail m) => m.Arrived ?? m.Header.Date;
