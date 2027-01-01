@@ -28,7 +28,12 @@ internal sealed class ConversationView(Guid account, string id, string back, str
         // no way to try again while it is still being read: it comes by itself
         if (v.Pending) parts.Add(new Card(null, Notice.Info("mail.slow_head")));
         else if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
-        if (v.Mails.Count > 0) parts.Add(Mail(v, v.Mails[0]));
+        if (v.Mails.Count > 0)
+        {
+            // the sign-in code of the newest mail, large and one press to copy
+            if (v.Mails[0].Code is { } code) parts.Add(new Card("mail.code", new CopyText(code, "mail.code_copy") { Form = PartForm.B }));
+            parts.Add(Mail(v, v.Mails[0]));
+        }
         return parts;
     }
 

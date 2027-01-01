@@ -21,7 +21,7 @@ namespace Mail.Reading;
 /// answered (<see cref="ReadMarks"/>). The reading page does not wait for Gmail (DECISIONS 70): it shows what memory and Mail's copy hold, and the rest takes its place by itself. When Gmail is slow or away, the page shows that with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
-public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, LiveHub live, ILogger<ReadConversation> log)
+public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, LiveHub live, ILogger<ReadConversation> log, TimeProvider clock)
     : Service<ConversationQuery, Conversation>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
@@ -134,7 +134,11 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             // a fixed word only: never an address, a subject or an id
             var held = outside && SuspiciousMail.HoldsPictures(why);
             if (held) log.LogInformation("Pictures of a mail are held back: {Reason}.", why);
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held));
+            // the code of a mail of the last day, never of one that looks suspicious
+            var code = own ? null : SignInCode.Of(m.Header.Subject, text, Arrival(m), clock.GetUtcNow());
+            if (code is not null && (suspicious || !framed && SuspiciousMail.Reason(m.Header.From, m.Authentication, null, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, c.Ct, gmail: !cached.Other) is not null))
+                code = null;
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code));
         }
         shown.Reverse();
         return shown;

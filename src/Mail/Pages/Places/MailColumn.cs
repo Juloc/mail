@@ -24,6 +24,9 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
     /// <summary>The one account whose folder this is; null: the place holds the mail of every account.</summary>
     public Guid? Account { get; init; }
 
+    /// <summary>The spam folder: its mails look suspicious, so no code key stands on them.</summary>
+    public bool Junk { get; init; }
+
     /// <summary>The name of a folder of one account with the account ("Posteingang · Privat"), in the person's language; null: the text of <see cref="Key"/>.</summary>
     public string? Name { get; init; }
 
@@ -35,7 +38,7 @@ public sealed record Place(string Role, string Path, string Key, string Icon)
 
     public static Place OfBox(Box box) => All.FirstOrDefault(p => p.Role == box.Role && box.IsMain) is { } known
         ? known with { Path = box.Path, Account = box.AccountId }
-        : new Place(MailQuery.Folder(box.FolderId), box.Path, "folder", Ic.Folder) { Account = box.AccountId };
+        : new Place(MailQuery.Folder(box.FolderId), box.Path, "folder", Ic.Folder) { Account = box.AccountId, Junk = box.Role == "junk" };
 
     /// <summary>The place of a role; the inbox for anything that is no place (a query is never trusted).</summary>
     public static Place Of(string? role) => All.FirstOrDefault(p => p.Role == role) ?? Inbox;
@@ -101,6 +104,8 @@ internal static class MailColumn
             Views = Switch(arrangement),
             KeyWord = true,
             PhoneOnAsk = true,
+            // what the field suggests while typing; the last searches are base's
+            SuggestAt = "/mail/suggest?place=" + place.Role,
         };
     }
 
@@ -137,7 +142,7 @@ internal static class MailColumn
 /// opens in the writing window. Subjects, senders and snippets come from outside and are written as text (SEC-05). With <paramref name="gestures"/> (the list page of a person who may change mail) the rows are swiped and chosen;
 /// a hit of a search that Mail's copy does not hold has no id of its own and cannot.
 /// </summary>
-internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? open, bool gestures) : IComponent
+internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? open, bool gestures, RowSteps? steps = null) : IComponent
 {
     public const string SelectForm = "sel";
 
@@ -158,7 +163,7 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
         {
             (choice.Filtered ? new EmptyState(Ic.Search, "mail.none.title", "mail.none.text") : new EmptyState(place.Icon, place.Key + ".empty", EmptyText(place, list.Synced))).Write(ref h);
         }
-        else new SplitList(ListAddress.Of(place, choice), "mail.list", Rows(ref h)) { Gestures = gestures ? Gestures(place) : null }.Write(ref h);
+        else new SplitList(ListAddress.Of(place, choice), "mail.list", Rows(ref h)) { Gestures = gestures ? Gestures(place) : null, Actions = steps is null ? null : Steps(steps) }.Write(ref h);
         new MailRows(v.Number).Write(ref h);
     }
 
@@ -172,6 +177,32 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
             : place.Role == "inbox" ? new SwipeAction(MailActions.Archive, "org.archive", SwipeTone.Accent, Ic.Archive) : null,
         Left = place.Role == "trash" ? null : new SwipeAction(MailActions.Trash, "org.trash", SwipeTone.Danger, Ic.Trash),
     };
+
+    // what can be done to one row: four keys on hover, every step in the right click (base's SplitActions); reply and forward are links, which a row's actions cannot be
+    private SplitActions Steps(RowSteps s)
+    {
+        var (place, choice, _) = v;
+        var address = ListAddress.Of(place, choice, v.Number);
+        var action = ListAddress.Act + "?next=" + Uri.EscapeDataString(address) + "&row=1" + (choice.Grouped(place) ? "&threads=1" : "");
+        if (open is { } o) action += "&at=" + Uri.EscapeDataString(MailLink.To(o.Account, o.Id, address)) + "&open=" + Uri.EscapeDataString(o.Account.ToString("D") + ":" + o.Id);
+        static SplitAction Step(string value, string key, string icon, Func<SplitRow, bool>? when = null) => new(value, key, icon) { When = r => r.Choosable && when?.Invoke(r) != false };
+        static bool Starred(SplitRow r) => r.Marks?.Any(m => m.Icon == Ic.Star) == true;
+        var read = Step(MailActions.Read, "org.read", Ic.Eye, r => r.Unread);
+        var unread = Step(MailActions.Unread, "org.unread", Ic.EyeOff, r => !r.Unread);
+        var star = Step(MailActions.Star, "org.star", Ic.StarLine, r => !Starred(r));
+        var unstar = Step(MailActions.Unstar, "org.unstar", Ic.Star, Starred);
+        var trash = Step(MailActions.Trash, "org.trash", Ic.Trash) with { Danger = true };
+        var move = Step(MailActions.Move, "org.move", Ic.Folder);
+        List<SplitAction> all = place.Role switch
+        {
+            "trash" => [read, unread, star, unstar, Step(MailActions.Restore, "org.restore", Ic.Undo), move],
+            "drafts" => [trash],
+            "inbox" => [read, unread, star, unstar, Step(MailActions.Archive, "org.archive", Ic.Archive), trash, move],
+            _ => [read, unread, star, unstar, trash, move],
+        };
+        if (place.Role == "trash" && s.DeleteForever) all.Add(Step(MailActions.DeleteForever, "org.delete_forever", Ic.Trash) with { Danger = true });
+        return new SplitActions(action, [.. all]) { SwapParts = s.Swap ? [RowSteps.Part] : null };
+    }
 
     private SplitRow[] Rows(ref Html h)
     {
@@ -218,6 +249,8 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
                 Current = open is { } o && r.AccountId == o.Account && (r.GmailId == o.Id || r.HoldsOpen),
                 Choosable = r.RowId != Guid.Empty,
                 Group = grouped ? Words.Key(day) : null,
+                // not for what the person wrote or what lies in the trash or the spam
+                Copy = place.Junk || recipients || place.Role == "trash" ? null : SignInCode.Of(r.Subject, r.Snippet, r.Arrived ?? r.Date, now),
             };
         }
         return split;
@@ -225,6 +258,14 @@ internal sealed class MailListRows(MailListView v, (Guid Account, string Id)? op
 
     /// <summary>One colour per sender, the same on every visit.</summary>
     public static int SenderColour(string from) => (int)(Shown.Of(Mail.Compose.ComposeChecks.AddressOf(from)).ToLowerInvariant().Aggregate(2166136261u, (x, ch) => (x ^ ch) * 16777619u) % 10);
+}
+
+/// <summary>
+/// The actions of the rows of a person who may change mail. <paramref name="Swap"/>: the list keeps its place and only itself is swapped; beside an opened mail the page loads again, since the step may take the mail that is open.
+/// </summary>
+internal sealed record RowSteps(bool DeleteForever, bool Swap)
+{
+    public const string Part = "maillist";
 }
 
 /// <summary>The first words of a mail as a row shows them: without what newsletters pad them with, and no more than the copy holds (the line is cut with dots at its width, PERF-04).</summary>

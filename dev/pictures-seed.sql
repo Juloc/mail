@@ -54,6 +54,9 @@ insert into m values
  E'Perfect, Mia gets the stool.\nWe leave Saturday at nine. I will be there at half past, as usual.',
  E'Perfekt, Mia bekommt den Hocker.\nSamstag um neun geht es los. Ich bin dann um halb zehn da, wie immer.', true, false, '{}', false),
 -- the rest of the inbox
+('signin', 1, 'signin', 'INBOX', '3 minutes', 'Example Bank', 'Beispielbank', 'no-reply@example.com', 'Your sign-in code', 'Dein Anmeldecode',
+ E'Your sign-in code is 482913. It is valid for ten minutes. If you did not ask for it, ignore this mail.',
+ E'Dein Anmeldecode lautet 482913. Er gilt zehn Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese Mail.', false, false, '{}', false),
 ('rose', 1, 'rose', 'INBOX', '12 minutes', 'Grandma Rose', 'Oma Rosi', 'rose@example.com', 'Sunday lunch?', 'Sonntag Mittagessen?',
  E'I''m making the good potatoes.\nBring the dog.\n\nLove, Grandma',
  E'Ich mache die guten Kartoffeln.\nBring den Hund mit.\n\nKuss, Oma', false, true, '{}', false),

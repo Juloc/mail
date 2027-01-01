@@ -132,7 +132,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         if (_beside is not { } b || _list is not { } list) return null;
         List<IComponent> column = [];
         if (MailColumn.Tabs(b.Place, b.Choice, accounts) is { } tabs) column.Add(tabs);
-        column.Add(new LiveRegion("mail", b.PartAddress(list.Number), "/api/live/mail", b.Rows(list)));
+        column.Add(new LiveRegion("mail", b.PartAddress(list.Number), "/api/live/mail", b.Rows(list, _mayWrite, switches.DeleteForever)));
         if (b.Pager(list) is { } pager) column.Add(pager);
         if (list.More) column.Add(new Muted("search.more"));
         return new SplitPane(new MailColumn.Stack(column))

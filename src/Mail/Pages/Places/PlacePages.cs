@@ -59,9 +59,10 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
         var accounts = rows.Accounts ?? [];
         List<IComponent> column = [];
         if (MailColumn.Tabs(place, choice, accounts) is { } tabs) column.Add(tabs);
-        column.Add(new LiveRegion("mail", ListAddress.Part(_view, _pages.Size), "/api/live/mail", new MailListRows(_view, null, _mayWrite)));
+        List<IComponent> list = [new LiveRegion("mail", ListAddress.Part(_view, _pages.Size), "/api/live/mail", new MailListRows(_view, null, _mayWrite, _mayWrite ? new RowSteps(switches.DeleteForever, Swap: true) : null))];
         // the pager stands outside the live part, so new mail never starts it over
-        if (rows.Items.Items.Count > 0) column.Add(Pager.Numbered(_pages, SplitList.RowsId(ListAddress.Of(place, choice))));
+        if (rows.Items.Items.Count > 0) list.Add(Pager.Numbered(_pages, SplitList.RowsId(ListAddress.Of(place, choice))));
+        column.Add(new SwapPart(RowSteps.Part, [.. list]));
         if (rows.More) column.Add(new Muted("search.more"));          // a search shows the newest thousand
         var bar = MailColumn.Bar(place, choice, accounts, rows.Pane, place.Path);
         if (rows.Pane == Arrangement.Off)
@@ -122,16 +123,16 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
     }
 }
 
-// Budget: 140 kB for fifty mails with first words that use a wide screen, beside a menu of fifty folders (measured 23 Dec; the wire carries a tenth of it). Trips = 4 on the five places: the list and the outbox are three trips with the session's, and while the person writes a mail the writing window asks its one question beside them (base decision 930).
-[Page("/", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class InboxPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Inbox);
-[Page("/drafts", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Drafts);
-[Page("/sent", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class SentPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Sent);
-[Page("/starred", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class StarredPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Starred);
-[Page("/trash", "mail.read"), Budget(Trips = 4, Kb = 140)] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Trash);
+// Budget: 240 kB for fifty mails with first words, each with the small form of its row's actions (about 1.2 kB a row), beside a menu of fifty folders (measured 1 Jan; the wire carries a tenth of it). Trips = 4 on the five places: the list and the outbox are three trips with the session's, and while the person writes a mail the writing window asks its one question beside them (base decision 930).
+[Page("/", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class InboxPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Inbox);
+[Page("/drafts", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class DraftsPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Drafts);
+[Page("/sent", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class SentPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Sent);
+[Page("/starred", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class StarredPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Starred);
+[Page("/trash", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Trash);
 
 /// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, search, filters, page and rows of a page are in its address.</summary>
 [Part("/mail/list", "mail.read")]
-public sealed class MailListPart(ListMail list) : Part
+public sealed class MailListPart(ListMail list, Mail.Organize.OrganizeSwitches switches) : Part
 {
     private MailListView _view = new(Place.Inbox, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));
     private bool _mayWrite;
@@ -146,5 +147,5 @@ public sealed class MailListPart(ListMail list) : Part
         _mayWrite = c.Allows("mail.write");
     }
 
-    public override IComponent Define() => new MailListRows(_view, null, _mayWrite);
+    public override IComponent Define() => new MailListRows(_view, null, _mayWrite, _mayWrite ? new RowSteps(switches.DeleteForever, Swap: true) : null);
 }

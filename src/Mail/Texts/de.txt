@@ -684,3 +684,5 @@ mail.suggest.words.unread = ungelesen, neu, nicht gelesen
 mail.suggest.words.starred = markiert, stern, favoriten, wichtig
 mail.suggest.words.attachments = anhang, anhänge, datei, anlage, mit anhang
 mail.suggest.words.week = letzte woche, woche, diese woche, vergangene woche
+mail.code = Code
+mail.code_copy = Code kopieren

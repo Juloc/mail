@@ -45,18 +45,21 @@ internal sealed record Beside(Place Place, ListChoice Choice, string From, Guid 
         : Base.Ui.Pager.Numbered(ListPlace.At("beside", list.Number, Size, list.Total, MailLink.To(Account, Id, Address)), SplitList.RowsId(Address), Part);
 
     /// <summary>The rows beside the mail, the open one marked: the list page's rows (<see cref="MailListRows"/>) without gestures.</summary>
-    public IComponent Rows(MailList list) => new MailListRows(new MailListView(Place, Choice, list), (Account, Id), gestures: false);
+    public IComponent Rows(MailList list, bool mayWrite, bool deleteForever) =>
+        new MailListRows(new MailListView(Place, Choice, list), (Account, Id), gestures: false, mayWrite ? new RowSteps(deleteForever, Swap: false) : null);
 }
 
 /// <summary>The list beside an opened mail as a part, for its live region: new mail appears without a reload. Only the caller's mail, as on the list page.</summary>
 [Part("/mail/beside", "mail.read")]
-public sealed class MailBesidePart(ListMail list) : Part
+public sealed class MailBesidePart(ListMail list, Mail.Organize.OrganizeSwitches switches) : Part
 {
     private Beside _beside = Beside.Of(Guid.Empty, null, Guid.Empty, "");
     private MailList _list = new(new Base.Core.Page<MailRow>([], null), false, null);
+    private bool _mayWrite;
 
     public override async ValueTask Load(PageContext c)
     {
+        _mayWrite = c.Allows("mail.write");
         _beside = Beside.Of(c.Caller!.UserId, c.Query("from"), Guid.TryParse(c.Query("account"), out var account) ? account : Guid.Empty, c.Query("id") ?? "")
             with { Page = MailPages.Asked(c.Query("page")), Size = MailPages.Size(c) };
         var result = await c.Run(list, _beside.Query);
@@ -64,5 +67,5 @@ public sealed class MailBesidePart(ListMail list) : Part
         _list = result.Value;
     }
 
-    public override IComponent Define() => _beside.Rows(_list);
+    public override IComponent Define() => _beside.Rows(_list, _mayWrite, switches.DeleteForever);
 }

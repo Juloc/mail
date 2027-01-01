@@ -21,6 +21,8 @@ public static class SuggestedFilters
             .Any(w => w.StartsWith(start, StringComparison.CurrentCultureIgnoreCase)));
     }
 
+    public static string IconOf(string filter) => filter switch { MailQuery.Unread => Ic.EyeOff, MailQuery.Starred => Ic.StarLine, MailQuery.Attachments => Ic.Paperclip, _ => Ic.Calendar };
+
     public static string Href(string filter, string path, DateOnly today) =>
         filter == Week ? path + "?from=" + ListChoice.Day(today.AddDays(-7)) : path + "?state=" + filter;
 }
@@ -56,7 +58,7 @@ public sealed class SuggestPart(SuggestPeople people, SuggestMails mails, TextCa
         if (!first.Ok) { c.Fail(first.Error!); return; }
         if (first.Value.Length > 0)
             groups.Add(new SearchGroup("mails", "mail.suggest.mails", [.. first.Value.Select(m => new SearchHit(m.Subject.Length > 0 ? Shown.Of(m.Subject) : Base.Web.Notifications.PersonTexts.Plain(words, "mail.nosubject"), MailLink.To(m.Account, m.GmailId, path))
-                { Sub = Shown.Of(SenderName.Of(m.From)), Icon = Ic.Send })]));
+                { Sub = Shown.Of(SenderName.Of(m.From)), Icon = Ic.Inbox })]));
         _groups = [.. groups];
     }
 
@@ -69,8 +71,8 @@ public sealed class SuggestPart(SuggestPeople people, SuggestMails mails, TextCa
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(h.Context.Now, h.Context.Zone).DateTime);
             IReadOnlyList<SearchGroup> groups = filters.Length == 0 ? found
-                : [new SearchGroup("filters", "mail.suggest.filters", [.. filters.Select(f => new SearchHit("", SuggestedFilters.Href(f, path, today)) { TitleKey = "mail.suggest." + f, Icon = Ic.Search })]), .. found];
-            new SearchResults(typed, groups).Write(ref h);
+                : [new SearchGroup("filters", "mail.suggest.filters", [.. filters.Select(f => new SearchHit("", SuggestedFilters.Href(f, path, today)) { TitleKey = "mail.suggest." + f, Icon = SuggestedFilters.IconOf(f) })]), .. found];
+            new SearchResults(typed, groups) { Suggest = true }.Write(ref h);
         }
     }
 }

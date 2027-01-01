@@ -24,7 +24,7 @@ internal static class ReturnTo
 /// the ones it concerns (archive those in the inbox, restore and delete those in the trash, a move those that are not in the target yet). Star and unstar lead back to the page, everything else to the list <c>next</c>
 /// (also "unread": the page would mark the mails read again).
 /// </summary>
-[Page("/mail/act", "mail.write", PostOnly = true, MaxBody = 16384)]
+[Page("/mail/act", "mail.write", MaxBody = 16384)]
 public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, ArchiveMail archive, MoveMail move, TrashMail trash, RestoreMail restore, SetRead read, SetStar star, DeleteForever delete, PreviewDeleteForever going, JoinUndos join, ListFolders folders, OrganizeSwitches switches, Mail.Mailboxes.ListMailboxes mailboxes, ListMail lists) : Page
 {
     private enum Ask { None, Folder, Delete, Refused }
@@ -58,32 +58,47 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         return PageResult.Render();
     }
 
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    // a row's "move" or "delete for good" posted by the script is led here, so its question stands as a page; a get only asks, it changes nothing
+    public override async ValueTask Load(PageContext c)
     {
-        _next = ReturnTo.Next(string.IsNullOrEmpty(form.Get("next")) ? c.Query("next") : form.Get("next"));
-        var action = form.Get("do");
+        var action = c.Query("do") ?? "";
+        if (c.Request.Method != "GET" || action is not (MailActions.Move or MailActions.DeleteForever)) return;
+        await HandleAsync(c, action, c.Query, c.QueryAll);
+        if (_ask == Ask.None) c.Redirect(_next);
+    }
+
+    public override ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var action = form.Get("do") ?? "";
+        if (c.Query("row") == "1" && action is MailActions.Move or MailActions.DeleteForever && c.Query("at") is null && !c.Request.Headers.ContainsKey("X-Base-Dialog"))
+            return ValueTask.FromResult(PageResult.Redirect(ListAddress.Act + "?do=" + action + "&next=" + Uri.EscapeDataString(ReturnTo.Next(c.Query("next")))
+                + (c.Query("threads") == "1" ? "&threads=1" : "") + string.Concat(form.GetAll("m").Select(m => "&m=" + Uri.EscapeDataString(m)))));
+        return HandleAsync(c, action, form.Get, form.GetAll);
+    }
+
+    private async ValueTask<PageResult> HandleAsync(PageContext c, string action, Func<string, string?> get, Func<string, IEnumerable<string>> getAll)
+    {
+        _next = ReturnTo.Next(string.IsNullOrEmpty(get("next")) ? c.Query("next") : get("next"));
         if (action is MailActions.DeleteForever or MailActions.DeleteForeverYes && !switches.DeleteForever) return PageResult.From(Organizer.DeleteOff);
-        if (Guid.TryParse(form.Get("account"), out _account))
+        if (Guid.TryParse(get("account"), out _account))
         {
-            _page = ReturnTo.Next(form.Get("page"));
-            _mails = [.. form.GetAll("id").Where(i => i.Length > 0).Distinct(StringComparer.Ordinal).Take(ConversationMails.Max + 1)];
+            _page = ReturnTo.Next(get("page"));
+            _mails = [.. getAll("id").Where(i => i.Length > 0).Distinct(StringComparer.Ordinal).Take(ConversationMails.Max + 1)];
             if (_mails.Length is 0 or > ConversationMails.Max) return PageResult.From(TooMany);
         }
         else
         {
-            _ids = [.. form.GetAll("m").Select(m => Guid.TryParse(m, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailSelection.MaxMails + 1)];
+            _ids = [.. getAll("m").Select(m => Guid.TryParse(m, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().Take(MailSelection.MaxMails + 1)];
             if (_ids.Length is 0 or > MailSelection.MaxMails) return PageResult.From(TooMany);
-            _threads = form.Get("threads") == "1";
+            _threads = (get("threads") ?? c.Query("threads")) == "1";
         }
         if (action == MailActions.Move) return await AskFolderAsync(c);
-        var target = form.Get("target");
+        var target = get("target") ?? "";
         var targets = await TargetsAsync(c, action == MailActions.DeleteForever ? MailActions.DeleteForeverYes : action, target);
         // an account or mail that is not the person's stays "not found"; a mailbox that does not answer is said on the list
         if (!targets.Ok) return await Refuse(c, Conversation ? _account : Guid.Empty, targets.Error!);
         // the question says what goes on the server now, every copy of a mail counted; a "yes" that would take more than it said is asked again (C-33)
-        var said = int.TryParse(form.Get("n"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null;
+        var said = int.TryParse(get("n"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null;
         if (action == MailActions.DeleteForever || (action == MailActions.DeleteForeverYes && said is not null))
         {
             var goes = await GoingAsync(c, targets.Value);
@@ -106,10 +121,16 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
             });
 
         // one mail of an opened conversation to the trash: the conversation stays open, at the address "page" names (one of its other mails)
-        var stays = Conversation && action == MailActions.Trash && _mails.Length == 1 && form.Get("stay") == "1";
+        var stays = Conversation && action == MailActions.Trash && _mails.Length == 1 && get("stay") == "1";
         // an opened mail that leaves its place makes room for the next one of the list; asked before the step, while it still stands there
-        var leaves = !stays && Conversation && action is MailActions.Archive or MailActions.Trash or MailActions.MoveTo;
-        var following = leaves ? await FollowingAsync(c) : null;
+        var leaving = action is MailActions.Archive or MailActions.Trash or MailActions.MoveTo or MailActions.Restore or MailActions.DeleteForeverYes;
+        // a row of the list beside an opened mail: "at" is that mail's page and "open" names it
+        var at = !Conversation && c.Query("at") is { Length: > 0 } page ? ReturnTo.Next(page) : null;
+        var opened = at is not null && c.Query("open")?.Split(':', 2) is [var who, var which] && Guid.TryParse(who, out var account) ? (Account: account, Id: which) : default;
+        var itsOwn = at is not null && targets.Value.Any(r => r.Account == opened.Account && r.Id == opened.Id);
+        var leaves = !stays && Conversation && leaving;
+        var following = leaves ? await FollowingAsync(c, _page, _account, _mails)
+            : itsOwn && leaving ? await FollowingAsync(c, at!, opened.Account, [.. targets.Value.Where(r => r.Account == opened.Account).Select(r => r.Id)]) : null;
         var total = Conversation ? targets.Value.Count : targets.Value.Count + _goneRows;
         var undo = new List<Guid>();
         var count = 0;
@@ -148,6 +169,8 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
         (string, int)[] values = missing > 0 ? [("n", count), ("total", total), ("gone", missing)] : [("n", count)];
         // a star stays where the person reads; "unread" leaves the page, which would mark the mails read again
         var next = stays || (Conversation && action is MailActions.Star or MailActions.Unstar) ? _page : following ?? _next;
+        // the opened mail marked unread leads to the list, since its page would mark it read again
+        if (at is not null && !(itsOwn && (leaving || action == MailActions.Unread))) next = at;
         // "Rückgängig" of a mail that left brings it back and opens it again
         var back = leaves ? _page : next;
         // the page knows exactly where to go on: the next mail, the rest of the conversation or the same list (base would lead back to the mail that just left)
@@ -171,17 +194,17 @@ public sealed class MailActPage(ResolveRows resolve, ResolveMails mails, Archive
     /// <summary>
     /// The mail to open when the opened one leaves: the one below it in the list it was opened from (with its filter, order, page or search), at the end the one above; null: none is left, or the mail was not opened from a list.
     /// </summary>
-    private async ValueTask<string?> FollowingAsync(PageContext c)
+    private async ValueTask<string?> FollowingAsync(PageContext c, string page, Guid account, IReadOnlyList<string> going)
     {
         var path = _next.Split('?')[0];
-        var segments = _page.Split('?')[0].Split('/');
+        var segments = page.Split('?')[0].Split('/');
         if (segments is not ["", "mail", _, var opened] || (Place.All.All(p => p.Path != path) && BoxMenu.Find(c.Caller!.UserId, path) is null)) return null;
         opened = Uri.UnescapeDataString(opened);
-        var beside = Mail.Reading.Beside.Of(c.Caller!.UserId, _next, _account, opened) with { Size = MailPages.Size(c), Locate = true };
+        var beside = Mail.Reading.Beside.Of(c.Caller!.UserId, _next, account, opened) with { Size = MailPages.Size(c), Locate = true };
 
         var read = await c.Run(lists, beside.Query);
         if (!read.Ok) return null;
-        var around = new Neighbours(c, lists, beside, read.Value, _account, opened, _mails);
+        var around = new Neighbours(c, lists, beside, read.Value, account, opened, going);
         var found = await around.NextAsync() ?? await around.PreviousAsync();
         return found?.Address(beside);
     }

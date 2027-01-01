@@ -12,6 +12,7 @@ As of 30 Dec 2026.
 - Try a mailbox at another server on real mail (Netcup): nothing was run against a real provider, only GreenMail, Dovecot and fakes.
 - Improve "Aufräumen" on real mail.
 - Load pictures privately.
+- Row actions on hover and right click, sign-in codes and search suggestions (decisions 71 to 73) are on `feat/list-hand`, not in `dev`.
 - From `docs/PLAN.md` section 8, not built: a signature, attachments to Files, documents to Paper, push for important mails, calendar invitations.
 - Errors of Gmail that are passed over should each leave a warning line (`Logic/Organize/Organizer.cs`, `Data/Mailbox/MailKitServer.cs`).
 - Long files to split: `Data/Mailbox/MailKitServer.cs` (sending out), `Logic/Organize/Organizer.cs` (move and take back), `Pages/Tidy/TidyMailsPage.cs` (the dialogs).
