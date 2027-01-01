@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A wide mail fits the phone: nothing is cut off and nothing has to be scrolled sideways
 - Codes to copy, keys on each mail, a right click, a search that suggests, and the texts of your mails kept sealed so that they open at once
 - No more warning about genuine mails of senders you have known for a while
 - A mail opens at once: its head and first words stand there, the rest comes by itself
