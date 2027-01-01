@@ -42,6 +42,23 @@ public sealed class NewsletterTests
     [Fact]
     public void A_security_notice_that_shows_the_persons_address_is_not_suspicious() => Assert.False(SuspiciousMail.Is(Account, Signed, Notice, spam: false, own: false));
 
+    // a security notice of a network that writes from a second domain of its own: words and target have one owner, and the footer names the address it went to
+    private const string Check = """
+        <table width="100%"><tr><td><p>Please check that this is your address.</p>
+        <a href="https://www.example.net/help/check-email?n=1">www.example.net/help/check-email</a>
+        <table><tr><td style="background:#1877f2"><a href="https://www.example.net/secure?c=2"><span>This wasn't me</span></a></td></tr></table>
+        <div style="color:#aaa">This message was sent to <a href="https://www.example.net/n/?email=alex%40example.org" style="color:#aaa">alex@example.org</a>.<br>
+        Example Platforms, Attention: Community Support</div></td></tr></table>
+        """;
+
+    [Fact]
+    public void A_security_notice_with_the_address_in_the_footer_is_not_suspicious() => Assert.False(SuspiciousMail.Is(
+        "Example <security@examplemail.com>", "mx.google.com; dkim=pass header.i=@examplemail.com; dmarc=pass header.from=examplemail.com", Check, spam: false, own: false));
+
+    [Fact]
+    public void A_notice_whose_words_name_another_owner_than_its_link_stays_found() => Assert.True(SuspiciousMail.Is(
+        "Example <security@examplemail.com>", "mx.google.com; dmarc=pass header.from=examplemail.com", Check.Replace("href=\"https://www.example.net/help", "href=\"https://evil.example.org/help"), spam: false, own: false));
+
     [Fact]
     public void An_address_over_another_mail_address_stays_found() =>
         Assert.True(SuspiciousMail.Is(From, Good, "<a href=\"mailto:thief@example.net\">help@example.org</a>", spam: false, own: false));
