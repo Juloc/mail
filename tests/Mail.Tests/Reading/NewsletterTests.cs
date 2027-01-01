@@ -27,9 +27,9 @@ public sealed class NewsletterTests
     // a security notice as a large provider writes it: the person's own address stands in a link that leads to the provider's account page
     private const string Notice = """
         <!DOCTYPE html><html><head><meta charset="utf-8"><style>a{color:#1a73e8}</style></head><body><!--[if !mso]><!--><table width="100%"><tr><td align="center">
-        <img src="https://www.example-static.com/logo.png" width="74" height="24" alt="Example"><h2>A new sign-in on Linux</h2>
+        <img src="https://img.example.net/logo.png" width="74" height="24" alt="Example"><h2>A new sign-in on Linux</h2>
         <a href="https://accounts.example.com/AccountChooser?Email=alex@example.org&amp;continue=https://myaccount.example.com/security" style="text-decoration:none">
-        <table><tr><td><img src="https://lh3.example-static.com/a/photo" width="20" height="20"></td><td>alex@example.org</td></tr></table></a>
+        <table><tr><td><img src="https://img.example.net/a/photo" width="20" height="20"></td><td>alex@example.org</td></tr></table></a>
         <p>If this was you, you need not do anything.</p><a href="https://accounts.example.com/AccountChooser?continue=https://myaccount.example.com/notifications">Check activity</a>
         <p>You can also see security activity at<br><a href="https://accounts.example.com/x">https://myaccount.example.com/notifications</a></p>
         </td></tr></table><!--<![endif]--></body></html>
@@ -53,11 +53,11 @@ public sealed class NewsletterTests
 
     [Fact]
     public void A_security_notice_with_the_address_in_the_footer_is_not_suspicious() => Assert.False(SuspiciousMail.Is(
-        "Example <security@examplemail.com>", "mx.google.com; dkim=pass header.i=@examplemail.com; dmarc=pass header.from=examplemail.com", Check, spam: false, own: false));
+        "Example <security@example.com>", "mx.google.com; dkim=pass header.i=@example.com; dmarc=pass header.from=example.com", Check, spam: false, own: false));
 
     [Fact]
     public void A_notice_whose_words_name_another_owner_than_its_link_stays_found() => Assert.True(SuspiciousMail.Is(
-        "Example <security@examplemail.com>", "mx.google.com; dmarc=pass header.from=examplemail.com", Check.Replace("href=\"https://www.example.net/help", "href=\"https://evil.example.org/help"), spam: false, own: false));
+        "Example <security@example.com>", "mx.google.com; dmarc=pass header.from=example.com", Check.Replace("href=\"https://www.example.net/help", "href=\"https://evil.example.org/help"), spam: false, own: false));
 
     [Fact]
     public void An_address_over_another_mail_address_stays_found() =>
