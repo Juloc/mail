@@ -1,3 +1,4 @@
+using Base.Data;
 using Base.Core;
 using Base.Service;
 using Mail.Data.Mailbox;
@@ -99,8 +100,8 @@ public sealed class ReadMailbox : Service<Guid, MailAccount>
     protected override async ValueTask<Result<MailAccount>> Run(Call<Guid> c)
     {
         // with the mails of the outbox that would go with the mailbox (the question before "Entfernen" names them)
-        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns}, (select count(*)::int from mail_outbox o where o.owner_id = mail_account.owner_id and o.account_id = mail_account.id) from mail_account where owner_id = $1 and id = $2",
-            static r => AccountStore.Read(r) with { Unsent = r.GetInt32(AccountStore.After) }, c.Ct, c.UserId, c.In);
+        var rows = await c.Sql.QueryAsync($"select {AccountStore.Columns}, (select count(*)::int from mail_outbox o where o.owner_id = mail_account.owner_id and o.account_id = mail_account.id), (select count(*)::int from mail_text t where t.owner_id = mail_account.owner_id and t.account_id = mail_account.id and t.sealed is not null), (select count(distinct h.gmail_id)::int from mail_header h where h.owner_id = mail_account.owner_id and h.account_id = mail_account.id and h.gmail_id <> '') from mail_account where owner_id = $1 and id = $2",
+            static r => AccountStore.Read(r) with { Unsent = r.GetInt32(AccountStore.After), TextsKept = r.GetInt32(AccountStore.After + 1), Mails = r.GetInt32(AccountStore.After + 2) }, c.Ct, c.UserId, c.In);
         if (rows.Count != 1) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
         // the labels the coupon source may be (S3): the account's label folders of the cache, only this person's (DATA-01)
         var folders = await c.Sql.QueryAsync("select folder_id, name, role from mail_sync where owner_id = $1 and account_id = $2 order by lower(name), folder_id", static r => new CachedFolder(r.GetString(0), r.GetString(1), r.GetString(2)), c.Ct, c.UserId, c.In);
@@ -237,5 +238,30 @@ public sealed class FindServers(IServerFinder finder) : Service<string, FoundSer
             bad.Fail("address", Validator.NotValid);
             return bad.Error!;
         }
+    }
+}
+
+/// <summary>The switch "Texte auf dem Server behalten" of one mailbox.</summary>
+public sealed record KeepTextsInput(Guid Id, bool Keep);
+
+/// <summary>Turns keeping the texts of one mailbox on or off (DECISIONS 74); off deletes what is kept of it, also from memory.</summary>
+[NoTool("what lies on the server is the person's own choice, in the settings of the mailbox")]
+public sealed class SetKeepTexts(NpgsqlDataSource db, Mail.Reading.MailTexts texts, IServiceProvider services, Mail.Reading.HtmlStore opened) : Service<KeepTextsInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<KeepTextsInput> c)
+    {
+        var (id, keep) = c.In;
+        // the switch first: from then on nothing more is written, then what lies there goes
+        if (await db.ExecAsync("update mail_account set keep_texts = $3 where owner_id = $1 and id = $2", c.Ct, c.UserId, id, keep) == 0) return Error.NotFound("mailbox.not_found", "This mailbox is not there (anymore).");
+        if (keep) texts.Wake();
+        else
+        {
+            await texts.ForgetAsync(c.UserId, id, c.Ct);
+            (services.GetService(typeof(Mail.Reading.MailMemory)) as Mail.Reading.MailMemory)?.Forget(id);
+            opened.Forget(c.UserId, id);
+        }
+        return new None();
     }
 }

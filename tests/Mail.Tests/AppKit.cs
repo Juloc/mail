@@ -66,8 +66,8 @@ internal sealed class AppKit : IAsyncDisposable
             services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
-            Type[] off = [.. background ? [] : BackgroundWork, .. watcher ? [] : Watcher, .. keeper ? [] : Keeper];
-            if (off.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
+            Type[] off = [typeof(Mail.Workers.TextFiller), .. background ? [] : BackgroundWork, .. watcher ? [] : Watcher, .. keeper ? [] : Keeper]; // no test hosts the filler: it would open mailboxes at a moment of its own
+            b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(off));
         });
         await MailHost.StartAsync(kit.App);
         kit.Client = listen ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(kit.App.Urls.First()) } : kit.App.GetTestClient();

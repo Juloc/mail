@@ -34,6 +34,14 @@ public sealed record MailAccount(Guid Id, Guid OwnerId, string Name, string Addr
     /// <summary>What a chip or a list shows: the name, else the address.</summary>
     public string Label => Name.Length > 0 ? Name : Address;
 
+    /// <summary>The texts of its mails are kept on the server, sealed (DECISIONS 74).</summary>
+    public bool KeepTexts { get; init; } = true;
+
+    /// <summary>Of <see cref="Mails"/> the texts of this many are kept; both only read for the settings.</summary>
+    public int TextsKept { get; init; }
+
+    public int Mails { get; init; }
+
     /// <summary><see cref="AccountKind"/>.</summary>
     public string Kind { get; init; } = AccountKind.Gmail;
     /// <summary><see cref="MailSecurity"/> of the incoming server.</summary>
@@ -101,15 +109,15 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     public event Action<Guid>? Changed;
 
     /// <summary>The columns of a <see cref="MailAccount"/> and how to read them, for a service that reads through its own call's connection (the page budgets count a store's own connection).</summary>
-    internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at, cleanup, coupon_folder, coupon_promos, kind, imap_security, smtp_security, user_name, drafts_folder, sent_folder, trash_folder, archive_folder";
+    internal const string Columns = "id, owner_id, name, address, imap_host, imap_port, smtp_host, smtp_port, checked_at, cleanup, coupon_folder, coupon_promos, kind, imap_security, smtp_security, user_name, drafts_folder, sent_folder, trash_folder, archive_folder, keep_texts";
 
     /// <summary>Where the column after <see cref="Columns"/> stands.</summary>
-    internal const int After = 20;
+    internal const int After = 21;
 
     internal static MailAccount Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), Cleanup: r.GetString(9), CouponFolder: r.GetString(10), CouponPromos: r.GetBoolean(11))
         {
-            Kind = r.GetString(12), ImapSecurity = r.GetString(13), SmtpSecurity = r.GetString(14), UserName = r.GetString(15),
+            KeepTexts = r.GetBoolean(20), Kind = r.GetString(12), ImapSecurity = r.GetString(13), SmtpSecurity = r.GetString(14), UserName = r.GetString(15),
             Folders = new(r.GetString(16), r.GetString(17), r.GetString(18), r.GetString(19)),
         };
 
@@ -190,7 +198,8 @@ public sealed class AccountStore(NpgsqlDataSource db, SecretBox box)
     /// <summary>Drops the copy of an account's mail: it now points at another mailbox, so nothing remembered belongs to it.</summary>
     public async Task ForgetCopyAsync(Guid ownerId, Guid accountId, CancellationToken ct) =>
         await db.ExecAsync("""
-            with headers as (delete from mail_header where owner_id = $1 and account_id = $2)
+            with headers as (delete from mail_header where owner_id = $1 and account_id = $2),
+            texts as (delete from mail_text where owner_id = $1 and account_id = $2)
             delete from mail_sync where owner_id = $1 and account_id = $2
             """, ct, ownerId, accountId);
 

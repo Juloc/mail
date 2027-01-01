@@ -18,7 +18,7 @@ public sealed record ConversationQuery(Guid Account, string Id, bool All = false
 
 /// <summary>One mail as the page shows it. <see cref="Framed"/>: it is an HTML mail that plain text does not show well (it goes into the locked frame once there is one). <see cref="Cut"/>: the text was cut.</summary>
 public sealed record ShownMail(string Id, string From, bool Own, IReadOnlyList<string> To, IReadOnlyList<string> Cc, DateTimeOffset Date,
-    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long, bool Suspicious = false, bool Held = false, string? Code = null);
+    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long, bool Suspicious = false, bool Held = false, string? Code = null, bool Partial = false);
 
 /// <summary>The HTML of one mail, for its locked frame. <paramref name="Pictures"/>: with the pictures from outside fetched and put in.</summary>
 public sealed record MailHtmlQuery(Guid Account, string Id, bool Pictures = false);

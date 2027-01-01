@@ -17,7 +17,7 @@ namespace Mail.Reading;
 
 /// <summary>
 /// The conversation of one mail for the reading page: found by the mail's lasting id in the person's own account (else "not found"), read by <see cref="MailReader"/> from memory and a ready connection, without its attachments, the newest mail first.
-/// Nothing of the text is stored (DECISIONS 5); it stays in memory for a while (<see cref="MailMemory"/>, <see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read: the copy at once, the server after the page is
+/// The text is kept on the server only sealed (<see cref="MailTexts"/>, DECISIONS 74); it stays in memory for a while (<see cref="MailMemory"/>, <see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read: the copy at once, the server after the page is
 /// answered (<see cref="ReadMarks"/>). The reading page does not wait for Gmail (DECISIONS 70): it shows what memory and Mail's copy hold, and the rest takes its place by itself. When Gmail is slow or away, the page shows that with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
@@ -39,6 +39,9 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         if (services.GetService<MailReader>() is not { } reader || services.GetService<IMailServerFactory>() is null) return MailAccess.NotConnected;
 
         var watch = Stopwatch.StartNew();
+        // what is kept on the server stands in memory before anything is asked
+        var stored = services.GetService<MailTexts>() is { } texts && services.GetService<MailMemory>() is { } hand
+            ? await texts.FillAsync(hand, c.UserId, q.Account, Picked.From(cached.Copies, q.Id, q.All).Refs.Select(r => r.GmailId), c.Ct) : 0;
         // every text the copy knows of is at hand, only "which mails has this conversation" is not: answer with these, the question runs beside
         if (q.Quick && services.GetService<MailMemory>() is { } memory && cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is { ThreadId: { Length: > 0 } thread }
             && memory.Thread(c.UserId, q.Account, thread) is null && Picked.From(cached.Copies, q.Id, q.All).Refs.All(r => memory.Get(c.UserId, q.Account, r.GmailId) is not null))
@@ -48,7 +51,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             {
                 Tell(beside, c.UserId);
                 var held = await HeldAsync(c, cached, slow: false);
-                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, "from memory");
+                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, stored > 0 ? "from the store" : "from memory");
                 return held!;
             }
         }
@@ -84,8 +87,11 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         catch (MailServerException e)
         {
             reader.Told(c.UserId, q);
+            var held = await HeldAsync(c, cached, slow: true);
+            // every text is here: nothing is wrong to say, at most a picture stays empty
+            if (held is { Slow: false }) return held;
             if (e.Code is not ("mail.unreachable" or "mail.imap_protocol" or "mail.failed" or "mail.imap_command")) return Failed(e);
-            return await HeldAsync(c, cached, slow: true) ?? (Result<Conversation>)Failed(e);
+            return held ?? (Result<Conversation>)Failed(e);
         }
         if (read is null) return NotThere;
         var (picked, mails, sent) = (read.Picked, read.Mails, read.Sent);
@@ -97,7 +103,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
 
         // last: a fault anywhere before leaves every mail unread
         if (q.MarkRead) await MarkReadAsync(q, c.UserId, mails, cached.Copies, c.Ct);
-        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions == 0 ? "from memory" : "from the mailbox");
+        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions > 0 ? "from the mailbox" : stored > 0 ? "from the store" : "from memory");
         return conversation;
     }
 
@@ -150,13 +156,13 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             var code = own ? null : SignInCode.Of(m.Header.Subject, text, Arrival(m), clock.GetUtcNow());
             if (code is not null && (suspicious && why != "link" || !framed && SuspiciousMail.Reason(m.Header.From, m.Authentication, null, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, c.Ct, gmail: !cached.Other) is not null))
                 code = null;
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code));
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code, m.Partial));
         }
         shown.Reverse();
         return shown;
     }
 
-    // what is at hand without asking the mailbox: the texts memory holds, else the heads and first words of Mail's copy. Null when neither holds the opened mail
+    // what is at hand without asking the mailbox: the texts memory and the store hold, else the heads and first words of Mail's copy. Null when neither holds the opened mail
     private async Task<Conversation?> HeldAsync(Call<ConversationQuery> c, CachedConversation cached, bool slow, bool pending = false)
     {
         var q = c.In;
@@ -166,11 +172,15 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         var picked = Picked.From(copies, q.Id, q.All);
         var kept = picked.Refs.Select(r => memory?.Get(c.UserId, q.Account, r.GmailId)).OfType<ThreadMail>().Select(m => MailReader.WithState(m, copies)).ToList();
         var missing = picked.Refs.Select(r => r.GmailId).Except(kept.Select(m => m.Header.GmailId), StringComparer.Ordinal).ToArray();
-        var heads = missing.Length == 0 ? [] : await db.QueryAsync("""
+        // kept without all of its pictures: its text shows at once, and it counts as missing until the mailbox has given it whole
+        var stored = services.GetService<MailTexts>() is { } texts ? (await texts.GetAsync(c.UserId, q.Account, missing, c.Ct)).Select(m => MailReader.WithState(m, copies)).ToList() : [];
+        var without = missing.Except(stored.Select(m => m.Header.GmailId), StringComparer.Ordinal).ToArray();
+        kept.AddRange(stored);
+        var heads = without.Length == 0 ? [] : await db.QueryAsync("""
             select distinct on (gmail_id) gmail_id, from_text, subject, date, snippet, starred from mail_header
             where owner_id = $1 and account_id = $2 and gmail_id = any($3) order by gmail_id
             """, static r => (Id: r.GetString(0), From: r.GetString(1), Subject: r.GetString(2), Date: r.GetFieldValue<DateTimeOffset>(3), Snippet: r.GetString(4), Starred: r.GetBoolean(5)),
-            c.Ct, c.UserId, q.Account, missing);
+            c.Ct, c.UserId, q.Account, without);
         var sent = CachedMail.SentOf(copies);
         var full = await ShowAsync(c, cached, kept, sent);
         var shown = picked.Refs.Select(r => full.FirstOrDefault(m => m.Id == r.GmailId)
@@ -181,7 +191,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         // only what is shown with its text
         if (q.MarkRead) await MarkReadAsync(q, c.UserId, kept, copies, c.Ct);
         return new Conversation(subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older, kept.Any(m => m.Header.Starred) || heads.Any(h => h.Starred), picked.InInbox, picked.InTrash,
-            Slow: slow && missing.Length > 0, More: !slow, Coming: !slow && missing.Length > 0, Pending: pending && missing.Length > 0);
+            Slow: slow && without.Length > 0, More: !slow, Coming: !slow && missing.Length > 0, Pending: pending && missing.Length > 0);
     }
 
     private static DateTimeOffset Arrival(ThreadMail m) => m.Arrived ?? m.Header.Date;

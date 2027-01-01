@@ -3,7 +3,7 @@ using Mail.Data.Mailbox;
 namespace Mail.Reading;
 
 /// <summary>
-/// The texts of mails opened a moment ago and of the newest inbox mails, so opening again is immediate: in memory only, never on disk, in the database or in a log, under person + account + mail id, for at most
+/// The texts of mails opened a moment ago and of the newest inbox mails, so opening again is immediate: here in memory only, never in a log (on the server they lie sealed, <see cref="MailTexts"/>), under person + account + mail id, for at most
 /// <see cref="Keep"/>, at most <see cref="Limit"/> bytes in all (the oldest give way), dropped when the mailbox is removed or changed. With them the ids of a conversation, for the same time. The state of a mail (read,
 /// starred, folder) is taken from Mail's copy, not from here.
 /// </summary>

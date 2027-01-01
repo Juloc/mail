@@ -1,7 +1,7 @@
 namespace Mail.Reading;
 
 /// <summary>
-/// The HTML of mails a person has just opened, kept for the request the locked frame will make of its own (DECISIONS 39): in memory only, never on disk or in a log, under person + account + mail id, for at most five minutes,
+/// The HTML of mails a person has just opened, kept for the request the locked frame will make of its own (DECISIONS 39): here in memory only, never in a log, under person + account + mail id, for at most five minutes,
 /// with a limit per person and in all, and dropped when the mailbox is removed. A miss is no error: the mail is read from the mailbox again.
 /// </summary>
 public sealed class HtmlStore : IDisposable
