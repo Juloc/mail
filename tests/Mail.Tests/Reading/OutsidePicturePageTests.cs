@@ -96,6 +96,48 @@ public sealed class OutsidePicturePageTests
         Assert.DoesNotContain("Bilder anzeigen", page);
     }
 
+    // a shop's own short address in a link's words ("shop.example.org" over a click counter), as the big senders write them
+    private const string OtherWords = "<p>Dein Anmeldecode lautet 482913.</p><p><a href=\"https://click.example.net/x\">shop.example.org</a></p><img src=\"https://img.example.net/a.png\" width=\"600\">";
+    private const string Confirmed = "mx.google.com; dkim=pass header.i=@example.com header.s=a; dmarc=pass (p=REJECT) header.from=example.com";
+
+    [Theory]
+    [InlineData("News <news@example.com>", "Service <service@example.com>", 60, "INBOX", false)]        // the same domain for a while
+    [InlineData("News <news@example.com>", "Service <service@example.com>", 5, "INBOX", true)]          // only since last week
+    [InlineData("News <news@example.com>", "Other <news@example.net>", 60, "INBOX", true)]              // somebody else
+    [InlineData("News <news@example.com>", "News <news@example.com>", 60, "Junk", true)]                // known from spam is not known
+    public async Task A_link_with_other_words_is_no_reason_to_warn_when_the_confirmed_sender_has_written_for_a_while(string from, string earlier, int days, string folder, bool warns)
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Known");
+        a.Server.Folders.Add(new("Junk", "Junk", "junk", 0));
+        var old = a.Server.InThread("old", folder, earlier, "Hello", "x", date: DateTimeOffset.UtcNow.AddDays(-days));
+        var mail = a.Server.InThread("r", "INBOX", from, "Anmeldung", "x", date: DateTimeOffset.UtcNow);
+        a.Server.Body(mail, null, OtherWords);
+        a.Server.Authentication[mail.GmailId] = Confirmed;
+        await kit.SyncAsync(a);
+        await kit.Kit.App.Services.GetRequiredService<NpgsqlDataSource>().ExecAsync("update mail_header set arrived = now() - make_interval(days => $2) where gmail_id = $1", default, old.GmailId, days);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Contains("?pictures=1", page);
+        Assert.Equal(warns, page.Contains(Warning, StringComparison.Ordinal));
+        Assert.Equal(!warns, page.Contains("482913", StringComparison.Ordinal) && page.Contains("Code kopieren", StringComparison.Ordinal));          // a known sender's code has its key, a stranger's with such a link has none
+    }
+
+    [Fact]
+    public async Task An_address_anybody_can_get_is_known_only_as_a_whole()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Anybody");
+        var old = a.Server.InThread("old", "INBOX", "Friend <made-up-friend-0001@gmx.de>", "Hello", "x");
+        await kit.SyncAsync(a);
+        var db = kit.Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        await db.ExecAsync("update mail_header set arrived = now() - interval '90 days' where gmail_id = $1", default, old.GmailId);
+        var owner = (await db.QueryAsync("select owner_id from mail_account where id = $1", static r => r.GetGuid(0), default, a.Account)).Single();
+
+        Assert.Equal(["made-up-friend-0001@gmx.de"], await KnownSenders.OfAsync(db, owner, ["made-up-friend-0001@gmx.de", "made-up-stranger-0002@gmx.de"], [], default));
+        Assert.Empty(await KnownSenders.OfAsync(db, Guid.NewGuid(), ["made-up-friend-0001@gmx.de"], [], default));
+    }
+
     [Theory]
     [InlineData("Junk", false)]
     [InlineData("INBOX", true)]
