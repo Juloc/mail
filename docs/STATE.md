@@ -7,6 +7,12 @@ As of 30 Dec 2026.
 - Newest dev version: v0.1.0-dev.34. No stable release yet.
 - Several Gmail accounts and mailboxes at any other IMAP/SMTP server (on `feat/other-mailboxes`, not yet in `dev`), sync, conversations, writing and sending, address suggestions, coupons, AI tools, unsubscribing and "Aufräumen" (clean up with rules and undo).
 
+## Kept texts (DECISIONS 71)
+
+- Table `mail_text` holds the sealed texts. Its content is fetched again from the mailbox, so a dump may leave it out (`pg_dump --exclude-table-data=mail_text`). The key is base's `secret.key` in the data folder, not in the database.
+- Size measured with 30,000 made-up mails of 33 kB text and HTML each: 975 MB raw, 405 MB packed, 441 MB table with indexes, so about 15 MB per 1,000 mails; random words pack worse than real mail. Filling at 300 MB a day and mailbox.
+- Not seen yet: old mails deleted for good in another program stay in Mail's copy beyond the newest 200 of a folder, and their texts with them.
+
 ## Open
 
 - Try a mailbox at another server on real mail (Netcup): nothing was run against a real provider, only GreenMail, Dovecot and fakes.

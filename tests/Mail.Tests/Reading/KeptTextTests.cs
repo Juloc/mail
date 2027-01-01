@@ -177,5 +177,7 @@ public sealed class KeptTextTests
         Assert.Contains("name=\"keep_texts\"", dialog);
         var question = await kit.PageAsync(a, $"/settings/mailboxes/{a.Account}/texts");
         Assert.Contains("1 ", question);
+        Assert.False((await kit.RunAsync(other, sp => sp.GetRequiredService<SetKeepTexts>(), new KeepTextsInput(a.Account, false))).Ok);          // not hers to switch
+        Assert.Single(await RowsAsync(kit));
     }
 }

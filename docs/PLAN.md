@@ -74,7 +74,7 @@ Reading through the AI never marks a mail as read (the mailbox is opened read-on
 - the proposals the AI wrote (whole text) until they are sent or dropped, at most 30 days;
 - the connection: address, server, the encrypted app password.
 
-**Not kept by Mail:** the full text of a mail and its attachments. They are read from Gmail when a mail is opened and kept only in memory for that request; the one exception is the HTML of a mail that goes into the locked frame, which stays in memory for at most five minutes (DECISIONS 39), and the rows of a person's last search (never a text), at most ten minutes (DECISIONS 46). Nothing of it is written to disk or to a log. A search in the text goes to Gmail.
+**Kept sealed (DECISIONS 71):** text, HTML and the mail's own small pictures, unless switched off for the mailbox. **Not kept by Mail:** attachments and pictures from outside; they are fetched when asked for.
 
 **Kept by the AI app (agreed with the AI chief, 12 December):** no mail text. Answers of Mail's read tools go to the AI provider for that one run and are not written into the chat; the arguments of such a call are dropped too. The chat keeps only the tool's name, its state and a line such as "3 Mails gelesen"; a later turn reads the mail again. This is a flag on the tool answer set by the source app (`Transient`, asked of base; health will need it too); until base has it, the AI treats every tool of the app "mail" as transient, as a stopgap naming base. The AI keeps its own words: the morning overview (it names senders and subjects) for 7 days, deletable at once; and the cards with his answers (ids, no text).
 
@@ -113,7 +113,7 @@ No stopgaps (the owner's rule of 13 December): what base owns, Mail waits for an
 
 ## 7 · The owner's answers (13 December)
 
-1. Search in the text: Gmail searches; Mail keeps no full text.
+1. Search in the text: Gmail searches; the kept texts are sealed and are not searched.
 2. Many mails to sort: one card per group of mails, one press for the group.
 3. On a PC: the layout is a setting ("verschiedene Layouts einstellbar"); own page is the default, side by side the other choice.
 4. Building starts after base v2.0.0 is released.

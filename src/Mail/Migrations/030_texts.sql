@@ -8,6 +8,7 @@ create table mail_text (
   size int not null default 0,
   stored_at timestamptz not null default now(),
   primary key (account_id, gmail_id));
+alter table mail_text alter column sealed set storage external;          -- sealed bytes do not pack any further
 create index mail_text_owner on mail_text (owner_id);
 create index mail_header_mail on mail_header (owner_id, account_id, gmail_id);
 
