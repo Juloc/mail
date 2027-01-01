@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/pictures/head.webp" alt="Mail: all your mailboxes in one quiet inbox, on your own server"></p>
 
 <p align="center">
-  <a href="https://github.com/Juloc/mail/releases"><img src="https://img.shields.io/github/v/release/Juloc/mail?include_prereleases&label=release&color=e85d63" alt="Newest release"></a>
+  <a href="https://github.com/Juloc/mail/releases"><img src="https://img.shields.io/github/v/release/Juloc/mail?include_prereleases&display_name=release&label=release&color=e85d63" alt="Newest release"></a>
   <img src="https://img.shields.io/badge/.NET-10-512bd4?logo=dotnet&logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
   <img src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" alt="Runs in Docker">
