@@ -1,9 +1,10 @@
-# Mail: the app and its PostgreSQL (OPS-01, OPS-02). Start: docker compose up -d --build; the setup code: docker compose logs app
+# Mail: the app and its PostgreSQL. Start: docker compose up -d; the setup code: docker compose logs app; a newer version: docker compose pull, then docker compose up -d
+# To build it from the source instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 name: mail
 
 services:
   app:
-    build: .
+    image: ghcr.io/juloc/mail:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"

@@ -47,13 +47,14 @@ Mail opens in a window on your JulOS desk, next to your calendar, your files and
 
 Open the store in [JulOS](https://github.com/Juloc/JulOS), choose Mail and press Install. Then add your mailbox under Settings, Mailboxes. Gmail, Netcup and any other provider with IMAP will do.
 
-Without JulOS it needs Docker:
+Without JulOS, all you need is Docker and one file:
 
 ```bash
-git clone https://github.com/Juloc/mail.git
-cd mail
-docker compose up -d --build
+curl -O https://raw.githubusercontent.com/Juloc/mail/main/docker-compose.yml
+docker compose up -d
 docker compose logs app
 ```
 
 Open `http://localhost:8080` and type in the setup code from the last command.
+
+To update, run `docker compose pull` and then `docker compose up -d` again.
