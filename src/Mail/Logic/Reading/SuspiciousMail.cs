@@ -67,6 +67,18 @@ public static partial class SuspiciousMail
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "csv", "jpg", "jpeg", "png", "gif", "webp", "svg", "html", "htm", "php", "asp", "aspx", "js", "exe", "ics", "vcf",
     };
 
+    // short endings a domain in words is taken for one also when written with a capital
+    private static readonly HashSet<string> CommonEndings = new(StringComparer.OrdinalIgnoreCase) { "com", "net", "org", "de", "at", "ch", "eu", "uk" };
+
+    // "ansehen.Hier": two words with a full stop and no space, told by the capital of the second; with "//" or "www." before it, it is meant as an address
+    private static bool SentenceEnd(string text, Match named)
+    {
+        var host = named.Groups["host"].Value;
+        var last = host[(host.LastIndexOf('.') + 1)..];
+        return last.Length > 1 && char.IsUpper(last[0]) && last.Skip(1).All(char.IsLower) && !CommonEndings.Contains(last)
+            && !host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && !text.AsSpan(0, named.Index).EndsWith("//");
+    }
+
     private static readonly HashSet<string> Raw = new([.. MailShape.RawNames.Split('|'), "style"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Shown = new(["textarea", "xmp"], StringComparer.OrdinalIgnoreCase);
 
@@ -167,27 +179,31 @@ public static partial class SuspiciousMail
     {
         var decoded = WebUtility.HtmlDecode(link.Text.ToString());
         if (Unread().IsMatch(decoded)) return true;
+        var words = Plain(decoded);
         string? target = null;
+        var mailto = false;
         var looked = false;
-        foreach (Match named in Named().Matches(Plain(decoded)))
+        foreach (Match named in Named().Matches(words))
         {
             var host = named.Groups["host"].Value;
-            if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || Domains.Same(host, sender)) continue;
-            if (!looked) { target = TargetOf(link.Attributes); looked = true; }
+            if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || SentenceEnd(words, named) || Domains.Same(host, sender)) continue;
+            if (!looked) { (target, mailto) = TargetOf(link.Attributes); looked = true; }
+            // the domain of a mail address in the words says who is written to, not where a web link leads (a person's own address in a notice)
+            if (!mailto && target is not null && named.Index > 0 && words[named.Index - 1] == '@') continue;
             if (target is null || !Domains.Same(host, target)) return true;
         }
         return false;
     }
 
     // the first href, read as the attributes are read: "href=" inside another attribute's value is not one
-    private static string? TargetOf(string attributes)
+    private static (string? Host, bool Mailto) TargetOf(string attributes)
     {
-        if (MailShape.Attributes().Matches(attributes).FirstOrDefault(a => a.Groups["name"].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) is not { } found) return null;
+        if (MailShape.Attributes().Matches(attributes).FirstOrDefault(a => a.Groups["name"].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) is not { } found) return (null, false);
         var href = WebUtility.HtmlDecode(found.Groups["v"].Value).Trim();
         if (href.StartsWith("//", StringComparison.Ordinal)) href = "https:" + href;
-        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) return null;
-        if (uri.Scheme == Uri.UriSchemeMailto) return href[(href.IndexOf('@') + 1)..].Split('?', '&', ',')[0];
-        return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps ? uri.IdnHost : null;
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) return (null, false);
+        if (uri.Scheme == Uri.UriSchemeMailto) return (href[(href.IndexOf('@') + 1)..].Split('?', '&', ',')[0], true);
+        return (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps ? uri.IdnHost : null, false);
     }
 
     // as a person reads it: full-width and other look-alikes folded, invisible marks gone
