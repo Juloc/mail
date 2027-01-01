@@ -35,6 +35,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
     private string _id = "", _here = "/", _back = "/";
     private string? _images;          // the one mail whose pictures from outside the person asked for
     private bool _all, _mayWrite;
+    private readonly Guid _opening = Guid.NewGuid();          // this page and its part: each mail is marked read once
 
     public override async ValueTask Load(PageContext c)
     {
@@ -48,7 +49,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         _images = c.Query(LockedFrame.ImagesParam);
         _mayWrite = c.Allows("mail.write");
         _owner = c.Caller!.UserId;
-        var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite, Quick: true));
+        var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite, Quick: true, Opening: _opening));
         if (result.Ok) _conversation = result.Value;
         else
         {
@@ -104,15 +105,15 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             // with its line or the switch the title stands in the entry on every width; without either a phone keeps the whole subject big above the mail
             if (facts.Count == 0 && views is null) page.KeepTitle();
             List<IComponent> parts = [];
-            if (v.Coming) parts.Add(new NoScriptRefresh(2));          // without script nothing is replaced: the page asks again by itself
-            var view = new ConversationView(_account, _id, _back, _here, _all, _images, _mayWrite);
+            if (v.Coming || v.Pending) parts.Add(new NoScriptRefresh(2));          // without script nothing is replaced: the page asks again by itself
+            var view = new ConversationView(_account, _id, _back, _here, _all, _images, _mayWrite, _opening);
             var keys = Keys(v);
             if (keys is not null) page.Add(keys);
             List<IComponent> top = view.Top(v), rest = view.Rest(v, form: keys is not null);
             // still being asked: both pieces follow the page's stream and are replaced once, by themselves
-            parts.Add(v.More ? view.Region(ConversationRegion.Top, top) : new MailColumn.Stack(top));
+            parts.Add(v.More || v.Pending ? view.Region(ConversationRegion.Top, top) : new MailColumn.Stack(top));
             if (keys is not null) parts.Add(keys.Here);          // the pill stands under the newest mail
-            parts.Add(v.More ? view.Region(ConversationRegion.Rest, rest) : new MailColumn.Stack(rest));
+            parts.Add(v.More || v.Pending ? view.Region(ConversationRegion.Rest, rest) : new MailColumn.Stack(rest));
             entry = new SplitPane(new MailColumn.Stack(parts))
             {
                 TitleKey = subject.Length == 0 ? "mail.nosubject" : null, Title = subject.Length == 0 ? null : subject,
@@ -142,7 +143,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         };
     }
 
-    private static string ProblemKey(Error error) => error.Code switch
+    internal static string ProblemKey(Error error) => error.Code switch
     {
         "mail.slow" => "err.mail.slow",
         "mail.not_connected" => "err.mail.not_connected",

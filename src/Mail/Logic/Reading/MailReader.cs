@@ -17,13 +17,19 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
 
     private readonly CancellationTokenSource _stop = new();
 
-    private sealed record Going(Task<ThreadRead?> Read, long Started);
+    private sealed class Going(Task<ThreadRead?> read)
+    {
+        public Task<ThreadRead?> Read { get; } = read;
+        public long Started { get; } = Stopwatch.GetTimestamp();
+        public bool Told { get; set; }          // a page has said that it failed
+    }
+
     private readonly Dictionary<(Guid Owner, Guid Account, string Id, bool All), Going> _going = [];
     private readonly Lock _gate = new();
 
     /// <summary>
-    /// The reading of this mail that still runs (a second press, the page's own part), else a new one; with how long ago it was started. A reading that failed stays until a page has said so (<see cref="Forget"/>), so a page that
-    /// asks again gets its answer and does not start the same wait once more.
+    /// The reading of this mail that still runs (a second press, the page's own part), else a new one; with how long ago it was started. A reading that failed is kept, so the part that asks after it gets its answer;
+    /// once a page has said so (<see cref="Told"/>), the next press starts afresh.
     /// </summary>
     public (Task<ThreadRead?> Read, TimeSpan Age) Join(Guid owner, ConversationQuery q, CachedConversation cached)
     {
@@ -31,9 +37,9 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
         Going? going;
         lock (_gate)
         {
-            foreach (var old in _going.Where(g => g.Value.Read.IsCompleted && Stopwatch.GetElapsedTime(g.Value.Started) > LongestRead).Select(g => g.Key).ToList()) _going.Remove(old);
-            if (_going.TryGetValue(key, out going)) return (going.Read, Stopwatch.GetElapsedTime(going.Started));
-            _going[key] = going = new Going(StartAsync(owner, q, cached), Stopwatch.GetTimestamp());
+            foreach (var old in _going.Where(g => g.Value.Read.IsCompleted && Stopwatch.GetElapsedTime(g.Value.Started) > LongestRead * 3).Select(g => g.Key).ToList()) _going.Remove(old);
+            if (_going.TryGetValue(key, out going) && !(q.Quick && going.Told)) return (going.Read, Stopwatch.GetElapsedTime(going.Started));
+            _going[key] = going = new Going(StartAsync(owner, q, cached));
         }
         _ = going.Read.ContinueWith(t =>
         {
@@ -43,10 +49,11 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
         return (going.Read, TimeSpan.Zero);
     }
 
-    /// <summary>A page has said that this reading is slow or failed: the next press starts afresh.</summary>
-    public void Forget(Guid owner, ConversationQuery q)
+    /// <summary>A page has said that this reading failed.</summary>
+    public void Told(Guid owner, ConversationQuery q)
     {
-        lock (_gate) _going.Remove((owner, q.Account, q.Id, q.All));
+        lock (_gate)
+            if (_going.TryGetValue((owner, q.Account, q.Id, q.All), out var going) && going.Read.IsCompleted) going.Told = true;
     }
 
     public Task<ThreadRead?> StartAsync(Guid owner, ConversationQuery q, CachedConversation cached)

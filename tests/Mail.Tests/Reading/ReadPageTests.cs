@@ -391,7 +391,7 @@ public sealed partial class ReadPageTests
         await kit.SyncAsync(a);
         var at = ReadingKit.Address(a, mail.GmailId);
 
-        foreach (var hang in new[] { true, false })
+        foreach (var hang in new[] { false, true })          // the fault first: a reading that hangs is still joined by the next press
         {
             a.Server.Hang = hang;
             a.Server.Away = !hang;
@@ -401,7 +401,8 @@ public sealed partial class ReadPageTests
                 await Task.Delay(400);
             }
             var page = Entry(await kit.PageAsync(a, at));
-            Assert.Contains($"href=\"{at}\"", page);
+            if (hang) Assert.DoesNotContain($"href=\"{at}\"", page);          // still being read: it comes by itself
+            else Assert.Contains($"href=\"{at}\"", page);          // a fault: try again
             Assert.Contains("the first words", page);
             Assert.True(page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now"), "the page says why it is short");
             Assert.DoesNotContain("the end of the text", page);          // only what Mail's copy holds

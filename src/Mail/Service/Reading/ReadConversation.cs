@@ -63,21 +63,27 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             c.Ct.ThrowIfCancellationRequested();
             if (!reading.IsCompleted)
             {
-                Tell(reading, c.UserId, left);
+                Tell(reading, c.UserId);
                 var held = await HeldAsync(c, cached, slow: false);
                 log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, held!.Coming ? "from the copy first" : "from memory");
                 return held;
             }
         }
         try { read = await reading.WaitAsync(left, c.Ct); }
-        catch (Exception e) when (e is TimeoutException || (e is OperationCanceledException && !c.Ct.IsCancellationRequested))
+        catch (TimeoutException) when (!reading.IsCompleted)
         {
-            reader.Forget(c.UserId, q);
+            // still being read: the page says so, and the text takes the sentence's place by itself
+            Tell(reading, c.UserId);
+            return await HeldAsync(c, cached, slow: true, pending: true) ?? (Result<Conversation>)MailAccess.Slow;
+        }
+        catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested)
+        {
+            reader.Told(c.UserId, q);
             return await HeldAsync(c, cached, slow: true) ?? (Result<Conversation>)MailAccess.Slow;
         }
         catch (MailServerException e)
         {
-            reader.Forget(c.UserId, q);
+            reader.Told(c.UserId, q);
             if (e.Code is not ("mail.unreachable" or "mail.imap_protocol" or "mail.failed" or "mail.imap_command")) return Failed(e);
             return await HeldAsync(c, cached, slow: true) ?? (Result<Conversation>)Failed(e);
         }
@@ -90,22 +96,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
 
         // last: a fault anywhere before leaves every mail unread
-        if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);
+        if (q.MarkRead) await MarkReadAsync(q, c.UserId, mails, cached.Copies, c.Ct);
         log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions == 0 ? "from memory" : "from the mailbox");
         return conversation;
     }
 
-    // what is read is told to the open page, which asks again. Not when a text came later than the wait: the page has said by then that the mailbox is slow, and does not move a second time
-    private void Tell(Task reading, Guid owner, TimeSpan? within = null)
+    // what was read, or that it failed, is told to the open page, which asks again
+    private void Tell(Task reading, Guid owner) => _ = reading.ContinueWith(_ =>
     {
-        var watch = Stopwatch.StartNew();
-        _ = reading.ContinueWith(_ =>
-        {
-            if (within is { } wait && watch.Elapsed >= wait) return;
-            live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Top);
-            live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-    }
+        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Top);
+        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
+    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
     // the mails as the page shows them, the newest first
     private List<ShownMail> Show(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent)
@@ -140,7 +141,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
     }
 
     // what is at hand without asking the mailbox: the texts memory holds, else the heads and first words of Mail's copy. Null when neither holds the opened mail
-    private async Task<Conversation?> HeldAsync(Call<ConversationQuery> c, CachedConversation cached, bool slow)
+    private async Task<Conversation?> HeldAsync(Call<ConversationQuery> c, CachedConversation cached, bool slow, bool pending = false)
     {
         var q = c.In;
         if (cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is not { } known) return null;
@@ -162,9 +163,9 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         var subject = kept.FirstOrDefault(m => m.Header.GmailId == q.Id)?.Header.Subject ?? heads.FirstOrDefault(h => h.Id == q.Id).Subject;
         if (subject is null) return null;
         // only what is shown with its text
-        if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. kept.Where(m => !m.Header.Seen)], copies, c.Ct);
+        if (q.MarkRead) await MarkReadAsync(q, c.UserId, kept, copies, c.Ct);
         return new Conversation(subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older, kept.Any(m => m.Header.Starred) || heads.Any(h => h.Starred), picked.InInbox, picked.InTrash,
-            Slow: slow && missing.Length > 0, More: !slow, Coming: !slow && missing.Length > 0);
+            Slow: slow && missing.Length > 0, More: !slow, Coming: !slow && missing.Length > 0, Pending: pending && missing.Length > 0);
     }
 
     private static DateTimeOffset Arrival(ThreadMail m) => m.Arrived ?? m.Header.Date;
@@ -176,9 +177,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
     internal static Error Failed(MailServerException e) => e.Code == "mail.not_connected" ? MailAccess.NotConnected : new Error(ErrorKind.BadGateway, e.Code, "The mailbox did not answer.");
 
     // the copy says read at once; the server is told after the page is answered
-    private async Task MarkReadAsync(Guid owner, Guid account, IReadOnlyList<ThreadMail> unread, IReadOnlyList<MailCopy> copies, CancellationToken ct)
+    private async Task MarkReadAsync(ConversationQuery q, Guid owner, IReadOnlyList<ThreadMail> shown, IReadOnlyList<MailCopy> copies, CancellationToken ct)
     {
-        if (unread.Count == 0 || services.GetService<ReadMarks>() is not { } marks) return;
+        if (services.GetService<ReadMarks>() is not { } marks) return;
+        var account = q.Account;
+        var unread = shown.Where(m => !m.Header.Seen).ToList();
+        if (q.Opening is { } opening)
+        {
+            var first = marks.Once(owner, opening, q.Quick, copies.Where(x => x.Seen).Select(x => x.GmailId), shown.Select(m => m.Header.GmailId));
+            unread.RemoveAll(m => !first.Contains(m.Header.GmailId));
+        }
+        if (unread.Count == 0) return;
         var ids = unread.Select(m => m.Header.GmailId).ToArray();
         try
         {

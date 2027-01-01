@@ -18,14 +18,16 @@ internal static class ConversationRegion
 /// The mails of one opened conversation as components, written the same by the page and by its part (<see cref="MailConversationPart"/>), so that what arrives later changes only what is new. Everything a mail says is written
 /// as text (SEC-05).
 /// </summary>
-internal sealed class ConversationView(Guid account, string id, string back, string here, bool all, string? images, bool mayWrite)
+internal sealed class ConversationView(Guid account, string id, string back, string here, bool all, string? images, bool mayWrite, Guid opening)
 {
     public const string OrganizeFormId = "organize";
 
     public List<IComponent> Top(Conversation v)
     {
         List<IComponent> parts = [];
-        if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
+        // no way to try again while it is still being read: it comes by itself
+        if (v.Pending) parts.Add(new Card(null, Notice.Info("mail.slow_head")));
+        else if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
         if (v.Mails.Count > 0) parts.Add(Mail(v, v.Mails[0]));
         return parts;
     }
@@ -41,7 +43,7 @@ internal sealed class ConversationView(Guid account, string id, string back, str
     public IComponent Region(string name, IReadOnlyList<IComponent> parts)
     {
         var address = "/mail/conversation?account=" + account.ToString("D") + "&id=" + Uri.EscapeDataString(id) + "&from=" + Uri.EscapeDataString(back) + (all ? "&all=1" : "")
-            + (images is null ? "" : "&" + LockedFrame.ImagesParam + "=" + Uri.EscapeDataString(images)) + "&half=" + name;
+            + (images is null ? "" : "&" + LockedFrame.ImagesParam + "=" + Uri.EscapeDataString(images)) + "&o=" + opening.ToString("N") + "&half=" + name;
         return new LiveRegion(name, address, "/api/live/mail", new MailColumn.Stack(parts)) { Waiting = true };
     }
 

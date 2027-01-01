@@ -22,6 +22,28 @@ public sealed class ReadMarks(NpgsqlDataSource db, MailSessions sessions, SyncRo
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _stop = new();
 
+    private const int MostOpenings = 500;
+    private static readonly TimeSpan OpeningKept = TimeSpan.FromHours(1);
+    private readonly Dictionary<(Guid Owner, Guid Opening), (HashSet<string> Settled, long At)> _openings = [];
+
+    /// <summary>
+    /// Which of the mails shown this opening of a page may still mark: each once. The page itself (<paramref name="page"/>) begins the opening with what was read already; its part, asked later and again after a reconnect, only
+    /// adds mails shown for the first time. An opening nobody knows (any more) marks nothing, so a mail the person marked unread meanwhile stays unread.
+    /// </summary>
+    public HashSet<string> Once(Guid owner, Guid opening, bool page, IEnumerable<string> alreadyRead, IEnumerable<string> shown)
+    {
+        lock (_openings)
+        {
+            foreach (var old in _openings.Where(o => System.Diagnostics.Stopwatch.GetElapsedTime(o.Value.At) > OpeningKept).Select(o => o.Key).ToList()) _openings.Remove(old);
+            if (page)
+            {
+                if (_openings.Count >= MostOpenings) _openings.Remove(_openings.MinBy(o => o.Value.At).Key);
+                _openings[(owner, opening)] = (new HashSet<string>(alreadyRead, StringComparer.Ordinal), System.Diagnostics.Stopwatch.GetTimestamp());
+            }
+            return _openings.TryGetValue((owner, opening), out var known) ? shown.Where(known.Settled.Add).ToHashSet(StringComparer.Ordinal) : [];
+        }
+    }
+
     public void Add(Guid owner, Guid account, IReadOnlyList<(string Folder, string Id)> unread, IReadOnlyList<string> copyFolders)
     {
         foreach (var (_, id) in unread) _waiting[(account, id)] = 0;

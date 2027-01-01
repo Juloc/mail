@@ -3,6 +3,7 @@ using System.Net;
 using Mail.Data.Mailbox;
 using Mail.Reading;
 using Mail.Tests.Fakes;
+using Base.Data;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mail.Tests.Reading;
@@ -14,6 +15,12 @@ public sealed class OpenAtOnceTests
     private const string Ben = "Ben Muster <ben@example.com>";
 
     private static string Part(Reader a, string id, string half = "conversation.top") => $"/mail/conversation?account={a.Account:D}&id={id}&half={half}";
+
+    // the address the page's live region asks
+    private static string RegionOf(string page, string half = "conversation.top") =>
+        System.Text.RegularExpressions.Regex.Match(page, $"data-region=\"{half}\" data-src=\"([^\"]+)\"").Groups[1].Value;
+
+    private static bool SaysSlow(string page) => page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now");
 
     // the texts are in memory, as after an opening or the warm-up; which mails the conversation has is not
     private static async Task RememberAsync(ReadingKit kit, Reader a, params MailHeader[] mails)
@@ -77,7 +84,7 @@ public sealed class OpenAtOnceTests
         Assert.False((await kit.CacheAsync(a)).Single().Seen);          // not shown, not read
         a.Server.Delay = TimeSpan.Zero;
 
-        var part = await kit.PageAsync(a, Part(a, mail.GmailId));
+        var part = await kit.PageAsync(a, RegionOf(both[0]));
 
         Assert.Contains("the end of the text", part);
         Assert.True((await kit.CacheAsync(a)).Single().Seen);
@@ -85,6 +92,27 @@ public sealed class OpenAtOnceTests
         var again = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
         Assert.Contains("the end of the text", again);
         Assert.DoesNotContain("http-equiv=\"refresh\"", again);
+    }
+
+    [Fact]
+    public async Task A_mail_marked_unread_meanwhile_stays_unread_when_the_part_is_asked_again()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Again");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Again", "some words");
+        await kit.SyncAsync(a);
+        a.Server.Delay = TimeSpan.FromMilliseconds(500);
+        var region = RegionOf(await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));
+        a.Server.Delay = TimeSpan.Zero;
+        await kit.PageAsync(a, region);
+        Assert.True((await kit.CacheAsync(a)).Single().Seen);
+
+        // on another device: the next sync brings it into Mail's copy
+        await kit.Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().ExecAsync("update mail_header set seen = false where owner_id = $1", default, a.Id);
+        kit.Kit.App.Services.GetRequiredService<MailMemory>().MarkSeen(a.Id, a.Account, [mail.GmailId], false);
+        await kit.PageAsync(a, region);          // a reconnect of the stream asks the same address again
+
+        Assert.False((await kit.CacheAsync(a)).Single().Seen);
     }
 
     [Fact]
@@ -97,12 +125,34 @@ public sealed class OpenAtOnceTests
         a.Server.Hang = true;
 
         var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
-        var part = await kit.PageAsync(a, Part(a, mail.GmailId));
+        var part = await kit.PageAsync(a, RegionOf(page));
 
-        Assert.False(page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now"));
-        Assert.True(part.Contains("Das Postfach braucht gerade lange") || part.Contains("The mailbox is slow right now"));
+        Assert.False(SaysSlow(page));
+        Assert.True(SaysSlow(part));
         Assert.Contains("some words", part);
+        Assert.DoesNotContain("btn-quiet", part[..part.IndexOf("some words", StringComparison.Ordinal)]);          // still being read: nothing to press
         Assert.False((await kit.CacheAsync(a)).Single().Seen);
+    }
+
+    [Fact]
+    public async Task A_text_that_comes_after_the_wait_takes_the_place_of_the_sentence()
+    {
+        await using var kit = await ReadingKit.StartAsync(new ReadLimits(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500)));
+        var a = await kit.PersonAsync("Anna Late");
+        var mail = a.Server.InThread("th", "INBOX", Ben, "Late", "the first words " + new string('x', 250) + " the end of the text");
+        await kit.SyncAsync(a);
+        a.Server.Delay = TimeSpan.FromSeconds(1);
+
+        var region = RegionOf(await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));
+        var slow = await kit.PageAsync(a, region);
+        Assert.True(SaysSlow(slow));
+        a.Server.Delay = TimeSpan.Zero;
+        await Task.Delay(1500);
+        var late = await kit.PageAsync(a, region);          // what the region asks when it is told
+
+        Assert.False(SaysSlow(late));
+        Assert.Contains("the end of the text", late);
+        Assert.Single(a.Server.Read);
     }
 
     [Fact]

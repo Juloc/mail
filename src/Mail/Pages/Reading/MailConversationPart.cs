@@ -21,12 +21,19 @@ public sealed class MailConversationPart(ReadConversation read, LiveHub live) : 
         var back = MailLink.Back(c.Query("from"));
         var all = c.Query("all") == "1";
         var mayWrite = c.Allows("mail.write");
-        var result = await c.Run(read, new ConversationQuery(account, id, all, mayWrite));
-        if (!result.Ok) { c.Fail(result.Error!); return; }
+        var opening = Guid.TryParse(c.Query("o"), out var o) ? o : Guid.Empty;
+        var top = c.Query("half") != ConversationRegion.Rest;
+        var result = await c.Run(read, new ConversationQuery(account, id, all, mayWrite, Opening: opening));
+        if (!result.Ok)
+        {
+            if (result.Error!.Kind == ErrorKind.NotFound) { c.Fail(result.Error); return; }
+            // the mailbox answered with a fault: the same words and way to try again as the page has
+            if (top) _parts = [new Card(null, new EmptyState(Ic.Alert, "mail.failed", MailPage.ProblemKey(result.Error), MailLink.To(account, id, back), "mail.retry", Ic.Refresh))];
+            return;
+        }
         var v = result.Value;
         var here = MailLink.To(account, id, back);
-        var view = new ConversationView(account, id, back, all ? ConversationView.Older(account, id, back) : here, all, c.Query(LockedFrame.ImagesParam), mayWrite);
-        var top = c.Query("half") != ConversationRegion.Rest;
+        var view = new ConversationView(account, id, back, all ? ConversationView.Older(account, id, back) : here, all, c.Query(LockedFrame.ImagesParam), mayWrite, opening);
         _parts = top ? view.Top(v) : view.Rest(v, form: true);
         // the list beside may still show the mail as unread
         if (top && mayWrite) live.PublishRegion(Mail.Sync.SyncRound.Topic(c.Caller!.UserId), "mail");
