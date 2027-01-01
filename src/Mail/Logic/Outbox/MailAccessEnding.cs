@@ -9,7 +9,10 @@ namespace Mail.Outbox;
 /// </summary>
 public sealed class MailAccessEnding : IAccessEnding
 {
-    public async Task EndAsync(SqlTx tx, Guid person, CancellationToken ct) =>
+    public async Task EndAsync(SqlTx tx, Guid person, CancellationToken ct)
+    {
+        await tx.ExecAsync("delete from mail_text where owner_id = $1", ct, person);          // the kept texts go at once (DECISIONS 71)
         await tx.ExecAsync("update mail_outbox set state = 'failed', reason = case when unsure > 0 then $2 else $3 end, started = null where owner_id = $1 and state = 'waiting'",
             ct, person, Mail.Data.Mailbox.SendReason.Unsure, Mail.Data.Mailbox.SendReason.AccessEnded);
+    }
 }

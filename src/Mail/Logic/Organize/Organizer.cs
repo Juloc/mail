@@ -475,6 +475,7 @@ public static class Organizer
         if (gone.Length > 0) await services.GetRequiredService<DataSources>().Write.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, p.Folder, gone);
         if (there.Length == 0) return GoneFromTrash;
         await tx.ExecAsync(ForgetSql, ct, p.Owner, p.Account.Id, p.Folder, there);
+        await tx.ExecAsync("delete from mail_text where owner_id = $1 and account_id = $2 and gmail_id = any($3)", ct, p.Owner, p.Account.Id, there);          // deleted for good: its kept text too
         return new DeletedMails(deleted, gone.Length);
     }
 

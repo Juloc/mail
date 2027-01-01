@@ -119,6 +119,10 @@ public static class MailHost
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Inbox.MailMenu>());
         builder.Services.AddScoped<Mail.Compose.WindowPosts>();
         builder.Services.TryAddSingleton(sp => new Mail.Reading.MailMemory(sp.GetRequiredService<TimeProvider>(), sp.GetService<Mail.Data.Mailbox.AccountStore>()));
+        // the texts kept on the server, sealed, and who takes the ones not kept yet (DECISIONS 71)
+        builder.Services.TryAddSingleton<Mail.Reading.MailTexts>();
+        builder.Services.AddSingleton<Mail.Workers.TextFiller>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail.Workers.TextFiller>());
         builder.Services.TryAddSingleton<Mail.Reading.MailReader>();
         builder.Services.TryAddSingleton<Mail.Reading.ReadMarks>();
         builder.Services.TryAddSingleton<Mail.Reading.MailWarmup>();

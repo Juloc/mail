@@ -41,6 +41,7 @@ public sealed class ReadMailHtml(NpgsqlDataSource db, IServiceProvider services,
         var q = c.In;
         if (!ConversationQuery.IsId(q.Id)) return ReadConversation.NotThere;
         if (frames.Get(c.UserId, q.Account, q.Id) is { } kept) return kept;           // kept under this person and account only
+        if (services.GetService<MailMemory>() is { } hand && services.GetService<MailTexts>() is { } texts) await texts.FillAsync(hand, c.UserId, q.Account, [q.Id], c.Ct);
         if (services.GetService<MailMemory>()?.Get(c.UserId, q.Account, q.Id) is { Html: { Length: > 0 } known } remembered) return Keep(c, MailShape.Marked(known, remembered.Pictures));
         if (await CachedMail.OfAsync(db, c.UserId, q.Account, q.Id, c.Ct) is not { } cached) return ReadConversation.NotThere;
         if (services.GetService<IMailServerFactory>() is null || services.GetService<MailSessions>() is not { } sessions) return MailAccess.NotConnected;

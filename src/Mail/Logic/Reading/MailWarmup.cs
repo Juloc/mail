@@ -11,7 +11,7 @@ namespace Mail.Reading;
 /// mails belong to each, and the texts of the newest older ones), so opening one is immediate. One conversation at a time, and the connection is handed back after each, so a press of the person is not kept waiting.
 /// Read-only, so nothing is marked. A fault is only noted by its kind: opening a mail tries again.
 /// </summary>
-public sealed class MailWarmup(NpgsqlDataSource db, MailSessions sessions, MailMemory memory, TimeProvider clock, ILogger<MailWarmup> log) : IAsyncDisposable
+public sealed class MailWarmup(NpgsqlDataSource db, MailSessions sessions, MailMemory memory, MailTexts texts, TimeProvider clock, ILogger<MailWarmup> log) : IAsyncDisposable
 {
     public const int Newest = 20;
     public const int Older = 10;           // at most so many mails of a conversation, the newest: what the page shows first
@@ -60,6 +60,7 @@ public sealed class MailWarmup(NpgsqlDataSource db, MailSessions sessions, MailM
                 where h.owner_id = $1 and h.account_id = $2 and s.role = 'inbox' and h.gmail_id <> ''
                 order by coalesce(h.arrived, h.date) desc limit $3
                 """, static r => (Ref: new ThreadRef(r.GetString(0), (uint)r.GetInt64(1), r.GetString(2)), Thread: r.GetString(3)), limit.Token, owner, account, Newest);
+            await texts.FillAsync(memory, owner, account, newest.Select(r => r.Ref.GmailId), limit.Token);
             foreach (var chunk in newest.Select(r => r.Ref).Where(r => memory.Get(owner, account, r.GmailId) is null).Chunk(AtOnce))
             {
                 await using var server = await sessions.OpenAsync(owner, account, limit.Token);

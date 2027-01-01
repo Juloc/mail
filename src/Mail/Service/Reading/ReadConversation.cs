@@ -17,7 +17,7 @@ namespace Mail.Reading;
 
 /// <summary>
 /// The conversation of one mail for the reading page: found by the mail's lasting id in the person's own account (else "not found"), read by <see cref="MailReader"/> from memory and a ready connection, without its attachments, the newest mail first.
-/// Nothing of the text is stored (DECISIONS 5); it stays in memory for a while (<see cref="MailMemory"/>, <see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read: the copy at once, the server after the page is
+/// The text is kept on the server only sealed (<see cref="MailTexts"/>, DECISIONS 71); it stays in memory for a while (<see cref="MailMemory"/>, <see cref="HtmlStore"/>). With <c>MarkRead</c> the unread mails shown are marked read: the copy at once, the server after the page is
 /// answered (<see cref="ReadMarks"/>). The reading page does not wait for Gmail (DECISIONS 70): it shows what memory and Mail's copy hold, and the rest takes its place by itself. When Gmail is slow or away, the page shows that with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
@@ -39,6 +39,9 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         if (services.GetService<MailReader>() is not { } reader || services.GetService<IMailServerFactory>() is null) return MailAccess.NotConnected;
 
         var watch = Stopwatch.StartNew();
+        // what is kept on the server stands in memory before anything is asked
+        var stored = services.GetService<MailTexts>() is { } texts && services.GetService<MailMemory>() is { } hand
+            ? await texts.FillAsync(hand, c.UserId, q.Account, Picked.From(cached.Copies, q.Id, q.All).Refs.Select(r => r.GmailId), c.Ct) : 0;
         // every text the copy knows of is at hand, only "which mails has this conversation" is not: answer with these, the question runs beside
         if (q.Quick && services.GetService<MailMemory>() is { } memory && cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is { ThreadId: { Length: > 0 } thread }
             && memory.Thread(c.UserId, q.Account, thread) is null && Picked.From(cached.Copies, q.Id, q.All).Refs.All(r => memory.Get(c.UserId, q.Account, r.GmailId) is not null))
@@ -48,7 +51,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             {
                 Tell(beside, c.UserId);
                 var held = await HeldAsync(c, cached, slow: false);
-                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, "from memory");
+                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, stored > 0 ? "from the store" : "from memory");
                 return held!;
             }
         }
@@ -97,7 +100,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
 
         // last: a fault anywhere before leaves every mail unread
         if (q.MarkRead) await MarkReadAsync(q, c.UserId, mails, cached.Copies, c.Ct);
-        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions == 0 ? "from memory" : "from the mailbox");
+        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions > 0 ? "from the mailbox" : stored > 0 ? "from the store" : "from memory");
         return conversation;
     }
 

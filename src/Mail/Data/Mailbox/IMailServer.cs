@@ -19,7 +19,7 @@ public sealed record FolderHits(uint Validity, IReadOnlyList<uint> Uids);
 /// the receiving server puts its own on top, whatever the sender wrote lies below.</summary>
 public sealed record ListHeaders(string? Unsubscribe, string? Post, string? Authentication = null);
 
-/// <summary>A whole mail, read from the server for one request and never stored. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
+/// <summary>A whole mail, read from the server; only <c>MailTexts</c> keeps it, sealed. <see cref="ReplyTo"/>: where its sender wants the answer, when the mail says so.</summary>
 public sealed record MailBody(MailHeader Header, IReadOnlyList<string> To, IReadOnlyList<string> Cc, string? Text, string? Html,
     IReadOnlyList<MailAttachment> Attachments, IReadOnlyList<string>? ReplyTo = null, string? MessageId = null, IReadOnlyList<string>? References = null, string? InReplyTo = null);
 

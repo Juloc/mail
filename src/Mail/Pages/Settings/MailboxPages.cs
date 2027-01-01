@@ -139,6 +139,9 @@ internal static class MailboxDialog
                 { Quiet = true, Open = set || form.Value("user_name").Length > 0 || form.Error("user_name") is not null || form.Error("coupon_folder") is not null });
             if (account?.Cached is { Count: > 0 } cached) fields.Add(Folders(form, account, cached, view));
         }
+        // what lies on the server (DECISIONS 71); a new mailbox keeps them
+        if (edit) fields.Add(new FormSwitch("keep_texts", "mailbox.texts", form, account!.KeepTexts, "mailbox.texts_hint"));
+        if (edit && account!.KeepTexts) fields.Add(new Muted(new TextsProgress(account.TextsKept, account.Mails)));
         if (!view.Other && edit) fields.Insert(fields.IndexOf(password) + 1, new El(Tag.Div, ToGoogle(AppPasswords, "mailbox.make_app_password"), check).Class("cluster"));
 
         var body = new List<IComponent> { new ProblemNotice(form.Problem) };
@@ -203,7 +206,7 @@ internal static class MailboxDialog
     /// a check that fails shows the form again with what was typed kept (the password is never echoed, FORM-02). "find" asks for the servers; so does any post of a mailbox at another server with both left empty,
     /// which then shows them for a look before anything is opened with the password. Anything else saves (the check runs first inside the service, so a typo is caught).
     /// </summary>
-    public static async ValueTask<(PageResult Result, FoundServers? Found)> PostAsync(PageContext c, FormData form, Guid? id, string kind, CheckMailboxForm check, SaveMailbox save, FindServers find)
+    public static async ValueTask<(PageResult Result, FoundServers? Found)> PostAsync(PageContext c, FormData form, Guid? id, string kind, CheckMailboxForm check, SaveMailbox save, FindServers find, Func<ValueTask<string?>>? then = null)
     {
         var input = new MailboxInput(id, form.Get("name"), form.Get("address"), form.Get("password"), form.Get("cleanup"), form.Get("coupon_folder"), form.Get("coupon_promos") == "1")
         {
@@ -226,11 +229,11 @@ internal static class MailboxDialog
             if (!r.Ok) return (PageResult.Again(r.Error!), null);
             var kept = await c.Run(save, input);
             return (kept.Ok
-                ? PageResult.Redirect(MailboxesPage.Address, "mailbox.checked_saved", [("count", r.Value.Unread)])
+                ? PageResult.Redirect(then is not null && await then() is { } asked ? asked : MailboxesPage.Address, "mailbox.checked_saved", [("count", r.Value.Unread)])
                 : PageResult.Again(kept.Error!), null);
         }
         var saved = await c.Run(save, input);
-        return (saved.Ok ? PageResult.Redirect(MailboxesPage.Address, "mailbox.saved") : PageResult.Again(saved.Error!), null);
+        return (saved.Ok ? PageResult.Redirect(then is not null && await then() is { } question ? question : MailboxesPage.Address, "mailbox.saved") : PageResult.Again(saved.Error!), null);
     }
 
     // anything that is no number is a port that is not allowed
@@ -260,7 +263,7 @@ public sealed class MailboxNewPage(CheckMailboxForm check, SaveMailbox save, Fin
 
 /// <summary>One mailbox of the person (a dialog page, P3): change it, check it, or go on to "Entfernen". Another person's is "not found".</summary>
 [Page("/settings/mailboxes/{id:guid}", Permissions.Session, MaxBody = 8192)]
-public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, SaveMailbox save, FindServers find, TextCatalog texts) : Page
+public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, SaveMailbox save, FindServers find, SetKeepTexts keep, TextCatalog texts) : Page
 {
     private MailAccount? _account;
     private FoundServers? _found;
@@ -280,11 +283,62 @@ public sealed class MailboxEditPage(ReadMailbox read, CheckMailboxForm check, Sa
         // the kind is the stored one, never what a form says
         var stored = await c.Run(read, IdOf(c));
         if (!stored.Ok) { c.Fail(stored.Error!); return PageResult.Fail(stored.Error!); }
-        (var result, _found) = await MailboxDialog.PostAsync(c, form, IdOf(c), stored.Value.Kind, check, save, find);
+        (var result, _found) = await MailboxDialog.PostAsync(c, form, IdOf(c), stored.Value.Kind, check, save, find, async () =>
+        {
+            var wanted = form.Get("keep_texts") == "1";
+            if (wanted == stored.Value.KeepTexts) return null;
+            // switching off deletes what is kept: asked first, with the number
+            if (!wanted && stored.Value.TextsKept > 0) return $"{MailboxesCard.Base}/{IdOf(c)}/texts";
+            await c.Run(keep, new KeepTextsInput(IdOf(c), wanted));
+            return null;
+        });
         return result;
     }
 
     public override void Define(PageBody page) { page.Title("mailbox.edit"); MailboxDialog.Define(page, Form, _account, new("", _account?.Kind ?? AccountKind.Gmail, _found, _auto)); }
+}
+
+/// <summary>"12.400 von 26.600 Texten gespeichert".</summary>
+internal sealed class TextsProgress(int kept, int all) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Number(kept); h.Gap(); h.T("mailbox.texts_of"); h.Gap(); h.Number(all); h.Gap(); h.T("mailbox.texts_kept");
+    }
+}
+
+/// <summary>How many texts are deleted by switching off.</summary>
+internal sealed class TextsGone(int n) : IComponent
+{
+    public void Write(ref Html h) => h.Plural("mailbox.texts_gone", n);
+}
+
+/// <summary>The question before the texts of a mailbox are deleted (C-33): how many.</summary>
+[Page("/settings/mailboxes/{id:guid}/texts", Permissions.Session, MaxBody = 4096)]
+public sealed class MailboxTextsPage(ReadMailbox read, SetKeepTexts keep) : Page
+{
+    private MailAccount? _account;
+
+    private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var r = await c.Run(read, IdOf(c));
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _account = r.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = await c.Run(keep, new KeepTextsInput(IdOf(c), false));
+        return done.Ok ? PageResult.Redirect(MailboxesPage.Address, "mailbox.saved") : PageResult.Again(done.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var a = _account;
+        page.Title("mailbox.texts_off_title").AddDialog(new ConfirmDialog("mailbox.texts_off_title", [new Muted(new TextsGone(a?.TextsKept ?? 0)), new Muted("mailbox.texts_off_text")], "mailbox.texts_off_do", $"{MailboxesCard.Base}/{a?.Id}/texts", "/settings", problem: Form.Problem));
+    }
 }
 
 /// <summary>How many mails of the outbox go with the mailbox.</summary>

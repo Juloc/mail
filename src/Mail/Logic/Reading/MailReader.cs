@@ -11,7 +11,7 @@ public sealed record ThreadRead(Picked Picked, IReadOnlyList<ThreadMail> Mails, 
 /// Reads a conversation from memory and, for what memory does not hold, over one ready connection, in few questions. It runs under its own time limit, not the request's: when the page has stopped waiting for a slow Gmail,
 /// the reading goes on and fills memory, so "try again" is immediate. Takes only what belongs to the person (Mail's copy was asked for by owner).
 /// </summary>
-public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailMemory memory) : IAsyncDisposable
+public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailMemory memory, MailTexts texts) : IAsyncDisposable
 {
     public static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(45);
 
@@ -122,10 +122,18 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
             if (memory.Get(owner, account, r.GmailId) is { } kept) into.Add(WithState(kept, copies));
             else missing.Add(r);
         if (missing.Count == 0) return true;
+        foreach (var kept in await texts.GetAsync(owner, account, [.. missing.Select(r => r.GmailId)], ct))
+        {
+            memory.Put(owner, account, kept);
+            into.Add(WithState(kept, copies));
+            missing.RemoveAll(r => r.GmailId == kept.Header.GmailId);
+        }
+        if (missing.Count == 0) return true;
         if (await open() is not { } server) return false;
         foreach (var mail in await server.ReadThreadAsync(missing, ct))
         {
             memory.Put(owner, account, mail);
+            await texts.PutAsync(owner, account, mail, ct);
             into.Add(mail);
         }
         return true;

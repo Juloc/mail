@@ -22,10 +22,10 @@ public enum SyncFolders { All, Inbox, AllButInbox }
 /// One sync round for one account of a person (slice D, R2): the folder list, then per folder (inbox first): a fresh folder takes its NEWEST <see cref="MaxNew"/> headers; later rounds take the new ones above the
 /// highest UID fetched, then one backfill batch of <see cref="MaxNew"/> older headers below the lowest UID cached until the oldest mail is cached (the folder is then complete). A folder that fails is logged (step, code,
 /// role; never a name, address, subject or the server's words) and the round goes on; only an unreadable folder list fails the round. The round also takes the flags of the newest
-/// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped; read and star of all cached mails follow the server's lists of unread and starred ones. Only headers and a snippet are kept, never a text (DECISIONS 5). Every row names its owner (DATA-01, DATA-03).
+/// <see cref="Window"/> cached mails of each folder, and the mails that are gone from the server dropped; read and star of all cached mails follow the server's lists of unread and starred ones. Only headers and a snippet are written here (DECISIONS 5); the sealed texts are the filler's (DECISIONS 71). Every row names its owner (DATA-01, DATA-03).
 /// The folder "all mail" is not synced: it holds every mail a second time. The watcher and the slow round may run for one account at once; each folder is written by one of them at a time.
 /// </summary>
-public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log)
+public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider clock, ILogger<SyncRound> log, Mail.Reading.MailTexts? texts = null)
 {
     public const int MaxNew = 500, Window = 200;
 
@@ -228,6 +228,12 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
         }
 
         var result = new SyncResult(folders.Count, added, refreshed, removed, failed, skipped, folders.FirstOrDefault(f => f.Role == "inbox")?.Id, backfilling);
+        if (texts is not null)
+        {
+            // every folder gone through without a fault: a mail that is in none of them is gone, and so is its kept text
+            if (which != SyncFolders.Inbox && failed == 0 && skipped == 0 && !backfilling) await texts.SweepAsync(owner, account, ct);
+            if (added > 0) texts.Wake();
+        }
         if (result.Changed) live.PublishRegion(Topic(owner), "mail");          // the open lists ask themselves again, so new mail appears without a reload
         return result;
     }
