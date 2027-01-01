@@ -2,6 +2,9 @@ using System.Net;
 using Mail.Data.Mailbox;
 using Mail.Tests.Fakes;
 using Mail.Reading;
+using Base.Data;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Mail.Tests.Reading;
 
@@ -10,6 +13,7 @@ public sealed class OutsidePicturePageTests
 {
     private const string Ben = "Ben Muster <ben@example.com>";
     private const string Good = "mx.google.com; dmarc=pass header.from=example.com";
+    private const string Forged = "mx.google.com; dmarc=fail header.from=example.com";
     private const string Html = "<table><tr><td>Offer<img src=\"https://img.example.net/a.png\"><img src=\"https://t.example.net/o.gif\" width=1></td></tr></table>";
 
     [Fact]
@@ -43,13 +47,17 @@ public sealed class OutsidePicturePageTests
     }
 
     [Fact]
-    public async Task A_suspicious_mail_shows_a_sentence_and_fetches_only_after_bilder_anzeigen()
+    public async Task A_forged_sender_shows_a_sentence_and_fetches_only_after_bilder_anzeigen()
     {
         await using var kit = await ReadingKit.StartAsync();
         var a = await kit.PersonAsync("Anna Doubt");
         var first = a.Server.InThread("th", "INBOX", Ben, "Offers", "x");
         var second = a.Server.InThread("th", "INBOX", Ben, "Offers", "x");
-        foreach (var m in new[] { first, second }) a.Server.Body(m, null, Html);          // no result from Gmail: in doubt suspicious
+        foreach (var m in new[] { first, second })
+        {
+            a.Server.Body(m, null, Html);
+            a.Server.Authentication[m.GmailId] = Forged;
+        }
         await kit.SyncAsync(a);
         var at = ReadingKit.Address(a, second.GmailId);
         string Frame(Mail.Data.Mailbox.MailHeader m) => $"/mail/{a.Account:D}/{m.GmailId}/html";
@@ -65,6 +73,62 @@ public sealed class OutsidePicturePageTests
         Assert.Contains($"src=\"{Frame(second)}\"", one);
         Assert.DoesNotContain(Frame(second) + "?pictures=1", one);
         Assert.Contains(FakePictures.Data, await (await kit.GetAsync(a, Frame(first) + "?pictures=1")).Content.ReadAsStringAsync());
+    }
+
+    private const string Warning = "Diese Mail wirkt verdächtig. Schau dir den Absender an, bevor du etwas anklickst.";
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("mx.google.com; spf=pass smtp.mailfrom=example.com")]
+    [InlineData("mx.google.com; dkim=pass header.i=@mailer-example.net")]
+    public async Task A_mail_that_only_looks_suspicious_loads_its_pictures_and_carries_a_warning(string? authentication)
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Warn");
+        var mail = a.Server.InThread("r", "INBOX", Ben, "Offer", "x");
+        a.Server.Body(mail, null, Html);
+        if (authentication is not null) a.Server.Authentication[mail.GmailId] = authentication;
+        await kit.SyncAsync(a);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Contains("?pictures=1", page);
+        Assert.Contains(Warning, page);
+        Assert.DoesNotContain("Bilder anzeigen", page);
+    }
+
+    [Theory]
+    [InlineData("Junk", false)]
+    [InlineData("INBOX", true)]
+    public async Task At_another_server_only_the_junk_folder_holds_pictures_back_and_nobody_is_warned_for_being_unconfirmed(string folder, bool loads)
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Elsewhere");
+        a.Server.Folders.Add(new("Junk", "Junk", "junk", 0));
+        var mail = a.Server.InThread("r", folder, Ben, "Offer", "x");
+        a.Server.Body(mail, null, Html);
+        await kit.SyncAsync(a);
+        await kit.Kit.App.Services.GetRequiredService<NpgsqlDataSource>().ExecAsync("update mail_account set kind = 'other' where id = $1", default, a.Account);
+
+        var page = await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+        Assert.Equal(loads, page.Contains("?pictures=1", StringComparison.Ordinal));
+        Assert.Equal(!loads, page.Contains("Diese Mail wirkt verdächtig, darum fehlen ihre Bilder.", StringComparison.Ordinal));
+        Assert.DoesNotContain(Warning, page);
+    }
+
+    [Fact]
+    public async Task Held_back_pictures_leave_one_log_line_with_a_fixed_word()
+    {
+        var logs = new LogLines();
+        await using var kit = await ReadingKit.StartAsync(logs: logs);
+        var a = await kit.PersonAsync("Anna Log");
+        var mail = a.Server.InThread("r", "INBOX", Ben, "Secret subject", "x");
+        a.Server.Body(mail, null, Html);
+        a.Server.Authentication[mail.GmailId] = Forged;
+        await kit.SyncAsync(a);
+        await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+
+        var line = Assert.Single(logs.All, l => l.Text.StartsWith("Pictures of a mail", StringComparison.Ordinal));
+        Assert.Equal((Microsoft.Extensions.Logging.LogLevel.Information, "Pictures of a mail are held back: sender."), line);
     }
 
     [Fact]

@@ -98,6 +98,18 @@ public sealed class OutsidePictureRuleTests
     [InlineData("mx.other-example.net; dmarc=pass header.from=example.com")]
     public void A_sender_gmail_does_not_confirm_is_suspicious(string? header) => Assert.True(SuspiciousMail.Is(From, header, "", spam: false, own: false));
 
+    [Theory]
+    [InlineData("mx.google.com; dmarc=fail header.from=example.com", true, "sender", true)]
+    [InlineData("mx.google.com; spf=pass smtp.mailfrom=example.com", true, "unconfirmed", false)]
+    [InlineData(null, true, "unconfirmed", false)]
+    [InlineData(null, false, null, false)]
+    [InlineData("mx.google.com; dmarc=fail header.from=example.com", false, null, false)]          // at another server anyone could have written it
+    public void Only_a_forged_sender_holds_pictures_back(string? header, bool gmail, string? reason, bool holds)
+    {
+        Assert.Equal(reason, SuspiciousMail.Reason(From, header, "", spam: false, own: false, gmail: gmail));
+        Assert.Equal(holds, SuspiciousMail.HoldsPictures(reason));
+    }
+
     [Fact]
     public void A_signature_of_the_senders_domain_confirms_without_dmarc()
     {

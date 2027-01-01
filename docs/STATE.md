@@ -10,7 +10,6 @@ As of 30 Dec 2026.
 ## Open
 
 - Try a mailbox at another server on real mail (Netcup): nothing was run against a real provider, only GreenMail, Dovecot and fakes.
-- Owner question: at another server nobody confirms a sender, so pictures from outside come on a press there (DECISIONS 68). Should they come by themselves as with Gmail?
 - Improve "Aufräumen" on real mail.
 - Load pictures privately.
 - From `docs/PLAN.md` section 8, not built: a signature, attachments to Files, documents to Paper, push for important mails, calendar invitations.

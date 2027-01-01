@@ -17,7 +17,7 @@ public sealed record ConversationQuery(Guid Account, string Id, bool All = false
 
 /// <summary>One mail as the page shows it. <see cref="Framed"/>: it is an HTML mail that plain text does not show well (it goes into the locked frame once there is one). <see cref="Cut"/>: the text was cut.</summary>
 public sealed record ShownMail(string Id, string From, bool Own, IReadOnlyList<string> To, IReadOnlyList<string> Cc, DateTimeOffset Date,
-    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long, bool Suspicious = false);
+    string Text, bool Framed, bool Cut, bool TooBig, IReadOnlyList<ThreadFile> Files, bool OutsidePictures = false, Base.Ui.LockedSize Size = Base.Ui.LockedSize.Long, bool Suspicious = false, bool Held = false);
 
 /// <summary>The HTML of one mail, for its locked frame. <paramref name="Pictures"/>: with the pictures from outside fetched and put in.</summary>
 public sealed record MailHtmlQuery(Guid Account, string Id, bool Pictures = false);
@@ -32,7 +32,7 @@ public sealed record FolderTag(string Role, string Name);
 /// A conversation, the newest mail first. <see cref="Older"/>: how many older mails are not shown. <see cref="Starred"/>: a shown mail is starred. <see cref="InInbox"/>: a shown mail lies in the inbox. <see cref="InTrash"/>: the opened mail lies in the trash.
 /// </summary>
 public sealed record Conversation(string Subject, string AccountName, string Address, IReadOnlyList<FolderTag> Folders, IReadOnlyList<ShownMail> Mails, int Older,
-    bool Starred = false, bool InInbox = false, bool InTrash = false, bool Slow = false, bool Unconfirmed = false);
+    bool Starred = false, bool InInbox = false, bool InTrash = false, bool Slow = false);
 
 /// <summary>One file of one mail, for a download.</summary>
 public sealed record MailFileQuery(Guid Account, string Id, string Part);

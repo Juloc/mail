@@ -6,8 +6,8 @@ using Mail.Compose;
 namespace Mail.Reading;
 
 /// <summary>
-/// Whether a mail is one whose pictures are not fetched by themselves: it lies in spam, Gmail does not confirm its sender, its sender's name shows an address of another domain, or the text of a link names a domain that is neither
-/// the link's nor the sender's. A mail the person sent is never one. In doubt it is.
+/// Whether a mail looks suspicious: it lies in spam, Gmail does not confirm its sender, its sender's name shows an address of another domain, or the text of a link names a domain that is neither
+/// the link's nor the sender's. A mail the person sent is never one. In doubt it is. Only some of these hold its pictures back (<see cref="HoldsPictures"/>, DECISIONS 69).
 /// </summary>
 public static partial class SuspiciousMail
 {
@@ -16,21 +16,32 @@ public static partial class SuspiciousMail
     /// <summary>How long one page may look at the mails of a conversation; what is left when it is used up counts as suspicious.</summary>
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
-    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default)
+    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default, bool gmail = true) =>
+        Reason(from, authentication, html, spam, own, ct, gmail) is not null;
+
+    /// <summary>Whether a mail that is suspicious for this reason keeps its pictures back: spam, a sender Gmail calls forged, or a look that ran out of time.</summary>
+    public static bool HoldsPictures(string? reason) => reason is "spam" or "sender" or "time";
+
+    /// <summary>
+    /// Why the mail is suspicious as one fixed word (spam, sender: Gmail says <c>dmarc=fail</c>, unconfirmed: Gmail does not confirm the sender, name, link, time), null when it is not. The word is safe for a log.
+    /// Only at Gmail (<paramref name="gmail"/>) is anything known about the sender.
+    /// </summary>
+    public static string? Reason(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default, bool gmail = true)
     {
-        if (own) return false;
-        if (spam) return true;
+        if (own) return null;
+        if (spam) return "spam";
         try
         {
+            if (gmail && AuthenticationResults.Refused(authentication)) return "sender";
             var address = ComposeChecks.AddressOf(from);
             var at = address.LastIndexOf('@');
             var domain = at < 0 ? "" : address[(at + 1)..];
-            if (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain)) return true;
+            if (gmail && (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain))) return "unconfirmed";
             ct.ThrowIfCancellationRequested();
-            return NamesAnother(from, domain) || LinksElsewhere(html ?? "", domain, ct);
+            return NamesAnother(from, domain) ? "name" : LinksElsewhere(html ?? "", domain, ct) ? "link" : null;
         }
-        catch (RegexMatchTimeoutException) { return true; }
-        catch (OperationCanceledException) { return true; }
+        catch (RegexMatchTimeoutException) { return "time"; }
+        catch (OperationCanceledException) { return "time"; }
     }
 
     [GeneratedRegex(@"[^\s@<>()\[\],;:""']+@([\p{L}\p{N}.-]+\.\p{L}{2,})", RegexOptions.CultureInvariant, 200)]
@@ -66,6 +77,18 @@ public static partial class SuspiciousMail
     {
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "csv", "jpg", "jpeg", "png", "gif", "webp", "svg", "html", "htm", "php", "asp", "aspx", "js", "exe", "ics", "vcf",
     };
+
+    // short endings a domain in words is taken for one also when written with a capital
+    private static readonly HashSet<string> CommonEndings = new(StringComparer.OrdinalIgnoreCase) { "com", "net", "org", "de", "at", "ch", "eu", "uk" };
+
+    // "ansehen.Hier": two words with a full stop and no space, told by the capital of the second; with "//" or "www." before it, it is meant as an address
+    private static bool SentenceEnd(string text, Match named)
+    {
+        var host = named.Groups["host"].Value;
+        var last = host[(host.LastIndexOf('.') + 1)..];
+        return last.Length > 1 && char.IsUpper(last[0]) && last.Skip(1).All(char.IsLower) && !CommonEndings.Contains(last)
+            && !host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && !text.AsSpan(0, named.Index).EndsWith("//");
+    }
 
     private static readonly HashSet<string> Raw = new([.. MailShape.RawNames.Split('|'), "style"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Shown = new(["textarea", "xmp"], StringComparer.OrdinalIgnoreCase);
@@ -167,27 +190,31 @@ public static partial class SuspiciousMail
     {
         var decoded = WebUtility.HtmlDecode(link.Text.ToString());
         if (Unread().IsMatch(decoded)) return true;
+        var words = Plain(decoded);
         string? target = null;
+        var mailto = false;
         var looked = false;
-        foreach (Match named in Named().Matches(Plain(decoded)))
+        foreach (Match named in Named().Matches(words))
         {
             var host = named.Groups["host"].Value;
-            if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || Domains.Same(host, sender)) continue;
-            if (!looked) { target = TargetOf(link.Attributes); looked = true; }
+            if (FileEndings.Contains(host[(host.LastIndexOf('.') + 1)..]) || SentenceEnd(words, named) || Domains.Same(host, sender)) continue;
+            if (!looked) { (target, mailto) = TargetOf(link.Attributes); looked = true; }
+            // the domain of a mail address in the words says who is written to, not where a web link leads (a person's own address in a notice)
+            if (!mailto && target is not null && named.Index > 0 && words[named.Index - 1] == '@') continue;
             if (target is null || !Domains.Same(host, target)) return true;
         }
         return false;
     }
 
     // the first href, read as the attributes are read: "href=" inside another attribute's value is not one
-    private static string? TargetOf(string attributes)
+    private static (string? Host, bool Mailto) TargetOf(string attributes)
     {
-        if (MailShape.Attributes().Matches(attributes).FirstOrDefault(a => a.Groups["name"].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) is not { } found) return null;
+        if (MailShape.Attributes().Matches(attributes).FirstOrDefault(a => a.Groups["name"].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) is not { } found) return (null, false);
         var href = WebUtility.HtmlDecode(found.Groups["v"].Value).Trim();
         if (href.StartsWith("//", StringComparison.Ordinal)) href = "https:" + href;
-        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) return null;
-        if (uri.Scheme == Uri.UriSchemeMailto) return href[(href.IndexOf('@') + 1)..].Split('?', '&', ',')[0];
-        return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps ? uri.IdnHost : null;
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri)) return (null, false);
+        if (uri.Scheme == Uri.UriSchemeMailto) return (href[(href.IndexOf('@') + 1)..].Split('?', '&', ',')[0], true);
+        return (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps ? uri.IdnHost : null, false);
     }
 
     // as a person reads it: full-width and other look-alikes folded, invisible marks gone

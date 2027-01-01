@@ -37,6 +37,13 @@ public static partial class AuthenticationResults
         catch (RegexMatchTimeoutException) { return false; }
     }
 
+    /// <summary>Whether Gmail says the mail is forged: <c>dmarc=fail</c>, the sender's domain says no.</summary>
+    public static bool Refused(string? header)
+    {
+        try { return Results(header).Any(r => Is(r[0], "dmarc=fail")); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
     /// <summary>Whether Gmail says the mail really comes from <paramref name="domain"/> (the domain of the From address): <c>dmarc=pass</c> for it, else a signature that holds (<c>dkim=pass</c>) of the sender's own domain.</summary>
     public static bool Confirms(string? header, string domain)
     {
