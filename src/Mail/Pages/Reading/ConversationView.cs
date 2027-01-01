@@ -26,7 +26,7 @@ internal sealed class ConversationView(Guid account, string id, string back, str
     {
         List<IComponent> parts = [];
         // no way to try again while it is still being read: it comes by itself
-        if (v.Pending) parts.Add(new Card(null, Notice.Info("mail.slow_head")));
+        if (v.Pending && v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head")));
         else if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
         if (v.Mails.Count > 0) parts.Add(Mail(v, v.Mails[0]));
         return parts;
@@ -81,14 +81,15 @@ internal sealed class ConversationView(Guid account, string id, string back, str
         if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
         if (m.Framed)
         {
-            var address = MailHtmlPage.Address(account, m.Id);
+            // another address while pictures are still missing, so the frame is loaded anew when the whole mail is there
+            var address = MailHtmlPage.Address(account, m.Id) + (m.Partial ? "?own=0" : "");
             // pictures from outside come by themselves; only held back ones when the person asked, for this mail and this view (DECISIONS 69)
             var held = m.Held && images != m.Id;
             if (m.Suspicious && !m.Held) parts.Add(Notice.Warn("mail.suspicious_warning"));
             parts.Add(new LockedFrame(address)
             {
                 Size = m.Size,
-                ReplacedBy = m.OutsidePictures && !held ? address + "?" + MailHtmlPage.PicturesParam + "=1" : null,
+                ReplacedBy = m.OutsidePictures && !held ? address + (m.Partial ? "&" : "?") + MailHtmlPage.PicturesParam + "=1" : null,
                 LoadImagesHref = held ? WithImages(m.Id) : null,
                 NoteKey = "mail.suspicious",
                 LoadKey = "mail.show_pictures",

@@ -44,12 +44,13 @@ public sealed class MailTexts(NpgsqlDataSource db, SecretBox box, ILogger<MailTe
         return mails;
     }
 
-    /// <summary>Puts into memory what is kept and memory does not hold; answers how many.</summary>
+    /// <summary>Puts into memory what is kept whole and memory does not hold; answers how many. A mail without all of its pictures is not at hand (DECISIONS 70): the mailbox is asked for it.</summary>
     public async Task<int> FillAsync(MailMemory memory, Guid owner, Guid account, IEnumerable<string> ids, CancellationToken ct)
     {
         var mails = await GetAsync(owner, account, [.. ids.Where(id => memory.Get(owner, account, id) is null)], ct);
-        foreach (var mail in mails) memory.Put(owner, account, mail);
-        return mails.Count;
+        var whole = 0;
+        foreach (var mail in mails.Where(m => !m.Partial)) { memory.Put(owner, account, mail); whole++; }
+        return whole;
     }
 
     public async Task PutAsync(Guid owner, Guid account, ThreadMail mail, CancellationToken ct)
@@ -100,7 +101,7 @@ public sealed class MailTexts(NpgsqlDataSource db, SecretBox box, ILogger<MailTe
         var used = 0;
         foreach (var p in mail.Pictures)
             if (used + p.Data.Length <= MostPictures) { pictures.Add(p); used += p.Data.Length; }
-        return mail with { Pictures = pictures, Header = mail.Header with { FolderId = "", Uid = 0 } };
+        return mail with { Pictures = pictures, Partial = mail.Partial || pictures.Count < mail.Pictures.Count, Header = mail.Header with { FolderId = "", Uid = 0 } };
     }
 
     private static byte[] Pack(Sealed value)

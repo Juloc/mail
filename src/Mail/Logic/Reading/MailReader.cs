@@ -122,7 +122,7 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
             if (memory.Get(owner, account, r.GmailId) is { } kept) into.Add(WithState(kept, copies));
             else missing.Add(r);
         if (missing.Count == 0) return true;
-        foreach (var kept in await texts.GetAsync(owner, account, [.. missing.Select(r => r.GmailId)], ct))
+        foreach (var kept in (await texts.GetAsync(owner, account, [.. missing.Select(r => r.GmailId)], ct)).Where(m => !m.Partial))
         {
             memory.Put(owner, account, kept);
             into.Add(WithState(kept, copies));

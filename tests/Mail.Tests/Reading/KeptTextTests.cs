@@ -55,6 +55,33 @@ public sealed class KeptTextTests
     }
 
     [Fact]
+    public async Task A_mail_kept_without_all_its_pictures_shows_its_text_at_once_and_gets_them_from_the_mailbox()
+    {
+        var (kit, a, mail) = await StartAsync();
+        await using var _ = kit;
+        a.Server.Body(mail, "the kept text", "<table><tr><td>the kept text<img src=\"cid:one\"><img src=\"cid:two\"></td></tr></table>");
+        a.Server.Pictures[mail.GmailId] = [new InlinePicture("one", "image/png", new byte[200 * 1024]), new InlinePicture("two", "image/png", new byte[200 * 1024])];
+        await FillAsync(kit);
+        var at = ReadingKit.Address(a, mail.GmailId);
+
+        // the mailbox does not answer: the text is there, nothing is said to be wrong
+        a.Server.Away = true;
+        var page = await kit.PageAsync(a, at);
+        Assert.Contains("/html?own=0", page);
+        Assert.False(page.Contains("Das Postfach braucht gerade lange") || page.Contains("The mailbox is slow right now"));
+        Assert.Contains("the kept text", await kit.PageAsync(a, at + "/html?own=0"));
+
+        a.Server.Away = false;
+        a.Server.Delay = TimeSpan.FromSeconds(1);
+        page = await kit.PageAsync(a, at);
+        Assert.Contains("/html?own=0", page);
+        var region = System.Text.RegularExpressions.Regex.Match(page, "data-region=\"conversation.top\" data-src=\"([^\"]+)\"").Groups[1].Value;
+        var whole = await kit.PageAsync(a, region);
+        Assert.Contains("/html\"", whole);
+        Assert.Equal(2, (await kit.PageAsync(a, at + "/html")).Split("data:image/png").Length - 1);
+    }
+
+    [Fact]
     public async Task Sealed_bytes_moved_to_another_row_are_refused_and_another_key_reads_the_mailbox()
     {
         var (kit, a, mail) = await StartAsync();
