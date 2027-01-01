@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Pictures in mails load by themselves; only spam and forged senders hold them back
 - Its page in the store has pictures, a description and what it does
 - Any mailbox can be connected beside Gmail: name, address, password and the two servers, which Mail looks up by itself where it can
 - A mailbox at Netcup or any other server with IMAP and SMTP can be added beside Gmail, in the settings; read, search, write, archive, delete and tidy up work there too
