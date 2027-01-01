@@ -109,8 +109,14 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
         {
             if (await open() is not { } server) return null;
             members = await server.ThreadMembersAsync(threadId, ct);
-            if (members.Count > 0) memory.PutThread(owner, account, threadId, members);
+            memory.PutThread(owner, account, threadId, members);          // also "nothing more": the next opening does not ask again
         }
+        return Merge(copies, members, threadId);
+    }
+
+    /// <summary>The copies with the server's time of arrival, plus the mails of the conversation only the server knows.</summary>
+    public static IReadOnlyList<MailCopy> Merge(IReadOnlyList<MailCopy> copies, IReadOnlyList<ThreadMember> members, string threadId)
+    {
         var arrived = members.DistinctBy(m => m.GmailId).ToDictionary(m => m.GmailId, m => m.Date, StringComparer.Ordinal);
         var known = copies.Select(x => x.GmailId).ToHashSet(StringComparer.Ordinal);
         return [.. copies.Select(x => arrived.TryGetValue(x.GmailId, out var at) ? x with { Date = at } : x),

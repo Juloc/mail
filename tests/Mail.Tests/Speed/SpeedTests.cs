@@ -123,6 +123,22 @@ public sealed class SpeedTests
     }
 
     [Fact]
+    public async Task A_list_page_also_keeps_the_conversations_so_opening_one_asks_nothing()
+    {
+        await using var s = await SpeedKit.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await s.Kit.Client.SendAsync(s.Kit.Get("/", s.Token))).StatusCode);
+        await s.Kit.App.Services.GetRequiredService<MailWarmup>().DrainedAsync();
+
+        s.Imap.Reset();
+        var opened = await OpenAsync(s, s.Thread[0]);
+
+        Assert.True(opened.Ok);
+        Assert.Equal(3, opened.Value.Mails.Count);          // the archived one without a label too
+        Assert.Equal(0, s.Imap.Commands);
+        Assert.Equal(0, s.Imap.SignIns);
+    }
+
+    [Fact]
     public async Task Three_accounts_are_searched_at_once_in_under_two_seconds()
     {
         await using var s = await SpeedKit.StartAsync();
