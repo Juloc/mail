@@ -60,13 +60,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             var own = m.Sent || sent.Contains(m.Header.GmailId);
             var outside = false;
             var suspicious = false;
+            string? why = null;
             // used up: suspicious, and nothing is fetched by itself
             if (framed && !looking.Run(ct =>
             {
                 outside = MailShape.HasOutsidePictures(m.Html!, ct);
-                suspicious = outside && SuspiciousMail.Is(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct);
+                why = outside ? SuspiciousMail.Reason(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct) : null;
+                suspicious = why is not null;
             }))
-                (outside, suspicious) = (m.Html!.Contains("//", StringComparison.Ordinal), true);
+                (outside, suspicious, why) = (m.Html!.Contains("//", StringComparison.Ordinal), true, "time");
+            // a fixed word only: never an address, a subject or an id
+            if (outside && why is not null) log.LogInformation("Pictures of a mail are held back: {Reason}.", why == "sender" && cached.Other ? "unconfirmed" : why);
             shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious));
         }
         shown.Reverse();

@@ -68,6 +68,22 @@ public sealed class OutsidePicturePageTests
     }
 
     [Fact]
+    public async Task Held_back_pictures_leave_one_log_line_with_a_fixed_word()
+    {
+        var logs = new LogLines();
+        await using var kit = await ReadingKit.StartAsync(logs: logs);
+        var a = await kit.PersonAsync("Anna Log");
+        var mail = a.Server.InThread("r", "INBOX", Ben, "Secret subject", "x");
+        a.Server.Body(mail, null, Html);
+        a.Server.Authentication[mail.GmailId] = "mx.google.com; dmarc=fail header.from=example.com";
+        await kit.SyncAsync(a);
+        await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId));
+
+        var line = Assert.Single(logs.All, l => l.Text.StartsWith("Pictures of a mail", StringComparison.Ordinal));
+        Assert.Equal((Microsoft.Extensions.Logging.LogLevel.Information, "Pictures of a mail are held back: sender."), line);
+    }
+
+    [Fact]
     public async Task An_own_sent_mail_is_never_suspicious()
     {
         await using var kit = await ReadingKit.StartAsync();

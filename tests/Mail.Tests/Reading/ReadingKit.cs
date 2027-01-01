@@ -8,6 +8,7 @@ using Mail.Sync;
 using Mail.Tests.Fakes;
 using Mail.Tests.Inbox;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Mail.Tests.Reading;
@@ -22,7 +23,7 @@ internal sealed class ReadingKit : IAsyncDisposable
     public required FakePictures Pictures { get; init; }          // another fetcher was given: this one is not asked
 
     /// <param name="deleteForever">Switches deleting for good on; else the app's own switch (off).</param>
-    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false, Base.Web.Net.IOutsidePictures? pictures = null, bool listen = false)
+    public static async Task<ReadingKit> StartAsync(ReadLimits? limits = null, bool deleteForever = false, Base.Web.Net.IOutsidePictures? pictures = null, bool listen = false, ILoggerProvider? logs = null)
     {
         var boxes = new PerPersonMailboxes();
         var fake = new FakePictures();          // no test ever asks a real server
@@ -30,6 +31,7 @@ internal sealed class ReadingKit : IAsyncDisposable
         {
             s.AddSingleton<IMailServerFactory>(boxes);
             s.AddSingleton(pictures ?? fake);
+            if (logs is not null) s.AddSingleton(logs);
             if (limits is not null) s.AddSingleton(limits);
             if (deleteForever) s.AddSingleton(new Mail.Organize.OrganizeSwitches(true));
         });
@@ -93,6 +95,22 @@ internal sealed class ReadingKit : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => Kit.DisposeAsync();
+}
+
+/// <summary>The lines the app logs, as they would be written.</summary>
+internal sealed class LogLines : ILoggerProvider, ILogger
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Text)> All { get; } = [];
+
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => All.Enqueue((logLevel, formatter(state, exception)));
+
+    public void Dispose() { }
 }
 
 internal static class ThreadMails

@@ -16,21 +16,25 @@ public static partial class SuspiciousMail
     /// <summary>How long one page may look at the mails of a conversation; what is left when it is used up counts as suspicious.</summary>
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(1);
 
-    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default)
+    public static bool Is(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default) =>
+        Reason(from, authentication, html, spam, own, ct) is not null;
+
+    /// <summary>Why the mail is suspicious as one fixed word (spam, sender, name, link, time), null when it is not. The word is safe for a log.</summary>
+    public static string? Reason(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default)
     {
-        if (own) return false;
-        if (spam) return true;
+        if (own) return null;
+        if (spam) return "spam";
         try
         {
             var address = ComposeChecks.AddressOf(from);
             var at = address.LastIndexOf('@');
             var domain = at < 0 ? "" : address[(at + 1)..];
-            if (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain)) return true;
+            if (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain)) return "sender";
             ct.ThrowIfCancellationRequested();
-            return NamesAnother(from, domain) || LinksElsewhere(html ?? "", domain, ct);
+            return NamesAnother(from, domain) ? "name" : LinksElsewhere(html ?? "", domain, ct) ? "link" : null;
         }
-        catch (RegexMatchTimeoutException) { return true; }
-        catch (OperationCanceledException) { return true; }
+        catch (RegexMatchTimeoutException) { return "time"; }
+        catch (OperationCanceledException) { return "time"; }
     }
 
     [GeneratedRegex(@"[^\s@<>()\[\],;:""']+@([\p{L}\p{N}.-]+\.\p{L}{2,})", RegexOptions.CultureInvariant, 200)]
