@@ -131,7 +131,7 @@ public abstract class MailPlacePage(ListMail list, ReadOutboxState outbox, Mail.
 [Page("/trash", "mail.read"), Budget(Trips = 4, Kb = 240)] public sealed class TrashPage(ListMail list, ReadOutboxState outbox, Mail.Organize.OrganizeSwitches switches, SaveSettings save) : MailPlacePage(list, outbox, switches, save, Place.Trash);
 
 /// <summary>The list of a place as a part, for the live region of the page: the same markup, asked again when the stream says the mail changed. The place, search, filters, page and rows of a page are in its address.</summary>
-[Part("/mail/list", "mail.read")]
+[Part("/mail/list", "mail.read"), Budget(Kb = 240)]
 public sealed class MailListPart(ListMail list, Mail.Organize.OrganizeSwitches switches) : Part
 {
     private MailListView _view = new(Place.Inbox, ListChoice.None, new MailList(new Base.Core.Page<MailRow>([], null), false, null));

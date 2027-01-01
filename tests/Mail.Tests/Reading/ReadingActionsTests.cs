@@ -68,6 +68,9 @@ public sealed partial class ReadingActionsTests
         Assert.Contains("common.undo", Cookie(answer));
     }
 
+    // the rows of the list beside the mail have actions of their own (their trash says nothing of what the opened mail offers)
+    private static string WithoutRows(string page) => System.Text.RegularExpressions.Regex.Replace(page, "<form class=\"split-acts\".*?</form>", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+
     [Fact]
     public async Task The_page_offers_what_fits_the_conversation()
     {
@@ -83,7 +86,7 @@ public sealed partial class ReadingActionsTests
         // nothing shown lies in the inbox: no "Archivieren"
         var filed = a.Server.InThread("lab", Label, Ben, "Filed", "in a label", seen: true);
         await kit.SyncAsync(a);
-        var label = await kit.PageAsync(a, ReadingKit.Address(a, filed.GmailId));
+        var label = WithoutRows(await kit.PageAsync(a, ReadingKit.Address(a, filed.GmailId)));
         Assert.DoesNotContain("value=\"archive\"", label);
         Assert.Contains("value=\"move\"", label);
 
@@ -234,7 +237,7 @@ public sealed partial class ReadingActionsTests
         var other = a.Server.InThread("bin2", Trash, Ben, "Older", "also", seen: true);
         await kit.SyncAsync(a);
 
-        var page = await kit.PageAsync(a, ReadingKit.Address(a, binned.GmailId));
+        var page = WithoutRows(await kit.PageAsync(a, ReadingKit.Address(a, binned.GmailId)));
         Assert.Contains("value=\"restore\"", page);
         Assert.Contains("value=\"delete_forever\"", page);
         foreach (var action in new[] { "archive", "move", "trash", "star", "unread" }) Assert.DoesNotContain($"name=\"do\" value=\"{action}\"", page);

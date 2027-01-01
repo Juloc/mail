@@ -167,7 +167,7 @@ public sealed partial class FilterTests
         await using var w = await StartAsync();
         var query = $"state=unread&account={w.Work:D}&account={w.Mia.Account:D}&from=2026-12-11&to=2026-12-15";
         var page = await PageAsync(w.H, w.Mia, "/?" + query);
-        var address = WebUtility.HtmlDecode(Regex.Match(page, "data-src=\"([^\"]+)\"").Groups[1].Value);
+        var address = WebUtility.HtmlDecode(Regex.Match(page, "data-src=\"(/mail/list[^\"]+)\"").Groups[1].Value);
         Assert.Equal("/mail/list?place=inbox&" + query, address);
         var part = await PageAsync(w.H, w.Mia, address);
 

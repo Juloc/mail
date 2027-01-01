@@ -50,7 +50,8 @@ internal sealed record Beside(Place Place, ListChoice Choice, string From, Guid 
 }
 
 /// <summary>The list beside an opened mail as a part, for its live region: new mail appears without a reload. Only the caller's mail, as on the list page.</summary>
-[Part("/mail/beside", "mail.read")]
+// the rows of fifty mails with their actions, as the list page has them
+[Part("/mail/beside", "mail.read"), Budget(Kb = 240)]
 public sealed class MailBesidePart(ListMail list, Mail.Organize.OrganizeSwitches switches) : Part
 {
     private Beside _beside = Beside.Of(Guid.Empty, null, Guid.Empty, "");
