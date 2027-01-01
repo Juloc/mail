@@ -133,7 +133,6 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
         foreach (var mail in await server.ReadThreadAsync(missing, ct))
         {
             memory.Put(owner, account, mail);
-            await texts.PutAsync(owner, account, mail, ct);
             into.Add(mail);
         }
         return true;
