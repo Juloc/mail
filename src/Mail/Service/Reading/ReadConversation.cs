@@ -3,6 +3,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Files;
+using Base.Web;
 using Mail.Data.Mailbox;
 using Mail.Organize;
 using Mail.Sync;
@@ -20,7 +21,7 @@ namespace Mail.Reading;
 /// answered (<see cref="ReadMarks"/>). When Gmail is slow or away, the page shows what Mail's copy holds (head and first words) with a way to try again; only a mail the copy does not hold is then an error, never an empty mail.
 /// </summary>
 [NoTool("the person's own reading page; the AI reads through its own tools, which never mark a mail as read (DECISIONS 8, 31)")]
-public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, ILogger<ReadConversation> log)
+public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider services, HtmlStore frames, Mail.Inbox.SearchStore searches, ReadLimits limits, LiveHub live, ILogger<ReadConversation> log)
     : Service<ConversationQuery, Conversation>
 {
     public override ServiceInfo Info => new(Op.Execute, "mail.read");
@@ -36,20 +37,59 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
         if (services.GetService<MailReader>() is not { } reader || services.GetService<IMailServerFactory>() is null) return MailAccess.NotConnected;
 
         var watch = Stopwatch.StartNew();
-        ThreadRead? read;
-        try
+        // every text the copy knows of is at hand, only "which mails has this conversation" is not: answer with these, the question runs beside
+        if (q.Quick && services.GetService<MailMemory>() is { } memory && cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is { ThreadId: { Length: > 0 } thread }
+            && memory.Thread(c.UserId, q.Account, thread) is null && Picked.From(cached.Copies, q.Id, q.All).Refs.All(r => memory.Get(c.UserId, q.Account, r.GmailId) is not null))
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-            limit.CancelAfter(limits.Read);
-            read = await reader.StartAsync(c.UserId, q, cached).WaitAsync(limit.Token);
+            var (beside, _) = reader.Join(c.UserId, q, cached);
+            if (!beside.IsCompleted)
+            {
+                Tell(beside, c.UserId);
+                var held = await HeldAsync(c, cached, slow: false);
+                log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, 0, "from memory");
+                return held!;
+            }
         }
-        catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return await FromCopyAsync(c, cached) ?? (Result<Conversation>)MailAccess.Slow; }
-        catch (MailServerException e) when (e.Code is "mail.unreachable" or "mail.imap_protocol" or "mail.failed" or "mail.imap_command") { return await FromCopyAsync(c, cached) ?? (Result<Conversation>)Failed(e); }
-        catch (MailServerException e) { return Failed(e); }
+
+        ThreadRead? read;
+        var (reading, age) = reader.Join(c.UserId, q, cached);
+        try { read = await reading.WaitAsync(limits.Read > age ? limits.Read - age : TimeSpan.Zero, c.Ct); }
+        catch (Exception e) when (e is TimeoutException || (e is OperationCanceledException && !c.Ct.IsCancellationRequested))
+        {
+            reader.Forget(c.UserId, q);
+            return await HeldAsync(c, cached, slow: true) ?? (Result<Conversation>)MailAccess.Slow;
+        }
+        catch (MailServerException e)
+        {
+            reader.Forget(c.UserId, q);
+            if (e.Code is not ("mail.unreachable" or "mail.imap_protocol" or "mail.failed" or "mail.imap_command")) return Failed(e);
+            return await HeldAsync(c, cached, slow: true) ?? (Result<Conversation>)Failed(e);
+        }
         if (read is null) return NotThere;
         var (picked, mails, sent) = (read.Picked, read.Mails, read.Sent);
         if (mails.FirstOrDefault(m => m.Header.GmailId == q.Id) is not { } opened) return NotThere;
 
+        var shown = Show(c, cached, mails, sent);
+        var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
+            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
+
+        // last: a fault anywhere before leaves every mail unread
+        if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);
+        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox, {From}.", watch.ElapsedMilliseconds, read.Questions, read.Questions == 0 ? "from memory" : "from the mailbox");
+        return conversation;
+    }
+
+    // what is read is told to the open page, which asks again
+    private void Tell(Task reading, Guid owner) => _ = reading.ContinueWith(_ =>
+    {
+        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Top);
+        live.PublishRegion(Mail.Sync.SyncRound.Topic(owner), ConversationRegion.Rest);
+    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+    // the mails as the page shows them, the newest first
+    private List<ShownMail> Show(Call<ConversationQuery> c, CachedConversation cached, IReadOnlyList<ThreadMail> mails, HashSet<string> sent)
+    {
+        var q = c.In;
         var shown = new List<ShownMail>(mails.Count);
         var looking = new LookBudget(SuspiciousMail.Budget);          // for the whole conversation
         foreach (var m in mails.OrderBy(Arrival).ThenBy(m => m.Header.GmailId, StringComparer.Ordinal))       // oldest first into the store, so the newest mails stay when it is full
@@ -75,31 +115,35 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held));
         }
         shown.Reverse();
-        var conversation = new Conversation(opened.Header.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older,
-            mails.Any(m => m.Header.Starred), picked.InInbox, picked.InTrash);
-
-        // last: a fault anywhere before leaves every mail unread
-        if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. mails.Where(m => !m.Header.Seen)], cached.Copies, c.Ct);
-        log.LogInformation("Opened a mail in {Milliseconds} ms with {Questions} questions to the mailbox.", watch.ElapsedMilliseconds, read.Questions);
-        return conversation;
+        return shown;
     }
 
-    // the heads and first words Mail's copy holds, when the mailbox does not answer in time; null when it does not hold the mail
-    private async Task<Result<Conversation>?> FromCopyAsync(Call<ConversationQuery> c, CachedConversation cached)
+    // what is at hand without asking the mailbox: the texts memory holds, else the heads and first words of Mail's copy. Null when neither holds the opened mail
+    private async Task<Conversation?> HeldAsync(Call<ConversationQuery> c, CachedConversation cached, bool slow)
     {
         var q = c.In;
-        if (cached.Copies.All(x => x.GmailId != q.Id)) return null;
-        var picked = Picked.From(cached.Copies, q.Id, q.All);
-        var heads = await db.QueryAsync("""
+        if (cached.Copies.FirstOrDefault(x => x.GmailId == q.Id) is not { } known) return null;
+        var memory = services.GetService<MailMemory>();
+        var copies = memory?.Thread(c.UserId, q.Account, known.ThreadId) is { } members ? MailReader.Merge(cached.Copies, members, known.ThreadId) : cached.Copies;
+        var picked = Picked.From(copies, q.Id, q.All);
+        var kept = picked.Refs.Select(r => memory?.Get(c.UserId, q.Account, r.GmailId)).OfType<ThreadMail>().Select(m => MailReader.WithState(m, copies)).ToList();
+        var missing = picked.Refs.Select(r => r.GmailId).Except(kept.Select(m => m.Header.GmailId), StringComparer.Ordinal).ToArray();
+        var heads = missing.Length == 0 ? [] : await db.QueryAsync("""
             select distinct on (gmail_id) gmail_id, from_text, subject, date, snippet, starred from mail_header
             where owner_id = $1 and account_id = $2 and gmail_id = any($3) order by gmail_id
             """, static r => (Id: r.GetString(0), From: r.GetString(1), Subject: r.GetString(2), Date: r.GetFieldValue<DateTimeOffset>(3), Snippet: r.GetString(4), Starred: r.GetBoolean(5)),
-            c.Ct, c.UserId, q.Account, picked.Refs.Select(r => r.GmailId).ToArray());
-        var sent = CachedMail.SentOf(cached.Copies);
-        var shown = picked.Refs.Select(r => heads.FirstOrDefault(h => h.Id == r.GmailId)).Where(h => h.Id is not null)
-            .Select(h => new ShownMail(h.Id, h.From, sent.Contains(h.Id), [], [], h.Date, h.Snippet, false, false, false, [])).ToList();
-        if (heads.FirstOrDefault(h => h.Id == q.Id) is not { Id: not null } opened) return null;
-        return new Conversation(opened.Subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older, heads.Any(h => h.Starred), picked.InInbox, picked.InTrash, Slow: true);
+            c.Ct, c.UserId, q.Account, missing);
+        var sent = CachedMail.SentOf(copies);
+        var full = Show(c, cached, kept, sent);
+        var shown = picked.Refs.Select(r => full.FirstOrDefault(m => m.Id == r.GmailId)
+                ?? (heads.FirstOrDefault(h => h.Id == r.GmailId) is { Id: not null } h ? new ShownMail(h.Id, h.From, sent.Contains(h.Id), [], [], h.Date, h.Snippet, false, false, false, []) : null))
+            .OfType<ShownMail>().ToList();
+        var subject = kept.FirstOrDefault(m => m.Header.GmailId == q.Id)?.Header.Subject ?? heads.FirstOrDefault(h => h.Id == q.Id).Subject;
+        if (subject is null) return null;
+        // only what is shown with its text
+        if (q.MarkRead) await MarkReadAsync(c.UserId, q.Account, [.. kept.Where(m => !m.Header.Seen)], copies, c.Ct);
+        return new Conversation(subject, cached.AccountName, cached.Address, picked.Folders, shown, picked.Older, kept.Any(m => m.Header.Starred) || heads.Any(h => h.Starred), picked.InInbox, picked.InTrash,
+            Slow: slow && missing.Length > 0, More: !slow);
     }
 
     private static DateTimeOffset Arrival(ThreadMail m) => m.Arrived ?? m.Header.Date;

@@ -48,7 +48,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         _images = c.Query(LockedFrame.ImagesParam);
         _mayWrite = c.Allows("mail.write");
         _owner = c.Caller!.UserId;
-        var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite));
+        var result = await c.Run(read, new ConversationQuery(_account, _id, _all, _mayWrite, Quick: true));
         if (result.Ok) _conversation = result.Value;
         else
         {
@@ -104,17 +104,14 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
             // with its line or the switch the title stands in the entry on every width; without either a phone keeps the whole subject big above the mail
             if (facts.Count == 0 && views is null) page.KeepTitle();
             List<IComponent> parts = [];
-            if (v.Slow) parts.Add(new Card(null, Notice.Info("mail.slow_head"), new LinkButton(_here, "mail.retry", ButtonKind.Quiet) { IconName = Ic.Refresh }));
+            var view = new ConversationView(_account, _id, _back, _here, _all, _images, _mayWrite);
             var keys = Keys(v);
             if (keys is not null) page.Add(keys);
-            for (var i = 0; i < v.Mails.Count; i++)
-            {
-                var mail = v.Mails[i];
-                parts.Add(new Card(null, [Head(mail, v.Address, OneMenu(v, mail)), .. Body(mail), .. Files(mail)]));
-                if (i == 0 && keys is not null) parts.Add(keys.Here);          // the pill stands under the newest mail
-            }
-            if (v.Older > 0) parts.Add(new MoreLink(Older(), "mail.older", Ic.Down));
-            if (keys is not null && _mayWrite) parts.Add(OrganizeForm(v));
+            List<IComponent> top = view.Top(v), rest = view.Rest(v, form: keys is not null);
+            // still being asked: both pieces follow the page's stream and are replaced once, by themselves
+            parts.Add(v.More ? view.Region(ConversationRegion.Top, top) : new MailColumn.Stack(top));
+            if (keys is not null) parts.Add(keys.Here);          // the pill stands under the newest mail
+            parts.Add(v.More ? view.Region(ConversationRegion.Rest, rest) : new MailColumn.Stack(rest));
             entry = new SplitPane(new MailColumn.Stack(parts))
             {
                 TitleKey = subject.Length == 0 ? "mail.nosubject" : null, Title = subject.Length == 0 ? null : subject,
@@ -155,70 +152,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         _ => "err.mail.server_failed",
     };
 
-    private string Older()
-    {
-        var address = MailLink.To(_account, _id, _back);
-        return address + (address.Contains('?') ? "&all=1" : "?all=1");
-    }
-
-    // in a conversation of two or more, one mail can go to the trash alone; the page then shows the rest of it, at the address of another of its mails when the opened one left
-    private Menu? OneMenu(Conversation v, ShownMail m)
-    {
-        if (!_mayWrite || v.Slow || v.InTrash || v.Mails.Count + v.Older < 2 || v.Mails.FirstOrDefault(o => o.Id != m.Id) is not { } other) return null;
-        var stays = m.Id == _id ? MailLink.To(_account, other.Id, _back) : MailLink.To(_account, _id, _back);
-        return new Menu("common.more_choices", MenuItem.Post("mail.trash_only", ListAddress.Act, Ic.Trash, true,
-            ("account", _account.ToString("D")), ("id", m.Id), ("do", MailActions.Trash), ("next", _back), ("page", stays), ("stay", "1")));
-    }
-
-    private static IComponent Head(ShownMail m, string own, Menu? menu)
-    {
-        var name = Shown.Of(SenderName.Of(m.From));
-        var address = Shown.Of(ComposeChecks.AddressOf(m.From));
-        IComponent[] end = menu is null ? [] : [menu];
-        return new RowList(new ListRow(new Avatar(name) { Cat = MailListRows.SenderColour(m.From) }, new Sender(name, address, m.Own), new Sent(m, own), end));
-    }
-
-    /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin. Pictures from outside are fetched by the server into a second frame (DECISIONS 61).</summary>
-    private IComponent[] Body(ShownMail m)
-    {
-        List<IComponent> parts = [];
-        if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
-        if (m.Framed)
-        {
-            var address = MailHtmlPage.Address(_account, m.Id);
-            // pictures from outside come by themselves; only held back ones when the person asked, for this mail and this view (DECISIONS 69)
-            var held = m.Held && _images != m.Id;
-            if (m.Suspicious && !m.Held) parts.Add(Notice.Warn("mail.suspicious_warning"));
-            parts.Add(new LockedFrame(address)
-            {
-                Size = m.Size,
-                ReplacedBy = m.OutsidePictures && !held ? address + "?" + MailHtmlPage.PicturesParam + "=1" : null,
-                LoadImagesHref = held ? WithImages(m.Id) : null,
-                NoteKey = "mail.suspicious",
-                LoadKey = "mail.show_pictures",
-            });
-            return [.. parts];
-        }
-        if (m.Text.Length > 0) parts.Add(new MailText(m.Text));
-        else if (!m.TooBig) parts.Add(new Muted("mail.notext"));
-        if (m.Cut) parts.Add(Notice.Info("mail.cut"));
-        return [.. parts];
-    }
-
-    /// <summary>This page again with the pictures from outside of this one held back mail; the others stay as they are.</summary>
-    private string WithImages(string mailId)
-    {
-        var address = _all ? Older() : MailLink.To(_account, _id, _back);
-        return address + (address.Contains('?') ? "&" : "?") + LockedFrame.ImagesParam + "=" + Uri.EscapeDataString(mailId);
-    }
-
-    // the pictures the HTML shows are no files beside it
-    private static IReadOnlyList<ThreadFile> Separate(ShownMail m) => m.Framed ? [.. m.Files.Where(f => !f.Inline)] : m.Files;
-
-    private IComponent[] Files(ShownMail m) =>
-        Separate(m) is { Count: > 0 } files ? [new MailFiles("/mail/" + _account.ToString("D") + "/" + Uri.EscapeDataString(m.Id) + "/file/", files)] : [];
-
-    private const string OrganizeFormId = "organize";
+    private string Older() => ConversationView.Older(_account, _id, _back);
 
     /// <summary>
     /// The pill under the newest mail: the newest mail is answered or passed on (Antworten is the main action), and the organizing actions take every mail shown, by its id (<see cref="MailActPage"/>): archive (only when a shown mail
@@ -262,18 +196,7 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
         return actions.Count == 0 ? null : new ActionBar(null, null, [.. actions]) { Pill = true, Place = ActionPlace.Under, IconsWhenNarrow = true };
     }
 
-    private static Button Step(string key, string action, string icon, ButtonKind kind = ButtonKind.Quiet, bool inMenu = false) => new(key, kind) { FormId = OrganizeFormId, Name = "do", Value = action, IconName = icon, InMenu = inMenu };
-
-    /// <summary>The form the organizing buttons send: which account, which mails, the list to lead back to and this page. Without script too.</summary>
-    private Form OrganizeForm(Conversation v) =>
-        new(ListAddress.Act,
-        [
-            new HiddenField("account", _account.ToString("D")),
-            .. v.Mails.Select(m => new HiddenField("id", m.Id)),
-            new HiddenField("next", _back),
-            new HiddenField("page", _all ? Older() : MailLink.To(_account, _id, _back)),
-        ])
-        { Id = OrganizeFormId, Layout = "" };
+    private static Button Step(string key, string action, string icon, ButtonKind kind = ButtonKind.Quiet, bool inMenu = false) => new(key, kind) { FormId = ConversationView.OrganizeFormId, Name = "do", Value = action, IconName = icon, InMenu = inMenu };
 
     /// <summary>The quiet line under the title: how many mails (from two on), the account (when there are several) and the folders (when the mail is not in the inbox).</summary>
     private sealed class EntryLine(IReadOnlyList<EntryFacts.Fact> facts) : IComponent
@@ -288,45 +211,6 @@ public sealed class MailPage(ReadConversation read, ListMail lists, Mail.Organiz
                 else if (f.Role is { } role && role != "label") h.T("nav." + role);
                 else h.Text(Shown.Of(f.Name));
             }
-        }
-    }
-
-    private sealed class Sender(string name, string address, bool own) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Text(name.Length > 0 ? name : address);
-            if (own) { h.Gap(); h.T("mail.you"); }
-            if (name.Length > 0 && !string.Equals(name, address, StringComparison.OrdinalIgnoreCase))
-            {
-                h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Class("small"u8); h.Text("<"); h.Text(address); h.Text(">"); h.Close(Tag.Span);
-            }
-        }
-    }
-
-    private sealed class Sent(ShownMail m, string own) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            if (m.To.Count > 0) { h.T("mail.to"); h.Gap(); Names(ref h, m.To); h.Text(" · "); }
-            if (m.Cc.Count > 0) { h.T("mail.cc"); h.Gap(); Names(ref h, m.Cc); h.Text(" · "); }
-            h.Stamp(m.Date);
-        }
-
-        private void Names(ref Html h, IReadOnlyList<string> recipients)
-        {
-            const int Most = 20;
-            for (var i = 0; i < recipients.Count && i < Most; i++)
-            {
-                if (i > 0) h.Text(", ");
-                if (string.Equals(ComposeChecks.AddressOf(recipients[i]), own, StringComparison.OrdinalIgnoreCase)) h.T("mail.me");
-                else
-                {
-                    // the name alone (the address without one); the whole recipient is the tooltip
-                    h.Open(Tag.Span); h.Set(Attr.Title, Shown.Of(recipients[i])); h.Text(Shown.Of(SenderName.Of(recipients[i]))); h.Close(Tag.Span);
-                }
-            }
-            if (recipients.Count > Most) { h.Text(" +"); h.Number(recipients.Count - Most); }
         }
     }
 }

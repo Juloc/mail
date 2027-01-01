@@ -298,8 +298,12 @@ public sealed class FakeMailServer : IMailServer
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    /// <summary>A slow mailbox: every question about a conversation is answered this much later.</summary>
+    public TimeSpan Delay { get; set; }
+
     private async Task Answer(CancellationToken ct)
     {
+        if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
         if (Hang) await Task.Delay(Timeout.Infinite, ct);
         if (Away) throw new MailServerException("mail.unreachable", "The mail server could not be reached.");
     }

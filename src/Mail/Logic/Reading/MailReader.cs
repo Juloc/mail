@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Mail.Data.Mailbox;
 using Npgsql;
 
@@ -15,6 +16,38 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
     public static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(45);
 
     private readonly CancellationTokenSource _stop = new();
+
+    private sealed record Going(Task<ThreadRead?> Read, long Started);
+    private readonly Dictionary<(Guid Owner, Guid Account, string Id, bool All), Going> _going = [];
+    private readonly Lock _gate = new();
+
+    /// <summary>
+    /// The reading of this mail that still runs (a second press, the page's own part), else a new one; with how long ago it was started. A reading that failed stays until a page has said so (<see cref="Forget"/>), so a page that
+    /// asks again gets its answer and does not start the same wait once more.
+    /// </summary>
+    public (Task<ThreadRead?> Read, TimeSpan Age) Join(Guid owner, ConversationQuery q, CachedConversation cached)
+    {
+        var key = (owner, q.Account, q.Id, q.All);
+        Going? going;
+        lock (_gate)
+        {
+            foreach (var old in _going.Where(g => g.Value.Read.IsCompleted && Stopwatch.GetElapsedTime(g.Value.Started) > LongestRead).Select(g => g.Key).ToList()) _going.Remove(old);
+            if (_going.TryGetValue(key, out going)) return (going.Read, Stopwatch.GetElapsedTime(going.Started));
+            _going[key] = going = new Going(StartAsync(owner, q, cached), Stopwatch.GetTimestamp());
+        }
+        _ = going.Read.ContinueWith(t =>
+        {
+            lock (_gate)
+                if (t.IsCompletedSuccessfully && _going.TryGetValue(key, out var now) && now.Read == t) _going.Remove(key);
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        return (going.Read, TimeSpan.Zero);
+    }
+
+    /// <summary>A page has said that this reading is slow or failed: the next press starts afresh.</summary>
+    public void Forget(Guid owner, ConversationQuery q)
+    {
+        lock (_gate) _going.Remove((owner, q.Account, q.Id, q.All));
+    }
 
     public Task<ThreadRead?> StartAsync(Guid owner, ConversationQuery q, CachedConversation cached)
     {
@@ -91,7 +124,7 @@ public sealed class MailReader(NpgsqlDataSource db, MailSessions sessions, MailM
         return true;
     }
 
-    private static ThreadMail WithState(ThreadMail mail, IReadOnlyList<MailCopy> copies)
+    public static ThreadMail WithState(ThreadMail mail, IReadOnlyList<MailCopy> copies)
     {
         if (copies.Where(c => c.GmailId == mail.Header.GmailId && c.FolderId.Length > 0).OrderBy(c => CachedMail.Rank(c.Role)).FirstOrDefault() is not { } c) return mail;
         return mail with { Header = mail.Header with { FolderId = c.FolderId, Uid = c.Uid, Seen = c.Seen, Starred = c.Starred } };
