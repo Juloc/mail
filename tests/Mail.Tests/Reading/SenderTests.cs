@@ -51,7 +51,7 @@ public sealed class SenderTests
     }
 
     [Theory]
-    [InlineData(null, "Nicht bestätigt: Ob sie wirklich von example.com kommt, weiß niemand.")]
+    [InlineData(null, "Nicht bestätigt: Ob die Mail wirklich von example.com kommt, ist unklar.")]
     [InlineData(Forged, "Gefälscht: example.com sagt, dass diese Mail nicht von dort kommt.")]
     public async Task The_block_says_how_the_sender_is_proven(string? authentication, string sentence) => Assert.Contains(sentence, await OpenAsync("INBOX", Shop, authentication));
 
@@ -116,7 +116,9 @@ public sealed class SenderTests
     public async Task A_domain_with_foreign_letters_is_named_in_its_real_form()
     {
         // the first letter is the Cyrillic one that looks like "a"
-        var page = await OpenAsync("INBOX", "Shop <news@\u0430pple.example.com>", null);
+        var page = await OpenAsync("INBOX", "Shop <news@\u0430pple.example.com>", "mx.google.com; dmarc=pass header.from=xn--pple-43d.example.com");
+        Assert.Contains(Warning, page);          // confirmed, and still a look-alike
+        Assert.Contains("Echt: Die Mail kommt wirklich von xn--pple-43d.example.com.", page);
         Assert.Contains("Achtung: Diese Adresse benutzt fremde Buchstaben, die wie normale aussehen können.", page);
         Assert.Contains("xn--pple-43d.example.com", page);
     }
@@ -126,7 +128,9 @@ public sealed class SenderTests
     [InlineData("Mail-1.Example.COM", null)]
     [InlineData("xn--pple-43d.example.com", null)]
     [InlineData("\u0430pple.example.com", "xn--pple-43d.example.com")]
-    [InlineData("b\u00FCcher.example.com", "xn--bcher-kva.example.com")]
+    [InlineData("b\u00FCcher.example.com", null)]
+    [InlineData("caf\u00E9.example.com", null)]
+    [InlineData("payp\u0251l.example.com", "xn--paypl-3jc.example.com")]
     public void Foreign_letters_have_their_real_form(string domain, string? real) => Assert.Equal(real, SenderAddress.RealForm(domain));
 
     [Theory]

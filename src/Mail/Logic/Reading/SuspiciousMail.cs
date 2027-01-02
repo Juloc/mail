@@ -23,7 +23,7 @@ public static partial class SuspiciousMail
     public static bool HoldsPictures(string? reason) => reason is "spam" or "sender" or "time";
 
     /// <summary>
-    /// Why the mail is suspicious as one fixed word (spam, sender: Gmail says <c>dmarc=fail</c>, unconfirmed: Gmail does not confirm the sender, name, link, time), null when it is not. The word is safe for a log.
+    /// Why the mail is suspicious as one fixed word (spam, sender: Gmail says <c>dmarc=fail</c>, unconfirmed: Gmail does not confirm the sender, letters: its domain holds letters that pass for others, name, link, time), null when it is not. The word is safe for a log.
     /// Only at Gmail (<paramref name="gmail"/>) is anything known about the sender.
     /// </summary>
     public static string? Reason(string from, string? authentication, string? html, bool spam, bool own, CancellationToken ct = default, bool gmail = true)
@@ -38,6 +38,7 @@ public static partial class SuspiciousMail
             var domain = at < 0 ? "" : address[(at + 1)..];
             if (gmail && (!domain.Contains('.') || !AuthenticationResults.Confirms(authentication, domain))) return "unconfirmed";
             ct.ThrowIfCancellationRequested();
+            if (SenderAddress.RealForm(domain) is not null) return "letters";          // it may be confirmed and still pose as another
             return NamesAnother(from, domain) ? "name" : LinksElsewhere(html ?? "", domain, ct) ? "link" : null;
         }
         catch (RegexMatchTimeoutException) { return "time"; }

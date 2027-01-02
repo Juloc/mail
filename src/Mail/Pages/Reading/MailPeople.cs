@@ -43,13 +43,14 @@ internal sealed class MailPeople(ShownMail mail, string anchor) : IComponent
             if (address.Length == 0) return;
             new CopyText(address, "mail.people.copy").Write(ref h);
             // judged as it came, not as it is shown: what is taken out for display is a foreign letter too
-            if (SenderAddress.RealForm(SenderAddress.DomainOf(mail.From)) is { } real)
+            var real = SenderAddress.RealForm(SenderAddress.DomainOf(mail.From));
+            if (real is not null)
             {
                 h.Open(Tag.Div); h.T("mail.people.lookalike"); h.Close(Tag.Div);
                 if (real.Length > 0) Line(ref h, real);
             }
-            // after the warning: a proven look-alike domain is still a look-alike
-            Proof(ref h, Shown.Of(SenderAddress.DomainOf(mail.From)) is { Length: > 0 } domain ? domain : address);
+            // the proof names the real form: a proven look-alike domain is still a look-alike
+            Proof(ref h, real is { Length: > 0 } ? real : Shown.Of(SenderAddress.DomainOf(mail.From)) is { Length: > 0 } domain ? domain : address);
             new LinkButton("/?q=" + Uri.EscapeDataString(address), "mail.people.all", ButtonKind.Quiet) { IconName = Ic.Search }.Write(ref h);
         }
 
