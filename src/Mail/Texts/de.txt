@@ -331,6 +331,7 @@ mail.people.confirmed = Echt: Die Mail kommt wirklich von {domain}.
 mail.people.unconfirmed = Nicht bestätigt: Ob sie wirklich von {domain} kommt, weiß niemand.
 mail.people.forged = Gefälscht: {domain} sagt, dass diese Mail nicht von dort kommt.
 mail.people.unknown = Bei diesem Postfach lässt sich das nicht prüfen.
+mail.people.lookalike = Achtung: Diese Adresse benutzt fremde Buchstaben, die wie normale aussehen können.
 mail.people.all = Alle Mails dieser Adresse
 mail.mark_unread = Als ungelesen
 mail.reply = Antworten

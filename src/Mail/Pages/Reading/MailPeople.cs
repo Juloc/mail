@@ -6,7 +6,8 @@ using Mail.Places;
 namespace Mail.Reading;
 
 /// <summary>
-/// Every person of one mail with the full address, inside the row under its head (DECISIONS 75): from, to, cc. The sender's address can be copied, and under it stands whether the sender is proven and the way to all mails of the address. <paramref name="anchor"/> is the id the names in the head link to.
+/// Every person of one mail with the full address, inside the row under its head (DECISIONS 75): from, to, cc. The sender's address can be copied, and under it stands whether the sender is proven, a warning for foreign
+/// letters and the way to all mails of the address. <paramref name="anchor"/> is the id the names in the head link to.
 /// </summary>
 internal sealed class MailPeople(ShownMail mail, string anchor) : IComponent
 {
@@ -41,6 +42,13 @@ internal sealed class MailPeople(ShownMail mail, string anchor) : IComponent
             if (name.Length > 0) Line(ref h, name);
             if (address.Length == 0) return;
             new CopyText(address, "mail.people.copy").Write(ref h);
+            // judged as it came, not as it is shown: what is taken out for display is a foreign letter too
+            if (SenderAddress.RealForm(SenderAddress.DomainOf(mail.From)) is { } real)
+            {
+                h.Open(Tag.Div); h.T("mail.people.lookalike"); h.Close(Tag.Div);
+                if (real.Length > 0) Line(ref h, real);
+            }
+            // after the warning: a proven look-alike domain is still a look-alike
             Proof(ref h, Shown.Of(SenderAddress.DomainOf(mail.From)) is { Length: > 0 } domain ? domain : address);
             new LinkButton("/?q=" + Uri.EscapeDataString(address), "mail.people.all", ButtonKind.Quiet) { IconName = Ic.Search }.Write(ref h);
         }

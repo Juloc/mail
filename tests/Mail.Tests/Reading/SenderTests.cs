@@ -112,6 +112,23 @@ public sealed class SenderTests
         Assert.Contains("news@example.com", page);
     }
 
+    [Fact]
+    public async Task A_domain_with_foreign_letters_is_named_in_its_real_form()
+    {
+        // the first letter is the Cyrillic one that looks like "a"
+        var page = await OpenAsync("INBOX", "Shop <news@\u0430pple.example.com>", null);
+        Assert.Contains("Achtung: Diese Adresse benutzt fremde Buchstaben, die wie normale aussehen können.", page);
+        Assert.Contains("xn--pple-43d.example.com", page);
+    }
+
+    [Theory]
+    [InlineData("example.com", null)]
+    [InlineData("Mail-1.Example.COM", null)]
+    [InlineData("xn--pple-43d.example.com", null)]
+    [InlineData("\u0430pple.example.com", "xn--pple-43d.example.com")]
+    [InlineData("b\u00FCcher.example.com", "xn--bcher-kva.example.com")]
+    public void Foreign_letters_have_their_real_form(string domain, string? real) => Assert.Equal(real, SenderAddress.RealForm(domain));
+
     [Theory]
     [InlineData(Good, false, true, SenderProof.Confirmed)]
     [InlineData(null, false, true, SenderProof.Unconfirmed)]

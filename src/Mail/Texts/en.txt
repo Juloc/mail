@@ -331,6 +331,7 @@ mail.people.confirmed = Genuine: the mail really comes from {domain}.
 mail.people.unconfirmed = Not confirmed: nobody knows whether it really comes from {domain}.
 mail.people.forged = Forged: {domain} says that this mail does not come from there.
 mail.people.unknown = This mailbox cannot check that.
+mail.people.lookalike = Careful: this address uses foreign letters that can look like normal ones.
 mail.people.all = All mails of this address
 mail.mark_unread = Mark unread
 mail.reply = Reply
