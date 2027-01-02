@@ -61,4 +61,13 @@ public sealed class SenderTests
         Assert.Contains("only the first words", page);
         Assert.DoesNotContain(Warning, page);
     }
+
+    [Theory]
+    [InlineData(Good, false, true, SenderProof.Confirmed)]
+    [InlineData(null, false, true, SenderProof.Unconfirmed)]
+    [InlineData(Forged, false, true, SenderProof.Forged)]
+    [InlineData(Good, false, false, SenderProof.Unknown)]
+    [InlineData(Forged, false, false, SenderProof.Unknown)]
+    [InlineData(Good, true, true, SenderProof.None)]
+    public void The_proof_of_a_sender(string? authentication, bool own, bool gmail, SenderProof proof) => Assert.Equal(proof, SenderAddress.ProofOf(Shop, authentication, own, gmail));
 }

@@ -156,7 +156,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             var code = own ? null : SignInCode.Of(m.Header.Subject, text, Arrival(m), clock.GetUtcNow());
             if (code is not null && suspicious && why != "link")
                 code = null;
-            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code, m.Partial));
+            shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code, m.Partial, SenderAddress.ProofOf(m.Header.From, m.Authentication, own, gmail: !cached.Other)));
         }
         shown.Reverse();
         return shown;
