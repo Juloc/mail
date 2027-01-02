@@ -298,7 +298,7 @@ public sealed partial class MailKitServer : IMailServer, IPooledServer
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         var one = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return one.Length <= MaxSnippet ? one : one[..MaxSnippet];
+        return Mail.Sync.WellFormed.Of(one, MaxSnippet);
     }
 
     private MailHeader ToHeader(string folderId, IMessageSummary s, bool? attachments = null)

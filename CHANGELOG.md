@@ -7,6 +7,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A sender whose address uses foreign letters that look like normal ones is pointed out
 - An opened mail shows the sender's full address; one press shows everybody on it with their addresses, and whether the sender is proven
 - Mails without pictures get the same check for scams as mails with pictures
+- A new mailbox fills again: one mail with a cut emoji no longer stops its whole folder
 - A mail is as high as it is: only the page scrolls, no box of its own (Chrome and Edge 154 and later)
 - A wide mail fits the phone: nothing is cut off and nothing has to be scrolled sideways
 - Codes to copy, keys on each mail, a right click, a search that suggests, and the texts of your mails kept sealed so that they open at once
