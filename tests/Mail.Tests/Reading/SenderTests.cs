@@ -36,20 +36,41 @@ public sealed class SenderTests
     {
         var page = await OpenAsync("INBOX", Shop, Good);
         Assert.DoesNotContain(Warning, page);
+        Assert.Contains("Echt: Die Mail kommt wirklich von example.com.", page);
     }
 
     [Fact]
     public async Task A_plain_mail_in_spam_warns() => Assert.Contains(Warning, await OpenAsync("[Gmail]/Spam", Shop, Good));
 
     [Fact]
-    public async Task A_mail_the_person_sent_never_warns_()
+    public async Task A_mail_the_person_sent_never_warns_and_carries_no_proof()
     {
         var page = await OpenAsync("[Gmail]/Sent Mail", "me@example.com", null);
+        Assert.DoesNotContain(Warning, page);
+        Assert.DoesNotContain("Nicht bestätigt", page);
+    }
+
+    [Theory]
+    [InlineData(null, "Nicht bestätigt: Ob sie wirklich von example.com kommt, weiß niemand.")]
+    [InlineData(Forged, "Gefälscht: example.com sagt, dass diese Mail nicht von dort kommt.")]
+    public async Task The_block_says_how_the_sender_is_proven(string? authentication, string sentence) => Assert.Contains(sentence, await OpenAsync("INBOX", Shop, authentication));
+
+    [Fact]
+    public async Task At_another_server_the_block_says_that_nobody_can_check_it()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Other Server");
+        await kit.Kit.App.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().ExecAsync("update mail_account set kind = $2 where id = $1", default, a.Account, AccountKind.Other);
+        var mail = a.Server.InThread("th", "INBOX", Shop, "Hello", "text", seen: true);
+        await kit.SyncAsync(a);
+
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));
+        Assert.Contains("Bei diesem Postfach lässt sich das nicht prüfen.", page);
         Assert.DoesNotContain(Warning, page);
     }
 
     [Fact]
-    public async Task A_mail_of_which_only_the_head_is_known_has_no_warning()
+    public async Task A_mail_of_which_only_the_head_is_known_has_no_warning_and_no_proof()
     {
         await using var kit = await ReadingKit.StartAsync(new ReadLimits(TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)));
         var a = await kit.PersonAsync("Anna Head");
@@ -58,8 +79,37 @@ public sealed class SenderTests
         a.Server.Delay = TimeSpan.FromSeconds(3);
 
         var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));
-        Assert.Contains("only the first words", page);
+        Assert.Contains("news@example.com", page);
         Assert.DoesNotContain(Warning, page);
+        Assert.DoesNotContain("Nicht bestätigt", page);
+    }
+
+    [Fact]
+    public async Task The_block_names_every_recipient_with_the_address_and_the_head_leads_to_it()
+    {
+        await using var kit = await ReadingKit.StartAsync();
+        var a = await kit.PersonAsync("Anna Many");
+        var mail = a.Server.InThread("th", "INBOX", Shop, "Party", "come", seen: true);
+        string[] to = [.. Enumerable.Range(1, 25).Select(i => $"Guest {i} <guest{i}@example.com>")];
+        a.Server.Body(mail, "come", null, to: to, cc: ["Cleo <cleo@example.com>"]);
+        await kit.SyncAsync(a);
+
+        var page = Entry(await kit.PageAsync(a, ReadingKit.Address(a, mail.GmailId)));
+        for (var i = 1; i <= 25; i++) Assert.Contains($"guest{i}@example.com", page);
+        Assert.Contains("cleo@example.com", page);
+        Assert.Contains("<a href=\"#people-0\">Shop</a>", page);
+        Assert.Contains("<a href=\"#people-0\">an ", page);
+        Assert.True(page.IndexOf("id=\"people-0\"", StringComparison.Ordinal) > page.IndexOf("<details class=\"fr\">", StringComparison.Ordinal), "the anchor stands inside the closed row");
+        Assert.Contains("href=\"/?q=news%40example.com\"", page);
+    }
+
+    [Fact]
+    public async Task Turning_characters_never_reach_the_page()
+    {
+        const string Turn = "\u202E";
+        var page = await OpenAsync("INBOX", $"Shop{Turn} <news{Turn}@exa{Turn}mple.com>", null);
+        Assert.DoesNotContain(Turn, page);
+        Assert.Contains("news@example.com", page);
     }
 
     [Theory]

@@ -32,14 +32,14 @@ internal sealed class ConversationView(Guid account, string id, string back, str
         {
             // the sign-in code of the newest mail, large and one press to copy
             if (v.Mails[0].Code is { } code) parts.Add(new Card("mail.code", new CopyText(code, "mail.code_copy") { Form = PartForm.B }));
-            parts.Add(Mail(v, v.Mails[0]));
+            parts.Add(Mail(v, v.Mails[0], 0));
         }
         return parts;
     }
 
     public List<IComponent> Rest(Conversation v, bool form)
     {
-        List<IComponent> parts = [.. v.Mails.Skip(1).Select(m => Mail(v, m))];
+        List<IComponent> parts = [.. v.Mails.Skip(1).Select((m, i) => Mail(v, m, i + 1))];
         if (v.Older > 0) parts.Add(new MoreLink(Older(), "mail.older", Ic.Down));
         if (form && mayWrite) parts.Add(OrganizeForm(v));
         return parts;
@@ -52,7 +52,15 @@ internal sealed class ConversationView(Guid account, string id, string back, str
         return new LiveRegion(name, address, "/api/live/mail", new MailColumn.Stack(parts)) { Waiting = true };
     }
 
-    private Card Mail(Conversation v, ShownMail mail) => new(null, [Head(mail, v.Address, OneMenu(v, mail)), .. Body(mail), .. Files(mail)]);
+    private Card Mail(Conversation v, ShownMail mail, int place)
+    {
+        // the name and the recipients in the head are plain links to this anchor inside the closed row: the browser opens it
+        var anchor = "people-" + place.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new(null, [Head(mail, v.Address, anchor, OneMenu(v, mail)), People(mail, anchor), .. Body(mail), .. Files(mail)]);
+    }
+
+    private static FoldRow People(ShownMail m, string anchor) =>
+        new("mail.people", new MailPeople(m, anchor)) { Icon = Ic.User, Value = Shown.Of(ComposeChecks.AddressOf(m.From)), EmptyKey = "mail.people.none" };
 
     public static string Older(Guid account, string id, string back)
     {
@@ -71,12 +79,15 @@ internal sealed class ConversationView(Guid account, string id, string back, str
             ("account", account.ToString("D")), ("id", m.Id), ("do", MailActions.Trash), ("next", back), ("page", stays), ("stay", "1")));
     }
 
-    private static IComponent Head(ShownMail m, string own, Menu? menu)
+    private static IComponent Head(ShownMail m, string own, string anchor, Menu? menu)
     {
         var name = Shown.Of(SenderName.Of(m.From));
         var address = Shown.Of(ComposeChecks.AddressOf(m.From));
+        // without a name the head says the part before the "@": the whole address stands in the row under it
+        var at = address.LastIndexOf('@');
+        var said = at > 0 && string.Equals(name, address, StringComparison.OrdinalIgnoreCase) ? address[..at] : name;
         IComponent[] end = menu is null ? [] : [menu];
-        return new RowList(new ListRow(new Avatar(name) { Cat = MailListRows.SenderColour(m.From) }, new Sender(name, address, m.Own), new Sent(m, own), end));
+        return new RowList(new ListRow(new Avatar(name) { Cat = MailListRows.SenderColour(m.From) }, new Sender(said, anchor, m.Own), new Sent(m, own, anchor), end));
     }
 
     /// <summary>The text of one mail, or its HTML in base's locked frame (<see cref="MailHtmlPage"/> answers it): no script, no form, no own origin. Pictures from outside are fetched by the server into a second frame (DECISIONS 61).</summary>
@@ -132,31 +143,39 @@ internal sealed class ConversationView(Guid account, string id, string back, str
         ])
         { Id = OrganizeFormId, Layout = "" };
 
-    private sealed class Sender(string name, string address, bool own) : IComponent
+    private static void Anchor(ref Html h, string anchor)
+    {
+        h.Open(Tag.A); h.Set(Attr.Href, "#" + anchor);
+    }
+
+    private sealed class Sender(string name, string anchor, bool own) : IComponent
     {
         public void Write(ref Html h)
         {
-            h.Text(name.Length > 0 ? name : address);
+            if (name.Length > 0) { Anchor(ref h, anchor); h.Text(name); h.Close(Tag.A); }
             if (own) { h.Gap(); h.T("mail.you"); }
-            if (name.Length > 0 && !string.Equals(name, address, StringComparison.OrdinalIgnoreCase))
-            {
-                h.Gap(); h.Open(Tag.Span); h.Class("muted"u8); h.Class("small"u8); h.Text("<"); h.Text(address); h.Text(">"); h.Close(Tag.Span);
-            }
         }
     }
 
-    private sealed class Sent(ShownMail m, string own) : IComponent
+    private sealed class Sent(ShownMail m, string own, string anchor) : IComponent
     {
         public void Write(ref Html h)
         {
-            if (m.To.Count > 0) { h.T("mail.to"); h.Gap(); Names(ref h, m.To); h.Text(" · "); }
-            if (m.Cc.Count > 0) { h.T("mail.cc"); h.Gap(); Names(ref h, m.Cc); h.Text(" · "); }
+            if (m.To.Count > 0 || m.Cc.Count > 0)
+            {
+                Anchor(ref h, anchor);
+                if (m.To.Count > 0) { h.T("mail.to"); h.Gap(); Names(ref h, m.To); }
+                if (m.To.Count > 0 && m.Cc.Count > 0) h.Text(" · ");
+                if (m.Cc.Count > 0) { h.T("mail.cc"); h.Gap(); Names(ref h, m.Cc); }
+                h.Close(Tag.A);
+                h.Text(" · ");
+            }
             h.Stamp(m.Date);
         }
 
         private void Names(ref Html h, IReadOnlyList<string> recipients)
         {
-            const int Most = 20;
+            const int Most = 3;          // the row under the head names all of them
             for (var i = 0; i < recipients.Count && i < Most; i++)
             {
                 if (i > 0) h.Text(", ");
