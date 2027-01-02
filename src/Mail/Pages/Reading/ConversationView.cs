@@ -84,13 +84,14 @@ internal sealed class ConversationView(Guid account, string id, string back, str
     {
         List<IComponent> parts = [];
         if (m.TooBig) parts.Add(Notice.Info("mail.toobig"));
+        // a held back framed mail says it in its own place
+        if (m.Suspicious && !m.Held) parts.Add(Notice.Warn("mail.suspicious_warning"));
         if (m.Framed)
         {
             // another address while pictures are still missing, so the frame is loaded anew when the whole mail is there
             var address = MailHtmlPage.Address(account, m.Id) + (m.Partial ? "?own=0" : "");
             // pictures from outside come by themselves; only held back ones when the person asked, for this mail and this view (DECISIONS 69)
             var held = m.Held && images != m.Id;
-            if (m.Suspicious && !m.Held) parts.Add(Notice.Warn("mail.suspicious_warning"));
             parts.Add(new LockedFrame(address)
             {
                 Size = m.Size,

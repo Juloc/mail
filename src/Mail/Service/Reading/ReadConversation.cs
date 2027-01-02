@@ -136,17 +136,17 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             if (framed) frames.Put(c.UserId, q.Account, m.Header.GmailId, MailShape.Marked(m.Html!, m.Pictures));
             var (text, cut) = MailShape.TextOf(m);
             var own = m.Sent || sent.Contains(m.Header.GmailId);
+            var spam = m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk");
             var outside = false;
-            var suspicious = false;
             string? why = null;
-            // used up: suspicious, and nothing is fetched by itself
-            if (framed && !looking.Run(ct =>
+            // every mail is looked at, framed or plain; used up: suspicious, and nothing is fetched by itself
+            if (!looking.Run(ct =>
             {
-                outside = MailShape.HasOutsidePictures(m.Html!, ct);
-                why = outside ? SuspiciousMail.Reason(m.Header.From, m.Authentication, m.Html, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, ct, gmail: !cached.Other) : null;
-                suspicious = why is not null;
+                outside = framed && MailShape.HasOutsidePictures(m.Html!, ct);
+                why = SuspiciousMail.Reason(m.Header.From, m.Authentication, framed ? m.Html : null, spam, own, ct, gmail: !cached.Other);
             }))
-                (outside, suspicious, why) = (m.Html!.Contains("//", StringComparison.Ordinal), true, "time");
+                (outside, why) = (framed && m.Html!.Contains("//", StringComparison.Ordinal), "time");
+            var suspicious = why is not null && !own;          // what the person sent never carries a warning
             // a fixed word only: never an address, a subject or an id
             var held = outside && SuspiciousMail.HoldsPictures(why);
             if (held) log.LogInformation("Pictures of a mail are held back: {Reason}.", why);
@@ -154,7 +154,7 @@ public sealed class ReadConversation(NpgsqlDataSource db, IServiceProvider servi
             else if (suspicious) log.LogInformation("A mail carries a warning: {Reason}.", why);
             // the code of a mail of the last day, never of one that looks suspicious (a link alone is judged by the sender, in ShowAsync)
             var code = own ? null : SignInCode.Of(m.Header.Subject, text, Arrival(m), clock.GetUtcNow());
-            if (code is not null && (suspicious && why != "link" || !framed && SuspiciousMail.Reason(m.Header.From, m.Authentication, null, m.Spam || cached.Copies.Any(x => x.GmailId == m.Header.GmailId && x.Role == "junk"), own, c.Ct, gmail: !cached.Other) is not null))
+            if (code is not null && suspicious && why != "link")
                 code = null;
             shown.Add(new ShownMail(m.Header.GmailId, m.Header.From, own, m.To, m.Cc, ShownDate(m), text, framed, cut, m.TooBig, m.Files, outside, framed ? LockedHtml.SizeOf(m.Html) : LockedSize.Long, suspicious, held, code, m.Partial));
         }
