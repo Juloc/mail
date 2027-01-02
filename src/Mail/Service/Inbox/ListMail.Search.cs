@@ -126,7 +126,7 @@ public sealed partial class ListMail
         && (chosen.Since is not { } since || (r.Arrived ?? r.Date) >= since) && (chosen.Before is not { } before || (r.Arrived ?? r.Date) < before);
 
     private static MailRow Row(MailHeader h, MailAccount account) =>
-        new(h.FolderId, h.Uid, h.From, h.Subject, h.Date, h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet, h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, Arrived: h.Arrived, To: h.To);
+        new(h.FolderId, h.Uid, h.From, h.Subject, h.Date, Mail.Sync.WellFormed.Of(h.Snippet, 200), h.Seen, h.Starred, h.HasAttachments, account.Id, account.Label, h.GmailId, Arrived: h.Arrived, To: h.To);
 
     /// <summary>
     /// Mail's own copy and Gmail's search over all mail of the chosen accounts, all at the same time on ready connections; the filters go into Gmail's question. After the wait the page answers with what is there and names the

@@ -25,6 +25,39 @@ public sealed partial class InboxTests
     }
 
     [Fact]
+    public async Task A_mail_whose_first_words_end_in_half_an_emoji_does_not_stop_its_folder()
+    {
+        var (kit, boxes) = await StartAsync();
+        await using var _k = kit;
+        var a = await kit.AddPersonAsync("Anna Emoji", "member");
+        var server = await ConnectAsync(kit, boxes, a.Id);
+        server.Add("INBOX", "Ben <ben@example.com>", "before", "text");
+        server.Add("INBOX", "Shop \uD83C <shop@example.com>", "Sale \uDF89 now\0", new string('a', 199) + "\U0001F389 and more");          // the cut at 200 goes through the emoji
+        server.Add("INBOX", "Ben <ben@example.com>", "after", "text");
+
+        await RoundAsync(kit, boxes, a.Id);
+
+        Assert.Equal(3, (await StateAsync(kit, a.Id, "INBOX")).Rows);
+    }
+
+    [Theory]
+    [InlineData("plain", 200, "plain")]
+    [InlineData("ab\U0001F389cd", 3, "ab")]
+    [InlineData("ab\U0001F389cd", 4, "ab\U0001F389")]
+    [InlineData("a\0b", 200, "ab")]
+    [InlineData(null, 200, "")]
+    [InlineData("\U0001F389", 0, "")]
+    public void Text_from_a_mail_can_always_be_written(string? text, int max, string written) => Assert.Equal(written, WellFormed.Of(text, max));
+
+    // half an emoji cannot stand in an attribute: the compiler writes those as UTF-8
+    [Fact]
+    public void Half_an_emoji_inside_becomes_the_replacement_character()
+    {
+        Assert.Equal("a\uFFFDb", WellFormed.Of("a" + '\uD83C' + "b"));
+        Assert.Equal("a\uFFFD", WellFormed.Of("a" + '\uDF89'));
+    }
+
+    [Fact]
     public async Task A_fresh_folder_takes_its_newest_mails_first_and_then_goes_back_until_complete()
     {
         var (kit, boxes) = await StartAsync();

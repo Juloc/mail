@@ -336,10 +336,10 @@ public sealed class SyncRound(NpgsqlDataSource db, LiveHub live, TimeProvider cl
     internal static object?[] UpsertArgs(Guid owner, Guid account, string folder, IReadOnlyList<MailHeader> headers) =>
     [
         owner, folder, headers.Select(h => (long)h.Uid).ToArray(), headers.Select(h => h.GmailId).ToArray(), headers.Select(h => h.ThreadId).ToArray(),
-        headers.Select(h => h.From).ToArray(), headers.Select(h => h.Subject).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
-        headers.Select(h => h.Snippet.Length > 200 ? h.Snippet[..200] : h.Snippet).ToArray(),      // never more than the snippet (DECISIONS 5)
+        headers.Select(h => WellFormed.Of(h.From)).ToArray(), headers.Select(h => WellFormed.Of(h.Subject)).ToArray(), headers.Select(h => h.Date.ToUniversalTime()).ToArray(),
+        headers.Select(h => WellFormed.Of(h.Snippet, 200)).ToArray(),      // never more than the snippet (DECISIONS 5)
         headers.Select(h => h.Seen).ToArray(), headers.Select(h => h.Starred).ToArray(), headers.Select(h => h.HasAttachments).ToArray(), headers.Select(h => h.Size).ToArray(), account, headers.Select(h => h.Arrived?.ToUniversalTime()).ToArray(),
-        headers.Select(h => h.To.Length > 1000 ? h.To[..1000] : h.To).ToArray(),
+        headers.Select(h => WellFormed.Of(h.To, 1000)).ToArray(),
     ];
 
     /// <summary>Writes the flags of the cached mails that the server still has; returns how many changed.</summary>
