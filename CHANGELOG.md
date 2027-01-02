@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - A new mailbox fills again: one mail with a cut emoji no longer stops its whole folder
+- A new mailbox fills again: one mail with a cut emoji no longer stops its whole folder
 - A mail is as high as it is: only the page scrolls, no box of its own (Chrome and Edge 154 and later)
 - A wide mail fits the phone: nothing is cut off and nothing has to be scrolled sideways
 - Codes to copy, keys on each mail, a right click, a search that suggests, and the texts of your mails kept sealed so that they open at once
