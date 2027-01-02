@@ -99,7 +99,7 @@ public sealed class SenderTests
         Assert.Contains("cleo@example.com", page);
         Assert.Contains("<a href=\"#people-0\">Shop</a>", page);
         Assert.Contains("<a href=\"#people-0\">an ", page);
-        Assert.True(page.IndexOf("id=\"people-0\"", StringComparison.Ordinal) > page.IndexOf("<details class=\"fr\">", StringComparison.Ordinal), "the anchor stands inside the closed row");
+        Assert.True(page.IndexOf("id=\"people-0\"", StringComparison.Ordinal) > page.IndexOf("<details class=\"fr whole\">", StringComparison.Ordinal), "the anchor stands inside the closed row");
         Assert.Contains("href=\"/?q=news%40example.com\"", page);
     }
 

@@ -60,7 +60,7 @@ internal sealed class ConversationView(Guid account, string id, string back, str
     }
 
     private static FoldRow People(ShownMail m, string anchor) =>
-        new("mail.people", new MailPeople(m, anchor)) { Icon = Ic.User, Value = Shown.Of(ComposeChecks.AddressOf(m.From)), EmptyKey = "mail.people.none" };
+        new("mail.people", new MailPeople(m, anchor)) { Icon = Ic.User, Value = Shown.Of(ComposeChecks.AddressOf(m.From)), Whole = true, EmptyKey = "mail.people.none" };
 
     public static string Older(Guid account, string id, string back)
     {
