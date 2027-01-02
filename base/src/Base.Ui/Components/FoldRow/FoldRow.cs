@@ -40,6 +40,9 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
     /// <summary>For a <see cref="Fixed"/> row: an action at the right, such as "Route".</summary>
     public IComponent[] End { get; init; } = [];
 
+    /// <summary>The value stands whole, over several lines when it is long, also while the row is closed: for a value whose end matters, such as the address of a mail's sender.</summary>
+    public bool Whole { get; init; }
+
     private bool Wrong()
     {
         if (State is { } s)
@@ -60,7 +63,7 @@ public sealed class FoldRow(string labelKey, params IComponent[] fields) : IComp
             h.Use("c/FoldRow.js");
             h.Open(Tag.BFoldRow); h.AttrT(Attr.Data("none"), EmptyKey);
         }
-        h.Open(Tag.Details); h.Class("fr"u8); if (wrong) h.Class("invalid"u8); if (Open || wrong) h.Flag(Attr.Open);
+        h.Open(Tag.Details); h.Class("fr"u8); if (Whole) h.Class("whole"u8); if (wrong) h.Class("invalid"u8); if (Open || wrong) h.Flag(Attr.Open);
         h.Open(Tag.Summary);
         Head(ref h, wrong);
         Base.Ui.Icon.WriteSmall(ref h, Ic.Down, "fr-c");

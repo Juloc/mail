@@ -22,4 +22,7 @@ i.fr-dot { display: block; background: var(--cat); }
 .fr-b > .btn { align-self: flex-start; }
 .fr-s { display: flex; align-items: center; gap: 12px; min-height: 54px; box-sizing: border-box; padding: 6px 14px; }
 .fr-fixed .fr-v { white-space: pre-line; overflow-wrap: anywhere; }
+.fr.whole .fr-v { white-space: normal; overflow-wrap: anywhere; }
+/* alone in a card, between its head and its text: the same air above and below */
+.card > .fr { margin-block: var(--s2) var(--s3); }
 .fr-s > .btn { flex: none; }
