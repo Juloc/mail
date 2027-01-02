@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The sender's full address stands in every opened mail, one press shows everybody on it, and every mail is checked for scams
 - A sender whose address uses foreign letters that look like normal ones is pointed out
 - An opened mail shows the sender's full address; one press shows everybody on it with their addresses, and whether the sender is proven
 - Mails without pictures get the same check for scams as mails with pictures
